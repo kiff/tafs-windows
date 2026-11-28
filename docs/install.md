@@ -39,6 +39,9 @@ The **MSIX** is built too, for the day it's signed.
   zip, for every user of the PC, under `Program Files\tafs\<version>` (each version in its own folder, so an update never shares a file with the release before it), puts tafs in Start, and offers **Open tafs** on its last
   page. It asks for administrator rights once. A newer version replaces an older one, removing its folder; uninstalling (Settings ›
   Apps) removes the files, never what the app keeps for a person in `%LOCALAPPDATA%\tafs`.
+- **Check the setup before you run it:** in PowerShell, `Get-FileHash <file> -Algorithm SHA256`, and compare the result
+  with the SHA-256 on the release page. If they differ, delete the file and don't run it. For a build that isn't signed
+  yet, that's the only proof the file is the one CI built and checked.
 - **Windows 10, version 1809 (build 17763) or later,** with a TPM to sign in (the session's key lives there) and Windows
   Hello to approve.
 - **Built by CI** in the zip job (`ci/installer.sh`), every run that builds the zip, with WiX v5.0.2 pinned in `.config/dotnet-tools.json`
@@ -88,8 +91,13 @@ The **MSIX** is built too, for the day it's signed.
 - **Its notes:** each version's are in `release-notes/v<version>.md`, in the setup's 8 languages and v1.0.0's order
   (English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português). They're put on the draft by hand,
   above the SHA-256 lines and the run that CI writes there, so the hashes stay CI's own.
-- **Publishing it:** the release lane publishes the draft once its own install check of that build passed, signed or
-  not, and the download page is checked after each publish. The page shows it within 10 minutes.
+- **The install check before publishing:** the release run's own checks on a fresh `windows-latest` machine (a quiet
+  install, every file installed, tafs started with its sign-in screen saved, an uninstall, and an update over the last
+  published release), none skipped, plus one install on a real Windows PC. That install first compares the downloaded
+  setup's SHA-256 (`Get-FileHash`) with the one in the draft's notes, then runs it; for an unsigned build it goes through
+  SmartScreen (More info, then Run anyway), and tafs must start.
+- **Publishing it:** the draft is published once that install check passed, signed or not, and the
+  download page is checked after each publish. The page shows it within 10 minutes.
 - **The team's own builds** stay at `0.1.<run>.0`, below a release, so a team setup won't install over a released one.
 
 ## The MSIX (once it's signed)
