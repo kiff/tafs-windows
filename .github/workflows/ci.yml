@@ -322,10 +322,10 @@ jobs:
 
   # A draft release (docs/install.md, Releasing): on demand from main with a version and no part, once every check of this
   # run passed (the full suite, the app, the TPM keys, and the zip's install), none of them skipped. With "sign" ticked,
-  # only if signing passed, with the signed setups. Without it, the unsigned setups, named "-UNSIGNED" so kiff.dev's
-  # download page (which takes only "*-x64.exe") never serves them even if published, titled and noted "never publish":
-  # they're for the owner's install test only. Each setup's SHA-256 is in the notes. A draft never shows on the page; the
-  # owner publishes, a signed draft only, once their test of that build passed.
+  # only if signing passed, with the signed setups. Without it, the unsigned setups, under the same names, titled and noted
+  # as a beta that isn't signed yet: every desktop app ships as a public beta, signed or not, with notes that say so, and
+  # signing follows as an update (the owner's rule of 18 Nov). Each setup's SHA-256 is in the notes. A draft never shows on
+  # the page until it's published, once its install check passed.
   release:
     needs: [plan, test, app, windows-keys, zip, sign]
     if: >-
@@ -350,7 +350,7 @@ jobs:
           pattern: tafs-windows-setup-*
           path: setup
           merge-multiple: true
-      - name: A draft, never published here
+      - name: A draft, published once its install check passed
         working-directory: setup
         env:
           GH_TOKEN: ${{ github.token }}
@@ -362,12 +362,10 @@ jobs:
           test -s "$x64" && test -s "$arm64"
           if [ "$SIGNED" = true ]; then
             title="tafs for Windows v$RELEASE"
-            note="Signed with KIFF's certificate. A draft until the owner's test of this build passes; the owner publishes it as it is."
+            note="Signed with KIFF's certificate."
           else
-            mv "$x64" "tafs-setup-$RELEASE-x64-UNSIGNED.exe"; x64="tafs-setup-$RELEASE-x64-UNSIGNED.exe"
-            mv "$arm64" "tafs-setup-$RELEASE-arm64-UNSIGNED.exe"; arm64="tafs-setup-$RELEASE-arm64-UNSIGNED.exe"
-            title="tafs for Windows v$RELEASE, UNSIGNED: never publish"
-            note="UNSIGNED: never publish this draft. It's for the owner's install test only; only a signed build is published."
+            title="tafs for Windows v$RELEASE (beta, not signed yet)"
+            note="A beta that isn't signed yet: Windows may name an unknown publisher (More info, then Run anyway). A signed build follows as an update."
           fi
           {
             echo "$note"; echo

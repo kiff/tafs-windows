@@ -1,9 +1,9 @@
 # Getting tafs for Windows
 
 Step 1 of the spec's download and install. People get tafs from the **setup** (`tafs-setup-<version>-x64.exe` and
-`-arm64.exe`), in their PC's language, from kiff.dev's download page once a signed release is published. Until then:
-- the owner tests a **draft** release, unsigned and marked never publish (Releasing, below);
-- the team runs CI's builds, the setup or the **zip** (unzip and run, with nothing installed).
+`-arm64.exe`), in their PC's language, from kiff.dev's download page once a release is published: a public beta,
+signed or not, with notes that say which (Releasing, below). The team also runs CI's builds, the setup or the **zip**
+(unzip and run, with nothing installed).
 
 The **MSIX** is built too, for the day it's signed.
 
@@ -81,15 +81,15 @@ The **MSIX** is built too, for the day it's signed.
   refuses it first. Main's next commit releases fine.
 - **Signed** (sign ticked): the draft carries the signed setups, `tafs-setup-1.0.0-x64.exe` and `-arm64.exe`, with each
   one's SHA-256 in its notes.
-- **Unsigned** (sign not ticked, for the owner's install test before signing exists): the setups are named
-  `tafs-setup-1.0.0-x64-UNSIGNED.exe` and `-arm64-UNSIGNED.exe`, so the page, which takes only `*-x64.exe`, never serves
-  them, and the draft's title and notes say **never publish**. Its notes carry the SHA-256s too.
+- **Unsigned** (sign not ticked, until signing exists): the setups keep the same names, `tafs-setup-1.0.0-x64.exe`
+  and `-arm64.exe`, so the page serves them once published, and the draft's title says **beta, not signed yet**. Every
+  desktop app ships as a public beta, signed or not, with notes that say so; signing follows as an update (the owner's
+  rule of 18 Nov). Its notes carry the SHA-256s too.
 - **Its notes:** each version's are in `release-notes/v<version>.md`, in the setup's 8 languages and v1.0.0's order
   (English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português). They're put on the draft by hand,
   above the SHA-256 lines and the run that CI writes there, so the hashes stay CI's own.
-- **Publishing it:** the owner presses Publish, as for every computer, on a **signed** draft only, once their test of
-  that build passed. The team prepares the draft and says it's ready; no one else publishes. The page shows it within
-  10 minutes.
+- **Publishing it:** the release lane publishes the draft once its own install check of that build passed, signed or
+  not, and the download page is checked after each publish. The page shows it within 10 minutes.
 - **The team's own builds** stay at `0.1.<run>.0`, below a release, so a team setup won't install over a released one.
 
 ## The MSIX (once it's signed)
