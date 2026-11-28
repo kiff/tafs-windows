@@ -362,7 +362,7 @@ jobs:
           test -s "$x64" && test -s "$arm64"
           if [ "$SIGNED" = true ]; then
             title="tafs for Windows v$RELEASE"
-            note="Signed with KIFF's certificate. A draft until the owner's test of this build passes; the owner publishes it as it is."
+            note="Signed with KIFF's certificate. A draft until its install check passes, then published as it is."
           else
             title="tafs for Windows v$RELEASE (beta, not signed yet)"
             note="A beta that isn't signed yet: Windows may name an unknown publisher (More info, then Run anyway). A draft until its install check passes; a signed build follows as an update."
