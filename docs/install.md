@@ -39,6 +39,9 @@ The **MSIX** is built too, for the day it's signed.
   zip, for every user of the PC, under `Program Files\tafs\<version>` (each version in its own folder, so an update never shares a file with the release before it), puts tafs in Start, and offers **Open tafs** on its last
   page. It asks for administrator rights once. A newer version replaces an older one, removing its folder; uninstalling (Settings ›
   Apps) removes the files, never what the app keeps for a person in `%LOCALAPPDATA%\tafs`.
+- **Check the setup before you run it:** in PowerShell, `Get-FileHash <file> -Algorithm SHA256`, and compare the result
+  with the SHA-256 on the release page. If they differ, delete the file and don't run it. For a build that isn't signed
+  yet, that's the only proof the file is the one CI built and checked.
 - **Windows 10, version 1809 (build 17763) or later,** with a TPM to sign in (the session's key lives there) and Windows
   Hello to approve.
 - **Built by CI** in the zip job (`ci/installer.sh`), every run that builds the zip, with WiX v5.0.2 pinned in `.config/dotnet-tools.json`
@@ -93,7 +96,7 @@ The **MSIX** is built too, for the day it's signed.
   published release), none skipped, plus one install on a real Windows PC. That install first compares the downloaded
   setup's SHA-256 (`Get-FileHash`) with the one in the draft's notes, then runs it; for an unsigned build it goes through
   SmartScreen (More info, then Run anyway), and tafs must start.
-- **Publishing it:** the release lane publishes the draft once that install check passed, signed or not, and the
+- **Publishing it:** the draft is published once that install check passed, signed or not, and the
   download page is checked after each publish. The page shows it within 10 minutes.
 - **The team's own builds** stay at `0.1.<run>.0`, below a release, so a team setup won't install over a released one.
 
