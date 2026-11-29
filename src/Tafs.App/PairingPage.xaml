@@ -22,7 +22,12 @@
             <Border x:Name="WhyArt" HorizontalAlignment="Center" />
             <TextBlock x:Name="WhyTitle" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
             <TextBlock x:Name="WhyBody" FontSize="15" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
-            <Button x:Name="WhyGo" Click="OnWhyGo" Style="{StaticResource TafsPrimary}" AutomationProperties.AutomationId="pair.passkey_go" />
+            <!-- Optional, and what happens without it, before Windows asks for anything: the phone approves instead. -->
+            <TextBlock x:Name="WhyOptional" FontSize="15" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button x:Name="WhyGo" Click="OnWhyGo" Style="{StaticResource TafsPrimary}" AutomationProperties.AutomationId="pair.passkey_go" />
+              <Button x:Name="WhySkip" Click="OnWhySkip" Style="{StaticResource TafsOutlineButton}" Visibility="Collapsed" AutomationProperties.AutomationId="pair.passkey_skip" />
+            </StackPanel>
           </StackPanel>
         </Border>
 
