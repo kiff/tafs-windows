@@ -26,6 +26,13 @@ public static class Onboarding
         return age > StandardAge ? w.Get("onboarding.age_n", ("age", age.ToString(Locale.Culture(w.Language)))) : w.Get("onboarding.age");
     }
 
+    /// <summary>
+    /// Whether the welcome's box comes back ticked: the person signed in on this PC agreeing to <paramref name="kept"/>, and
+    /// <paramref name="current"/> is the version in force now, the same one. Terms that changed since, or none read, ask again.
+    /// </summary>
+    public static bool TickedBefore(string? kept, string? current) =>
+        !string.IsNullOrWhiteSpace(kept) && !string.IsNullOrWhiteSpace(current) && string.Equals(kept.Trim(), current.Trim(), StringComparison.Ordinal);
+
     /// <summary>Whether the three cards follow the celebration: once on this PC, until Get started or Skip.</summary>
     public static bool ShowsCards(bool seen) => !seen;
 

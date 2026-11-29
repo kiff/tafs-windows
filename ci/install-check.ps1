@@ -29,12 +29,29 @@ if ($From) {
   if ($f.ExitCode -ne 0) { Get-Content previous.log -Tail 60; throw "the earlier release's install: $($f.ExitCode)" }
   Write-Host "installed the earlier release first: $(Split-Path $From -Leaf)"
 }
+# A registration an earlier install left (its exe gone), and a saved choice of it, as a PC updated before 1.2.3 had them:
+# the setup must take both back, so Windows never offers a "tafs" that opens nothing.
+$stale = 'HKCU:\Software\Classes\App.tafscheck0000.Protocol'
+New-Item "$stale\Application" -Force | Out-Null
+Set-ItemProperty "$stale\Application" -Name ApplicationName -Value 'tafs'
+New-Item "$stale\shell\open\command" -Force | Out-Null
+Set-ItemProperty "$stale\shell\open\command" -Name '(default)' -Value ('"{0}\tafs\0.0.0.0\Tafs.App.exe" "----ms-protocol:%1"' -f $env:ProgramFiles)
+New-ItemProperty 'HKCU:\Software\Classes\dev.kiff.tafs' -Force -ErrorAction SilentlyContinue | Out-Null
+$choice = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\dev.kiff.tafs\UserChoiceLatest\ProgId'
+$seededChoice = $true
+try { New-Item $choice -Force -ErrorAction Stop | Out-Null; Set-ItemProperty $choice -Name ProgId -Value 'App.tafscheck0000.Protocol' -ErrorAction Stop }
+catch { $seededChoice = $false; Write-Host "the saved choice couldn't be seeded here: $($_.Exception.Message)" }
 $p = Start-Process $Setup -ArgumentList '/quiet', '/norestart', '/log', 'install.log' -Wait -PassThru
 if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "install: $($p.ExitCode)" }
 # Each version installs in its own folder, Program Files\tafs\<version>: after an update, only the new one is left.
 $top = Join-Path $env:ProgramFiles 'tafs'
 $found = @(Get-ChildItem $top -Recurse -Filter 'Tafs.App.exe' -ErrorAction SilentlyContinue)
 if ($found.Count -ne 1) { $found | ForEach-Object { Write-Host "found: $($_.FullName)" }; throw "expected one Tafs.App.exe under $top, found $($found.Count)" }
+# The setup took back the gone install's registration, and the saved choice of it.
+if (Test-Path $stale) { throw "the setup left a link registration whose exe is gone ($stale)" }
+if ($seededChoice -and (Test-Path (Split-Path $choice))) { throw "the setup left a saved choice of a gone registration" }
+Write-Host 'the gone install''s link registration and its saved choice were taken back'
+
 $app = $found[0].FullName
 $dir = Split-Path $app
 if ($AppDir) {
@@ -50,5 +67,9 @@ if (-not (Test-Path installed-start.png) -or (Get-Item installed-start.png).Leng
 $u = Start-Process $Setup -ArgumentList '/uninstall', '/quiet', '/norestart', '/log', 'uninstall.log' -Wait -PassThru
 if ($u.ExitCode -ne 0) { Get-Content uninstall.log -Tail 60; throw "uninstall: $($u.ExitCode)" }
 if (Get-ChildItem $top -Recurse -Filter "Tafs.App.exe" -ErrorAction SilentlyContinue) { throw "still there after uninstalling" }
+# Uninstalled, no tafs link registration of this user is left.
+$left = Get-ChildItem 'HKCU:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like 'App.*.Protocol' } |
+  Where-Object { (Get-ItemProperty "$($_.PSPath)\Application" -ErrorAction SilentlyContinue).ApplicationName -eq 'tafs' }
+if ($left) { $left | ForEach-Object { Write-Host "left: $($_.PSChildName)" }; throw "tafs link registrations left after uninstalling" }
 Remove-Item installed-start.png -ErrorAction SilentlyContinue
 Write-Host 'installed, started and uninstalled'
