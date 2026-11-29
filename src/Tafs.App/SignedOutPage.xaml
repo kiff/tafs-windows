@@ -87,6 +87,9 @@
               <ProgressRing x:Name="ContinueBusy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" Foreground="White" />
             </Grid>
           </Button>
+          <!-- Under the disabled pill, until the box is ticked: why it waits (onboarding.tick_to_continue). -->
+          <TextBlock x:Name="ContinueTick" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="360"
+                     Foreground="{ThemeResource TafsSoft}" AutomationProperties.AutomationId="onboarding.tickToContinue" />
           <!-- Continue tapped: KIFF's page is in the browser, which may first ask which profile, behind tafs. Said, with a way to
                open it again or stop, never a bare spinner on a greyed pill. -->
           <StackPanel x:Name="Waiting" Visibility="Collapsed" Spacing="12" HorizontalAlignment="Center" MaxWidth="360">
@@ -135,6 +138,8 @@
                      Foreground="{ThemeResource TafsInk}" AutomationProperties.HeadingLevel="Level1" />
           <!-- Windows only: the code waits for this tap, and Windows Hello asks then, never on its own. -->
           <Button x:Name="ShowCode" Click="OnShowCode" Style="{StaticResource GatePill}" IsEnabled="False" AutomationProperties.AutomationId="onboarding.withPhone" />
+          <TextBlock x:Name="ShowCodeTick" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="360"
+                     Foreground="{ThemeResource TafsSoft}" AutomationProperties.AutomationId="onboarding.tickToShowCode" />
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
             <FontIcon Glyph="&#xE8B3;" FontSize="18" Foreground="{ThemeResource TafsSoft}" />
             <TextBlock x:Name="ScanLine" FontSize="18" Foreground="{ThemeResource TafsSoft}" />
