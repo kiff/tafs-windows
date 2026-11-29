@@ -178,12 +178,28 @@ public partial class App : Application
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException) { }
         me.Activated += (_, activation) => window?.DispatcherQueue.TryEnqueue(() =>
         {
-            window.Activate();
-            // In front of the browser, restored if minimised: the sign-in (or a door's link) ends here, in tafs.
-            Foreground.Bring(WindowHandle);
+            // In front of the browser, restored if minimised, for what tafs acts on: the waiting sign-in's way back, a door's
+            // link, a notification. A link it would drop (a stale sign-in, a page launching dev.kiff.tafs: by itself) raises nothing.
+            if (Raises(activation))
+            {
+                window.Activate();
+                Foreground.Bring(WindowHandle);
+            }
             Returned(activation);
         });
         Returned(me.GetActivatedEventArgs());
+    }
+
+    /// <summary>
+    /// Whether an activation brings tafs to the front: any that isn't a link (a notification, a start), and a link only when
+    /// tafs will act on it (<see cref="Returned"/>'s own checks, read without acting).
+    /// </summary>
+    static bool Raises(Microsoft.Windows.AppLifecycle.AppActivationArguments activation)
+    {
+        if (activation.Kind != Microsoft.Windows.AppLifecycle.ExtendedActivationKind.Protocol) return true;
+        if (activation.Data is not Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs protocol) return false;
+        if (protocol.Uri.Scheme == Tafs.Core.SignIn.AppSignIn.Scheme) return AppSignInFlow.Takes(protocol.Uri.OriginalString);
+        return Tafs.Core.Kiff.PlanqueSignIn.Read(protocol.Uri) is not null || Tafs.Core.Taf.WhatsAppDoor.Read(protocol.Uri) is not null;
     }
 
     static void Returned(Microsoft.Windows.AppLifecycle.AppActivationArguments activation)
