@@ -56,6 +56,9 @@ public sealed partial class SignedOutPage : Page
         Linked(PrivacyWords, Onboarding.PrivacyLinks(w));
         AutomationProperties.SetName(Tick, Onboarding.ConsentTickSaid(w));
         TermsChanged.Text = w.Get("onboarding.terms_changed");
+        ContinueTick.Text = ShowCodeTick.Text = w.Get("onboarding.tick_to_continue");
+        // Each pill's help text says why it waits too, for a screen reader that lands on it.
+        Gate();
         AgeLine.Text = Onboarding.AgeLine(w, MinimumAge.Load(System.IO.Path.Combine(AppContext.BaseDirectory, "Strings")), Region());
         termsVersion = await AppSignInFlow.TermsAsync();
     }
@@ -97,6 +100,19 @@ public sealed partial class SignedOutPage : Page
         else Stop(RightFrame, RightIntro);
         Continue.IsEnabled = ticked && !signingIn;
         ShowCode.IsEnabled = ticked && !signingIn;
+        Gate();
+    }
+
+    /// <summary>
+    /// The line under each pill, "To continue, tick the box to agree to the Terms.", shown only while the box is unticked:
+    /// a pill that waits says why, and one that's ready or busy says nothing more.
+    /// </summary>
+    void Gate()
+    {
+        var waits = Tick.IsChecked != true && !signingIn;
+        ContinueTick.Visibility = ShowCodeTick.Visibility = waits ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetHelpText(Continue, waits ? ContinueTick.Text : "");
+        AutomationProperties.SetHelpText(ShowCode, waits ? ShowCodeTick.Text : "");
     }
 
     /// <summary>
@@ -154,6 +170,7 @@ public sealed partial class SignedOutPage : Page
         ContinueBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         Continue.IsEnabled = !busy && Tick.IsChecked == true;
         ShowCode.IsEnabled = !busy && Tick.IsChecked == true;
+        Gate();
         // While KIFF's page is open in the browser: said, with Open the browser again and Cancel.
         Waiting.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
     }
