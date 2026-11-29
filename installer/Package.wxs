@@ -36,5 +36,19 @@
         <Exclude Files="$(AppDir)\Tafs.App.exe" />
       </Files>
     </Feature>
+
+    <!-- The link back, after an update (docs/sign-in.md): each version registered tafs' schemes under its own folder, and the
+         update removed the folder but not the registration, so Windows asked which "tafs" opens KIFF's way back and a gone one
+         opened nothing. After an install or update, the new tafs takes back the registrations whose exe is gone, and any
+         saved choice of one; before an uninstall, all of its own. Run as the person installing (immediate), since the
+         registrations are theirs; a failure never stops the install. -->
+    <CustomAction Id="ForgetGoneLinks" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Tafs.App.exe&quot; --forget-links"
+                  Execute="immediate" Return="ignore" />
+    <CustomAction Id="ForgetAllLinks" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Tafs.App.exe&quot; --forget-links --all"
+                  Execute="immediate" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ForgetGoneLinks" After="InstallFinalize" Condition="NOT REMOVE" />
+      <Custom Action="ForgetAllLinks" Before="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
   </Package>
 </Wix>

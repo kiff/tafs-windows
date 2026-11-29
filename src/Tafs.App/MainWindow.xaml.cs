@@ -2069,17 +2069,25 @@ public sealed partial class MainWindow : Window
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
             });
             var lines = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            var nameLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            // The name takes what's left and trims with "…"; an open trial's badge keeps its own column at the row's top right, so
+            // a long name never pushes it out of the sidebar (a horizontal stack gave the name unlimited width and cropped it).
+            var nameLine = new Grid { ColumnSpacing = 6 };
+            nameLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            nameLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             nameLine.Children.Add(new TextBlock { Text = taf.Taf, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            // An open trial's row: its badge beside its name, in amber, as the iPad's (the trial's label, else "Trial").
+            // An open trial's row: its badge at the top right, in amber, as the iPad's (the trial's label, else "Trial").
             if (TrialBadge(taf.Key) is { } badge)
-                nameLine.Children.Add(new Border
+            {
+                var pill = new Border
                 {
                     Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsAmber"], CornerRadius = new CornerRadius(9),
                     Padding = new Thickness(7, 1, 7, 2), VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock { Text = badge, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                         Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) },
-                });
+                };
+                Grid.SetColumn(pill, 1);
+                nameLine.Children.Add(pill);
+            }
             lines.Children.Add(nameLine);
             // A connection its vendor signed out: the taf waits on the person, so its line says so in amber, in planque's words.
             var signedOutLine = SignedOutLine(taf.Key);

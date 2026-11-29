@@ -57,10 +57,14 @@ public sealed partial class SignedOutPage : Page
         AutomationProperties.SetName(Tick, Onboarding.ConsentTickSaid(w));
         TermsChanged.Text = w.Get("onboarding.terms_changed");
         ContinueTick.Text = ShowCodeTick.Text = w.Get("onboarding.tick_to_continue");
+        TickTip.Subtitle = ContinueTick.Text;
         // Each pill's help text says why it waits too, for a screen reader that lands on it.
         Gate();
         AgeLine.Text = Onboarding.AgeLine(w, MinimumAge.Load(System.IO.Path.Combine(AppContext.BaseDirectory, "Strings")), Region());
         termsVersion = await AppSignInFlow.TermsAsync();
+        // Signed in on this PC before, agreeing to the terms in force now: the box comes back ticked, so only a first sign-in
+        // (or terms that changed) asks. It stays a box the person can untick.
+        if (Onboarding.TickedBefore(TermsKept.Read(), termsVersion) && Tick.IsChecked != true) Tick.IsChecked = true;
     }
 
     /// <summary>This PC's region, as Windows has it ("FR"); null when it isn't a country code.</summary>
@@ -85,7 +89,7 @@ public sealed partial class SignedOutPage : Page
         block.Blocks.Add(paragraph);
     }
 
-    /// <summary>Ticked, Continue and Show the code are free; unticked, they wait again, and a pairing in progress stops.</summary>
+    /// <summary>Ticked, the tip goes; unticked, a pairing in progress stops. The pills stay tappable either way.</summary>
     /// <summary>
     /// Try it with sample data, as the iPad's <c>startSample</c>: tafs starts again on the sample (<c>--sample</c>), which reads no
     /// one's account and sends nothing. Account's Clear the sample starts it again without it. Only <c>--sample</c> is passed:
@@ -96,10 +100,8 @@ public sealed partial class SignedOutPage : Page
     void OnTicked(object sender, RoutedEventArgs e)
     {
         var ticked = Tick.IsChecked == true;
-        if (ticked) TermsChanged.Visibility = Visibility.Collapsed;
+        if (ticked) { TermsChanged.Visibility = Visibility.Collapsed; TickTip.IsOpen = false; }
         else Stop(RightFrame, RightIntro);
-        Continue.IsEnabled = ticked && !signingIn;
-        ShowCode.IsEnabled = ticked && !signingIn;
         Gate();
     }
 
@@ -121,7 +123,8 @@ public sealed partial class SignedOutPage : Page
     /// </summary>
     async void OnContinue(object sender, RoutedEventArgs e)
     {
-        if (Tick.IsChecked != true || signingIn) return;
+        if (signingIn) return;
+        if (Tick.IsChecked != true) { AskTick(); return; }
         // One at a time: the phone's half stops, its claim with it, so two sign-ins never land together.
         Stop(RightFrame, RightIntro);
         Problem.Visibility = Visibility.Collapsed;
@@ -136,7 +139,7 @@ public sealed partial class SignedOutPage : Page
     async void OnEnded(AppSignInFlow.Ended ended)
     {
         Busy(false);
-        if (ended.Session is { } session) { SignInPage.Announce(session); return; }
+        if (ended.Session is { } session) { TermsKept.Remember(termsVersion); SignInPage.Announce(session); return; }
         switch (ended.Outcome)
         {
             case Tafs.Core.SignIn.AppSignIn.Outcome.Declined: break;
@@ -156,6 +159,13 @@ public sealed partial class SignedOutPage : Page
 
     void OnTermsOutdated() => DispatcherQueue.TryEnqueue(() => _ = UntickAsync());
 
+    /// <summary>A pill tapped before the tick: the tip at the box says to tick it, and the box takes the focus.</summary>
+    void AskTick()
+    {
+        TickTip.IsOpen = true;
+        Tick.Focus(FocusState.Programmatic);
+    }
+
     void Say(string why)
     {
         Problem.Text = why;
@@ -168,8 +178,8 @@ public sealed partial class SignedOutPage : Page
         ContinueWords.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         ContinueBusy.IsActive = busy;
         ContinueBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-        Continue.IsEnabled = !busy && Tick.IsChecked == true;
-        ShowCode.IsEnabled = !busy && Tick.IsChecked == true;
+        Continue.IsEnabled = !busy;
+        ShowCode.IsEnabled = !busy;
         Gate();
         // While KIFF's page is open in the browser: said, with Open the browser again and Cancel.
         Waiting.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -196,7 +206,7 @@ public sealed partial class SignedOutPage : Page
     /// </summary>
     async void OnShowCode(object sender, RoutedEventArgs e)
     {
-        if (Tick.IsChecked != true) return;
+        if (Tick.IsChecked != true) { AskTick(); return; }
         Problem.Visibility = Visibility.Collapsed;
         termsVersion ??= await AppSignInFlow.TermsAsync();
         if (termsVersion is null) { Say(App.Words.Get("sign_in.didnt_work")); return; }

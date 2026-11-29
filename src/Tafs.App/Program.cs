@@ -16,6 +16,9 @@ public static partial class Program
     static int Main(string[] args)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        // The installer's run (Package.wxs): tafs' stale link registrations taken back, nothing shown, and done.
+        // Only as the first argument, as the installer passes it, so no link or other start can carry it in.
+        if (args.Length > 0 && args[0] == "--forget-links") { LinkCleanup.Run(all: args.Length > 1 && args[1] == "--all"); return 0; }
         if (!args.Contains("--screenshot") && HandedToRunning()) return 0;
         Application.Start(start =>
         {

@@ -159,6 +159,7 @@ public partial class App : Application
     void ListenForReturns()
     {
         var me = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent();
+        LinkCleanup.Run(all: false);
         try
         {
             Microsoft.Windows.AppLifecycle.ActivationRegistrationManager.RegisterForProtocolActivation(
