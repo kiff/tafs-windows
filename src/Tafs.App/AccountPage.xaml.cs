@@ -468,8 +468,9 @@ public sealed partial class AccountPage : Page
     static Button Choose(string label, string value, Action act)
     {
         var line = Row(label, value);
-        var chevron = new TextBlock { Text = "\uE76C", FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"), FontSize = 13,
-            Style = Look("TafsDimText"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+        // A FontIcon, so it points left in a right-to-left language as every row's chevron does.
+        var chevron = new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 13,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsDim"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(chevron, 2);
         line.Children.Add(chevron);

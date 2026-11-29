@@ -521,6 +521,10 @@ public static class CoachChat
         var name = tool.Split("__")[^1].Split('.', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } parts ? parts[^1] : tool;
         if (System.Text.RegularExpressions.Regex.Match(name, "^(?=[a-z]*[0-9])[a-z0-9]{6,}_") is { Success: true } m && m.Length < name.Length)
             name = name[m.Length..];
+        // planque's browser tools carry their grant's four-character mark ("browse_open_wyyq"): an id, never words. Their
+        // names are planque's own and known, so the mark goes with certainty; any other last word of four ("get_data") stays.
+        if (System.Text.RegularExpressions.Regex.IsMatch(name, "^browse_(open|read|act|checkout|pay|hand|hand_result)_[a-z0-9]{4}$"))
+            name = name[..^5];
         var words = string.Join(' ', name.Split(['_', '-'], StringSplitOptions.RemoveEmptyEntries));
         return words.Length == 0 ? tool : words;
     }

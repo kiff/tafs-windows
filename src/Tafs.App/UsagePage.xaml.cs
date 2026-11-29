@@ -93,7 +93,7 @@ public sealed partial class UsagePage : Page
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.Children.Add(Line(t.Words, 15));
-            var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 12, Style = Look("TafsAmberIcon"), VerticalAlignment = VerticalAlignment.Center };
+            var chevron = new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 12, Style = Look("TafsAmberIcon"), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(chevron, 1);
             row.Children.Add(chevron);
             var open = new Button { Content = Card(row), Style = Look("TafsQuietButton"), Padding = new Thickness(0),

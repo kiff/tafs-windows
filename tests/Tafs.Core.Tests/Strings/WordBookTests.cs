@@ -89,8 +89,10 @@ public class WordBookTests
         var book = WordBook.Load(SharedFiles.Strings, language);
         foreach (var key in book.Keys)
         {
-            var values = book.Placeholders(key).Where(n => n != "count").Select(n => (n, "PC")).ToArray();
-            var filled = book.Forms(key).Count == 0
+            // {count} is Count's own on a line with forms; on a plain line ("Show {count} more") it's a value like any other.
+            var plural = book.Forms(key).Count > 0;
+            var values = book.Placeholders(key).Where(n => !plural || n != "count").Select(n => (n, "PC")).ToArray();
+            var filled = !plural
                 ? new[] { book.Get(key, values) }
                 : Enumerable.Range(0, 26).Select(n => book.Count(key, n, values)).ToArray();
             Assert.All(filled, text => Assert.DoesNotContain("{", text));

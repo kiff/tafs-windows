@@ -108,11 +108,15 @@ public sealed record CardWindow(string Raw, string Label, string Current)
         ["lifetime"] = ("card.window.in_total", "card.window.so_far"),
     };
 
-    /// <summary>KIFF's window, in tafs cloud's words when it sent them, else the app's for KIFF's five.</summary>
+    /// <summary>
+    /// KIFF's window in the app's own words for the windows it knows, in the person's language; tafs cloud's words only for
+    /// a window the app doesn't know, then KIFF's name. tafs cloud's words came first before, and where tafs cloud has no
+    /// words for the language (Arabic, Hebrew, Urdu) its English "today" went into an Arabic line.
+    /// </summary>
     public static CardWindow Of(WordBook w, string raw, string? each = null, string? now = null) =>
-        new(raw,
-            each ?? (Known.TryGetValue(raw, out var k) ? w.Get(k.Each) : raw),
-            now ?? (Known.TryGetValue(raw, out var n) ? w.Get(n.Now) : raw));
+        Known.TryGetValue(raw, out var k)
+            ? new(raw, w.Get(k.Each), w.Get(k.Now))
+            : new(raw, each ?? raw, now ?? raw);
 }
 
 /// <summary>

@@ -19,7 +19,7 @@
     <Grid x:Name="SubBar" Visibility="Collapsed" MinHeight="44">
       <Button x:Name="SubBack" Click="OnSubBack" Width="44" Height="44" CornerRadius="22" Padding="0" HorizontalAlignment="Left"
               Style="{StaticResource TafsOutlineButton}" AutomationProperties.AutomationId="taf.sub.back">
-        <FontIcon Glyph="&#xE76B;" FontSize="16" />
+        <FontIcon Glyph="&#xE76B;" FontSize="16" MirroredWhenRightToLeft="True" />
       </Button>
       <TextBlock x:Name="SubTitle" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Margin="56,0" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TafsInk}"
@@ -63,7 +63,7 @@
           <StackPanel Orientation="Horizontal" Spacing="6">
             <FontIcon Glyph="&#xE81C;" FontSize="13" Foreground="{ThemeResource TafsSoft}" />
             <TextBlock x:Name="VersionLineText" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TafsSoft}" />
-            <FontIcon Glyph="&#xE76C;" FontSize="11" Foreground="{ThemeResource TafsDim}" />
+            <FontIcon Glyph="&#xE76C;" FontSize="11" Foreground="{ThemeResource TafsDim}" MirroredWhenRightToLeft="True" />
           </StackPanel>
         </HyperlinkButton>
         </StackPanel>
@@ -114,7 +114,7 @@
                      Foreground="{ThemeResource TafsInk}" />
           <TextBlock x:Name="CardUnder" FontSize="12" TextWrapping="Wrap" MaxLines="2" Foreground="{ThemeResource TafsDim}" />
         </StackPanel>
-        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="13" Foreground="{ThemeResource TafsDim}" />
+        <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="13" Foreground="{ThemeResource TafsDim}" MirroredWhenRightToLeft="True" />
       </Grid>
     </Border>
     </Button>

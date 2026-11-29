@@ -75,6 +75,19 @@ public static class PairingScreen
             Line("pair.passkey_why_go", () => w.Get("common.continue")));
     }
 
+    /// <summary>
+    /// What the card says about skipping it, as every optional security step must before it asks: that the passkey is optional
+    /// and what happens without it (approvals go to the phone), and the button that pairs without one. Both from tafs's words
+    /// (<c>pair.passkey_why_optional</c>, and the shared <c>approval.security_key.use_phone</c>, "Use my phone") and shown only together, so the card never offers a
+    /// way out it doesn't explain. Null until the words are shared.
+    /// </summary>
+    public static (string Line, string Skip)? PasskeyOptional(WordBook w)
+    {
+        if (!w.Has("pair.passkey_why_optional") || !w.Has("approval.security_key.use_phone")) return null;
+        var device = ("device", Device(w));
+        return (w.Get("pair.passkey_why_optional", device), w.Get("approval.security_key.use_phone"));
+    }
+
     /// <summary>Whether the card comes first: a PC that makes a passkey (Windows Hello is there), with a code to show.</summary>
     public static bool AsksWhyFirst(KeptSession? kept, bool helloAvailable, bool offline) =>
         helloAvailable && !offline && Opening(kept) == PairingStep.Waiting;

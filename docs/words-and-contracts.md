@@ -24,7 +24,7 @@ Run `dotnet run --project tools/Tafs.Ci -- sync` first: they land in `shared/`, 
 - **`Locale.Culture(language)`** is the one culture for dates, numbers and money: pt is CLDR's pt, as on the iPad and Linux (0 takes "one"), Arabic is
   Gregorian with Latin digits (the iPad's `ar-u-ca-gregory-nu-latn`), Thai keeps Buddhist-era years. .NET writes
   Latin digits in every language, where the iPad writes Bengali's and Nepali's own.
-- **Right to left** (`Locale.RightToLeft`): the window mirrors (`FlowDirection`), dialogs and flyouts too, and
+- **Right to left** (`Locale.RightToLeft`): the window mirrors (`FlowDirection`), dialogs and flyouts too, every chevron and back arrow points the reading way (a FontIcon with `MirroredWhenRightToLeft`, held by `MirroredChevronsTests`), and
   each value in a line is set apart (U+2068…U+2069), as the iPad's `Words.isolated`. Spaced capitals drop the
   monospaced face and spacing in Japanese, Korean, Chinese and Arabic.
 - **Legal pages** open in kiff.dev's language under KIFF's code (`SignInScreen.LegalCode`: zh-Hant is `zh`,

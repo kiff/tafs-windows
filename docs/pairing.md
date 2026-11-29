@@ -55,6 +55,12 @@ this against KIFF's worked example (§2.4), down to verifying its signature.
 The page makes its own device key in the TPM, a new one for each pairing (`TpmKey.NewPairingKeyName`), and asks Windows Hello for this
 PC's passkey (`WindowsHello.CreateAsync`, ES256, the person verified), then shows the offer and claims it.
 
+- **Optional, said first** (the rule for every optional security step: what it is, that it's optional, what happens
+  without it, before it asks). The card before Windows Hello says what the passkey does (`pair.passkey_why_*`); once
+  tafs's words have them, it also says it's optional and that without it the phone approves
+  (`pair.passkey_why_optional`), with a second button that pairs without one (the shared `approval.security_key.use_phone`, "Use my phone"), so Windows asks
+  nothing (`PairingScreen.PasskeyOptional`). The line and the button show together or not at all. Closing Windows
+  Hello's prompt also pairs without a passkey, as before.
 - **A new code keeps the passkey** while its code is live. Show a new code makes a new nonce and reuses the passkey from
   the last attempt, so a retry asks for no new Windows Hello prompt and leaves no extra passkey in Windows' list.
 - **An unused passkey is removed** (`PairingAttempt.Replaced`, `LeftOver`, `Discard`): KIFF registers a passkey only when

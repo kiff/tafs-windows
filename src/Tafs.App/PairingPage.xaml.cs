@@ -103,6 +103,11 @@ public sealed partial class PairingPage : Page
         // An already-approved board, unchanged (board 6): no new drawing for this card.
         WhyArt.Child ??= Illustrations.NothingWaiting();
         (WhyTitle.Text, WhyBody.Text, WhyGo.Content) = (title, body, go);
+        // Optional, said before Windows asks: the line and the way past it come together or not at all.
+        var optional = PairingScreen.PasskeyOptional(w);
+        WhyOptional.Text = optional?.Line ?? "";
+        WhySkip.Content = optional?.Skip;
+        WhyOptional.Visibility = WhySkip.Visibility = optional is null ? Visibility.Collapsed : Visibility.Visible;
         WhyCard.Visibility = Visibility.Visible;
     }
 
@@ -112,6 +117,17 @@ public sealed partial class PairingPage : Page
         WhyCard.Visibility = Visibility.Collapsed;
         await ShowNewCodeAsync();
     }
+
+    /// <summary>The card's other button: no passkey, so Windows asks nothing, and this PC is paired for the phone to approve.</summary>
+    async void OnWhySkip(object sender, RoutedEventArgs e)
+    {
+        WhyCard.Visibility = Visibility.Collapsed;
+        withPasskey = false;
+        await ShowNewCodeAsync();
+    }
+
+    /// <summary>Whether a code offers this PC's own passkey: until the person chose to pair without one.</summary>
+    bool withPasskey = true;
 
     async void OnNewCode(object sender, RoutedEventArgs e) => await ShowNewCodeAsync();
 
@@ -142,7 +158,7 @@ public sealed partial class PairingPage : Page
             App.Sessions.CheckWritable();
             deviceKeyName ??= TpmKey.NewPairingKeyName();
             deviceKey ??= TpmKey.OpenOrCreate(deviceKeyName);
-            MakePasskey? make = WindowsHello.IsAvailable()
+            MakePasskey? make = withPasskey && WindowsHello.IsAvailable()
                 ? (challenge, c) => new WindowsHello(() => App.WindowHandle)
                     .CreateAsync(PairingAttempt.PasskeyUserId(deviceKey.PublicKeyDer), name, name, challenge, c)
                 : null;

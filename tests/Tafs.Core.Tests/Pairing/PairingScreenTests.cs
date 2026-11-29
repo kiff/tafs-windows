@@ -183,6 +183,27 @@ public class PairingScreenTests
         if (language == "en") Assert.StartsWith("It stays on this Windows PC, behind Windows Hello.", body);
     }
 
+    /// <summary>
+    /// The card says the passkey is optional and what happens without it, with the button that skips it, only when both lines
+    /// are in tafs's words: never a way out it doesn't explain.
+    /// </summary>
+    [Fact]
+    public void The_passkey_card_offers_the_phone_only_with_the_line_that_explains_it()
+    {
+        static WordBook Book(string pair)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "tafs-words-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "en"));
+            File.WriteAllText(Path.Combine(root, "en", "w.json"), "{\"device.windows\":\"Windows PC\"," + pair + "}");
+            return WordBook.Load(root, "en");
+        }
+        var both = Book("\"pair.passkey_why_optional\":\"It's optional. Without it, this {device} still shows your tafs, and you approve on your phone.\",\"approval.security_key.use_phone\":\"Use my phone\"");
+        Assert.Equal(("It's optional. Without it, this Windows PC still shows your tafs, and you approve on your phone.", "Use my phone"),
+            PairingScreen.PasskeyOptional(both));
+        Assert.Null(PairingScreen.PasskeyOptional(Book("\"approval.security_key.use_phone\":\"Use my phone\"")));
+        Assert.Null(PairingScreen.PasskeyOptional(Book("\"pair.passkey_why_optional\":\"It's optional.\"")));
+    }
+
     /// <summary>The card comes first only where Windows Hello will make a passkey for a code to show.</summary>
     [Fact]
     public void The_card_comes_first_only_before_a_passkey_is_made()

@@ -90,4 +90,28 @@ public class CalendarScreenTests
                 CalendarScreen.Title(w, new(CalendarMode.Week, new DateOnly(2026, 12, 31)))]);
         Assert.All(all, line => { Assert.False(string.IsNullOrWhiteSpace(line)); Assert.DoesNotContain("{", line); });
     }
+
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void The_date_pill_reads_day_month_and_year_in_Western_digits_and_no_weekday(string language)
+    {
+        var w = WordBook.Load(SharedFiles.Strings, language);
+        var pill = CalendarScreen.DatePill(w, Sunday);
+        Assert.All(pill.Where(char.IsDigit), c => Assert.InRange(c, '0', '9'));
+        Assert.Contains("15", pill);
+        Assert.Contains("2026", pill);
+        Assert.DoesNotContain("dddd", CalendarScreen.DatePillPattern(Locale.Culture(language)));
+        Assert.DoesNotContain(Locale.Culture(language).DateTimeFormat.GetDayName(DayOfWeek.Sunday), pill);
+        Assert.Equal(pill.Trim(), pill);
+    }
+
+    [Theory]
+    [InlineData("en", "Nov 15, 2026")]
+    [InlineData("fr", "15 nov. 2026")]
+    [InlineData("de", "15. Nov. 2026")]
+    [InlineData("ja", "2026\u5E7411\u670815\u65E5")]
+    [InlineData("th", "15 \u0E1E.\u0E22. 2026")]
+    [InlineData("ar", "15 \u0646\u0648\u0641\u0645\u0628\u0631 2026")]
+    public void The_date_pill_is_the_language_s_own_order_on_the_Gregorian_year(string language, string pill) =>
+        Assert.Equal(pill, CalendarScreen.DatePill(WordBook.Load(SharedFiles.Strings, language), Sunday));
 }
