@@ -95,7 +95,7 @@ The **MSIX** is built too, for the day it's signed.
   install, every file installed, tafs started with its sign-in screen saved, an uninstall, and an update over the last
   published release), none skipped, plus one install on a real Windows PC. That install first compares the downloaded
   setup's SHA-256 (`Get-FileHash`) with the one in the draft's notes, then runs it; for an unsigned build it goes through
-  SmartScreen (More info, then Run anyway), and tafs must start.
+  SmartScreen (More info, then Run anyway), tafs must start, and a person must sign in through **Sign in with KIFF** to the signed-in window: a window that opens isn't a sign-in that works.
 - **Publishing it:** the draft is published once that install check passed, signed or not, and the
   download page is checked after each publish. The page shows it within 10 minutes.
 - **The team's own builds** stay at `0.1.<run>.0`, below a release, so a team setup won't install over a released one.

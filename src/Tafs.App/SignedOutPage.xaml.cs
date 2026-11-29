@@ -44,6 +44,9 @@ public sealed partial class SignedOutPage : Page
         KiffHeading.Text = w.Get("sign_in.with_kiff");
         ContinueWords.Text = w.Get("common.continue");
         TrySample.Content = w.Get("sample.try_it");
+        WaitingWords.Text = w.Get("needs_you.waiting_for_browser");
+        OpenAgain.Content = w.Get("connect.open_browser_again");
+        CancelWait.Content = w.Get("common.cancel");
         PhoneHeading.Text = w.Get("sign_in.with_phone");
         ShowCode.Content = w.Get("sign_in.show_code");
         ScanLine.Text = w.Get("sign_in.scan_with_tafs");
@@ -151,6 +154,22 @@ public sealed partial class SignedOutPage : Page
         ContinueBusy.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         Continue.IsEnabled = !busy && Tick.IsChecked == true;
         ShowCode.IsEnabled = !busy && Tick.IsChecked == true;
+        // While KIFF's page is open in the browser: said, with Open the browser again and Cancel.
+        Waiting.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Open the browser again: the same attempt's page, brought up where a profile picker or another window hid it.</summary>
+    async void OnOpenAgain(object sender, RoutedEventArgs e)
+    {
+        if (!signingIn) return;
+        if (!await AppSignInFlow.OpenAgainAsync(App.Words.Language)) Say(App.Words.Get("sign_in.didnt_work"));
+    }
+
+    /// <summary>Cancel: the attempt is dropped (its link back never used), and the welcome is as it was.</summary>
+    void OnCancelWait(object sender, RoutedEventArgs e)
+    {
+        AppSignInFlow.Forget();
+        Busy(false);
     }
 
     /// <summary>
