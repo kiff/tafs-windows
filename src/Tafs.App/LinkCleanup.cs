@@ -35,29 +35,58 @@ static class LinkCleanup
                 }
             }
         }
-        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
+        catch (Exception e) { Log($"classes not read: {e.GetType().Name}"); }
         var gone = all
             ? Tafs.Core.SignIn.LinkRegistrations.Gone(registrations, current: null, exists: _ => false)
             : Tafs.Core.SignIn.LinkRegistrations.Gone(registrations, Environment.ProcessPath, File.Exists);
+        var goneSet = new HashSet<string>(gone, StringComparer.OrdinalIgnoreCase);
+        // Whose registry this is: run as another account (the system's, from an elevated installer), it would clean that
+        // account's classes and seem to succeed.
+        string who;
+        try { using var me = System.Security.Principal.WindowsIdentity.GetCurrent(); who = $"{me.Name} {me.User}"; }
+        catch (Exception e) { who = e.GetType().Name; }
+        Log($"run all={all} as={who} process={Environment.ProcessPath} classes={registrations.Count} gone={gone.Count}");
+        // Each such class first, by the name it was found under: plain registry work that nothing else can stop. Windows App
+        // SDK finds a class by the exe path's hash, so one it would no longer compute the same name for would otherwise stay.
+        for (var i = 0; i < registrations.Count; i++)
+        {
+            var reg = registrations[i];
+            if (reg.ApplicationName != "tafs" || Tafs.Core.SignIn.LinkRegistrations.ExeOf(reg.Command) is not { } exe || !goneSet.Contains(exe)) continue;
+            try
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{classNames[i]}", throwOnMissingSubKey: false);
+                Log($"removed {classNames[i]} ({exe})");
+            }
+            catch (Exception e) { Log($"not removed {classNames[i]}: {e.GetType().Name}"); }
+        }
+        // Then Windows App SDK's own record of each, best effort: any failure here (its runtime, COM) stops nothing.
         foreach (var exe in gone)
         {
             foreach (var scheme in Schemes)
             {
                 try { Microsoft.Windows.AppLifecycle.ActivationRegistrationManager.UnregisterForProtocolActivation(scheme, exe); }
-                catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { }
+                catch (Exception e) { Log($"unregister {scheme} {exe}: {e.GetType().Name}"); }
             }
         }
-        // And each such class itself, by the name it was found under: Windows App SDK finds a class by the exe path's hash, so a
-        // class it would no longer compute the same name for would otherwise stay.
-        var goneSet = new HashSet<string>(gone, StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < registrations.Count; i++)
+        try { ForgetDeadChoices(); }
+        catch (Exception e) { Log($"saved choices: {e.GetType().Name}"); }
+    }
+
+    /// <summary>
+    /// What the cleanup did, one line each, in <c>%LOCALAPPDATA%\tafs\forget-links.log</c> (paths and class names only,
+    /// nothing of the person's), so an install that left something says why. Kept to its last 200 lines.
+    /// </summary>
+    static void Log(string line)
+    {
+        try
         {
-            var reg = registrations[i];
-            if (reg.ApplicationName != "tafs" || Tafs.Core.SignIn.LinkRegistrations.ExeOf(reg.Command) is not { } exe || !goneSet.Contains(exe)) continue;
-            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{classNames[i]}", throwOnMissingSubKey: false); }
-            catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
+            var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs", "forget-links.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            var lines = File.Exists(file) ? File.ReadAllLines(file).TakeLast(199).ToList() : new List<string>();
+            lines.Add($"{DateTimeOffset.UtcNow:O} {line}");
+            File.WriteAllLines(file, lines);
         }
-        ForgetDeadChoices();
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>

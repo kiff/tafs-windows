@@ -17,7 +17,7 @@ trap {
   Get-ChildItem . -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(previous|install)' } |
     Sort-Object LastWriteTime | ForEach-Object {
       Write-Host "--- $($_.Name):"
-      Select-String -Path $_.FullName -Pattern 'Disallowing|RemoveExistingProducts|UPGRADINGPRODUCTCODE|related bundle|Planned package|Applied execute package|FileRemove\(,FileName=Tafs\.App\.exe|REINSTALLMODE|Product: tafs|Removal completed|Installation completed' |
+      Select-String -Path $_.FullName -Pattern 'Disallowing|RemoveExistingProducts|UPGRADINGPRODUCTCODE|related bundle|Planned package|Applied execute package|FileRemove\(,FileName=Tafs\.App\.exe|REINSTALLMODE|Product: tafs|Removal completed|Installation completed|ForgetGoneLinks|ForgetAllLinks' |
         Select-Object -First 60 | ForEach-Object { $_.Line.Trim().Substring(0, [Math]::Min(240, $_.Line.Trim().Length)) }
     }
   break
@@ -59,7 +59,11 @@ $top = Join-Path $env:ProgramFiles 'tafs'
 $found = @(Get-ChildItem $top -Recurse -Filter 'Tafs.App.exe' -ErrorAction SilentlyContinue)
 if ($found.Count -ne 1) { $found | ForEach-Object { Write-Host "found: $($_.FullName)" }; throw "expected one Tafs.App.exe under $top, found $($found.Count)" }
 # The setup took back the gone install's registration, and the saved choice of it.
-if (Test-Path $stale) { throw "the setup left a link registration whose exe is gone ($stale)" }
+$cleanupLog = Join-Path $env:LOCALAPPDATA 'tafs\forget-links.log'
+if (Test-Path $stale) {
+  if (Test-Path $cleanupLog) { Write-Host '--- tafs --forget-links:'; Get-Content $cleanupLog -Tail 40 } else { Write-Host 'tafs --forget-links left no log: it did not run' }
+  throw "the setup left a link registration whose exe is gone ($stale)"
+}
 if ($seededChoice -and (Test-Path (Split-Path $choice))) { throw "the setup left a saved choice of a gone registration" }
 Write-Host 'the gone install''s link registration and its saved choice were taken back'
 foreach ($n in $neighbours) {
