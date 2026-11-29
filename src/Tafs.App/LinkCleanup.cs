@@ -19,6 +19,7 @@ static class LinkCleanup
     public static void Run(bool all)
     {
         var registrations = new List<Tafs.Core.SignIn.LinkRegistrations.Registration>();
+        var classNames = new List<string>();
         try
         {
             using var classes = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes");
@@ -30,6 +31,7 @@ static class LinkCleanup
                     using var command = classes.OpenSubKey(name + @"\shell\open\command");
                     using var application = classes.OpenSubKey(name + @"\Application");
                     registrations.Add(new(application?.GetValue("ApplicationName") as string, command?.GetValue(null) as string));
+                    classNames.Add(name);
                 }
             }
         }
@@ -44,6 +46,16 @@ static class LinkCleanup
                 try { Microsoft.Windows.AppLifecycle.ActivationRegistrationManager.UnregisterForProtocolActivation(scheme, exe); }
                 catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException or ArgumentException) { }
             }
+        }
+        // And each such class itself, by the name it was found under: Windows App SDK finds a class by the exe path's hash, so a
+        // class it would no longer compute the same name for would otherwise stay.
+        var goneSet = new HashSet<string>(gone, StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < registrations.Count; i++)
+        {
+            var reg = registrations[i];
+            if (reg.ApplicationName != "tafs" || Tafs.Core.SignIn.LinkRegistrations.ExeOf(reg.Command) is not { } exe || !goneSet.Contains(exe)) continue;
+            try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree($@"Software\Classes\{classNames[i]}", throwOnMissingSubKey: false); }
+            catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
         }
         ForgetDeadChoices();
     }

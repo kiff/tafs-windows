@@ -36,7 +36,6 @@ New-Item "$stale\Application" -Force | Out-Null
 Set-ItemProperty "$stale\Application" -Name ApplicationName -Value 'tafs'
 New-Item "$stale\shell\open\command" -Force | Out-Null
 Set-ItemProperty "$stale\shell\open\command" -Name '(default)' -Value ('"{0}\tafs\0.0.0.0\Tafs.App.exe" "----ms-protocol:%1"' -f $env:ProgramFiles)
-New-ItemProperty 'HKCU:\Software\Classes\dev.kiff.tafs' -Force -ErrorAction SilentlyContinue | Out-Null
 $choice = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\dev.kiff.tafs\UserChoiceLatest\ProgId'
 $seededChoice = $true
 try { New-Item $choice -Force -ErrorAction Stop | Out-Null; Set-ItemProperty $choice -Name ProgId -Value 'App.tafscheck0000.Protocol' -ErrorAction Stop }
