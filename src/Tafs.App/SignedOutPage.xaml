@@ -20,6 +20,12 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
+    <!-- Disabled until the tick (and while KIFF's page is open), the two gate pills (Continue, Show the code; the page's only
+         buttons ever disabled) stay pills: amber at 45% with their words in white, never WinUI's pale default, which on this
+         ground read as no button at all. Once here: a resource dictionary takes each key once. -->
+    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#B35500" Opacity="0.45" />
+    <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="White" />
+    <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
   </Page.Resources>
 
   <Grid>
@@ -76,13 +82,6 @@
                      Foreground="{ThemeResource TafsInk}" AutomationProperties.HeadingLevel="Level1" />
           <Button x:Name="Continue" Click="OnContinue" Style="{StaticResource GatePill}" IsEnabled="False"
                   AutomationProperties.AutomationId="onboarding.continue">
-            <Button.Resources>
-              <!-- Disabled until the tick (and while KIFF's page is open): still the pill, amber at 45% with its words in white,
-                   never WinUI's pale default, which on this ground read as no button at all. -->
-              <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#B35500" Opacity="0.45" />
-              <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="White" />
-              <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
-            </Button.Resources>
             <Grid>
               <TextBlock x:Name="ContinueWords" />
               <ProgressRing x:Name="ContinueBusy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" Foreground="White" />
@@ -135,15 +134,7 @@
           <TextBlock x:Name="PhoneHeading" FontSize="40" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center"
                      Foreground="{ThemeResource TafsInk}" AutomationProperties.HeadingLevel="Level1" />
           <!-- Windows only: the code waits for this tap, and Windows Hello asks then, never on its own. -->
-          <Button x:Name="ShowCode" Click="OnShowCode" Style="{StaticResource GatePill}" IsEnabled="False" AutomationProperties.AutomationId="onboarding.withPhone">
-            <Button.Resources>
-                <!-- Disabled until the tick (and while KIFF's page is open): still the pill, amber at 45% with its words in white,
-                     never WinUI's pale default, which on this ground read as no button at all. -->
-                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#B35500" Opacity="0.45" />
-                <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="White" />
-                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
-              </Button.Resources>
-          </Button>
+          <Button x:Name="ShowCode" Click="OnShowCode" Style="{StaticResource GatePill}" IsEnabled="False" AutomationProperties.AutomationId="onboarding.withPhone" />
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
             <FontIcon Glyph="&#xE8B3;" FontSize="18" Foreground="{ThemeResource TafsSoft}" />
             <TextBlock x:Name="ScanLine" FontSize="18" Foreground="{ThemeResource TafsSoft}" />
