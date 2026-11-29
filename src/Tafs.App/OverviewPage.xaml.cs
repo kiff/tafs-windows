@@ -224,12 +224,16 @@ public sealed partial class OverviewPage : Page
                     Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
             });
+            // A name or an email reads in its own direction (DetectFromContent): in Arabic, a Latin "Unpaid Qonto invoices" was
+            // laid out right to left and lost its start ("…npaid Qonto invoices"); now it trims at its own end.
             var title = new TextBlock { Text = row.Taf, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Style = Look("TafsInkText") };
+                VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Style = Look("TafsInkText"),
+                TextReadingOrder = TextReadingOrder.DetectFromContent };
             // Who uses it, under its name, 12 dim, for whoever manages it, as the iPad's usedBy.
             var usedBy = row.UsedBy is { Length: > 0 } who
                 // Wrapped to a second line rather than cut ("1 person"), as the iPad's wraps; cut only past two lines.
-                ? new TextBlock { Text = who, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Style = Look("TafsDimText") }
+                ? new TextBlock { Text = who, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, Style = Look("TafsDimText"),
+                    TextReadingOrder = TextReadingOrder.DetectFromContent }
                 : null;
             if (usedBy is not null) AutomationProperties.SetAutomationId(usedBy, "taf.usedBy");
             if (row.Chips is { Count: > 0 } own)
