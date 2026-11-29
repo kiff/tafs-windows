@@ -197,10 +197,10 @@ public class PairingScreenTests
             File.WriteAllText(Path.Combine(root, "en", "w.json"), "{\"device.windows\":\"Windows PC\"," + pair + "}");
             return WordBook.Load(root, "en");
         }
-        var both = Book("\"pair.passkey_why_optional\":\"It's optional. Without it, this {device} still shows your tafs, and you approve on your phone.\",\"pair.passkey_why_skip\":\"Use my phone\"");
+        var both = Book("\"pair.passkey_why_optional\":\"It's optional. Without it, this {device} still shows your tafs, and you approve on your phone.\",\"approval.security_key.use_phone\":\"Use my phone\"");
         Assert.Equal(("It's optional. Without it, this Windows PC still shows your tafs, and you approve on your phone.", "Use my phone"),
             PairingScreen.PasskeyOptional(both));
-        Assert.Null(PairingScreen.PasskeyOptional(Book("\"pair.passkey_why_skip\":\"Use my phone\"")));
+        Assert.Null(PairingScreen.PasskeyOptional(Book("\"approval.security_key.use_phone\":\"Use my phone\"")));
         Assert.Null(PairingScreen.PasskeyOptional(Book("\"pair.passkey_why_optional\":\"It's optional.\"")));
     }
 
