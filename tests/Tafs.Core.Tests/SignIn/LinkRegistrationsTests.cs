@@ -55,6 +55,13 @@ public class LinkRegistrationsTests
         Assert.Empty(gone);
     }
 
+    /// <summary>A Windows path's file name, read the same on the Linux runner as on Windows.</summary>
+    [Theory]
+    [InlineData(@"C:\Program Files\tafs\1.2.0.1178\Tafs.App.exe", "Tafs.App.exe")]
+    [InlineData("/opt/tafs/Tafs.App.exe", "Tafs.App.exe")]
+    [InlineData("Tafs.App.exe", "Tafs.App.exe")]
+    public void TheFileNameIsReadOnAnyMachine(string path, string name) => Assert.Equal(name, LinkRegistrations.FileName(path));
+
     [Theory]
     [InlineData(@"""C:\Program Files\tafs\Tafs.App.exe"" ""%1""", @"C:\Program Files\tafs\Tafs.App.exe")]
     [InlineData(@"C:\Program Files\tafs\1.2.0.1178\Tafs.App.exe ""----ms-protocol:%1""", @"C:\Program Files\tafs\1.2.0.1178\Tafs.App.exe")]

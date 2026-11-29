@@ -22,6 +22,12 @@ public static class LinkRegistrations
         return exe > 0 ? c[..(exe + 4)] : null;
     }
 
+    /// <summary>
+    /// A Windows path's last part, split at <c>\</c> or <c>/</c> whatever the machine reading it: <c>Path.GetFileName</c>
+    /// splits only at the running system's own separators, so on Linux it gave back the whole Windows path.
+    /// </summary>
+    public static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+
     /// <summary>One registration as this user's classes hold it: its class's application name, and its open command.</summary>
     public sealed record Registration(string? ApplicationName, string? Command);
 
@@ -37,7 +43,7 @@ public static class LinkRegistrations
         {
             if (!string.Equals(name, "tafs", StringComparison.Ordinal)) continue;
             var exe = ExeOf(command);
-            if (exe is null || !string.Equals(Path.GetFileName(exe), "Tafs.App.exe", StringComparison.OrdinalIgnoreCase)) continue;
+            if (exe is null || !string.Equals(FileName(exe), "Tafs.App.exe", StringComparison.OrdinalIgnoreCase)) continue;
             if (current is not null && string.Equals(exe, current, StringComparison.OrdinalIgnoreCase)) continue;
             if (exists(exe) || gone.Contains(exe, StringComparer.OrdinalIgnoreCase)) continue;
             gone.Add(exe);
