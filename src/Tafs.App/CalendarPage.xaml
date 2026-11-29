@@ -47,14 +47,26 @@
             <Button x:Name="Previous" Click="OnPrevious" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76B;" FontSize="16" MirroredWhenRightToLeft="True" /></Button>
             <Button x:Name="Next" Click="OnNext" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76C;" FontSize="16" MirroredWhenRightToLeft="True" /></Button>
           </StackPanel>
-          <!-- The date, on a raised pill, as the iPad's date picker. -->
-          <CalendarDatePicker x:Name="Picker" Grid.Column="1" HorizontalAlignment="Right" DateChanged="OnPicked" FirstDayOfWeek="Monday"
-                              Background="{ThemeResource TafsRaised}" BorderThickness="0" CornerRadius="18" MinHeight="40" FontSize="17" Loaded="OnPickerLoaded">
-            <CalendarDatePicker.Resources>
-              <StaticResource x:Key="CalendarDatePickerBackgroundPointerOver" ResourceKey="TafsRaised" />
-              <StaticResource x:Key="CalendarDatePickerTextForeground" ResourceKey="TafsInk" />
-            </CalendarDatePicker.Resources>
-          </CalendarDatePicker>
+          <!-- The date, on a raised pill, as the iPad's compact date picker, and the month to choose a day from: both ours, so their
+               digits are Western in every language as every number in the app (Windows' picker and CalendarView write Arabic's own,
+               and WinUI's CalendarView has no setting for it). -->
+          <Button x:Name="DatePill" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource TafsBox}"
+                  Background="{ThemeResource TafsRaised}" Foreground="{ThemeResource TafsInk}" CornerRadius="18" MinHeight="40" Padding="14,0" FontSize="17">
+            <Button.Flyout>
+              <Flyout x:Name="DateFlyout" Placement="BottomEdgeAlignedRight" Opening="OnPillOpening" Closed="OnPillClosed">
+                <StackPanel Spacing="10" Width="300">
+                  <Grid>
+                    <TextBlock x:Name="PillMonth" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource TafsInk}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                      <Button x:Name="PillPrevious" Click="OnNavPrevious" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76B;" FontSize="14" MirroredWhenRightToLeft="True" /></Button>
+                      <Button x:Name="PillNext" Click="OnNavNext" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76C;" FontSize="14" MirroredWhenRightToLeft="True" /></Button>
+                    </StackPanel>
+                  </Grid>
+                  <Grid x:Name="PillMonthGrid" RowSpacing="4" ColumnSpacing="4" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
         </Grid>
 
         <!-- Day / Week / Month: the iPad's segmented control (320 at most on a wide screen). -->

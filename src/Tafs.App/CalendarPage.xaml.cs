@@ -68,14 +68,13 @@ public sealed partial class CalendarPage : Page
         NavTitle.Text = CalendarScreen.Heading(w);
         // The date in the person's language, "November 15, 2026" or "15 novembre 2026": the full month, so juin and juillet never read alike.
         // A template, not a pattern: Windows' formatter for the language decides the order, the particles and the case.
-        Picker.Language = w.Language;
-        // As the iPad's compact DatePicker: the month short ("Nov 15, 2026"), in the language's own order.
-        Picker.DateFormat = "day month.abbreviated year.full";
         AutomationProperties.SetName(Modes, w.Get("calendar.view_picker"));
-        AutomationProperties.SetName(Picker, w.Get("calendar.date_picker"));
-        AutomationProperties.SetHelpText(Picker, w.Get("calendar.choose_date"));
+        AutomationProperties.SetName(DatePill, w.Get("calendar.date_picker"));
+        AutomationProperties.SetHelpText(DatePill, w.Get("calendar.choose_date"));
         AutomationProperties.SetName(NavPrevious, w.Get("calendar.previous_month"));
         AutomationProperties.SetName(NavNext, w.Get("calendar.next_month"));
+        AutomationProperties.SetName(PillPrevious, w.Get("calendar.previous_month"));
+        AutomationProperties.SetName(PillNext, w.Get("calendar.next_month"));
         TryAgain.Content = w.Get("common.try_again");
         Show();
     }
@@ -122,9 +121,8 @@ public sealed partial class CalendarPage : Page
         var (previous, next) = CalendarScreen.Arrows(w, state.Mode);
         AutomationProperties.SetName(Previous, previous);
         AutomationProperties.SetName(Next, next);
-        Picker.DateChanged -= OnPicked;
-        Picker.Date = new DateTimeOffset(state.Selected.ToDateTime(TimeOnly.MinValue));
-        Picker.DateChanged += OnPicked;
+        DatePill.Content = CalendarScreen.DatePill(w, state.Selected);
+        if (pillOpen) ShowPillMonth(w);
 
         Modes.Children.Clear();
         Modes.ColumnDefinitions.Clear();
@@ -422,7 +420,12 @@ public sealed partial class CalendarPage : Page
                 Style = (Style)Application.Current.Resources["TafsMonth" + (chosen ? "Chosen" : "") + (day == today ? "Today" : chosen ? "" : "Day")],
             };
             AutomationProperties.SetName(cell, count > 0 ? w.Count("calendar.day_scheduled", count, ("day", CalendarScreen.DayHeading(w, day))) : CalendarScreen.DayHeading(w, day));
-            cell.Click += (_, _) => { state = state with { Selected = day }; Show(); };
+            cell.Click += (_, _) =>
+            {
+                state = state with { Selected = day };
+                if (month == PillMonthGrid) DateFlyout.Hide();
+                Show();
+            };
             Grid.SetRow(cell, i / 7 + 1);
             Grid.SetColumn(cell, i % 7);
             month.Children.Add(cell);
@@ -440,27 +443,15 @@ public sealed partial class CalendarPage : Page
     void OnNavPrevious(object sender, RoutedEventArgs e) { state = state with { Selected = state.Selected.AddMonths(-1) }; Show(); }
     void OnNavNext(object sender, RoutedEventArgs e) { state = state with { Selected = state.Selected.AddMonths(1) }; Show(); }
 
-    void OnPicked(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs e)
+    /// <summary>The pill's month, drawn as the wide navigator's: picking a day there closes it.</summary>
+    void ShowPillMonth(Tafs.Core.Words.WordBook w)
     {
-        if (e.NewDate is not { } date) return;
-        state = state with { Selected = DateOnly.FromDateTime(date.Date) };
-        Show();
+        PillMonth.Text = CalendarScreen.Title(w, state with { Mode = CalendarMode.Month });
+        ShowMonth(w, PillMonthGrid, large: false);
     }
 
-    /// <summary>No calendar glyph on the date pill, as the iPad's compact DatePicker shows none.</summary>
-    void OnPickerLoaded(object sender, RoutedEventArgs e)
-    {
-        if (Find((DependencyObject)sender, "CalendarGlyph") is UIElement glyph) glyph.Visibility = Visibility.Collapsed;
-    }
+    bool pillOpen;
 
-    static DependencyObject? Find(DependencyObject root, string name)
-    {
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is FrameworkElement { Name: var n } && n == name) return child;
-            if (Find(child, name) is { } found) return found;
-        }
-        return null;
-    }
+    void OnPillOpening(object? sender, object e) { pillOpen = true; ShowPillMonth(App.Words); }
+    void OnPillClosed(object? sender, object e) => pillOpen = false;
 }

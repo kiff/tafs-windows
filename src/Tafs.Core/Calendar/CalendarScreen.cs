@@ -13,7 +13,7 @@ public enum CalendarLayout { Compact, Wide }
 public sealed record CalendarState(CalendarMode Mode, DateOnly Selected);
 
 /// <summary>The iPad's calendar (CalendarView, CalendarMath): Gregorian days, weeks from Monday.</summary>
-public static class CalendarScreen
+public static partial class CalendarScreen
 {
     public static CalendarState Opening(DateOnly today) => new(CalendarMode.Week, today);
 
@@ -99,6 +99,41 @@ public static class CalendarScreen
     public static string DayHeading(WordBook w, DateOnly day) =>
         w.Get("calendar.day_heading", ("weekday", WeekdayName(w, day)), ("day", day.Day.ToString(CultureInfo.InvariantCulture)), ("month", MonthName(w, day.Month)));
 
+
+    /// <summary>
+    /// The date on the calendar's date pill, as the iPad's compact DatePicker: day, short month and year in the language's own
+    /// order ("Nov 15, 2026", "15 nov. 2026", "2026年11月15日"), its digits Western as every number in the app. Windows' own
+    /// picker writes Arabic's digits (U+0661…) beside a calendar that shows 15, so the pill is drawn from this.
+    /// </summary>
+    public static string DatePill(WordBook w, DateOnly day)
+    {
+        var culture = Locale.Culture(w.Language);
+        // The calendar's own days are Gregorian, so the pill's year is too (Thai's own calendar would write 2569 above a 2026 grid).
+        if (culture.DateTimeFormat.Calendar is not GregorianCalendar)
+        {
+            culture = (CultureInfo)culture.Clone();
+            culture.DateTimeFormat.Calendar = culture.OptionalCalendars.OfType<GregorianCalendar>().FirstOrDefault() ?? new GregorianCalendar();
+        }
+        return day.ToString(DatePillPattern(culture), culture);
+    }
+
+    /// <summary>
+    /// The language's long date with its weekday taken out, with what's written beside it ("dddd, ", Thai's "ddddที่ ", Mongolian's
+    /// ", dddd 'гараг'"), its era taken out (Thai's "g", CE), and its month short.
+    /// </summary>
+    public static string DatePillPattern(CultureInfo culture)
+    {
+        var pattern = Weekday().Replace(culture.DateTimeFormat.LongDatePattern, "");
+        return Era().Replace(pattern, "").Replace("MMMM", "MMM").Trim();
+    }
+
+    // The weekday first, with everything up to the next date part; or later, with the separators before it and anything after.
+    // A day's own suffix before a closing weekday stays ("d日dddd", "d일 dddd").
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*dddd[^dMy]*|[\s,\u060C\u3001]*dddd[^dMy]*")]
+    private static partial System.Text.RegularExpressions.Regex Weekday();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+g+(?=\s)")]
+    private static partial System.Text.RegularExpressions.Regex Era();
 
     /// <summary>The hour the hours open at: 08:00, as the iPad's with nothing scheduled earlier.</summary>
     public const int FirstHour = 8;
