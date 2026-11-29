@@ -47,6 +47,13 @@ static class AppSignInFlow
         }
     }
 
+    /// <summary>
+    /// Open the browser again: the same attempt's page, when the first open went where the person can't see it (a browser
+    /// that asks which profile first, behind tafs). False with no attempt waiting, or when Windows couldn't open it.
+    /// </summary>
+    public static async Task<bool> OpenAgainAsync(string language) =>
+        waiting is { } w && await Windows.System.Launcher.LaunchUriAsync(w.Attempt.AuthorizeLink(language));
+
     /// <summary>The welcome is gone, or the person started over: the attempt's link back is never used.</summary>
     public static void Forget()
     {

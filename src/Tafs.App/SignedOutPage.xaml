@@ -76,11 +76,30 @@
                      Foreground="{ThemeResource TafsInk}" AutomationProperties.HeadingLevel="Level1" />
           <Button x:Name="Continue" Click="OnContinue" Style="{StaticResource GatePill}" IsEnabled="False"
                   AutomationProperties.AutomationId="onboarding.continue">
+            <Button.Resources>
+              <!-- Disabled until the tick (and while KIFF's page is open): still the pill, amber at 45% with its words in white,
+                   never WinUI's pale default, which on this ground read as no button at all. -->
+              <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#B35500" Opacity="0.45" />
+              <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="White" />
+              <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+            </Button.Resources>
             <Grid>
               <TextBlock x:Name="ContinueWords" />
               <ProgressRing x:Name="ContinueBusy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" Foreground="White" />
             </Grid>
           </Button>
+          <!-- Continue tapped: KIFF's page is in the browser, which may first ask which profile, behind tafs. Said, with a way to
+               open it again or stop, never a bare spinner on a greyed pill. -->
+          <StackPanel x:Name="Waiting" Visibility="Collapsed" Spacing="12" HorizontalAlignment="Center" MaxWidth="360">
+            <TextBlock x:Name="WaitingWords" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource TafsInk}"
+                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="onboarding.waiting" />
+            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+              <Button x:Name="OpenAgain" Click="OnOpenAgain" Style="{StaticResource TafsOutlineButton}"
+                      AutomationProperties.AutomationId="onboarding.open_again" />
+              <Button x:Name="CancelWait" Click="OnCancelWait" Style="{StaticResource TafsOutlineButton}"
+                      AutomationProperties.AutomationId="onboarding.cancel" />
+            </StackPanel>
+          </StackPanel>
           <!-- Try it with sample data, as the iPad's welcome: tafs with the sample's tafs, calls and Record, signed in as no one. -->
           <Button x:Name="TrySample" Click="OnTrySample" Style="{StaticResource TafsOutlineButton}" HorizontalAlignment="Center"
                   AutomationProperties.AutomationId="onboarding.sample" />
@@ -116,7 +135,15 @@
           <TextBlock x:Name="PhoneHeading" FontSize="40" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center"
                      Foreground="{ThemeResource TafsInk}" AutomationProperties.HeadingLevel="Level1" />
           <!-- Windows only: the code waits for this tap, and Windows Hello asks then, never on its own. -->
-          <Button x:Name="ShowCode" Click="OnShowCode" Style="{StaticResource GatePill}" IsEnabled="False" AutomationProperties.AutomationId="onboarding.withPhone" />
+          <Button x:Name="ShowCode" Click="OnShowCode" Style="{StaticResource GatePill}" IsEnabled="False" AutomationProperties.AutomationId="onboarding.withPhone">
+            <Button.Resources>
+                <!-- Disabled until the tick (and while KIFF's page is open): still the pill, amber at 45% with its words in white,
+                     never WinUI's pale default, which on this ground read as no button at all. -->
+                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#B35500" Opacity="0.45" />
+                <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="White" />
+                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="Transparent" />
+              </Button.Resources>
+          </Button>
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
             <FontIcon Glyph="&#xE8B3;" FontSize="18" Foreground="{ThemeResource TafsSoft}" />
             <TextBlock x:Name="ScanLine" FontSize="18" Foreground="{ThemeResource TafsSoft}" />
