@@ -61,12 +61,12 @@ static class AppSignInFlow
         kept = null;
     }
 
-    /// <summary>
-    /// A link Windows handed tafs. Only this attempt's is taken, once; any other is dropped, not even read as a refusal.
-    /// </summary>
     /// <summary>Whether <paramref name="link"/> is the waiting attempt's way back (the same check <see cref="Link"/> makes), read without taking it.</summary>
     public static bool Takes(string link) => waiting is { } w && w.Attempt.Answer(link) is not null;
 
+    /// <summary>
+    /// A link Windows handed tafs. Only this attempt's is taken, once; any other is dropped, not even read as a refusal.
+    /// </summary>
     public static async void Link(string link)
     {
         if (waiting is not { } w || w.Attempt.Answer(link) is not { } back) return;
