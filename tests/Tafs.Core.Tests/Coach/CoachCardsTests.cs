@@ -326,6 +326,13 @@ public class CoachCardsTests
     [InlineData("abcdef_x", "abcdef x")]
     [InlineData("k3f9a2_", "k3f9a2")]
     [InlineData("___", "___")]
+    // planque's browser tools lose their grant's mark (the owner's Arabic review: "browse open wyyq"); bare, or another
+    // tool's last word of four, stays.
+    [InlineData("browse_open_wyyq", "browse open")]
+    [InlineData("browse_hand_result_k3f9", "browse hand result")]
+    [InlineData("browse_checkout_kpzl", "browse checkout")]
+    [InlineData("browse_read", "browse read")]
+    [InlineData("list_user_data", "list user data")]
     public void A_tool_reads_in_words(string tool, string words) => Assert.Equal(words, CoachChat.ToolWords(tool));
 
     /// <summary>A hand-over set up but not listed asks for Home once; listed, failed, an improvement or still setting up, never.</summary>

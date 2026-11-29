@@ -178,11 +178,17 @@ public class TafCardTests
     }
 
     [Fact]
-    public void A_window_it_doesnt_know_reads_as_sent_and_tafs_cloud_s_words_come_first()
+    public void A_window_it_knows_is_in_the_app_s_words_and_one_it_doesnt_in_tafs_cloud_s()
     {
         Assert.Equal(new CardWindow("fortnight", "fortnight", "fortnight"), CardWindow.Of(En, "fortnight"));
+        Assert.Equal("this sprint", CardWindow.Of(En, "sprint", now: "this sprint").Current);
         Assert.Equal("in any hour", CardWindow.Of(En, "rolling_1h").SumLabel(En));
-        Assert.Equal("this sprint", CardWindow.Of(En, "rolling_1h", now: "this sprint").Current);
+        // tafs cloud has no Arabic, so it sends English: KIFF's own windows stay in the person's language.
+        var ar = WordBook.Load(SharedFiles.Strings, "ar");
+        var day = CardWindow.Of(ar, "calendar_day", each: "a day", now: "today");
+        Assert.Equal(ar.Get("card.window.today"), day.Current);
+        Assert.Equal(ar.Get("card.window.a_day"), day.Label);
+        Assert.DoesNotContain("today", day.Current);
     }
 
     /// <summary>The reference set's taf-card.png: Support replies' one live Card, named for its helpdesk, its replies counted.</summary>

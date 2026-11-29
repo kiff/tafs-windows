@@ -24,8 +24,8 @@
           <Grid>
             <TextBlock x:Name="NavMonth" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{ThemeResource TafsInk}" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-              <Button x:Name="NavPrevious" Click="OnNavPrevious" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76B;" FontSize="14" /></Button>
-              <Button x:Name="NavNext" Click="OnNavNext" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76C;" FontSize="14" /></Button>
+              <Button x:Name="NavPrevious" Click="OnNavPrevious" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76B;" FontSize="14" MirroredWhenRightToLeft="True" /></Button>
+              <Button x:Name="NavNext" Click="OnNavNext" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76C;" FontSize="14" MirroredWhenRightToLeft="True" /></Button>
             </StackPanel>
           </Grid>
           <Grid x:Name="NavMonthGrid" RowSpacing="4" ColumnSpacing="4" />
@@ -44,8 +44,8 @@
           </Grid.ColumnDefinitions>
           <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <Button x:Name="TodayPill" Click="OnToday" />
-            <Button x:Name="Previous" Click="OnPrevious" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76B;" FontSize="16" /></Button>
-            <Button x:Name="Next" Click="OnNext" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76C;" FontSize="16" /></Button>
+            <Button x:Name="Previous" Click="OnPrevious" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76B;" FontSize="16" MirroredWhenRightToLeft="True" /></Button>
+            <Button x:Name="Next" Click="OnNext" Style="{StaticResource TafsArrow}"><FontIcon Glyph="&#xE76C;" FontSize="16" MirroredWhenRightToLeft="True" /></Button>
           </StackPanel>
           <!-- The date, on a raised pill, as the iPad's date picker. -->
           <CalendarDatePicker x:Name="Picker" Grid.Column="1" HorizontalAlignment="Right" DateChanged="OnPicked" FirstDayOfWeek="Monday"
