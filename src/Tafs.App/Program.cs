@@ -37,6 +37,8 @@ public static partial class Program
         var running = AppInstance.FindOrRegisterForKey("tafs");
         if (running.IsCurrent) return false;
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
+        // This start has the front (the browser just opened it): the running tafs may take it, to show the sign-in's end.
+        Foreground.AllowFor(running.ProcessId);
         var done = CreateEvent(IntPtr.Zero, true, false, null);
         _ = Task.Run(() =>
         {

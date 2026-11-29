@@ -179,6 +179,8 @@ public partial class App : Application
         me.Activated += (_, activation) => window?.DispatcherQueue.TryEnqueue(() =>
         {
             window.Activate();
+            // In front of the browser, restored if minimised: the sign-in (or a door's link) ends here, in tafs.
+            Foreground.Bring(WindowHandle);
             Returned(activation);
         });
         Returned(me.GetActivatedEventArgs());
