@@ -1700,7 +1700,7 @@ public sealed partial class TafPage : Page
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var hand = new FontIcon { Glyph = ((char)0xE7E8).ToString(), FontSize = 16 };
         hand.Foreground = ChatViews.Themed("TafsNo");
-        var caret = new FontIcon { Glyph = ((char)0xE76C).ToString(), FontSize = 12 };
+        var caret = new FontIcon { Glyph = ((char)0xE76C).ToString(), FontSize = 12, MirroredWhenRightToLeft = true };
         Grid.SetColumn(words, 1);
         Grid.SetColumn(caret, 2);
         row.Children.Add(hand);

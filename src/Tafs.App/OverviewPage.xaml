@@ -55,7 +55,7 @@
             <Ellipse Width="8" Height="8" Fill="{StaticResource TafsAmber}" VerticalAlignment="Center" />
             <TextBlock x:Name="RestWords" Grid.Column="1" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                        Foreground="{ThemeResource TafsInk}" />
-            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TafsSoft}" />
+            <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="12" VerticalAlignment="Center" Foreground="{ThemeResource TafsSoft}" MirroredWhenRightToLeft="True" />
           </Grid>
         </Button>
       </StackPanel>

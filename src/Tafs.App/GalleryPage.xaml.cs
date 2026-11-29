@@ -142,7 +142,7 @@ public sealed partial class GalleryPage : Page
         row.Children.Add(art);
         Grid.SetColumn(lines, 1);
         row.Children.Add(lines);
-        var chevron = new FontIcon { Glyph = "\uE76C", FontSize = 13, Foreground = Look("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
+        var chevron = new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 13, Foreground = Look("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(chevron, 2);
         row.Children.Add(chevron);
         var b = new Button

@@ -54,7 +54,7 @@
                 <FontIcon x:Name="FullIcon" Glyph="&#xE740;" FontSize="15" Foreground="{ThemeResource TafsCoach}" />
               </Button>
               <Button x:Name="Back" Click="OnBack" Style="{StaticResource TafsArrow}" Width="40">
-                <FontIcon Glyph="&#xE76B;" FontSize="16" Foreground="{ThemeResource TafsCoach}" />
+                <FontIcon Glyph="&#xE76B;" FontSize="16" Foreground="{ThemeResource TafsCoach}" MirroredWhenRightToLeft="True" />
               </Button>
             </StackPanel>
           </Border>
