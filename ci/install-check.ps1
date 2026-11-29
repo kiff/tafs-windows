@@ -36,6 +36,18 @@ New-Item "$stale\Application" -Force | Out-Null
 Set-ItemProperty "$stale\Application" -Name ApplicationName -Value 'tafs'
 New-Item "$stale\shell\open\command" -Force | Out-Null
 Set-ItemProperty "$stale\shell\open\command" -Name '(default)' -Value ('"{0}\tafs\0.0.0.0\Tafs.App.exe" "----ms-protocol:%1"' -f $env:ProgramFiles)
+# Two neighbours the setup must leave alone: another app's class that runs a gone Tafs.App.exe, and a class named tafs
+# that runs a gone exe that isn't Tafs.App.exe. Only a class that is both tafs's and runs a gone Tafs.App.exe is taken.
+$neighbours = @(
+  @{ Key = 'HKCU:\Software\Classes\App.othercheck0000.Protocol'; Name = 'other'; Exe = "$env:ProgramFiles\tafs\0.0.0.0\Tafs.App.exe" },
+  @{ Key = 'HKCU:\Software\Classes\App.othercheck0001.Protocol'; Name = 'tafs'; Exe = "$env:ProgramFiles\other\0.0.0.0\Other.exe" }
+)
+foreach ($n in $neighbours) {
+  New-Item "$($n.Key)\Application" -Force | Out-Null
+  Set-ItemProperty "$($n.Key)\Application" -Name ApplicationName -Value $n.Name
+  New-Item "$($n.Key)\shell\open\command" -Force | Out-Null
+  Set-ItemProperty "$($n.Key)\shell\open\command" -Name '(default)' -Value ('"{0}" "----ms-protocol:%1"' -f $n.Exe)
+}
 $choice = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\dev.kiff.tafs\UserChoiceLatest\ProgId'
 $seededChoice = $true
 try { New-Item $choice -Force -ErrorAction Stop | Out-Null; Set-ItemProperty $choice -Name ProgId -Value 'App.tafscheck0000.Protocol' -ErrorAction Stop }
@@ -50,6 +62,11 @@ if ($found.Count -ne 1) { $found | ForEach-Object { Write-Host "found: $($_.Full
 if (Test-Path $stale) { throw "the setup left a link registration whose exe is gone ($stale)" }
 if ($seededChoice -and (Test-Path (Split-Path $choice))) { throw "the setup left a saved choice of a gone registration" }
 Write-Host 'the gone install''s link registration and its saved choice were taken back'
+foreach ($n in $neighbours) {
+  if (-not (Test-Path $n.Key)) { throw "the setup removed a class it must leave alone ($($n.Key))" }
+  Remove-Item $n.Key -Recurse -Force
+}
+Write-Host 'another app''s class, and a tafs class running another exe, were left alone'
 
 $app = $found[0].FullName
 $dir = Split-Path $app
