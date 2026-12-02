@@ -6,7 +6,7 @@ using Tafs.Core.Tests.Strings;
 
 namespace Tafs.Core.Tests.Taf;
 
-[Part("connections")]
+[Part("record")]
 public class BrowserWaysTests
 {
     static Browsing? Read(string browsing) => BrowserWays.Read(JsonDocument.Parse("{\"browsing\":" + browsing + "}").RootElement);
