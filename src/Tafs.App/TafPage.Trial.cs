@@ -11,10 +11,11 @@ namespace Tafs.App;
 /// <summary>
 /// Trying a version, for whoever manages a tafs cloud taf on a PC whose passkey signs (the iPad's <c>VersionsPanel</c> and
 /// <c>TrialStartSheet</c>): the taf's open trial read, the trial Card of a version read before Windows Hello, Start trying,
-/// and the trial's chat opened.
+/// and the trial's chat opened. A version with no Card of its own to try (tafs cloud's answer) starts with none, and no Windows
+/// Hello (<paramref name="StartCardless"/>).
 /// </summary>
-public sealed record TafTrying(Func<Task<(OpenTrial? Open, string? Why)>> Load, Func<int, Task<(AgentDraft? Draft, string? Why)>> Card,
-    Func<int, AgentDraft, Task<TrialStart>> Start, Action<OpenTrial> Open);
+public sealed record TafTrying(Func<Task<(OpenTrial? Open, string? Why)>> Load, Func<int, Task<TrialCard>> Card,
+    Func<int, AgentDraft, Task<TrialStart>> Start, Action<OpenTrial> Open, Func<int, Task<TrialStart>> StartCardless);
 
 /// <summary>
 /// A trial open on a taf's page (the iPad's <c>TrialScreen</c>): the version's own chat under a bar that says it isn't live,
@@ -85,6 +86,8 @@ public sealed partial class TafPage
         var mine = opening;
         var n = v.N.ToString(CultureInfo.InvariantCulture);
         AgentDraft? draft = null;
+        // Tried with no Card of its own (tafs cloud's answer): its lines are tafs cloud's, never the app's about a trial Card.
+        IReadOnlyList<string>? cardless = null;
         string? why = null;
         var loaded = false;
         var body = new StackPanel { Spacing = 10 };
@@ -103,7 +106,7 @@ public sealed partial class TafPage
             head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             body.Children.Add(head);
             body.Children.Add(new TextBlock { Text = w.Get("version.while_trying"), Style = Look("TafsEyebrow") });
-            foreach (var line in new[]
+            foreach (var line in cardless ?? new[]
             {
                 w.Get("version.while_you_try.chat", ("n", n)), w.Get("version.while_you_try.live_keeps_working"),
                 w.Get("version.while_you_try.counts_from_zero"), w.Get("version.while_you_try.ends"),
@@ -114,28 +117,34 @@ public sealed partial class TafPage
                 // As the iPad's try sheet: its Cards as DraftCardsView draws them.
                 body.Children.Add(DraftCards(shown, w));
             }
-            else if (loaded && why is null) body.Children.Add(Words(w.Get("version.trial_card_unreadable"), 13, "TafsNoText"));
+            else if (loaded && why is null && cardless is null) body.Children.Add(Words(w.Get("version.trial_card_unreadable"), 13, "TafsNoText"));
             else if (!loaded) body.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left });
             if (why is not null) body.Children.Add(Words(why, 13, "TafsNoText"));
             dialog.PrimaryButtonText = w.Get(trialBusy ? "common.starting" : "version.start_trying");
-            dialog.IsPrimaryButtonEnabled = draft?.Cards is not null && !trialBusy;
+            dialog.IsPrimaryButtonEnabled = (draft?.Cards is not null || cardless is not null) && !trialBusy;
         }
         dialog.PrimaryButtonClick += async (_, args) =>
         {
             // The sheet stays while it starts; started, it closes and the chat opens.
             args.Cancel = true;
-            if (trialBusy || draft is not { } read) return;
+            if (trialBusy || (draft is null && cardless is null)) return;
             var deferral = args.GetDeferral();
             trialBusy = true;
             why = null;
             Draw();
             try
             {
-                // Exactly the draft read, by its id and version: never drafted again.
-                // Windows Hello names the act: "Try version {n} of {taf}, with its own Card".
-                using var named = HelloAct.Naming(App.Words.Get("version.trial.prompt",
-                    ("n", v.N.ToString(Tafs.Core.Words.Locale.Culture(App.Words.Language))), ("taf", opening?.Head.Name ?? "")));
-                var started = await trying.Start(v.N, read);
+                TrialStart started;
+                // No Card of its own: nothing to confirm in KIFF, so no Windows Hello.
+                if (draft is not { } read) started = await trying.StartCardless(v.N);
+                else
+                {
+                    // Exactly the draft read, by its id and version: never drafted again.
+                    // Windows Hello names the act: "Try version {n} of {taf}, with its own Card".
+                    using var named = HelloAct.Naming(App.Words.Get("version.trial.prompt",
+                        ("n", v.N.ToString(Tafs.Core.Words.Locale.Culture(App.Words.Language))), ("taf", opening?.Head.Name ?? "")));
+                    started = await trying.Start(v.N, read);
+                }
                 if (opening != mine) { dialog.Hide(); return; }
                 if (started.Open is { } open)
                 {
@@ -157,7 +166,8 @@ public sealed partial class TafPage
         };
         Draw();
         var shownTask = dialog.ShowAsync();
-        (draft, why) = await trying.Card(v.N);
+        var card = await trying.Card(v.N);
+        (draft, cardless, why) = (card.Draft, card.Cardless, card.Why);
         loaded = true;
         Draw();
         await shownTask;
@@ -188,7 +198,9 @@ public sealed partial class TafPage
             var ask = new ContentDialog
             {
                 XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = w.Get("version.go_back_title"),
-                Content = new TextBlock { Text = w.Get("version.go_back_body", ("version", n), ("taf", trial.Taf)), TextWrapping = TextWrapping.Wrap },
+                // With no Card of its own, tafs cloud's lines for the trial: there's no trial Card to stop.
+                Content = new TextBlock { Text = trial.Open.Cardless && trial.Open.Lines is { Count: > 0 } lines ? string.Join("\n", lines)
+                    : w.Get("version.go_back_body", ("version", n), ("taf", trial.Taf)), TextWrapping = TextWrapping.Wrap },
                 PrimaryButtonText = w.Get("version.go_back"), CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Close,
             };
             if (await ask.ShowAsync() == ContentDialogResult.Primary) await EndTrialAsync(trial, trial.GoBack);
@@ -211,10 +223,13 @@ public sealed partial class TafPage
         var w = App.Words;
         var mine = opening;
         var n = trial.Open.N.ToString(CultureInfo.InvariantCulture);
-        var (draft, why) = changed is not null ? (changed, null) : await trial.Card();
+        var cardless = trial.Open.Cardless;
+        var (draft, why) = changed is not null || cardless ? (changed, null) : await trial.Card();
         if (opening != mine) return;
         var body = new StackPanel { Spacing = 10 };
-        body.Children.Add(Words(w.Get("version.install_body", ("version", n)), 14, "TafsInkText"));
+        // With no Card of its own, tafs cloud's lines for the trial, never the app's "with its Card".
+        if (cardless && trial.Open.Lines is { Count: > 0 } lines) foreach (var line in lines) body.Children.Add(Words(line, 14, "TafsInkText"));
+        else body.Children.Add(Words(w.Get("version.install_body", ("version", n)), 14, "TafsInkText"));
         if (draft is { Confirmed: false, Cards: not null })
         {
             body.Children.Add(new TextBlock { Text = w.Get("card.its_card"), Style = Look("TafsEyebrow") });
@@ -226,14 +241,14 @@ public sealed partial class TafPage
             }
         }
         if (changed is not null) body.Children.Add(Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
-        if (draft is null) body.Children.Add(Words(why ?? w.Get("version.trial_card_unreadable"), 13, "TafsNoText"));
+        if (draft is null && !cardless) body.Children.Add(Words(why ?? w.Get("version.trial_card_unreadable"), 13, "TafsNoText"));
         var ask = new ContentDialog
         {
             XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = w.Get("version.install_title", ("version", n)),
             Content = new ScrollViewer { Content = body, MaxHeight = 480 },
             PrimaryButtonText = w.Get("version.install_with", ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)),
             CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Close,
-            IsPrimaryButtonEnabled = draft is { Confirmed: true } or { Cards: not null },
+            IsPrimaryButtonEnabled = cardless || draft is { Confirmed: true } or { Cards: not null },
         };
         ApprovalGate.Notice(ask);
         if (await ask.ShowAsync() != ContentDialogResult.Primary || opening != mine) return;

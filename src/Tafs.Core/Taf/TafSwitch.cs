@@ -38,10 +38,10 @@ public sealed record StoppedRun(string Run, string Session);
 public sealed record SwitchResult(bool Live, AgentDraft? Changed = null, bool Stale = false, string? Why = null);
 
 /// <summary>
-/// The calls a version switch makes: a trial's (tafs cloud, KIFF's draft, the passkey's confirm) and Windows Hello for the
-/// owner's presence, when a version changes no Card and nothing is signed.
+/// The calls a version switch makes: a trial's (tafs cloud, KIFF's draft, the passkey's confirm, and tafs cloud's signed
+/// <c>…/live</c> when a version changes no Card).
 /// </summary>
-public sealed record SwitchCalls(TrialCalls Calls, Func<string, Task<StepConfirmed>> Presence);
+public sealed record SwitchCalls(TrialCalls Calls);
 
 /// <summary>
 /// Install this version, forward or back (the iPad's <c>prepareSwitch</c> and <c>useVersion</c>): tafs
@@ -129,7 +129,8 @@ public static class TafSwitch
     /// <item>With a Card: the draft read is the one shown (<paramref name="shown"/>, the same id and version), else it's shown
     /// again and the switch dropped; one Windows Hello, this PC's passkey, confirms it in KIFF unless KIFF has it already; KIFF saying a Card moved on
     /// since it was drafted is "Draft its Card again".</item>
-    /// <item>Without: Windows Hello for the owner's presence, nothing signed.</item>
+    /// <item>Without: the install is this PC's signed act (docs/api.md, <c>…/live</c>), as a removal is: one Windows Hello, the
+    /// passkey asserting over this <c>POST …/live</c> and its exact body, and tafs cloud has KIFF check it.</item>
     /// </list>
     /// Then the version goes live. Windows Hello closed drops the switch, and the taf runs as it was.
     /// </summary>
@@ -183,15 +184,24 @@ public static class TafSwitch
                     return new(false, Why: w.Get("version.install_unconfirmed", ("n", N(n)), ("why", CoachStart.KiffRefused(w, status, answer))));
             }
         }
-        else
+        CloudRead live;
+        if (sw.Draft is null)
         {
-            // No Card changes: Windows Hello is the owner's presence, never a record.
-            var here = await switching.Presence(w.Get("version.prompt.use", ("n", N(n)), ("taf", name)));
+            // No Card changes: the install is signed over the request itself, never a presence alone.
+            var (path, body) = (LivePath(taf, n), TafTrials.EmptyBody);
+            (string Header, string Value) signature;
+            try { signature = await calls.SignConfirm(path, body); }
+            catch (OperationCanceledException) { return await Dropped(none); }
+            catch (Exception e) when (e is PasskeyRefusedException or InvalidDataException or System.Runtime.InteropServices.COMException
+                or System.Security.Cryptography.CryptographicException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                return calls.Current() ? await Dropped(new(false, Why: w.Get("version.not_live", ("n", N(n)),
+                    ("why", e is PasskeyRefusedException ? e.Message : calls.Why(e))))) : none;
+            }
             if (!calls.Current()) return none;
-            if (here != StepConfirmed.Yes) return await Dropped(none);
+            live = await calls.CloudSigned(path, body, signature);
         }
-
-        var live = await calls.Cloud(HttpMethod.Post, LivePath(taf, n), null);
+        else live = await calls.Cloud(HttpMethod.Post, LivePath(taf, n), null);
         if (!calls.Current()) return none;
         if (live.Answer is not null) return new(true);
         var notLive = live.Why ?? w.Get("error.offline");

@@ -22,7 +22,6 @@ public class TafSwitchTests
         public string Draft { get; set; } = """{"id":"d_3","agent_id":"rae-k3f9","status":"draft","version":"v7"}""";
         public (int, string) Confirmed { get; set; } = (200, """{"id":"d_3","agent_id":"rae-k3f9","status":"confirmed","version":"v7"}""");
         public Exception? SignFails { get; set; }
-        public StepConfirmed Here { get; set; } = StepConfirmed.Yes;
 
         public SwitchCalls Make() => new(new TrialCalls(
             (method, path, body) =>
@@ -37,8 +36,12 @@ public class TafSwitchTests
                 return SignFails is { } e ? Task.FromException<(string, string)>(e) : Task.FromResult(("KIFF-Passkey-Assertion", "a"));
             },
             (path, body, signature) => { Said.Add("KIFF POST " + path); return Task.FromResult(Confirmed); },
-            path => Task.FromResult((200, "{}")), () => true, e => e.Message),
-            prompt => { Said.Add("hello " + prompt); return Task.FromResult(Here); });
+            path => Task.FromResult((200, "{}")), () => true, e => e.Message,
+            (path, body, signature) =>
+            {
+                Said.Add($"POST {path} {Encoding.UTF8.GetString(body)} {signature.Header}");
+                return Task.FromResult(Cloud.TryGetValue($"POST {path}", out var a) ? a : Answer("""{"ok": true}"""));
+            }));
     }
 
     /// <summary>The Card the owner read: d_3 at v7.</summary>
@@ -62,17 +65,35 @@ public class TafSwitchTests
     }
 
     [Fact]
-    public async Task A_version_with_no_Card_asks_Windows_Hello_only()
+    public async Task A_version_with_no_Card_is_installed_signed_over_the_request_itself()
     {
         var calls = new Calls();
         calls.Cloud["POST /v1/tafs/t1/versions/2/switch"] = Answer("""{"switching": {"n": 2, "at": "2026-11-17T01:00:00Z"}}""");
         Assert.True((await TafSwitch.InstallAsync(En, "t1", "Rae", 2, null, calls.Make())).Live);
-        Assert.Equal(["POST /v1/tafs/t1/versions/2/switch", "hello Use version 2 of Rae", "POST /v1/tafs/t1/versions/2/live"], calls.Said);
+        // The passkey asserts over POST …/live and its exact body, and that body is what's sent, with the assertion.
+        Assert.Equal(["POST /v1/tafs/t1/versions/2/switch", "sign /v1/tafs/t1/versions/2/live",
+            "POST /v1/tafs/t1/versions/2/live {} KIFF-Passkey-Assertion"], calls.Said);
 
-        var closed = new Calls { Here = StepConfirmed.Cancelled };
+        // Windows Hello closed: nothing is sent, and the switch it began is dropped.
+        var closed = new Calls { SignFails = new OperationCanceledException() };
         closed.Cloud["POST /v1/tafs/t1/versions/2/switch"] = Answer("""{"switching": {"n": 2, "at": "2026-11-17T01:00:00Z"}}""");
         Assert.Equal(new SwitchResult(false), await TafSwitch.InstallAsync(En, "t1", "Rae", 2, null, closed.Make()));
         Assert.Equal("DELETE /v1/tafs/t1/switching", closed.Said[^1]);
+        Assert.DoesNotContain(closed.Said, s => s.StartsWith("POST /v1/tafs/t1/versions/2/live", StringComparison.Ordinal));
+
+        // The passkey refused: why, the switch dropped, nothing sent.
+        var refused = new Calls { SignFails = new Tafs.Core.Approvals.PasskeyRefusedException("This PC's passkey isn't set up.") };
+        refused.Cloud["POST /v1/tafs/t1/versions/2/switch"] = Answer("""{"switching": {"n": 2, "at": "2026-11-17T01:00:00Z"}}""");
+        var result = await TafSwitch.InstallAsync(En, "t1", "Rae", 2, null, refused.Make());
+        Assert.False(result.Live);
+        Assert.Contains("This PC's passkey isn't set up.", result.Why);
+        Assert.Equal("DELETE /v1/tafs/t1/switching", refused.Said[^1]);
+
+        // tafs cloud refusing the signed install (with TAFS_SIGNED_VERSION on, a request it can't verify) says its words.
+        var unsigned = new Calls();
+        unsigned.Cloud["POST /v1/tafs/t1/versions/2/switch"] = Answer("""{"switching": {"n": 2, "at": "2026-11-17T01:00:00Z"}}""");
+        unsigned.Cloud["POST /v1/tafs/t1/versions/2/live"] = new CloudRead(null, "Confirm it on a device that approves.", 403);
+        Assert.Contains("Confirm it on a device that approves.", (await TafSwitch.InstallAsync(En, "t1", "Rae", 2, null, unsigned.Make())).Why);
     }
 
     [Fact]
