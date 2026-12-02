@@ -14,3 +14,6 @@ artifacts/
 # Trail-Code's local code map (AGENTS.md): built on each machine, never committed.
 .trail/
 **/graft/.cache/
+# `trail build` also writes a graft/ map at the root, an .ignore that re-admits it to search, and a /graft/ line here.
+/graft/
+/.ignore
