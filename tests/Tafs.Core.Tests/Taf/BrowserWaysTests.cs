@@ -116,10 +116,10 @@ public class BrowserWaysTests
     public void Direction_marks_are_taken_out_of_tafs_clouds_words()
     {
         var browsing = Read("""
-            {"way":"chrome","way_words":{"title":"‮Chrome","line":"In your Chrome.⁩"}}
+            {"way":"chrome","way_words":{"title":"\u202EChrome","line":"In your Chrome.\u2069"}}
             """)!;
 
         Assert.Equal(("Chrome", "In your Chrome."), (browsing.Title, browsing.Line));
-        Assert.Null(BrowserWays.Shown("⁦⁩"));
+        Assert.Null(BrowserWays.Shown("\u2066\u2069"));
     }
 }

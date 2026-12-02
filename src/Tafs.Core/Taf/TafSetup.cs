@@ -60,8 +60,8 @@ public sealed class SetupRead
         {
             var page = TafSetup.Read(json);
             // The connections need planque's proof: those already shown stay until the signed answer replaces them.
-            Page = page with { Connections = Page?.Connections ?? [], ConnectionsError = Page?.ConnectionsError, ConnectAgain = Page?.ConnectAgain,
-                Browsing = page.Browsing ?? Page?.Browsing };
+            // How it uses websites is this read's own, as the rest of the page: none when this read has none.
+            Page = page with { Connections = Page?.Connections ?? [], ConnectionsError = Page?.ConnectionsError, ConnectAgain = Page?.ConnectAgain };
             Error = null;
             drawn?.Invoke();
         }

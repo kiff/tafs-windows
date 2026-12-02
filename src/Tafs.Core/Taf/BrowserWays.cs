@@ -33,7 +33,7 @@ public static class BrowserWays
     public static bool Known(string way) => way is "cloud" or "chrome";
 
     /// <summary>The characters that set a text's direction: taken out of tafs cloud's words, so a name can't turn a line around.</summary>
-    static readonly HashSet<char> DirectionMarks = ['‪', '‫', '‬', '‭', '‮', '⁦', '⁧', '⁨', '⁩'];
+    static readonly HashSet<char> DirectionMarks = ['\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069'];
 
     /// <summary>Text as tafs cloud sent it, direction characters taken out; none when it's blank.</summary>
     public static string? Shown(string? s)
