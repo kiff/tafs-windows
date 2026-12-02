@@ -298,7 +298,43 @@ public sealed partial class ConnectAppsPage : Page
         MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0));
         AskCoachPanel.Visibility = Seen(list?.ByKey == true);
         MorePanel.Visibility = Seen(list?.NextCursor is not null);
+        ShowWays(list?.Ways ?? []);
     }
+
+    /// <summary>
+    /// The two ways (the iPad's <c>BrowserWayRow</c>): each with its title, its state on this account when tafs cloud has
+    /// one, its line, and its facts.
+    /// </summary>
+    void ShowWays(IReadOnlyList<Tafs.Core.Taf.BrowserWay> ways)
+    {
+        Ways.Children.Clear();
+        foreach (var way in ways)
+        {
+            var row = new StackPanel { Spacing = 4 };
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            head.Children.Add(Text(way.Title, 15, "TafsInk", semibold: true));
+            if (way.Status is { } status)
+                head.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center,
+                    Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsSoftWash"],
+                    Child = Text(status, 11, "TafsSoft", semibold: true),
+                });
+            row.Children.Add(head);
+            row.Children.Add(Text(way.Line, 13, "TafsSoft"));
+            foreach (var fact in way.Facts) row.Children.Add(Text("· " + fact, 12, "TafsDim"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.way." + way.Way);
+            Ways.Children.Add(row);
+        }
+        WaysPanel.Visibility = Seen(ways.Count > 0);
+    }
+
+    static TextBlock Text(string text, double size, string ink, bool semibold = false) => new()
+    {
+        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap,
+        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[ink],
+        FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+    };
 
     static Visibility Seen(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 

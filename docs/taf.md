@@ -224,6 +224,14 @@ the taf's dial (`GET /v1/tafs/{id}/knob`, read as strictly as the iPad's decoder
     can say which account it went to and which tafs use it now (`connected_again`). The panel gives way to those words with
     a ✓, else to its `done_words` (`ConnectAgain.Done`).
 
+- **How it uses websites** (`browsing`, the iPad's `BrowsingPanel`; `BrowserWays.Read`, `TafPage.BrowsingPanel`), after
+  its connected apps: the way's title and line, Coach's reason (`why`), every word tafs cloud's, direction characters taken
+  out. Only the ways `cloud` and `chrome` are known; any other, or a way without its words, shows nothing.
+  - **The switch** (`switch`): its button, for whoever manages the taf and may use Coach, writes tafs cloud's `ask` in
+    Coach's box on a new conversation. Nothing changes until Coach does it.
+  - **A refused route** (`refused`): tafs cloud's line and the sites, in the switch's place, and no button. A refusal in any
+    shape, even one with no words to draw, means no switch: it fails closed.
+
 **The sample:**
 - `--page taf --sample` opens Refunds, as the reference set does; `--page taf-setup --sample` opens it on Setup.
 - Its Activity is Refunds' own lines of the sample Record: the credit on #2290, the refund of #4471, and its start.

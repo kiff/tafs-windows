@@ -65,6 +65,9 @@ public sealed record ConnectAppsList(IReadOnlyList<ConnectApp> Apps, bool ByKey,
     /// agent is one is a removed taf's. Empty from a tafs cloud without it.
     /// </summary>
     public IReadOnlyList<RemovedTaf> RemovedTafs { get; init; } = [];
+
+    /// <summary>The two ways a taf uses websites, at the account level (<c>ways</c>); empty from a tafs cloud without them.</summary>
+    public IReadOnlyList<Tafs.Core.Taf.BrowserWay> Ways { get; init; } = [];
 }
 
 /// <summary>A live taf whose Card still uses a removed taf's connection, by tafs cloud's name.</summary>
@@ -123,7 +126,11 @@ public static class ConnectAppsScreen
                                 .Select(x => new MisplacedGrant(Text(x, "grant")!, Text(x, "taf") ?? "", Text(x, "name") ?? "")).ToList() : [],
                     });
         var byKey = root.TryGetProperty("by_key", out var k) && k.ValueKind == JsonValueKind.True;
-        return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider")) { RemovedTafs = Removed(root) };
+        return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider"))
+        {
+            RemovedTafs = Removed(root),
+            Ways = Tafs.Core.Taf.BrowserWays.Ways(root),
+        };
     }
 
     /// <summary>tafs cloud's <c>removed_tafs</c>, read leniently: one without its agent is left out, never the list.</summary>

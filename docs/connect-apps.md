@@ -3,6 +3,10 @@
 Connect apps is the iPad's `ConnectAppsView`, at its full width and, in a narrow window, as on a phone. It lists what tafs cloud offers to connect, in its
 order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` only draws it.
 
+- **The two ways a taf can use websites** (`ways`, the iPad's `BrowserWayRow`; `BrowserWays.Ways`,
+  `ConnectAppsPage.ShowWays`), first, as on the iPad: the cloud browser and the person's Chrome, each with tafs cloud's
+  title, its state on this account as a pill when sent, its line and its facts. A way this app doesn't know, or one
+  without its title and line, is left out. The saved sign-ins under them aren't drawn yet.
 - **Yours, then Discover.**
   - Yours holds the person's own apps: connected, signed in, or to sign in again. Discover holds the rest.
   - An app under Yours isn't under Discover in another catalog form (`stripe@3` beside `connector:composio:stripe`).
