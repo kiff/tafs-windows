@@ -441,7 +441,7 @@ public sealed partial class NeedsYouPage : Page
             var lines = new StackPanel { Spacing = 10 };
             if (words.Eyebrow is { } eyebrow)
                 lines.Children.Add(Words(eyebrow, 12, need.Stopped ? "TafsNo" : "TafsAmberText", semibold: true));
-            lines.Children.Add(Words(words.Title, 15, "TafsInkText", semibold: true));
+            lines.Children.Add(Words(words.Title, 15, "TafsInk", semibold: true));
             lines.Children.Add(Words(words.Line, 14, "TafsSoft"));
             // Sign in once this app can open planque's live view: never a button that does nothing.
             if (canSignIn)

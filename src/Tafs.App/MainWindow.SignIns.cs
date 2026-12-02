@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     /// <summary>Why the last Sign in, Later or Skip this run didn't go through, by need.</summary>
     readonly Dictionary<string, string> signInNeedProblem = [];
 
-    /// <summary>The needs being put off now: their buttons are off until tafs cloud answers.</summary>
+    /// <summary>The needs being put off now: their cards stay away until tafs cloud answers.</summary>
     readonly HashSet<string> puttingOff = [];
 
     /// <summary>Home's sign-in needs read again, with each Home read.</summary>
@@ -29,8 +29,10 @@ public sealed partial class MainWindow
     /// <summary>Drawn on Needs you when it shows.</summary>
     void ShowSignInNeeds()
     {
+        // One being put off stays away while tafs cloud answers, even when Home lists it again meanwhile.
         if (Pages.Content is NeedsYouPage page)
-            page.ShowSignInNeeds(signInNeeds, signInNeedProblem, puttingOff, canSignIn: !sample && planqueReady);
+            page.ShowSignInNeeds(signInNeeds.Where(n => !puttingOff.Contains(n.Id)).ToList(), signInNeedProblem, puttingOff,
+                canSignIn: !sample && planqueReady);
     }
 
     /// <summary>
@@ -42,19 +44,25 @@ public sealed partial class MainWindow
         if (cloudSend is not { } send || !puttingOff.Add(need.Id)) return;
         var reading = sessions;
         signInNeedProblem.Remove(need.Id);
-        var shown = signInNeeds;
-        signInNeeds = signInNeeds.Where(n => n.Id != need.Id).ToList();
+        var at = signInNeeds.ToList().FindIndex(n => n.Id == need.Id);
         ShowSignInNeeds();
         var answer = await send(SignInNeeds.PutOffPath(need), "{}"u8.ToArray());
         if (reading != sessions) return;
         puttingOff.Remove(need.Id);
         if (answer.Answer is null)
         {
-            signInNeeds = shown;
+            // Only this card comes back, where it was, into the list as Home last read it: never an older list.
+            if (!signInNeeds.Any(n => n.Id == need.Id))
+            {
+                var list = signInNeeds.ToList();
+                list.Insert(Math.Clamp(at, 0, list.Count), need);
+                signInNeeds = list;
+            }
             signInNeedProblem[need.Id] = answer.Words ?? answer.Why ?? App.Words.Get("error.ours");
             ShowSignInNeeds();
             return;
         }
+        signInNeeds = signInNeeds.Where(n => n.Id != need.Id).ToList();
         ShowSignInNeeds();
         if (cloudRead is { } read) await ReadHomeAsync(read);
     }
