@@ -76,7 +76,7 @@ public class PageLinksTests
     /// </summary>
     [Theory]
     [InlineData("https://shop.example/a\u202Egnp.exe", "https://shop.example/a%E2%80%AEgnp.exe")]
-    [InlineData("https://shop.example/a‏b", "https://shop.example/a%E2%80%8Fb")]
+    [InlineData("https://shop.example/a\u200Fb", "https://shop.example/a%E2%80%8Fb")]
     [InlineData("https://shop.example/a b", "https://shop.example/a%20b")]
     [InlineData("https://shop.example/x", "https://shop.example/%07x")]
     [InlineData("https://shop.example/a%E2%80%AEb", "https://shop.example/a%E2%80%AEb")]
