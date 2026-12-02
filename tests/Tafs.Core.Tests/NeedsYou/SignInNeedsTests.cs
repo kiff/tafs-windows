@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Tafs.Core.NeedsYou;
+using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
 
 namespace Tafs.Core.Tests.NeedsYou;
 
@@ -10,35 +12,66 @@ public class SignInNeedsTests
     static IReadOnlyList<SignInNeed> Read(string signIns) =>
         SignInNeeds.Read(JsonDocument.Parse("{\"sign_ins\":" + signIns + "}").RootElement.Clone());
 
-    // As kiff/tafs' contracts/home-sign-ins.json sends them.
-    const string Home = """
-        [{"kind":"sign_in_stopped","grant":"grt_cloud","site":"shop.example","taf":{"id":"taf-aaaa0000000000000000","name":"Rae"},
-          "run_at":"2026-11-28T06:00:00.000Z",
-          "words":{"eyebrow":"Sign-in · stopped working","title":"Your sign-in at shop.example","line":"Rae's 06:00 run waits for you.",
-                   "sign_in":"Sign in again","skip":"Skip this run","why":"The site asked to sign in again.","why_title":"Why?"}},
-         {"kind":"sign_in_soon","grant":"grt_cloud","site":"portal.example","taf":{"id":"taf-aaaa0000000000000000","name":"Rae"},
-          "needs_you_by":"2026-11-30T06:00:00.000Z",
-          "words":{"eyebrow":"Sign-in · needs you soon","title":"Your sign-in at portal.example","line":"Needs you by Mon 30 Nov",
-                   "sign_in":"Sign in again","later":"Later","why":"The site set your saved sign-in to end on 30 Nov.","why_title":"Why?"}}]
-        """;
+    /// <summary>A contract tafs cloud's tests wrote, at the pin: its <c>answer</c>.</summary>
+    static JsonElement Contract(string name) =>
+        JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract(name))).RootElement.GetProperty("answer").Clone();
+
+    /// <summary>Home's <c>sign_ins</c> as contracts/home-sign-ins.json sends them.</summary>
+    static readonly JsonElement HomeAnswer = Contract("home-sign-ins.json");
+    static readonly string Home = HomeAnswer.GetProperty("sign_ins").GetRawText();
 
     [Fact]
     public void Home_reads_a_stopped_hold_with_Skip_and_a_soon_sign_in_with_Later()
     {
-        var items = Read(Home);
+        var items = SignInNeeds.Read(HomeAnswer);
+        var sent = HomeAnswer.GetProperty("sign_ins").EnumerateArray().ToList();
 
         Assert.Equal(2, items.Count);
         var stopped = items[0];
+        var stoppedWords = sent[0].GetProperty("words");
         Assert.True(stopped.Stopped);
+        Assert.Equal(("sign_in_stopped", "grt_cloud", "shop.example"), (stopped.Kind, stopped.Grant, stopped.Site));
         Assert.Equal(("taf-aaaa0000000000000000", "Rae"), (stopped.TafId, stopped.TafName));
-        Assert.Equal(new SignInNeedWords("Sign-in · stopped working", "Your sign-in at shop.example", "Rae's 06:00 run waits for you.",
-            "Sign in again", "Skip this run", "The site asked to sign in again.", "Why?"), stopped.Words);
+        Assert.Equal(new SignInNeedWords(Text(stoppedWords, "eyebrow"), Text(stoppedWords, "title")!, Text(stoppedWords, "line")!,
+            Text(stoppedWords, "sign_in")!, Text(stoppedWords, "skip")!, Text(stoppedWords, "why"), Text(stoppedWords, "why_title")), stopped.Words);
+        Assert.Equal(("Sign-in · stopped working", "Skip this run", "Why?"), (stopped.Words.Eyebrow, stopped.Words.Other, stopped.Words.WhyTitle));
+
         var soon = items[1];
+        var soonWords = sent[1].GetProperty("words");
         Assert.False(soon.Stopped);
+        Assert.Equal(("sign_in_soon", "grt_cloud", "portal.example"), (soon.Kind, soon.Grant, soon.Site));
         Assert.Equal(("Later", "Needs you by Mon 30 Nov"), (soon.Words.Other, soon.Words.Line));
+        Assert.Equal((Text(soonWords, "title"), Text(soonWords, "why")), (soon.Words.Title, soon.Words.Why));
         // Two items on one connection and taf, different sites: each its own id.
         Assert.NotEqual(stopped.Id, soon.Id);
         Assert.Equal("sign_in_soon|grt_cloud|portal.example|taf-aaaa0000000000000000", soon.Id);
+    }
+
+    static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) ? v.GetString() : null;
+
+    /// <summary>
+    /// Later (needs-you-sign-in-later.json) and Skip this run (held-sign-in-skip.json), each a 200 at the path the app sends
+    /// it to: Later names the very item Home listed, Skip this run the run its stopped sign-in held, and either answer is the
+    /// put-off done, so its card stays gone.
+    /// </summary>
+    [Fact]
+    public void Later_and_Skip_this_run_answer_for_the_items_Home_listed()
+    {
+        var items = SignInNeeds.Read(HomeAnswer);
+        var (stopped, soon) = (items[0], items[1]);
+
+        var later = Contract("needs-you-sign-in-later.json");
+        var hidden = later.GetProperty("later");
+        Assert.Equal((soon.Grant, soon.Site), (hidden.GetProperty("grant").GetString(), hidden.GetProperty("site").GetString()));
+        Assert.Equal(SignInNeeds.LaterPath(hidden.GetProperty("grant").GetString()!, hidden.GetProperty("site").GetString()!), SignInNeeds.PutOffPath(soon));
+        Assert.NotEmpty(hidden.GetProperty("until_check_after").GetString()!);
+        Assert.NotNull(CloudRead.Of(later).Answer);
+
+        var skip = Contract("held-sign-in-skip.json");
+        var held = HomeAnswer.GetProperty("sign_ins")[0].GetProperty("run_at").GetString();
+        Assert.Equal(held, skip.GetProperty("skipped").GetString());
+        Assert.Equal(SignInNeeds.SkipPath(stopped.TafId), SignInNeeds.PutOffPath(stopped));
+        Assert.NotNull(CloudRead.Of(skip).Answer);
     }
 
     [Theory]

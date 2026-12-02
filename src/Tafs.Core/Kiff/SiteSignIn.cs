@@ -35,10 +35,33 @@ public static class SiteSignIn
         && url.Host.Length > 0 && string.Equals(url.Host, origin.Host, StringComparison.OrdinalIgnoreCase)
         && url.Port == origin.Port;
 
-    /// <summary>Whether a view may be opened: on planque's own https origin, under <see cref="ViewPath"/>.</summary>
+    /// <summary>
+    /// Whether a view may be opened: written as an address is (<see cref="Written"/>), on planque's own https origin, under
+    /// <see cref="ViewPath"/>.
+    /// </summary>
     public static bool Opens(Uri view) =>
-        SameHttpsOrigin(view, PlanqueProof.Api) && view.AbsolutePath.StartsWith(ViewPath, StringComparison.Ordinal)
-        && view.AbsolutePath.Length > ViewPath.Length;
+        Written(view.OriginalString) && SameHttpsOrigin(view, PlanqueProof.Api)
+        && view.AbsolutePath.StartsWith(ViewPath, StringComparison.Ordinal) && view.AbsolutePath.Length > ViewPath.Length;
+
+    /// <summary>
+    /// Whether planque wrote the view as an address is written (RFC 3986): only its letters, digits and marks, and each
+    /// <c>%</c> before two hex digits. A space, an angle bracket or any other character an address can't hold means it isn't
+    /// one, as the iPad's <c>URL(string:)</c> reads none from it, so nothing is opened: never a repaired form of it.
+    /// </summary>
+    public static bool Written(string address)
+    {
+        for (var i = 0; i < address.Length; i++)
+        {
+            var c = address[i];
+            if (c == '%')
+            {
+                if (i + 2 >= address.Length || !Uri.IsHexDigit(address[i + 1]) || !Uri.IsHexDigit(address[i + 2])) return false;
+                i += 2;
+            }
+            else if (!(char.IsAsciiLetterOrDigit(c) || "-._~:/?#[]@!$&'()*+,;=".Contains(c))) return false;
+        }
+        return address.Length > 0;
+    }
 
     /// <summary>
     /// Whether the open view may go to <paramref name="uri"/>: a blank page, or planque's own https origin. The site's own
@@ -50,7 +73,7 @@ public static class SiteSignIn
     /// <summary>
     /// planque's answer: the view, or why there's none in the person's words.
     /// <list type="bullet">
-    /// <item>A view off planque's origin, or outside its views, is planque down (the iPad's off-origin answer).</item>
+    /// <item>A view that isn't written as an address, off planque's origin, or outside its views, is planque down (the iPad's off-origin answer).</item>
     /// <item>An answer with no view is the app's own error.</item>
     /// <item>A refusal is planque's <c>words</c> when it sends them, else the plain line by what happened (<see cref="Plain"/>).
     /// planque's <c>error</c> is for the log.</item>

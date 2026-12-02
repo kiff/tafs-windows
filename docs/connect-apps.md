@@ -18,7 +18,8 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
 Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
 - **Asked for fresh each time** as this device: `POST https://planque.kiff.dev/v1/accounts/{tenant}/grants/{grant}/sign-in`
   with `{}`, signed with `Planque-Device-Signature` by the TPM key, which asks no one. KIFF's token never goes to planque.
-- **planque answers** `{view, expires, words}`: a one-time page. A view off planque's https origin, or outside
+- **planque answers** `{view, expires, words}`: a one-time page. A view that isn't written as an address (a space, an
+  angle bracket, a stray `%`: the contract's `<one-time token>` placeholder is one), off planque's https origin, or outside
   `/browser/view/`, isn't opened and reads as planque down. A refusal is planque's `words` when it sends them, else the
   plain line by status (planque's `error` is for the log).
 - **The sheet** covers the window: Close, planque's words, then the page. Close is the only way out; it reads Home and

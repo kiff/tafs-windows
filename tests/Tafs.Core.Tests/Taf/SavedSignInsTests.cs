@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Tafs.Core.Connections;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
 
 namespace Tafs.Core.Tests.Taf;
 
@@ -14,6 +15,69 @@ public class SavedSignInsTests
     static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     static SignInHealth? Health(string json) => BrowserWays.Health(Json(json));
+
+    /// <summary>A contract tafs cloud's tests wrote, at the pin: its <c>answer</c>.</summary>
+    static JsonElement Contract(string name) =>
+        JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract(name))).RootElement.GetProperty("answer").Clone();
+
+    static string Text(JsonElement o, params string[] path) =>
+        path.Aggregate(o, (e, name) => e.GetProperty(name)).GetString()!;
+
+    /// <summary>Connect apps with <c>saved_sign_ins</c> as tafs cloud sends it (connect-apps-saved-sign-ins.json).</summary>
+    [Fact]
+    public void Connect_apps_reads_the_contracts_saved_sign_ins_in_tafs_clouds_words()
+    {
+        var answer = Contract("connect-apps-saved-sign-ins.json");
+        var sent = answer.GetProperty("saved_sign_ins").EnumerateArray().ToList();
+        var list = ConnectAppsScreen.Read(answer.GetRawText());
+
+        Assert.Equal(["portal.example", "shop.example"], list.SavedSignIns.Select(s => s.Site));
+        var (portal, shop) = (list.SavedSignIns[0], list.SavedSignIns[1]);
+        Assert.Equal(("grt_cloud|portal.example", "grt_cloud", "PO"), (portal.Id, portal.Grant, portal.Initials));
+        Assert.Equal(["Rae"], portal.UsedBy);
+        Assert.Equal((SignInTone.Soon, true), (portal.Health!.Tone, portal.Health.AsksToSignIn));
+        Assert.Equal(Text(sent[0], "health", "words", "why"), portal.Health.Why);
+        Assert.Equal(Text(sent[0], "health", "words", "line") + " · " + Text(sent[0], "used_by_words"), portal.StatusLine);
+        Assert.Equal("Needs you by Mon 30 Nov · used by Rae", portal.StatusLine);
+        Assert.Equal(Text(sent[0], "sign_in", "title"), portal.SignIn);
+
+        Assert.Equal(("grt_cloud|shop.example", "stopped", SignInTone.Stopped), (shop.Id, shop.Health!.State, shop.Health.Tone));
+        Assert.Equal("Stopped working at 06:55 · used by Rae", shop.StatusLine);
+        Assert.Equal(Text(sent[1], "health", "words", "why"), shop.Health.Why);
+        // The ways come with them, both of the two this app knows.
+        Assert.Equal(["cloud", "chrome"], list.Ways.Select(w => w.Way));
+    }
+
+    /// <summary>
+    /// A taf's Setup with two browser connections (taf-setup-sign-in-health.json): tafs's browser, each site with its
+    /// sign-in's health, and the owner's Chrome, whose sites carry none. Each connection's Sign in again is read as tafs
+    /// cloud sends it, the Chrome's too.
+    /// </summary>
+    [Fact]
+    public void A_tafs_setup_reads_the_contracts_two_browser_connections()
+    {
+        var answer = Contract("taf-setup-sign-in-health.json");
+        var sent = answer.GetProperty("connections").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        var setup = TafSetup.Read(answer).Connections.ToDictionary(c => c.Id);
+
+        var cloud = setup["grt_cloud"];
+        Assert.Equal(new WayWords(Text(sent["grt_cloud"], "way_words", "title"), Text(sent["grt_cloud"], "way_words", "line")), cloud.WayWords);
+        Assert.Equal(new WayWords("Cloud browser", "Works while your computer is off."), cloud.WayWords);
+        Assert.Equal(["portal.example", "shop.example"], cloud.Sites.Select(s => s.Site));
+        Assert.Equal(new SignInHealth("needs_you_soon", "Needs you by Mon 30 Nov", Text(sent["grt_cloud"].GetProperty("sites")[0], "health", "words", "why")),
+            cloud.Sites[0].Health);
+        Assert.Equal((SignInTone.Stopped, "Stopped working at 06:55"), (cloud.Sites[1].Health!.Tone, cloud.Sites[1].Health!.Line));
+        Assert.Equal(new SiteSignInAction(Text(sent["grt_cloud"], "site_sign_in", "title"), Text(sent["grt_cloud"], "site_sign_in", "words")), cloud.SiteSignIn);
+        Assert.Null(cloud.Unused);
+
+        var chrome = setup["grt_chrome"];
+        Assert.Equal(new WayWords("Chrome extension", "Works in your Chrome, where you're signed in."), chrome.WayWords);
+        Assert.Equal(["portal.example", "shop.example"], chrome.Sites.Select(s => s.Site));
+        Assert.All(chrome.Sites, s => Assert.Null(s.Health));
+        var chromeSignIn = sent["grt_chrome"].TryGetProperty("site_sign_in", out var signIn) && signIn.ValueKind == JsonValueKind.Object
+            ? new SiteSignInAction(Text(signIn, "title"), signIn.TryGetProperty("words", out var words) ? words.GetString() : null) : null;
+        Assert.Equal(chromeSignIn, chrome.SiteSignIn);
+    }
 
     [Fact]
     public void Connect_apps_reads_each_saved_sign_in_on_its_own()
