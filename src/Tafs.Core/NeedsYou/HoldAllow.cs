@@ -318,8 +318,10 @@ public sealed record Terms
 
     /// <param name="ScopeOf">The scope's parameter; none for a grant with no scope.</param>
     /// <param name="Scope">The scope's values, sorted once in <see cref="Terms"/>.</param>
+    /// <param name="Opens">What it opens (K4), each as one term, sorted once in <see cref="Terms"/>: an opening is a term
+    /// (kiff/tafs#2509), so a draft that opens what the Card in force doesn't, or opens it otherwise, isn't what was offered.</param>
     public sealed record Grant(string Action, TermList<Cap> Caps, string? ScopeOf, TermList<string> Scope, TermList<string> States,
-        TermList<string> NextSteps);
+        TermList<string> NextSteps, TermList<string> Opens);
 
     public sealed record Total(string Quantity, long Limit, string Window, string? Unit, int? Scale, string Measure, string Per);
 
@@ -353,6 +355,7 @@ public sealed record Terms
             {
                 Caps = new(g.Caps.OrderBy(CapKey, StringComparer.Ordinal)),
                 Scope = new(g.Scope.Order(StringComparer.Ordinal)),
+                Opens = new(g.Opens.Order(StringComparer.Ordinal)),
             }).OrderBy(GrantKey, StringComparer.Ordinal));
         Totals = new(totals.OrderBy(TotalKey, StringComparer.Ordinal));
         OnExceed = onExceed;
@@ -385,7 +388,11 @@ public sealed record Terms
     static IEnumerable<Grant> Of(IReadOnlyList<DraftGrant>? grants) =>
         (grants ?? []).Select(g => new Grant(g.Action,
             new((g.PerActionMax ?? []).Select(c => new Cap(c.Quantity, c.Max, c.Unit, c.Scale))),
-            g.Resources?.Parameter, new(g.Resources?.Values ?? []), new(g.EntityStates ?? []), new(g.NextSteps ?? [])));
+            g.Resources?.Parameter, new(g.Resources?.Values ?? []), new(g.EntityStates ?? []), new(g.NextSteps ?? []),
+            new((g.Opens ?? []).Select(OpenKey))));
+
+    /// <summary>One opening as one term: its class, argument and value, written as a JSON list so no value can read as another.</summary>
+    static string OpenKey(DraftOpening o) => System.Text.Json.JsonSerializer.Serialize(new[] { o.Class, o.Argument ?? "", o.Value ?? "" });
 
     static IEnumerable<Total> Of(IReadOnlyList<DraftTotal>? totals) =>
         (totals ?? []).Select(a => new Total(a.Quantity, a.Limit, a.Window, a.Unit, a.Scale,
@@ -409,7 +416,7 @@ public sealed record Terms
     static string CapKey(Cap c) => $"{c.Quantity}|{c.Unit ?? ""}|{Number(c.Max)}|{Number(c.Scale)}";
 
     static string GrantKey(Grant g) =>
-        $"{g.Action}|{string.Join(";", g.Caps.Select(CapKey))}|{g.ScopeOf ?? ""}|{string.Join(",", g.Scope)}|{string.Join(",", g.States)}|{string.Join(",", g.NextSteps)}";
+        $"{g.Action}|{string.Join(";", g.Caps.Select(CapKey))}|{g.ScopeOf ?? ""}|{string.Join(",", g.Scope)}|{string.Join(",", g.States)}|{string.Join(",", g.NextSteps)}|{string.Join(";", g.Opens)}";
 
     static string TotalKey(Total t) => $"{t.Quantity}|{t.Window}|{t.Per}|{t.Measure}|{t.Unit ?? ""}|{Number(t.Limit)}|{Number(t.Scale)}";
 }

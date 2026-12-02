@@ -16,11 +16,12 @@ public static class HoldAllowKeys
             "subjects", "domain", "environment", "location", "valid_from", "valid_until", "hold_expiry", "revoked_at" },
         ["current"] = new HashSet<string> { "id", "grants", "aggregates", "on_exceed", "lines", "subject", "subjects", "domain",
             "environment", "location", "valid_from", "valid_until", "active", "domain_id", "hold_expiry_seconds" },
-        ["grant"] = new HashSet<string> { "action", "title", "per_action_max", "resources", "entity_states", "next_steps" },
+        ["grant"] = new HashSet<string> { "action", "title", "per_action_max", "resources", "entity_states", "next_steps", "opens" },
         ["cap"] = new HashSet<string> { "quantity", "quantity_of", "max", "unit", "scale" },
         ["total"] = new HashSet<string> { "quantity", "quantity_of", "limit", "window", "unit", "scale", "measure", "per" },
         ["resources"] = new HashSet<string> { "parameter", "values" },
         ["quantity_of"] = new HashSet<string> { "kind", "parameter" },
+        ["opening"] = new HashSet<string> { "class", "argument", "value" },
     };
 
     /// <summary>
@@ -54,7 +55,8 @@ public static class HoldAllowKeys
     {
         if (!Only(g, "grant")) return false;
         var resources = Get(g, "resources");
-        return List(Get(g, "per_action_max"), Cap) && (Absent(resources) || Only(resources!.Value, "resources"));
+        return List(Get(g, "per_action_max"), Cap) && (Absent(resources) || Only(resources!.Value, "resources"))
+            && List(Get(g, "opens"), o => Only(o, "opening"));
     }
 
     static bool Cap(JsonElement c) => Only(c, "cap") && QuantityOf(c);
