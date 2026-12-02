@@ -50,12 +50,12 @@ public class PageLinksTests
     public void The_confirm_shows_the_whole_address_isolated_left_to_right()
     {
         var uri = new Uri("https://shop.example/a/b?c=1#d");
-        Assert.Equal("⁦https://shop.example/a/b?c=1#d⁩", PageLinks.Shown(uri));
+        Assert.Equal("\u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Shown(uri));
         Assert.Equal("Open this link?", PageLinks.Title(En));
-        Assert.Equal("It came from a page Coach read. It goes to: ⁦https://shop.example/a/b?c=1#d⁩", PageLinks.Body(En, uri));
+        Assert.Equal("It came from a page Coach read. It goes to: \u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Body(En, uri));
         // In a right-to-left language too, the address stays one isolated run.
         var ar = WordBook.Load(SharedFiles.Strings, "ar");
-        Assert.Contains("⁦https://shop.example/a/b?c=1#d⁩", PageLinks.Body(ar, uri));
+        Assert.Contains("\u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Body(ar, uri));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class PageLinksTests
     /// or percent-decoded, a space, a control or a format character gets Cancel alone.
     /// </summary>
     [Theory]
-    [InlineData("https://shop.example/a‮gnp.exe", "https://shop.example/a%E2%80%AEgnp.exe")]
+    [InlineData("https://shop.example/a\u202Egnp.exe", "https://shop.example/a%E2%80%AEgnp.exe")]
     [InlineData("https://shop.example/a‏b", "https://shop.example/a%E2%80%8Fb")]
     [InlineData("https://shop.example/a b", "https://shop.example/a%20b")]
     [InlineData("https://shop.example/x", "https://shop.example/%07x")]
@@ -84,7 +84,7 @@ public class PageLinksTests
     public void A_direction_mark_a_space_or_a_control_shows_as_its_code_and_never_opens(string written, string shown)
     {
         var uri = new Uri(written);
-        Assert.Equal("⁦" + shown + "⁩", PageLinks.Shown(uri));
+        Assert.Equal("\u2066" + shown + "\u2069", PageLinks.Shown(uri));
         Assert.False(PageLinks.Opens(uri));
         Assert.Null(PageLinks.Open(En, uri));
         Assert.Equal(shown, uri.AbsoluteUri);
@@ -111,8 +111,8 @@ public class PageLinksTests
         var https = new Uri("https://shop.example/o");
         var http = new Uri("http://shop.example/o");
         Assert.Equal("This link won't open", PageLinks.BlockedTitle(En));
-        Assert.Equal("tafs opens only secure web pages from a chat. This link goes to: ⁦http://shop.example/o⁩", PageLinks.BlockedBody(En, http));
-        Assert.Equal("This answer is still being written. This link goes to: ⁦https://shop.example/o⁩", PageLinks.Body(En, https, LinkFrom.StillWriting));
+        Assert.Equal("tafs opens only secure web pages from a chat. This link goes to: \u2066http://shop.example/o\u2069", PageLinks.BlockedBody(En, http));
+        Assert.Equal("This answer is still being written. This link goes to: \u2066https://shop.example/o\u2069", PageLinks.Body(En, https, LinkFrom.StillWriting));
         Assert.StartsWith("It came from a page Coach read.", PageLinks.Body(En, https, LinkFrom.PageTurn));
         foreach (var language in WordBook.Shipped(SharedFiles.Strings))
         {

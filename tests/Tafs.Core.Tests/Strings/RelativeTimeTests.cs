@@ -65,9 +65,9 @@ public class IsolatedValuesTests
     public void A_right_to_left_line_sets_each_value_apart_and_a_left_to_right_one_doesn_t()
     {
         // Ordinal: a culture's comparison ignores the isolates, which are what's checked here.
-        Assert.Contains("⁨5⁩", WordBook.Load(SharedFiles.Strings, "ar").Get("needs_you.tab_label", ("n", "5")), StringComparison.Ordinal);
-        Assert.Contains("⁨5⁩", WordBook.Load(SharedFiles.Strings, "he").Get("needs_you.tab_label", ("n", "5")), StringComparison.Ordinal);
-        Assert.DoesNotContain("⁨", WordBook.Load(SharedFiles.Strings, "fr").Get("needs_you.tab_label", ("n", "5")), StringComparison.Ordinal);
+        Assert.Contains("\u20685\u2069", WordBook.Load(SharedFiles.Strings, "ar").Get("needs_you.tab_label", ("n", "5")), StringComparison.Ordinal);
+        Assert.Contains("\u20685\u2069", WordBook.Load(SharedFiles.Strings, "he").Get("needs_you.tab_label", ("n", "5")), StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2068", WordBook.Load(SharedFiles.Strings, "fr").Get("needs_you.tab_label", ("n", "5")), StringComparison.Ordinal);
     }
 }
 
@@ -76,5 +76,5 @@ public class WithoutDirectionTests
 {
     [Fact]
     public void A_value_can_t_close_its_isolate_or_turn_the_line() =>
-        Assert.Equal("⁨ab⁩", Locale.Isolated("a⁩‮b‏"), StringComparer.Ordinal);
+        Assert.Equal("\u2068ab\u2069", Locale.Isolated("a\u2069\u202Eb\u200F"), StringComparer.Ordinal);
 }

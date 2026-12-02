@@ -26,6 +26,29 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
+      # The pull request's own files, only read here: nothing in them runs. A direction mark (U+202A to U+202E, U+2066 to
+      # U+2069) can make code read other than it runs, so under src/ and tests/ each is written as an escape (\u2068), never
+      # as itself (the same rule as PublicTextTests.Code_writes_each_direction_mark_as_an_escape, which the full suite runs).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+      - name: Direction marks in code are escapes
+        if: github.event_name == 'pull_request'
+        shell: bash
+        working-directory: head
+        env:
+          LC_ALL: C.UTF-8
+        run: |
+          status=0
+          found="$(git grep -InP '[\x{202A}-\x{202E}\x{2066}-\x{2069}]' -- src tests)" || status=$?
+          if [ "$status" -eq 1 ]; then echo "No direction mark written as itself under src/ or tests/."; exit 0; fi
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          echo "::error::Write each direction mark in code as an escape, such as \\u2068:"
+          printf '%s\n' "$found" | cut -d: -f1,2
+          exit 1
       - uses: ./.github/actions/setup
       - name: Words and contracts at the pin
         run: dotnet run --project tools/Tafs.Ci -- sync
