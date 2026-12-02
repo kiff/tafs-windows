@@ -179,6 +179,24 @@ public class ConnectAppsScreenTests
         Assert.Equal("/v1/logos/0123456789abcdef0123456789abcdef", merged.Apps[1].Logo);
     }
 
+    /// <summary>As the iPad's loadMoreConnectApps: the two ways and the removed tafs stay as the first page read them.</summary>
+    [Fact]
+    public void More_apps_keeps_the_first_pages_ways_and_removed_tafs()
+    {
+        var shown = ConnectAppsScreen.Read("""
+            {"apps": [{"entry": "stripe@3"}], "next_cursor": "c1",
+             "ways": [{"way": "cloud", "words": {"title": "Cloud browser", "line": "Works while your computer is off."}}],
+             "removed_tafs": [{"agent": "old", "name": "Old", "grants": []}]}
+            """);
+        var page = ConnectAppsScreen.Read("""{"apps": [{"entry": "slack@1"}]}""");
+
+        var merged = ConnectAppsScreen.More(shown, page);
+
+        Assert.Equal(["cloud"], merged.Ways.Select(w => w.Way));
+        Assert.Same(shown.RemovedTafs, merged.RemovedTafs);
+        Assert.Equal(["stripe@3", "slack@1"], merged.Apps.Select(a => a.Entry));
+    }
+
     /// <summary>As the iPad's logoURL: only tafs cloud's own logos, by a 32-character lowercase hex key.</summary>
     [Theory]
     [InlineData("/v1/logos/0123456789abcdef0123456789abcdef", "https://cloud.tafs.kiff.dev/v1/logos/0123456789abcdef0123456789abcdef")]

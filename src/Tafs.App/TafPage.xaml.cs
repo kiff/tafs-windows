@@ -1258,6 +1258,7 @@ public sealed partial class TafPage : Page
             tools.Children.Add(Workflow(page.Workflow));
         }
         SetupPane.Children.Add(Panel(tools));
+        if (page?.Browsing is { } browsing) SetupPane.Children.Add(BrowsingPanel(browsing));
 
         // MemorySummaryPanel: how many notes and the latest, once read.
         var memory = new StackPanel { Spacing = 6 };
@@ -1900,6 +1901,33 @@ public sealed partial class TafPage : Page
 
     static TextBlock Words(string text, double size, string style) =>
         new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+
+    /// <summary>
+    /// How the taf uses websites, all in tafs cloud's words (the iPad's <c>BrowsingPanel</c>): its way's title and line,
+    /// Coach's reason; then, on a route a site refused, that line and those sites in the button's place, or else the
+    /// other way's button for whoever manages it, which writes its ask in Coach's box.
+    /// </summary>
+    Border BrowsingPanel(Browsing browsing)
+    {
+        var title = Words(browsing.Title, 15, "TafsInkText");
+        title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        var inside = new List<UIElement> { title, Words(browsing.Line, 13, "TafsSoftText") };
+        if (browsing.Why is { } why) inside.Add(Words(why, 13, "TafsDimText"));
+        if (browsing.Refused is { } refused)
+        {
+            // tafs cloud's line, as sent, in the switch's place: no button, nothing to ask Coach.
+            inside.Add(Words(refused.Words, 13, "TafsInkText"));
+            if (refused.Sites.Count > 0) inside.Add(Words(string.Join(", ", refused.Sites), 13, "TafsSoftText"));
+        }
+        else if (browsing.Switch is { } change && opening is { Manages: true, AskCoachWith: { } ask })
+        {
+            var button = new Button { Content = change.Button, Style = Look("TafsOutlineButton") };
+            AutomationProperties.SetAutomationId(button, "taf.browsing.switch");
+            button.Click += (_, _) => ask(change.Ask);
+            inside.Add(button);
+        }
+        return Panel(inside.ToArray());
+    }
 
     static Border Panel(params UIElement[] children)
     {

@@ -60,6 +60,7 @@ public sealed class SetupRead
         {
             var page = TafSetup.Read(json);
             // The connections need planque's proof: those already shown stay until the signed answer replaces them.
+            // How it uses websites is this read's own, as the rest of the page: none when this read has none.
             Page = page with { Connections = Page?.Connections ?? [], ConnectionsError = Page?.ConnectionsError, ConnectAgain = Page?.ConnectAgain };
             Error = null;
             drawn?.Invoke();
@@ -136,7 +137,11 @@ public sealed record ConnectedAgain(string Grant, string Words);
 /// </summary>
 public sealed record SetupPage(IReadOnlyList<SetupConnection> Connections, string? ConnectionsError, SetupWorkflow Workflow,
     SetupMemory Memory, SetupVersions Versions, IReadOnlyList<CardUnitException> CardUnitExceptions, ConnectAgain? ConnectAgain,
-    ConnectedAgain? ConnectedAgain = null);
+    ConnectedAgain? ConnectedAgain = null)
+{
+    /// <summary>How the taf uses websites (<c>browsing</c>): its way, Coach's reason, and the other way's button or a refusal.</summary>
+    public Browsing? Browsing { get; init; }
+}
 
 /// <summary>A note the taf keeps, as tafs cloud's memory: its file's path, what it says, and when it changed.</summary>
 public sealed record MemoryNote(string Id, string Path, string Content, DateTimeOffset UpdatedAt);
@@ -160,7 +165,10 @@ public static class TafSetup
             Lenient.Array(answer, "card_unit_exceptions").Select(Exception).OfType<CardUnitException>().ToList(),
             Again(Lenient.Field(answer, "connect_again")),
             Lenient.Field(answer, "connected_again") is { } done && Lenient.Text(done, "grant") is { } grant
-                ? new ConnectedAgain(grant, Lenient.Text(done, "words")?.Trim() ?? "") : null);
+                ? new ConnectedAgain(grant, Lenient.Text(done, "words")?.Trim() ?? "") : null)
+        {
+            Browsing = BrowserWays.Read(answer),
+        };
     }
 
     /// <summary>A connection with no id or name is left out.</summary>
