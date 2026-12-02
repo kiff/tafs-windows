@@ -20,9 +20,11 @@ public sealed partial class MainWindow
     /// </summary>
     async Task<string?> OpenSiteSignInAsync(string grant, string key)
     {
-        if (sample || !planqueReady || App.Sessions.Kept() is not { } session) return null;
+        if (sample || App.Sessions.Kept() is not { } session) return null;
         var w = App.Words;
         signInNeedProblem.Remove(key);
+        // planque doesn't know this PC yet: it can't ask for the view, and says how to set it up.
+        if (!planqueReady) return w.Get("connect.start_connected_tools_first", ("device", w.Get("device.windows")));
         var reading = sessions;
         string? why;
         SiteSignInView? view = null;
@@ -63,25 +65,29 @@ public sealed partial class MainWindow
             ShowSignInNeeds();
             return why;
         }
-        await ShowSiteSignInAsync(view);
-        return null;
+        if (await ShowSiteSignInAsync(view) || reading != sessions) return null;
+        // The web view couldn't start: said where any other reason is.
+        why = w.Get("error.ours");
+        signInNeedProblem[key] = why;
+        ShowSignInNeeds();
+        return why;
     }
 
-    async Task ShowSiteSignInAsync(SiteSignInView view)
+    /// <summary>Shows the view over the window. False when its web view couldn't start (and it's taken away again).</summary>
+    async Task<bool> ShowSiteSignInAsync(SiteSignInView view)
     {
         // A second view while one shows replaces it.
         if (siteSignIn is { } open) { Root.Children.Remove(open); open.Shut(); }
         var sheet = new SiteSignInSheet(view, App.Words.Get("common.close"), ChatViews.Themed);
-        sheet.Closed += () => _ = CloseSiteSignInAsync();
+        // Only the sheet showing now closes itself: never a newer one.
+        sheet.Closed += () => { if (siteSignIn == sheet) _ = CloseSiteSignInAsync(); };
         siteSignIn = sheet;
         Root.Children.Add(sheet);
-        if (!await sheet.OpenAsync() && siteSignIn == sheet)
-        {
-            Root.Children.Remove(sheet);
-            sheet.Shut();
-            siteSignIn = null;
-            (Pages.Content as NeedsYouPage)?.ShowError(App.Words.Get("error.ours"));
-        }
+        if (await sheet.OpenAsync() || siteSignIn != sheet) return true;
+        Root.Children.Remove(sheet);
+        sheet.Shut();
+        siteSignIn = null;
+        return false;
     }
 
     /// <summary>Close: the view goes, and Home and Connect apps are read again for the sign-in's health.</summary>

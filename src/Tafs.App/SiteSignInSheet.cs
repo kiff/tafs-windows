@@ -13,7 +13,8 @@ namespace Tafs.App;
 /// <list type="bullet">
 /// <item>The page is opened only on planque's own https origin, under its views, and stays there: anything else, a pop-up, a
 /// download, a permission, another app's link, or a browser sign-in box is refused.</item>
-/// <item>Nothing is kept: the web view runs in private, in a folder of its own made for this view and deleted when it closes.
+/// <item>Nothing is kept: the web view runs in private, in a folder of its own made for this view, deleted once its browser
+/// has exited after Close (any left behind, as when the app quit first, are deleted with the next view).
 /// No script is added and nothing of the app is offered to the page.</item>
 /// </list>
 /// </summary>
@@ -25,6 +26,7 @@ public sealed partial class SiteSignInSheet : UserControl
     readonly SiteSignInView view;
     readonly WebView2? web;
     readonly string folder = Path.Combine(Folders, Guid.NewGuid().ToString("N"));
+    CoreWebView2Environment? environment;
     bool shut;
 
     /// <summary>Close was chosen: the window takes the sheet away and reads again.</summary>
@@ -86,11 +88,15 @@ public sealed partial class SiteSignInSheet : UserControl
         {
             ForgetOldFolders();
             Directory.CreateDirectory(folder);
-            var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, folder, new CoreWebView2EnvironmentOptions());
+            environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, folder, new CoreWebView2EnvironmentOptions());
+            // The browser holds its folder until its process has exited: deleted then, not as it's closed.
+            environment.BrowserProcessExited += OnBrowserExited;
+            if (shut) { Delete(folder); return false; }
             var options = environment.CreateCoreWebView2ControllerOptions();
             options.IsInPrivateModeEnabled = true;
             await web.EnsureCoreWebView2Async(environment, options);
-            if (shut) return false;
+            // Closed while it started: it goes now, as Close would have done.
+            if (shut) { web.Close(); return false; }
             var core = web.CoreWebView2;
             var settings = core.Settings;
             settings.IsWebMessageEnabled = false;
@@ -117,6 +123,12 @@ public sealed partial class SiteSignInSheet : UserControl
         {
             return false;
         }
+    }
+
+    void OnBrowserExited(CoreWebView2Environment sender, CoreWebView2BrowserProcessExitedEventArgs e)
+    {
+        sender.BrowserProcessExited -= OnBrowserExited;
+        Delete(folder);
     }
 
     /// <summary>
@@ -155,7 +167,8 @@ public sealed partial class SiteSignInSheet : UserControl
             core.BasicAuthenticationRequested -= OnBasicAuthentication;
         }
         web?.Close();
-        Delete(folder);
+        // With no browser started there's nothing to wait for; else the folder goes once its process has exited.
+        if (environment is null) Delete(folder);
     }
 
     /// <summary>Folders an earlier view couldn't delete while its browser still held them.</summary>

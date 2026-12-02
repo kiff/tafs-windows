@@ -23,11 +23,13 @@ Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
   plain line by status (planque's `error` is for the log).
 - **The sheet** covers the window: Close, planque's words, then the page. Close is the only way out; it reads Home and
   Connect apps again for the sign-in's health and sends nothing to planque.
-- **The web view** (WebView2, the app's only one) runs in private, in a folder made for this view and deleted on Close, so
-  nothing of the sign-in stays on this PC. The page may go only to planque's own https origin, checked before each
+- **The web view** (WebView2, the app's only one) runs in private, in a folder made for this view and deleted once its
+  browser has exited after Close (any left behind, as when the app quit first, go with the next view), so nothing of the
+  sign-in stays on this PC. The page may go only to planque's own https origin, checked before each
   navigation, redirects and frames included; pop-ups, downloads, permissions, other apps' links and browser sign-in boxes
   are refused. No script is added and nothing of the app is offered to the page.
-- Without the WebView2 Runtime, it says so under the row instead of opening.
+- Without the WebView2 Runtime, or when its web view can't start, it says so under the row. On a PC planque doesn't know
+  yet, it says to start connected tools here first.
 - **Yours, then Discover.**
   - Yours holds the person's own apps: connected, signed in, or to sign in again. Discover holds the rest.
   - An app under Yours isn't under Discover in another catalog form (`stripe@3` beside `connector:composio:stripe`).
