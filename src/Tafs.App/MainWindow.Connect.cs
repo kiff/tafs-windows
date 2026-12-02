@@ -86,8 +86,13 @@ public sealed partial class MainWindow
         if (grant.Profile is not { } profile) return (null, null);
         try
         {
-            var (status, body) = await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, ProfileWords.Path), ProfileWords.Body(profile),
+            // Asked in the app's language when KIFF writes it; a 400 to that is asked again in English, drawn and signed as English.
+            var lang = ProfileWords.AskedLang(w.Language);
+            var (status, body) = await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, ProfileWords.PathFor(lang)), ProfileWords.Body(profile),
                 session.AccessToken, w.Language);
+            if (ProfileWords.AskAgainInEnglish(status, lang))
+                (status, body) = await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, ProfileWords.PathFor(null)), ProfileWords.Body(profile),
+                    session.AccessToken, w.Language);
             if (status is < 200 or > 299) return (null, w.Get("connect.kiff_words_connection_could_not"));
             return ProfileWords.Checked(w, System.Text.Encoding.UTF8.GetBytes(body), profile);
         }
