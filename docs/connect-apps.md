@@ -6,7 +6,13 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
 - **The two ways a taf can use websites** (`ways`, the iPad's `BrowserWayRow`; `BrowserWays.Ways`,
   `ConnectAppsPage.ShowWays`), first, as on the iPad: the cloud browser and the person's Chrome, each with tafs cloud's
   title, its state on this account as a pill when sent, its line and its facts. A way this app doesn't know, or one
-  without its title and line, is left out. The saved sign-ins under them aren't drawn yet.
+  without its title and line, is left out.
+- **The saved sign-ins** (`saved_sign_ins`, the iPad's `SavedSignInRow`; `BrowserWays.SavedSignIns`,
+  `ConnectAppsPage.ShowSavedSignIns`), under the ways: each site signed in to on a cloud browser connection, with its
+  initials, its health line and who uses it in one line (amber when it needs the person soon, red when it stopped), Why?
+  when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent when the sign-in needs the person.
+  Sign in again opens planque's live view (`SiteSignIn`); until the app opens that view, it isn't offered. Why it didn't
+  open shows under the row.
 - **Yours, then Discover.**
   - Yours holds the person's own apps: connected, signed in, or to sign in again. Discover holds the rest.
   - An app under Yours isn't under Discover in another catalog form (`stripe@3` beside `connector:composio:stripe`).
