@@ -401,16 +401,26 @@ each its own screen with Back.
     signs exactly what was shown: one Windows Hello, this PC's passkey asserting KIFF's confirm, unless KIFF has it
     already. A Card changed meanwhile is shown again and the switch dropped; KIFF's `card_revised` offers Draft its Card
     again (`redraft`). Cancel drops the switch (`DELETE /v1/tafs/{id}/switching`).
-  - **Without:** one Windows Hello, the owner's presence ("Use version 2 of Rae"); nothing is signed.
-  - Then `POST /v1/tafs/{id}/versions/{n}/live`, and the versions, the dial and Home are read again. A switch under way
+  - **Without:** the install is this PC's signed act, as a removal is: one Windows Hello ("Use version 2 of Rae"), this
+    PC's passkey asserting over `POST /v1/tafs/{id}/versions/{n}/live` and its exact body (`{}`), sent with
+    `KIFF-Passkey-Assertion`; tafs cloud has KIFF check it. Windows Hello closed sends nothing and drops the switch. tafs
+    cloud's refusal (a signature it can't check, or none once it requires one) is said in its words.
+  - Then `POST /v1/tafs/{id}/versions/{n}/live` (with a Card, unsigned: its Card was confirmed), and the versions, the dial and Home are read again. A switch under way
     says the taf doesn't run until it's done, with Finish and Cancel.
 - **Usage:** its credits this period in tafs cloud's words (`GET /v1/usage/credits/tafs/{id}`), then its runs newest first,
   each with tafs cloud's words and when it ended, and More while there are more (`?after=`).
 - **Trying a version** (`TafTrials`, `TafPage.Trial.cs`, `MainWindow.Trials.cs`; the iPad's `TrialViews`),
   for whoever manages the taf as KIFF says, on a PC that signs with its passkey:
   - **Try it** under each version that isn't live; off while another trial is open (one a taf). Its sheet: "Try version 2:
-    what changed", While you try it (the four lines), and Its Card, KIFF's draft as read (`POST /v1/tafs/{id}/versions/{n}/try`,
-    then `GET /v1/me/agent-drafts/{draft}`).
+    what changed", While you try it (the four lines), and Its Card, KIFF's draft as read
+    (`POST /v1/tafs/{id}/versions/{n}/try?can=cardless`, then `GET /v1/me/agent-drafts/{draft}`).
+  - **A version with no Card of its own to try** (a taf that works only from its doors): tafs cloud answers
+    `{draft: null, cardless: true, words}` (`contracts/taf-try-cardless.json`). The sheet shows its `words` in place of the
+    four lines, and no Card. Start trying opens the trial with `PUT /v1/tafs/{id}/trial {n}`, no draft: nothing to confirm in
+    KIFF, so no Windows Hello. Only a trial tafs cloud opens with `cardless: true` is taken for one. Its guide is tafs
+    cloud's `words`; Go back ends it in tafs cloud alone (nothing in KIFF to end); Install asks first with those lines,
+    then is signed as a version with no Card is (one Windows Hello, the passkey over `POST /v1/tafs/{id}/trial/install`
+    and `{}`). The shared lines for those two questions come with the next pin.
   - **Start trying:** the draft read is the one signed: read again by its id, never drafted again, and signed only at the
     same id and version (else it's shown again to read, nothing signed). One
     Windows Hello: this PC's passkey asserts KIFF's confirm `{"version", "as": "trial"}`. Only KIFF's "trying" opens
