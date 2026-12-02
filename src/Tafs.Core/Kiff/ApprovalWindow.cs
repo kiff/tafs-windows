@@ -90,13 +90,19 @@ public static class ApprovalWindow
 
     /// <summary>
     /// The approve body, as the iPad's <c>PlanqueClient.ApproveBody</c>: the grant's digest as shown, and, for a grant with a
-    /// profile, the digests of that profile and of KIFF's words for it. Signed, so the signature covers both.
+    /// profile, the digests of that profile and of KIFF's words for it, and the words' language when KIFF's answer had one.
+    /// Signed, so the signature covers them.
     /// </summary>
-    public static byte[] ApproveBody(string digest, string? profileSha256 = null, string? wordsSha256 = null)
+    public static byte[] ApproveBody(string digest, string? profileSha256 = null, string? wordsSha256 = null, string? wordsLang = null)
     {
         var o = new JsonObject { ["digest"] = digest };
         if (profileSha256 is not null && wordsSha256 is not null)
-            o["kiff_profile"] = new JsonObject { ["profile_sha256"] = profileSha256, ["words_sha256"] = wordsSha256 };
+        {
+            var kiff = new JsonObject { ["profile_sha256"] = profileSha256, ["words_sha256"] = wordsSha256 };
+            // The words' language as KIFF's answer gave it; English words carry none, and none is signed.
+            if (wordsLang is not null) kiff["words_lang"] = wordsLang;
+            o["kiff_profile"] = kiff;
+        }
         return Encoding.UTF8.GetBytes(o.ToJsonString());
     }
 

@@ -120,13 +120,23 @@ approves with its own passkey. Anyone else sees Connect dimmed.
 - **The approval sheet:** "Connect Gmail", the connection's own words as planque keeps them, and KIFF's words for its profile
   (`POST /v1/profiles/words`), each checked: for exactly that profile, and the words their digest names. What KIFF can't
   check shows in amber. Approve with Windows Hello is off until KIFF's words are read.
+- **The words' language:** asked as `?lang=<the app's language>` when the app speaks one KIFF writes (its word folders: `fr`,
+  `pt-BR`, `zh-Hant`, `sr-Latn`, ...) and not English; English asks with no `lang` (`ProfileWords.AskedLang`, `PathFor`). KIFF's
+  words then carry `"lang"` inside them, so `words_sha256` covers it, and the app reads it from KIFF's answer only, never from
+  what it asked; a `lang` that isn't text is no words. A 400 to a request with a `lang` is asked again with none, and those
+  English words are drawn and signed (`ProfileWords.AskAgainInEnglish`). The app never rebuilds or translates a line.
+- **Coach's connect step** (`CoachApproval.AskBody`): the words go to tafs cloud as `words: {profile_sha256, words_sha256}`,
+  with `words_lang` when KIFF's words carried a `lang`, and this PC signs planque's approve body only when tafs cloud's
+  `kiff_profile` is exactly those fields (`ApproveBodyShown`): tafs cloud puts `words_lang` into `kiff_profile` as sent, so
+  Coach's connect step and Connect apps (`ConnectFlow`) both ask in the app's language.
 - **Approving** (`ConnectFlow.ApproveAsync`):
   1. The grant is read again, approved only as shown: the same digest (else it's shown again), its digest the hash of what it
      covers, a state an approval moves.
   2. **The approval window:** the open one (`GET /v1/me/window`), else one Windows Hello opens it, this PC's passkey asserting
      `POST /v1/me/window` (`kiff.window.v1`, 5 minutes).
   3. **planque's approve** as a tap: the TPM key signs `planque.request.v2` with the window's id (`t,v2,w,d`), over
-     `{"digest", "kiff_profile": {profile_sha256, words_sha256}}`. A window that ended meanwhile (`window_required`) is opened
+     `{"digest", "kiff_profile": {profile_sha256, words_sha256}}`, with `words_lang` in `kiff_profile` only when KIFF's words
+     carried a `lang` (English signs none). A window that ended meanwhile (`window_required`) is opened
      again, once.
   4. **The vendor's sign-in** in the browser; planque sends it back through `tafs://planque/signed-in` with a one-use code
      for this account and grant (up to 15 minutes). Or planque holds a sign-in already and gives the code.
@@ -140,7 +150,7 @@ approves with its own passkey. Anyone else sees Connect dimmed.
   fallback lines speak of a phone. A "reads only" line that isn't true of the grant this PC read shows nothing to paste or sign.
 - **Paste** reads the clipboard on that click only, then clears it; only the key's last 4 characters are ever shown.
 - **Connect:** the grant read again and given its key only as shown, in KIFF's window (one Windows Hello when none is open),
-  planque's `POST …/grants/{id}/key` as a tap over `{"digest", "key_sha256", "kiff_profile"}`: the key's SHA-256 is signed,
+  planque's `POST …/grants/{id}/key` as a tap over `{"digest", "key_sha256", "kiff_profile"}` (`words_lang` as on approving): the key's SHA-256 is signed,
   and the key itself goes only in planque's `Planque-Vendor-Key` header. Connected only once planque says so; then the receipt,
   "connected with …last4", and Done. The key is forgotten with the sheet.
 

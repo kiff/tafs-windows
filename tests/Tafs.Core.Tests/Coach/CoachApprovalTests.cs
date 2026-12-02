@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
 using Tafs.Core.Kiff;
@@ -403,5 +404,58 @@ public class CoachApprovalTests
         // A grant with no profile: only the digest, and no kiff_profile.
         Assert.NotNull(CoachApproval.ApproveBodyShown(new ApprovalPlanque("g_01", "dg", JsonDocument.Parse("""{"digest": "dg"}""").RootElement.Clone()), "dg", null));
         Assert.Null(CoachApproval.ApproveBodyShown(planque, null, words));
+    }
+
+    /// <summary>French words: tafs cloud's body carries their language as KIFF gave it, and only that body is signed.</summary>
+    [Theory]
+    [InlineData("""{"digest": "dg", "kiff_profile": {"profile_sha256": "p1", "words_sha256": "w1", "words_lang": "fr"}}""", true)]
+    [InlineData("""{"digest": "dg", "kiff_profile": {"profile_sha256": "p1", "words_sha256": "w1"}}""", false)]
+    [InlineData("""{"digest": "dg", "kiff_profile": {"profile_sha256": "p1", "words_sha256": "w1", "words_lang": "de"}}""", false)]
+    [InlineData("""{"digest": "dg", "kiff_profile": {"profile_sha256": "p1", "words_sha256": "w1", "words_lang": "fr", "more": 1}}""", false)]
+    public void French_words_sign_their_language(string body, bool signed)
+    {
+        var words = new ProfileWords([], "p1", "w1", "fr");
+        var mine = CoachApproval.ApproveBodyShown(new ApprovalPlanque("g_01", "dg", JsonDocument.Parse(body).RootElement.Clone()), "dg", words);
+        Assert.Equal(signed, mine is not null);
+        if (mine is not null)
+            Assert.Equal("""{"digest":"dg","kiff_profile":{"profile_sha256":"p1","words_sha256":"w1","words_lang":"fr"}}""", Encoding.UTF8.GetString(mine));
+        // English words never sign a language: a body with one is refused, and the one without is signed as it is.
+        var english = CoachApproval.ApproveBodyShown(new ApprovalPlanque("g_01", "dg", JsonDocument.Parse(body).RootElement.Clone()), "dg", words with { Lang = null });
+        Assert.Equal(!body.Contains("words_lang", StringComparison.Ordinal), english is not null);
+        if (english is not null) Assert.DoesNotContain("words_lang", Encoding.UTF8.GetString(english));
+    }
+
+    /// <summary>
+    /// French words go to tafs cloud with their language in <c>words</c>; the approve body built from exactly those fields (as
+    /// tafs cloud's <c>kiff_profile</c> echoes them) is the one this PC signs. English words send, and expect, none.
+    /// </summary>
+    [Fact]
+    public void French_words_go_to_tafs_cloud_with_their_language_and_come_back_signed()
+    {
+        var french = new ProfileWords([], "p1", "w1", "fr");
+        foreach (var (words, sent) in new[] {
+            (french, """{"profile_sha256":"p1","words_sha256":"w1","words_lang":"fr"}"""),
+            (french with { Lang = null }, """{"profile_sha256":"p1","words_sha256":"w1"}""") })
+        {
+            var ask = JsonNode.Parse(CoachApproval.AskBody("g_01", "dg", null, null, null, words))!;
+            Assert.Equal(sent, ask["words"]!.ToJsonString());
+            // tafs cloud's body: the digest, and kiff_profile as exactly the words asked with.
+            var body = new JsonObject { ["digest"] = "dg", ["kiff_profile"] = ask["words"]!.DeepClone() };
+            var planque = new ApprovalPlanque("g_01", "dg", JsonDocument.Parse(body.ToJsonString()).RootElement.Clone());
+            var mine = CoachApproval.ApproveBodyShown(planque, "dg", words);
+            Assert.NotNull(mine);
+            Assert.True(JsonNode.DeepEquals(body, JsonNode.Parse(mine)));
+        }
+    }
+
+    [Fact]
+    public void A_decision_s_kiff_profile_may_name_its_words_language_as_text_only()
+    {
+        string D(string lang) => $$"""
+            {"outcome": "sign", "ask": {"id": "ask_1", "step": "connect", "message": "m", "reason": "r",
+             "planque": {"grant": "g_01", "body": {"digest": "{{Digest}}", "kiff_profile": {"profile_sha256": "ab", "words_sha256": "cd", "words_lang": {{lang}}} } } } }
+            """;
+        Assert.NotNull(Decision(D("\"fr\"")));
+        Assert.Null(Decision(D("1")));
     }
 }

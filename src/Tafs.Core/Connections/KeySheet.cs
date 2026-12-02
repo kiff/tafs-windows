@@ -76,11 +76,16 @@ public sealed record KeySheet(string Vendor, string? Host, string Title, IReadOn
     /// The signed body that gives a grant its key, as the iPad's <c>KeyBody</c>: the grant's digest, the key's SHA-256, and with a
     /// profile both its digests. The signature covers which key; the key itself is never in what's signed or logged.
     /// </summary>
-    public static byte[] KeyBody(string digest, string key, string? profileSha256 = null, string? wordsSha256 = null)
+    public static byte[] KeyBody(string digest, string key, string? profileSha256 = null, string? wordsSha256 = null, string? wordsLang = null)
     {
         var o = new JsonObject { ["digest"] = digest, ["key_sha256"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.Trim()))).ToLowerInvariant() };
         if (profileSha256 is not null && wordsSha256 is not null)
-            o["kiff_profile"] = new JsonObject { ["profile_sha256"] = profileSha256, ["words_sha256"] = wordsSha256 };
+        {
+            var kiff = new JsonObject { ["profile_sha256"] = profileSha256, ["words_sha256"] = wordsSha256 };
+            // The words' language as KIFF's answer gave it; English words carry none, and none is signed.
+            if (wordsLang is not null) kiff["words_lang"] = wordsLang;
+            o["kiff_profile"] = kiff;
+        }
         return Encoding.UTF8.GetBytes(o.ToJsonString());
     }
 }

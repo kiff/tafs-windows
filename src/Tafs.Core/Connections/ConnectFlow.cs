@@ -66,7 +66,7 @@ public static class ConnectFlow
         catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
         if (!calls.Current() || window is null) return none;
 
-        var body = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256);
+        var body = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
         (int Status, string Body, OpenWindow? Window) approved;
         // A connection planque can't sign in again on its old account starts a new sign-in instead (connect-fresh), as the iPad's;
         // so does a taf's own Connect again that tafs cloud says is fresh (fresh || grant.reconnectsFresh).
@@ -172,7 +172,7 @@ public static class ConnectFlow
         catch (OperationCanceledException) { return none; }
         catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
         if (!calls.Current() || window is null) return none;
-        var body = KeySheet.KeyBody(grant.Digest, given, shownWords?.ProfileSha256, shownWords?.WordsSha256);
+        var body = KeySheet.KeyBody(grant.Digest, given, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
         var path = KeySheet.KeyPath(tenant, grant.Id);
         (int Status, string Body) answer;
         try

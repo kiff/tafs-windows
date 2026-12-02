@@ -47,12 +47,19 @@ public static class CoachApproval
     /// What the card showed, as the iPad's <c>ApprovalAskBody</c>: the grant, the digest shown, the draft and the version shown,
     /// and the conversation. A field with no value is left out, as Swift's encoder leaves out a nil.
     /// </summary>
-    /// <param name="words">KIFF's words for the grant's profile as the card showed them: their two digests go as <c>words</c>, so tafs
-    /// cloud builds planque's approve body with them.</param>
+    /// <param name="words">KIFF's words for the grant's profile as the card showed them: their two digests go as <c>words</c>, with
+    /// their language as <c>words_lang</c> when KIFF's answer had one, so tafs cloud builds planque's approve body with them (and
+    /// <see cref="ApproveBodyShown"/> expects that language back in <c>kiff_profile</c>).</param>
     public static byte[] AskBody(string grant, string? shownDigest, string? draft, string? shownDraft, string? session, Tafs.Core.Kiff.ProfileWords? words = null)
     {
         var o = JsonNode.Parse(Encode(("grant", grant), ("shown_digest", shownDigest), ("draft", draft), ("shown_draft", shownDraft)))!.AsObject();
-        if (words is not null) o["words"] = new JsonObject { ["profile_sha256"] = words.ProfileSha256, ["words_sha256"] = words.WordsSha256 };
+        if (words is not null)
+        {
+            var w = new JsonObject { ["profile_sha256"] = words.ProfileSha256, ["words_sha256"] = words.WordsSha256 };
+            // The words' language, so tafs cloud can put it in kiff_profile as this PC signs it; English words send none.
+            if (words.Lang is not null) w["words_lang"] = words.Lang;
+            o["words"] = w;
+        }
         if (session is not null) o["session"] = session;
         return Encoding.UTF8.GetBytes(o.ToJsonString(Plain));
     }
@@ -74,13 +81,13 @@ public static class CoachApproval
 
     /// <summary>
     /// planque's approve body as this PC rebuilds it from what the card showed (the iPad's <c>approveBody</c>): the digest shown,
-    /// and KIFF's words' two digests when they were shown. None when tafs cloud's body isn't exactly that JSON: another profile,
+    /// and KIFF's words' two digests (and their language, when KIFF gave one) when they were shown. None when tafs cloud's body isn't exactly that JSON: another profile,
     /// other words, words missing, or a field more.
     /// </summary>
     public static byte[]? ApproveBodyShown(ApprovalPlanque p, string? shownDigest, Tafs.Core.Kiff.ProfileWords? shownWords)
     {
         if (shownDigest is null) return null;
-        var mine = ApprovalWindow.ApproveBody(shownDigest, shownWords?.ProfileSha256, shownWords?.WordsSha256);
+        var mine = ApprovalWindow.ApproveBody(shownDigest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
         return JsonNode.DeepEquals(JsonNode.Parse(mine), JsonNode.Parse(p.Body.GetRawText())) ? mine : null;
     }
 
@@ -109,10 +116,14 @@ public static class CoachApproval
         && Shape.Optional(a, "planque", p => Shape.Required(p, "grant", Shape.Text) && Shape.Required(p, "body", IsApproveBody))
         && Shape.Optional(a, "kiff", k => Shape.Required(k, "draft", Shape.Text) && Shape.Required(k, "version", Shape.Text));
 
-    /// <summary>planque's approve body as the iPad's <c>PlanqueClient.ApproveBody</c>: its digest, and KIFF's profile with both its hashes.</summary>
+    /// <summary>
+    /// planque's approve body as the iPad's <c>PlanqueClient.ApproveBody</c>: its digest, and KIFF's profile with both its hashes
+    /// and, for words not in English, their language.
+    /// </summary>
     static bool IsApproveBody(JsonElement b) =>
         Shape.Required(b, "digest", Shape.Text)
-        && Shape.Optional(b, "kiff_profile", p => Shape.Required(p, "profile_sha256", Shape.Text) && Shape.Required(p, "words_sha256", Shape.Text));
+        && Shape.Optional(b, "kiff_profile", p => Shape.Required(p, "profile_sha256", Shape.Text) && Shape.Required(p, "words_sha256", Shape.Text)
+            && Shape.Optional(p, "words_lang", Shape.Text));
 
     static ApprovalAsk Ask(JsonElement a)
     {

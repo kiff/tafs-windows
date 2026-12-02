@@ -56,6 +56,12 @@ public class ApprovalWindowTests
         var body = ApprovalWindow.ApproveBody("sha256:d1", "p1", "w1");
         Assert.Equal("""{"digest":"sha256:d1","kiff_profile":{"profile_sha256":"p1","words_sha256":"w1"}}""", Encoding.UTF8.GetString(body));
         Assert.Equal("""{"digest":"sha256:d1"}""", Encoding.UTF8.GetString(ApprovalWindow.ApproveBody("sha256:d1")));
+        Assert.Equal("""{"digest":"sha256:d1","kiff_profile":{"profile_sha256":"p1","words_sha256":"w1","words_lang":"fr"}}""",
+            Encoding.UTF8.GetString(ApprovalWindow.ApproveBody("sha256:d1", "p1", "w1", "fr")));
+        var keyHash = Convert.ToHexString(SHA256.HashData("k"u8.ToArray())).ToLowerInvariant();
+        Assert.Equal($$$"""{"digest":"sha256:d1","key_sha256":"{{{keyHash}}}","kiff_profile":{"profile_sha256":"p1","words_sha256":"w1","words_lang":"pt-BR"}}""",
+            Encoding.UTF8.GetString(Tafs.Core.Connections.KeySheet.KeyBody("sha256:d1", "k", "p1", "w1", "pt-BR")));
+        Assert.DoesNotContain("words_lang", Encoding.UTF8.GetString(Tafs.Core.Connections.KeySheet.KeyBody("sha256:d1", "k", "p1", "w1")));
         var path = ApprovalWindow.ApprovePath("t_1", "grt_9");
         Assert.Equal("/v1/accounts/t_1/grants/grt_9/approve", path);
         var header = await ApprovalWindow.PlanqueTapAsync("t_1", "dev_1", Win, key, "2026-11-17T02:00:00.000Z", "POST", path, body);

@@ -183,6 +183,96 @@ public class ConnectFlowTests
         Assert.Equal("KIFF's words don't match their check. Nothing can be approved.", ProfileWords.Checked(En, tampered, profile).Why);
     }
 
+    /// <summary>KIFF's English answer for <c>{"server":"gmail","ops":["send"]}</c>, as the test above, made French: KIFF's words
+    /// carry <c>lang</c> and a French line, and their digest is recomputed over them, lang included.</summary>
+    static (JcsValue Profile, byte[] Answer, string WordsSha) FrenchAnswer(string langJson = "\"fr\"")
+    {
+        var profile = Jcs.Parse("""{"server":"gmail","ops":["send"]}"""u8.ToArray());
+        var words = $$"""{"v":"kiff.words.v1","lang":{{langJson}},"lines":[{"op":"send","kind":"write","text":"Il peut envoyer des e-mails en votre nom."}]}""";
+        var wordsSha = ProfileWords.Digest(Jcs.Parse(Encoding.UTF8.GetBytes(words)));
+        return (profile, Encoding.UTF8.GetBytes($$"""{"profile_sha256":"{{ProfileWords.Digest(profile)}}","words_sha256":"{{wordsSha}}","words":{{words}}}"""), wordsSha);
+    }
+
+    [Fact]
+    public async Task French_words_are_drawn_and_their_language_signed()
+    {
+        var (profile, answer, wordsSha) = FrenchAnswer();
+        var (read, why) = ProfileWords.Checked(En, answer, profile);
+        Assert.Null(why);
+        Assert.Equal(("fr", "Il peut envoyer des e-mails en votre nom."), (read!.Lang, read.Lines.Single().Text));
+        Assert.Equal(wordsSha, read.WordsSha256);
+        // The lang is inside what the digest covers: another language is words that don't match.
+        var swapped = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(answer).Replace("\"lang\":\"fr\"", "\"lang\":\"de\""));
+        Assert.Equal("KIFF's words don't match their check. Nothing can be approved.", ProfileWords.Checked(En, swapped, profile).Why);
+        // A lang that isn't text isn't words.
+        var (p2, notText, _) = FrenchAnswer("1");
+        Assert.Equal(En.Get("connect.kiff_words_connection_could_not"), ProfileWords.Checked(En, notText, p2).Why);
+
+        var calls = new Calls { Now = [Grant() with { Profile = profile }] };
+        calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o?x=1"}"""));
+        calls.Taps.Enqueue((200, """{"id": "grt_1", "status": "connected"}"""));
+        Assert.Equal(new ConnectResult(true), await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", read, calls.Make()));
+        Assert.Contains($$$"""tap win_az /v1/accounts/t_1/grants/grt_1/approve {"digest":"d1","kiff_profile":{"profile_sha256":"{{{read.ProfileSha256}}}","words_sha256":"{{{wordsSha}}}","words_lang":"fr"}}""", calls.Said);
+
+        var keyed = new Calls { Now = [Grant() with { Profile = profile }] };
+        keyed.Taps.Enqueue((200, """{"id": "grt_1", "status": "connected"}"""));
+        Assert.Equal(new ConnectResult(true), await ConnectFlow.GiveKeyAsync(En, "t_1", "grt_1", "d1", read, "sk_x", keyed.Make()));
+        Assert.Contains(keyed.Said, s => s.Contains($$$""","words_sha256":"{{{wordsSha}}}","words_lang":"fr"}}""", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task English_words_sign_no_language()
+    {
+        var profile = Jcs.Parse("""{"server":"gmail","ops":["send"]}"""u8.ToArray());
+        var words = """{"v":"kiff.words.v1","lines":[{"op":"send","kind":"write","text":"It can send mail as you."}]}""";
+        var wordsSha = ProfileWords.Digest(Jcs.Parse(Encoding.UTF8.GetBytes(words)));
+        var answer = Encoding.UTF8.GetBytes($$"""{"profile_sha256":"{{ProfileWords.Digest(profile)}}","words_sha256":"{{wordsSha}}","words":{{words}}}""");
+        var read = ProfileWords.Checked(En, answer, profile).Words!;
+        Assert.Null(read.Lang);
+        var calls = new Calls { Now = [Grant() with { Profile = profile }] };
+        calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o?x=1"}"""));
+        calls.Taps.Enqueue((200, """{"id": "grt_1", "status": "connected"}"""));
+        await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", read, calls.Make());
+        var approve = calls.Said.Single(s => s.Contains("/approve", StringComparison.Ordinal));
+        Assert.EndsWith($$$"""{"digest":"d1","kiff_profile":{"profile_sha256":"{{{read.ProfileSha256}}}","words_sha256":"{{{wordsSha}}}"}}""", approve);
+        Assert.DoesNotContain("words_lang", approve);
+    }
+
+    [Theory]
+    [InlineData("fr", "fr", "/v1/profiles/words?lang=fr")]
+    [InlineData("en", null, "/v1/profiles/words")]
+    [InlineData("pt-BR", "pt-BR", "/v1/profiles/words?lang=pt-BR")]
+    [InlineData("zh-Hant", "zh-Hant", "/v1/profiles/words?lang=zh-Hant")]
+    [InlineData("sr-Latn", "sr-Latn", "/v1/profiles/words?lang=sr-Latn")]
+    [InlineData("pt", "pt", "/v1/profiles/words?lang=pt")]
+    [InlineData("xx", null, "/v1/profiles/words")]
+    [InlineData(null, null, "/v1/profiles/words")]
+    public void Words_are_asked_in_the_app_s_language_when_KIFF_writes_it(string? app, string? lang, string path)
+    {
+        Assert.Equal(lang, ProfileWords.AskedLang(app));
+        Assert.Equal(path, ProfileWords.PathFor(ProfileWords.AskedLang(app)));
+    }
+
+    [Fact]
+    public void Every_shipped_word_folder_but_English_is_a_language_KIFF_writes()
+    {
+        var folders = Directory.GetDirectories(SharedFiles.Strings).Select(Path.GetFileName).Where(f => f != "en").ToList();
+        Assert.NotEmpty(folders);
+        Assert.All(folders, f => Assert.Contains(f!, ProfileWords.KiffLanguages));
+        Assert.DoesNotContain("en", ProfileWords.KiffLanguages);
+    }
+
+    [Fact]
+    public void A_400_to_a_language_is_asked_again_in_English_and_nothing_else_is()
+    {
+        Assert.True(ProfileWords.AskAgainInEnglish(400, "fr"));
+        Assert.False(ProfileWords.AskAgainInEnglish(400, null));
+        Assert.False(ProfileWords.AskAgainInEnglish(200, "fr"));
+        Assert.False(ProfileWords.AskAgainInEnglish(500, "fr"));
+        Assert.False(ProfileWords.AskAgainInEnglish(401, "fr"));
+        Assert.Equal("/v1/profiles/words", ProfileWords.PathFor(null));
+    }
+
     [Fact]
     public void Which_taf_lists_the_tafs_that_need_it_and_the_start_names_its_grant()
     {
