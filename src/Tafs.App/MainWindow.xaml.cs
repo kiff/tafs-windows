@@ -415,17 +415,19 @@ public sealed partial class MainWindow : Window
         if (homeFile is not null)
         {
             RecordPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
-            // Plan & usage from usage-balance.json, usage-credits.json and kiff-usage.json beside the Home file; with usage-admin,
-            // as someone who manages billing. Asking, raising and declining say they didn't reach.
+            // Plan & usage from usage-balance.json, usage-credits.json and kiff-usage.json beside the Home file, and what kiff.dev
+            // sells from kiff-usage-credits.json there (KIFF's can_buy.web; none without it); with usage-admin, as someone who
+            // manages billing. Asking, raising, declining and a checkout on kiff.dev say they didn't reach.
             var usageBeside = Path.GetDirectoryName(Path.GetFullPath(homeFile))!;
             CloudRead Beside(string name) => File.Exists(Path.Combine(usageBeside, name))
                 ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(usageBeside, name))) : CloudRead.Unreached(App.Words);
             UsagePage.Calls = new UsageCalls(
                 path => Task.FromResult(Beside(path.StartsWith("/v1/usage/balance", StringComparison.Ordinal) ? "usage-balance.json" : "usage-credits.json")),
-                _ => Task.FromResult(Beside("kiff-usage.json")),
+                path => Task.FromResult(Beside(path == WebBuy.Path ? "kiff-usage-credits.json" : "kiff-usage.json")),
                 (_, _) => Task.FromResult(CloudRead.Unreached(App.Words)),
                 (_, _) => Task.FromResult<DeviceSent?>(new DeviceSent(DeviceSentKind.Sent)),
-                () => Task.FromResult(page == "usage-admin"));
+                () => Task.FromResult(page == "usage-admin"),
+                (_, _) => Task.FromResult((0, "")));
             // The Calendar from calendar.json beside the Home file, as tafs cloud answers it.
             CalendarPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
             if (page == "record-search") RecordPage.Typed = "42";
@@ -1182,7 +1184,12 @@ public sealed partial class MainWindow : Window
                 catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
             },
             DeviceSigner(session, () => usageFor == sessions),
-            async () => Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true);
+            async () => Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true,
+            async (path, body) =>
+            {
+                try { return await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), body, bearer, App.Words.Language); }
+                catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return (0, ""); }
+            });
         ReceiptSheet.Read = path => KiffBytesAsync(bearer, path);
         // The pictures a paired Chrome kept before a step (the iPad's ChromeShotView): planque's safe routes, signed by this PC's
         // device key, no session token; none signed out.
