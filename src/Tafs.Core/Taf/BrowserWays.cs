@@ -23,6 +23,60 @@ public sealed record BrowsingRefused(string Words, IReadOnlyList<string> Sites);
 public sealed record Browsing(IReadOnlyList<string> Sites, string Way, string Title, string Line, string? Why,
     BrowsingSwitch? Switch, BrowsingRefused? Refused);
 
+/// <summary>Whether a sign-in's health line warns: soon in amber, stopped in red, else quiet.</summary>
+public enum SignInTone { Plain, Soon, Stopped }
+
+/// <summary>
+/// A saved sign-in's health, as tafs cloud decided it from planque's check (<c>health</c>): its state (<c>signed_in</c>,
+/// <c>needs_you_soon</c>, <c>stopped</c>, or <c>unknown</c> for anything else), its line, and the answer to Why? when sent.
+/// </summary>
+public sealed record SignInHealth(string State, string Line, string? Why)
+{
+    public SignInTone Tone => State switch { "needs_you_soon" => SignInTone.Soon, "stopped" => SignInTone.Stopped, _ => SignInTone.Plain };
+
+    /// <summary>Sign in again is drawn in the accent when the sign-in needs the owner, soon or now.</summary>
+    public bool AsksToSignIn => State is "needs_you_soon" or "stopped";
+}
+
+/// <summary>
+/// One saved sign-in on a <c>cloud</c> connection, as Connect apps lists them (<c>saved_sign_ins</c>): the site, which tafs
+/// use it and tafs cloud's words for them, its health, and Sign in again's title when tafs cloud offers it.
+/// </summary>
+public sealed record SavedSignIn(string Grant, string Site, IReadOnlyList<string> UsedBy, string? UsedByWords,
+    SignInHealth? Health, string? SignIn)
+{
+    public string Id => Grant + "|" + Site;
+
+    public string Initials => BrowserWays.Initials(Site);
+
+    /// <summary>The health line, then who uses it, joined by " · "; either alone; with neither, none.</summary>
+    public string? StatusLine => (Health?.Line, UsedByWords) switch
+    {
+        ({ } line, { } used) => line + " · " + used,
+        ({ } line, null) => line,
+        (null, { } used) => used,
+        _ => null,
+    };
+}
+
+/// <summary>A way's title and line on a taf's connection (<c>way_words</c>).</summary>
+public sealed record WayWords(string Title, string Line);
+
+/// <summary>One site of a <c>cloud</c> connection in a taf's setup (<c>sites[]</c>), with its sign-in's health.</summary>
+public sealed record SetupSite(string Site, SignInHealth? Health)
+{
+    public string Initials => BrowserWays.Initials(Site);
+}
+
+/// <summary>
+/// A connection no version of the taf uses and nothing waits on (<c>unused</c>): tafs cloud's line, its Disconnect button,
+/// and the confirmation's title and body. All or nothing.
+/// </summary>
+public sealed record UnusedOffer(string Words, string Remove, string ConfirmTitle, string? ConfirmBody);
+
+/// <summary>Sign in again on a connected browser connection (<c>site_sign_in</c>): planque's live view, in tafs cloud's words.</summary>
+public sealed record SiteSignInAction(string Title, string? Words);
+
 /// <summary>
 /// How a taf uses websites (the iPad's <c>BrowserWays</c>; docs/api.md, "How a taf uses websites"): every word is tafs
 /// cloud's, and the app works out nothing, not which way. Anything not sent whole is left out, never worded here.
@@ -49,6 +103,110 @@ public static class BrowserWays
 
     static IReadOnlyList<string> Texts(JsonElement o, string name) =>
         Lenient.Array(o, name).Where(e => e.ValueKind == JsonValueKind.String).Select(e => Shown(e.GetString())).OfType<string>().ToList();
+
+    /// <summary>
+    /// A site's tile: the first letters of its name's first two words ("supplier-portal.example" is "SP"), or its first two
+    /// letters ("books.example" is "BO"), upper-cased, as the iPad's <c>initials</c>.
+    /// </summary>
+    public static string Initials(string site)
+    {
+        // Swift's split drops empty parts: ".example" names "example".
+        var name = site.Split('.', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? site;
+        var words = name.Split(['-', '_'], StringSplitOptions.RemoveEmptyEntries);
+        var letters = words.Length > 1
+            ? words.Take(2).Select(word => FirstElements(word, 1))
+            : [FirstElements(name, 2)];
+        return string.Concat(letters).ToUpperInvariant();
+    }
+
+    // Characters as a person sees them (Swift's prefix counts grapheme clusters, not UTF-16 units).
+    static string FirstElements(string s, int n)
+    {
+        var e = System.Globalization.StringInfo.GetTextElementEnumerator(s);
+        var kept = new StringBuilder();
+        for (var i = 0; i < n && e.MoveNext(); i++) kept.Append(e.GetTextElement());
+        return kept.ToString();
+    }
+
+    /// <summary>
+    /// A sign-in's <c>health</c>; none when it doesn't read (no <c>words</c>, or no line), and the row it's on stays. A state
+    /// this app doesn't know reads as <c>unknown</c>. Its times are never read: tafs cloud's line says them.
+    /// </summary>
+    public static SignInHealth? Health(JsonElement? sent)
+    {
+        if (sent is not { ValueKind: JsonValueKind.Object } h) return null;
+        if (Lenient.Field(h, "words") is not { ValueKind: JsonValueKind.Object } words || Text(words, "line") is not { } line) return null;
+        var state = Lenient.Text(h, "state") is { } s && s is "signed_in" or "needs_you_soon" or "stopped" or "unknown" ? s : "unknown";
+        return new SignInHealth(state, line, Text(words, "why"));
+    }
+
+    /// <summary>
+    /// Connect apps' <c>saved_sign_ins</c>: each read on its own, and none without its connection and site. <c>used_by</c> is
+    /// all or nothing, as the iPad decodes it: one name that isn't text lists none.
+    /// </summary>
+    public static IReadOnlyList<SavedSignIn> SavedSignIns(JsonElement answer) =>
+        Lenient.Array(answer, "saved_sign_ins").Select(SavedSignIn).OfType<SavedSignIn>().ToList();
+
+    static SavedSignIn? SavedSignIn(JsonElement s)
+    {
+        if (Text(s, "grant") is not { } grant || Text(s, "site") is not { } site) return null;
+        return new SavedSignIn(grant, site, AllTexts(s, "used_by"), Text(s, "used_by_words"), Health(Lenient.Field(s, "health")),
+            Action(Lenient.Field(s, "sign_in"), "title"));
+    }
+
+    /// <summary>A list of names read whole: any item that isn't text lists none; blank ones are left out.</summary>
+    static IReadOnlyList<string> AllTexts(JsonElement o, string name)
+    {
+        var items = Lenient.Array(o, name).ToList();
+        if (items.Any(e => e.ValueKind != JsonValueKind.String)) return [];
+        return items.Select(e => Shown(e.GetString())).OfType<string>().ToList();
+    }
+
+    /// <summary>
+    /// An object's field read as the iPad's decoder of <c>{title: String?}</c> reads it: none when the object isn't one, or
+    /// when that field is there and isn't text (or null).
+    /// </summary>
+    static string? Action(JsonElement? sent, string name)
+    {
+        if (sent is not { ValueKind: JsonValueKind.Object } o) return null;
+        return Lenient.Field(o, name) is { } v && v.ValueKind is not (JsonValueKind.String or JsonValueKind.Null) ? null : Text(o, name);
+    }
+
+    /// <summary>A connection's way words, when its way is one this app knows and both its title and line read.</summary>
+    public static WayWords? WayWordsOf(JsonElement connection)
+    {
+        if (Text(connection, "way") is not { } way || !Known(way)) return null;
+        var words = Lenient.Field(connection, "way_words") ?? default;
+        return Text(words, "title") is { } title && Text(words, "line") is { } line ? new WayWords(title, line) : null;
+    }
+
+    /// <summary>A connection's <c>sites</c>, each read on its own, and none without its name.</summary>
+    public static IReadOnlyList<SetupSite> Sites(JsonElement connection) =>
+        Lenient.Array(connection, "sites").Select(s => Text(s, "site") is { } site ? new SetupSite(site, Health(Lenient.Field(s, "health"))) : null)
+            .OfType<SetupSite>().ToList();
+
+    /// <summary>
+    /// A connection's <c>unused</c>: its line, its button and its confirmation's title, or none at all. A confirmation whose
+    /// title or body is there and isn't text reads as none, as the iPad's.
+    /// </summary>
+    public static UnusedOffer? Unused(JsonElement connection)
+    {
+        if (Lenient.Field(connection, "unused") is not { ValueKind: JsonValueKind.Object } u) return null;
+        var confirm = Lenient.Field(u, "confirm");
+        string? title = null, body = null;
+        if (confirm is { ValueKind: JsonValueKind.Object } c && TextOrNone(c, "title") && TextOrNone(c, "body"))
+            (title, body) = (Text(c, "title"), Text(c, "body"));
+        return Text(u, "words") is { } words && Text(u, "remove") is { } remove && title is not null
+            ? new UnusedOffer(words, remove, title, body) : null;
+    }
+
+    static bool TextOrNone(JsonElement o, string name) =>
+        Lenient.Field(o, name) is not { } v || v.ValueKind is JsonValueKind.String or JsonValueKind.Null;
+
+    /// <summary>A connection's Sign in again (<c>site_sign_in</c>); none without its title.</summary>
+    public static SiteSignInAction? SiteSignIn(JsonElement connection) =>
+        Lenient.Field(connection, "site_sign_in") is { ValueKind: JsonValueKind.Object } a && Text(a, "title") is { } title
+            ? new SiteSignInAction(title, Text(a, "words")) : null;
 
     /// <summary>Connect apps' <c>ways</c>: each read on its own, only the two this app knows, and none without its title and line.</summary>
     public static IReadOnlyList<BrowserWay> Ways(JsonElement answer) =>
