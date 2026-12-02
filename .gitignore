@@ -11,3 +11,6 @@ screenshots/
 artifacts/
 # WiX's extensions, fetched by `dotnet wix extension add` at the version CI names.
 .wix/
+# Trail-Code's local code map (AGENTS.md): built on each machine, never committed.
+.trail/
+**/graft/.cache/
