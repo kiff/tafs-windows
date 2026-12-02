@@ -215,7 +215,7 @@ public class HeldAnswerTests
         var lines = string.Join(",", Enumerable.Range(1, 25).Select(i => $$"""{"item":"Item {{i}}","quantity":1}"""));
         var hold = Held($$$"""
             ,"browser":{"site":"shop.example","origin":"https://checkout.shop.example","action_words":"Click “Place order”",
-             "context":{"title":"Checkout","text":"Total\n24.99‮"},"chrome":{"id":"c1","name":"Work laptop"},
+             "context":{"title":"Checkout","text":"Total\n24.99\u202E"},"chrome":{"id":"c1","name":"Work laptop"},
              "checkout":{"lines":[{"item":"Mug","quantity":2,"price":"12.50"},{"item":"Pen","quantity":1,"price":3},{"quantity":4},{{{lines}}}]}}
             """);
         var step = hold.Browser!;

@@ -157,6 +157,51 @@ public partial class PublicTextTests
         Assert.Equal("line 2", Assert.Single(found)[..6]);
     }
 
+    /// <summary>
+    /// A direction mark (U+202A to U+202E, U+2066 to U+2069) can make code read other than it runs, so in code it's written as
+    /// an escape (<c>\u2068</c>) and never as itself. Words files, where the marks are the words' own, aren't code.
+    /// </summary>
+    static bool IsDirectionMark(char c) => c is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
+    static string? DirectionMarkAt(string line)
+    {
+        for (var i = 0; i < line.Length; i++)
+            if (IsDirectionMark(line[i])) return $"column {i + 1}: U+{(int)line[i]:X4}";
+        return null;
+    }
+
+    [Fact]
+    public void Code_writes_each_direction_mark_as_an_escape()
+    {
+        var root = RepoFiles.Root;
+        var found = new List<string>();
+        foreach (var file in Files(root))
+        {
+            var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (!rel.StartsWith("src/") && !rel.StartsWith("tests/")) continue;
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+                if (DirectionMarkAt(lines[i]) is { } mark)
+                    found.Add($"{rel}:{i + 1}: {mark}");
+        }
+        // This file is read too: its own marks are escapes.
+        foreach (var (line, i) in File.ReadAllLines(Path.Combine(root, Self)).Select((l, i) => (l, i)))
+            if (DirectionMarkAt(line) is { } mark) found.Add($"{Self}:{i + 1}: {mark}");
+        Assert.True(found.Count == 0, "Write each direction mark as an escape, such as \\u2068:\n" + string.Join("\n", found));
+    }
+
+    [Theory]
+    [InlineData("var s = \"a\u202Eb\";", "column 11: U+202E")]
+    [InlineData("\u2066x", "column 1: U+2066")]
+    [InlineData("x\u2069", "column 2: U+2069")]
+    public void A_direction_mark_is_caught(string line, string mark) => Assert.Equal(mark, DirectionMarkAt(line));
+
+    [Theory]
+    [InlineData("var s = \"a\\u202Eb\";")]
+    [InlineData("plain text, an LRM \u200E and an ALM \u061C")]
+    [InlineData("")]
+    public void An_escape_or_another_mark_passes(string line) => Assert.Null(DirectionMarkAt(line));
+
     static IEnumerable<string> Files(string root)
     {
         foreach (var place in Places)

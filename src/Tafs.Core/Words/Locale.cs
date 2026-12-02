@@ -46,9 +46,9 @@ public static class Locale
     /// <c>Words.isolated</c>. Direction marks inside the value are taken out first (<see cref="WithoutDirection"/>), so a
     /// value can't close the isolate early or turn the rest of the line.
     /// </summary>
-    public static string Isolated(string value) => "⁨" + WithoutDirection(value) + "⁩";
+    public static string Isolated(string value) => "\u2068" + WithoutDirection(value) + "\u2069";
 
     /// <summary>The text with U+202A–U+202E, U+2066–U+2069, U+200E, U+200F and U+061C taken out, and nothing else changed (the iPad's <c>Words.withoutDirection</c>).</summary>
     public static string WithoutDirection(string text) =>
-        string.Concat(text.Where(c => c is not ((>= '‪' and <= '‮') or (>= '⁦' and <= '⁩') or '‎' or '‏' or '؜')));
+        string.Concat(text.Where(c => c is not ((>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\u200E' or '\u200F' or '\u061C')));
 }
