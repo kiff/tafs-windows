@@ -2373,6 +2373,12 @@ public sealed partial class MainWindow : Window
                 Manages: taf.Agent is { } agent && manage?.GetValueOrDefault(agent) == true,
                 // Try it and Install this version on its versions, and Make it live, for whoever manages it on a PC whose passkey signs.
                 Trying: TryingFor(taf), Installing: InstallingFor(taf))
+            {
+                // A browser connection's Sign in again on Setup: planque's live view, as from Connect apps.
+                SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),
+                // Disconnect on a connection tafs cloud offers as unused: checked again first, then ended as Remove access.
+                DisconnectCheck = DisconnectCheckFor(taf),
+            }
             : SampleTaf(w, key, opensOn);
 
     /// <summary>

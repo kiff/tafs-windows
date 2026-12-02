@@ -1,3 +1,4 @@
+using Tafs.Core.Home;
 using Tafs.Core.Kiff;
 using Tafs.Core.SignIn;
 
@@ -89,6 +90,37 @@ public sealed partial class MainWindow
         ForgetSiteSignIn();
         if (cloudRead is { } read) await ReadHomeAsync(read);
         if (Pages.Content is ConnectAppsPage connect) await connect.ReadAgainAsync();
+    }
+
+    /// <summary>
+    /// tafs cloud's check that a taf's connection is still unused before it's ended, as the iPad's <c>disconnectCheck</c>:
+    /// <c>POST /v1/tafs/{taf}/connections/{grant}/disconnect-check</c> with <c>{}</c>, as the session with this PC's grants
+    /// proof (none when it can't be signed, as the iPad's <c>try?</c>). None on a sample or signed out.
+    /// </summary>
+    Func<string, Task<Tafs.Core.Taf.CloudRead>>? DisconnectCheckFor(HomeTaf taf)
+    {
+        if (sample || App.Sessions.Kept() is not { } session) return null;
+        return async grant =>
+        {
+            var w = App.Words;
+            string? proof;
+            try { proof = await SetupProofAsync(session); }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or System.Security.Cryptography.CryptographicException
+                or System.Runtime.InteropServices.COMException or InvalidOperationException or TaskCanceledException)
+            {
+                proof = null;
+            }
+            try
+            {
+                var (status, body) = await KiffHttp.PostAsync(new Uri(Tafs.Core.Home.HomeList.Api, Tafs.Core.Taf.UnusedConnection.CheckPath(taf.Id, grant)),
+                    "{}"u8.ToArray(), session.AccessToken, w.Language, extra: proof is null ? null : ("Planque-Device-Signature", proof));
+                return Answered(w, status, body);
+            }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException)
+            {
+                return Tafs.Core.Taf.CloudRead.Unreached(w);
+            }
+        };
     }
 
     /// <summary>The view taken away with nothing read again: on Close, and when signed out.</summary>

@@ -11,6 +11,15 @@ public sealed partial class TafPage
     /// <summary>Why the last Sign in again or Remove access from an app's sheet didn't go, by connection.</summary>
     readonly Dictionary<string, string> appSheetWhy = [];
 
+    /// <summary>Why Disconnect on an unused connection didn't go, by connection: tafs cloud's words when it's in use now.</summary>
+    readonly Dictionary<string, string> unusedRefused = [];
+
+    /// <summary>Why Sign in again on a browser connection didn't open planque's view, by connection.</summary>
+    readonly Dictionary<string, string> siteSignInWhy = [];
+
+    /// <summary>The sites whose Why? is open, by connection and site.</summary>
+    readonly HashSet<string> siteWhyOpen = [];
+
     /// <summary>
     /// A connected app on Setup's ring, opened (the iPad's <c>ConnectedAppSheet</c>), titled with its name:
     /// <list type="bullet">
@@ -76,7 +85,18 @@ public sealed partial class TafPage
                 }
             }
         }
+        // A connection no version uses and nothing waits on: tafs cloud's line, for whoever manages the taf; then why
+        // Disconnect didn't go, for anyone.
+        if (app.Unused is { } unused && manages)
+        {
+            var line = Words(unused.Words, 14, "TafsAmberWords");
+            AutomationProperties.SetAutomationId(line, "connection-unused-" + app.Id);
+            body.Children.Add(line);
+        }
+        if (unusedRefused.GetValueOrDefault(app.Id) is { } refused) body.Children.Add(Words(refused, 13, "TafsNoText"));
         if (appSheetWhy.GetValueOrDefault(app.Id) is { } why) body.Children.Add(Words(why, 13, "TafsNoText"));
+
+        if (BrowsingSection(app, manages, dialog) is { } browsing) body.Children.Add(browsing);
 
         // What it may do.
         var may = new StackPanel { Spacing = 10 };
@@ -150,10 +170,157 @@ public sealed partial class TafPage
                 add.Click += (_, _) => { dialog.Hide(); improve(); };
                 acts.Children.Add(add);
             }
-            if (o.EndConnection is not null) acts.Children.Add(RemoveButton(w, app, dialog));
+            if (o.EndConnection is not null)
+                acts.Children.Add(app.Unused is { } offer && o.DisconnectCheck is not null ? DisconnectUnusedButton(w, app, offer, dialog) : RemoveButton(w, app, dialog));
             if (acts.Children.Count > 0) body.Children.Add(acts);
         }
         await dialog.ShowAsync();
+    }
+
+    /// <summary>
+    /// How a browser connection uses websites (the iPad's <c>ConnectionBrowsingSection</c>): its way's title and line, each
+    /// site with its sign-in's health, and Sign in again for whoever manages the taf. None when tafs cloud sends none of it.
+    /// </summary>
+    StackPanel? BrowsingSection(SetupConnection app, bool manages, ContentDialog dialog)
+    {
+        if (app.WayWords is null && app.Sites.Count == 0 && app.SiteSignIn is null) return null;
+        var section = new StackPanel { Spacing = 10 };
+        if (app.WayWords is { } way)
+        {
+            var head = new StackPanel { Spacing = 2 };
+            var title = Words(way.Title, 15, "TafsInkText");
+            title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            head.Children.Add(title);
+            head.Children.Add(Words(way.Line, 13, "TafsSoftText"));
+            section.Children.Add(head);
+        }
+        foreach (var site in app.Sites) section.Children.Add(SiteHealthRow(app, site));
+        if (app.SiteSignIn is { } signIn && manages && opening?.SiteSignIn is { } open)
+        {
+            var again = new StackPanel { Spacing = 4 };
+            if (signIn.Words is { } words) again.Children.Add(Words(words, 13, "TafsSoftText"));
+            var button = new Button { Content = signIn.Title, Style = Look("TafsOutlineButton") };
+            AutomationProperties.SetAutomationId(button, "taf.site.sign-in");
+            button.Click += async (_, _) =>
+            {
+                // One dialog at a time, and the view goes over the window: the sheet closes first.
+                dialog.Hide();
+                siteSignInWhy.Remove(app.Id);
+                if (await open(app.Id, "setup." + app.Id) is { } problem) siteSignInWhy[app.Id] = problem;
+            };
+            again.Children.Add(button);
+            if (siteSignInWhy.GetValueOrDefault(app.Id) is { } why) again.Children.Add(Words(why, 13, "TafsNoText"));
+            section.Children.Add(again);
+        }
+        return section;
+    }
+
+    /// <summary>
+    /// One site of a browser connection (the iPad's <c>SiteHealthRow</c>): its initials and name, its sign-in's health line in
+    /// its tone, and Why? when tafs cloud says why.
+    /// </summary>
+    FrameworkElement SiteHealthRow(SetupConnection app, SetupSite site)
+    {
+        var key = app.Id + "|" + site.Site;
+        var row = new StackPanel { Spacing = 4 };
+        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var initials = new Border
+        {
+            Width = 28, Height = 28, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center,
+            Background = ChatViews.Themed("TafsSoftWash"),
+            Child = new TextBlock
+            {
+                Text = site.Initials, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = ChatViews.Themed("TafsSoft"),
+            },
+        };
+        AutomationProperties.SetAccessibilityView(initials, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        top.Children.Add(initials);
+        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var name = Words(site.Site, 14, "TafsInkText");
+        name.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
+        words.Children.Add(name);
+        if (site.Health is { } health)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var said = Words(health.Line, 12.5, "TafsSoftText");
+            said.Foreground = ChatViews.Themed(health.Tone switch
+            {
+                SignInTone.Soon => "TafsAmberText",
+                SignInTone.Stopped => "TafsNo",
+                _ => "TafsSoft",
+            });
+            line.Children.Add(said);
+            if (health.Why is { } why)
+            {
+                var info = new HyperlinkButton
+                {
+                    Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+                    Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
+                    Foreground = ChatViews.Themed("TafsDim"),
+                };
+                AutomationProperties.SetName(info, why);
+                info.Click += (_, _) =>
+                {
+                    if (!siteWhyOpen.Remove(key)) siteWhyOpen.Add(key);
+                    ShowSiteWhy(row, why, siteWhyOpen.Contains(key));
+                };
+                line.Children.Add(info);
+            }
+            words.Children.Add(line);
+        }
+        top.Children.Add(words);
+        row.Children.Add(top);
+        if (site.Health?.Why is { } open && siteWhyOpen.Contains(key)) ShowSiteWhy(row, open, true);
+        AutomationProperties.SetAutomationId(row, "taf.site." + site.Site);
+        return row;
+    }
+
+    /// <summary>A site's Why? answer under its row, inset past its initials; taken away when it's closed.</summary>
+    void ShowSiteWhy(StackPanel row, string why, bool open)
+    {
+        while (row.Children.Count > 1) row.Children.RemoveAt(row.Children.Count - 1);
+        if (!open) return;
+        var said = Words(why, 12.5, "TafsDimText");
+        said.Margin = new Thickness(38, 0, 0, 0);
+        row.Children.Add(said);
+    }
+
+    /// <summary>
+    /// Disconnect on a connection tafs cloud offers as unused (the iPad's <c>disconnectUnused</c>): its own question in tafs
+    /// cloud's words, then tafs cloud checks again that it's still unused. Still unused, planque ends it behind Windows Hello,
+    /// as Remove access; in use now, nothing is ended and tafs cloud's words say why. Setup is read again either way.
+    /// </summary>
+    Button DisconnectUnusedButton(Tafs.Core.Words.WordBook w, SetupConnection connection, UnusedOffer offer, ContentDialog sheet)
+    {
+        var remove = new Button { Content = offer.Remove, Style = Look("TafsOutlineNo") };
+        AutomationProperties.SetAutomationId(remove, "connection-disconnect-" + connection.Id);
+        remove.Click += async (_, _) =>
+        {
+            if (opening is not { EndConnection: { } end, DisconnectCheck: { } check } mine) return;
+            sheet.Hide();
+            var ask = new ContentDialog
+            {
+                XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = offer.ConfirmTitle, Content = offer.ConfirmBody,
+                PrimaryButtonText = offer.Remove, CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Close,
+            };
+            if (await ask.ShowAsync() != ContentDialogResult.Primary || opening != mine) return;
+            unusedRefused.Remove(connection.Id);
+            string? endWhy = null;
+            var (_, refused) = await UnusedConnection.DisconnectAsync(w, () => check(connection.Id), async () =>
+            {
+                var (left, why, stopped) = await end([connection.Id], offer.ConfirmTitle);
+                if (!stopped && left != 0) endWhy = why;
+                return !stopped && left == 0;
+            }, () => Task.CompletedTask);
+            if (opening != mine) return;
+            if (refused is not null) unusedRefused[connection.Id] = refused;
+            if (endWhy is not null) appSheetWhy[connection.Id] = endWhy;
+            else appSheetWhy.Remove(connection.Id);
+            await LoadSetupAsync();
+        };
+        return remove;
     }
 
     /// <summary>

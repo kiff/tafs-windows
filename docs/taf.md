@@ -129,6 +129,15 @@ Activity):
   - for whoever manages the taf, **Add actions with Coach** (Coach improving it) and **Remove access**. Remove access asks
     "Remove access to Gmail?" and that its actions stop for this taf, then planque ends it behind Windows Hello, as Connect
     apps' does; Setup is read again. Why it didn't go shows on the sheet when it's opened again.
+  - **A browser connection** (the iPad's `ConnectionBrowsingSection`), before What it may do: its way's title and line,
+    each site with its initials, its sign-in's health line in its tone (amber soon, red stopped) and Why? behind an ⓘ
+    (`SiteHealthRow`), and, for whoever manages the taf, tafs cloud's Sign in again words and button. The button closes
+    the sheet and opens planque's live view (docs/connect-apps.md); why it didn't open shows when the sheet opens again.
+  - **A connection no version uses** (`unused`), for whoever manages the taf: tafs cloud's line in amber, and its
+    Disconnect in Remove access's place. Disconnect asks tafs cloud's question, then tafs cloud checks again that it's still
+    unused (`POST /v1/tafs/{taf}/connections/{grant}/disconnect-check`, with the grants proof). Still unused, planque ends it
+    behind Windows Hello, as Remove access; in use now, nothing is ended and tafs cloud's words say why (`UnusedConnection`).
+    Setup is read again either way. Other connections keep Remove access.
 - A failed read keeps the page read before, as the iPad keeps `tafSetups` beside `tafSetupErrors`.
 - `--page taf-setup` with `--home` opens the first taf on Setup, from `taf-setup.json` beside the Home contract (CI's
   `taf-home` and `taf-setup-home`).
