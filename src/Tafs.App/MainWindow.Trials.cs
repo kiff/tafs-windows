@@ -44,7 +44,8 @@ public sealed partial class MainWindow
             () => TafTrials.LoadAsync(App.Words, taf.Id, read),
             n => TafTrials.CardAsync(App.Words, taf.Id, n, TrialCallsFor(session)),
             (n, shown) => TafTrials.StartAsync(App.Words, taf.Id, n, shown, TrialCallsFor(session)),
-            open => OpenTrial(taf, open));
+            open => OpenTrial(taf, open),
+            n => TafTrials.StartCardlessAsync(App.Words, taf.Id, n, TrialCallsFor(session)));
     }
 
     /// <summary>
@@ -61,7 +62,9 @@ public sealed partial class MainWindow
             draft => TafSwitch.CardAsync(w, draft, TrialCallsFor(session)),
             async (n, shown) =>
             {
-                var result = await TafSwitch.InstallAsync(w, taf.Id, taf.Name, n, shown, new SwitchCalls(TrialCallsFor(session), ConfirmStepAsync));
+                // Windows Hello names the act, whether it confirms the version's Card or signs a version with none.
+                using var named = HelloAct.Naming(w.Get("version.prompt.use", ("n", n.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name)));
+                var result = await TafSwitch.InstallAsync(w, taf.Id, taf.Name, n, shown, new SwitchCalls(TrialCallsFor(session)));
                 // A version that brought a Card changed the taf's limits: Home read again, so its page and list show it.
                 if (result.Live && cloudRead is { } read) _ = ReadHomeAsync(read);
                 return result;
@@ -86,9 +89,12 @@ public sealed partial class MainWindow
         var session = App.Sessions.Kept();
         Task<string?> Run(Func<TrialCalls, Task<string?>> act) =>
             session is null ? Task.FromResult<string?>(w.Get("error.signed_out")) : act(TrialCallsFor(session));
-        Task<TrialInstall> Install(string? shown) =>
-            session is null ? Task.FromResult(new TrialInstall(false, Why: w.Get("error.signed_out")))
-                : TafTrials.InstallAsync(w, taf.Id, open, shown, TrialCallsFor(session));
+        async Task<TrialInstall> Install(string? shown)
+        {
+            if (session is null) return new TrialInstall(false, Why: w.Get("error.signed_out"));
+            using var named = HelloAct.Naming(w.Get("version.prompt.use", ("n", open.N.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name)));
+            return await TafTrials.InstallAsync(w, taf.Id, open, shown, TrialCallsFor(session));
+        }
         Task<(AgentDraft? Draft, string? Why)> Card() =>
             session is null ? Task.FromResult<(AgentDraft?, string?)>((null, w.Get("error.signed_out"))) : TafTrials.TrialCardAsync(w, open, TrialCallsFor(session));
         return OpenTaf(w, taf.Id, TafTab.Chat) with
@@ -108,7 +114,8 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// A trial's calls as this session: tafs cloud's; KIFF's draft read; its confirm asserted by this PC's passkey with one
-    /// Windows Hello; ending its Card signed by this session's TPM key (taking authority away, so no Windows Hello).
+    /// Windows Hello; ending its Card signed by this session's TPM key (taking authority away, so no Windows Hello); and an
+    /// install with no Card of its own sent to tafs cloud with the passkey's assertion over it.
     /// </summary>
     TrialCalls TrialCallsFor(KeptSession session)
     {
@@ -138,6 +145,15 @@ public sealed partial class MainWindow
                 var header = KiffSigning.SignatureHeaderV1(at, await key.SignDerAsync(KiffSigning.RequestV1(session.Tenant, "DELETE", path, [], at)));
                 return await KiffHttp.DeleteAsync(new Uri(kiff, path), bearer, w.Language, signature: ("KIFF-Device-Signature", header));
             },
-            () => reading == sessions, SessionStore.Why);
+            () => reading == sessions, SessionStore.Why,
+            async (path, body, signature) =>
+            {
+                try
+                {
+                    var (status, answer) = await KiffHttp.SignedChangeAsync(HttpMethod.Post, new Uri(HomeList.Api, path), body, bearer, w.Language, signature);
+                    return Answered(w, status, answer);
+                }
+                catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return CloudRead.Unreached(w); }
+            });
     }
 }

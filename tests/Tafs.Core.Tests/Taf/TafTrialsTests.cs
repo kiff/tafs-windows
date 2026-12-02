@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Tafs.Core.Approvals;
+using Tafs.Core.Contracts;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -56,13 +57,18 @@ public class TafTrialsTests
                 return Task.FromResult(Confirmed);
             },
             path => { Said.Add("KIFF DELETE " + path); return Task.FromResult(Ended); },
-            () => Current, e => e.Message);
+            () => Current, e => e.Message,
+            (path, body, signature) =>
+            {
+                Said.Add($"POST {path} {Encoding.UTF8.GetString(body)} {signature.Header}");
+                return Task.FromResult(Cloud.TryGetValue($"POST {path}", out var a) ? a : new CloudRead(null, "Not found.", 404));
+            });
     }
 
     static Calls Trying()
     {
         var calls = new Calls();
-        calls.Cloud["POST /v1/tafs/depl_1/versions/2/try"] = Answer("""{"draft":"d_02"}""");
+        calls.Cloud["POST /v1/tafs/depl_1/versions/2/try?can=cardless"] = Answer("""{"draft":"d_02"}""");
         calls.KiffDraft["/v1/me/agent-drafts/d_02"] = """{"id":"d_02","agent_id":"rae-k3f9","status":"draft","version":"v7"}""";
         calls.Cloud["PUT /v1/tafs/depl_1/trial"] = Answer(Open);
         return calls;
@@ -105,7 +111,9 @@ public class TafTrialsTests
     [Fact]
     public void Its_paths()
     {
-        Assert.Equal("/v1/tafs/t%2F1/versions/2/try", TafTrials.TryPath("t/1", 2));
+        Assert.Equal("/v1/tafs/t%2F1/versions/2/try?can=cardless", TafTrials.TryPath("t/1", 2));
+        Assert.Equal("""{"n":2,"draft":"d_02"}""", Encoding.UTF8.GetString(TafTrials.OpenBody(2, "d_02")));
+        Assert.Equal("""{"n":2}""", Encoding.UTF8.GetString(TafTrials.OpenBody(2, null)));
         Assert.Equal("/v1/tafs/t1/trial/messages", TafTrials.MessagesPath("t1"));
         Assert.Equal("/v1/tafs/t1/trial/conversation", TafTrials.ConversationPath("t1"));
         Assert.Equal("/v1/tafs/t1/trial/install", TafTrials.InstallPath("t1"));
@@ -118,13 +126,14 @@ public class TafTrialsTests
     public async Task Its_Card_is_read_before_anything_is_signed()
     {
         var calls = Trying();
-        var (draft, why) = await TafTrials.CardAsync(En, "depl_1", 2, calls.Make());
-        Assert.Null(why);
-        Assert.Equal("v7", draft!.Version);
+        var card = await TafTrials.CardAsync(En, "depl_1", 2, calls.Make());
+        Assert.Null(card.Why);
+        Assert.Null(card.Cardless);
+        Assert.Equal("v7", card.Draft!.Version);
         Assert.DoesNotContain(calls.Said, s => s.StartsWith("sign", StringComparison.Ordinal));
 
         var unread = new Calls();
-        unread.Cloud["POST /v1/tafs/depl_1/versions/2/try"] = new CloudRead(null, "This version can't be tried.", 409);
+        unread.Cloud["POST /v1/tafs/depl_1/versions/2/try?can=cardless"] = new CloudRead(null, "This version can't be tried.", 409);
         Assert.Equal("Version 2's trial Card couldn't be read. This version can't be tried.", (await TafTrials.CardAsync(En, "depl_1", 2, unread.Make())).Why);
     }
 
@@ -233,6 +242,88 @@ public class TafTrialsTests
         var unshown = new Calls();
         unshown.KiffDraft["/v1/me/agent-drafts/d_02"] = calls.KiffDraft["/v1/me/agent-drafts/d_02"];
         Assert.Equal("v8", (await TafTrials.InstallAsync(En, "depl_1", open, null, unshown.Make())).Changed!.Version);
+    }
+
+    /// <summary>tafs cloud's answers for a taf that works only from its doors, as its tests write them.</summary>
+    static JsonElement Cardless(string part) => ContractFile.Answer(SharedFiles.Contract("taf-try-cardless.json")).GetProperty(part);
+
+    [Fact]
+    public async Task A_version_with_no_Card_to_try_says_tafs_clouds_lines_and_reads_nothing_from_KIFF()
+    {
+        var calls = new Calls();
+        calls.Cloud["POST /v1/tafs/depl_1/versions/2/try?can=cardless"] = CloudRead.Of(Cardless("try"));
+        var card = await TafTrials.CardAsync(En, "depl_1", 2, calls.Make());
+        Assert.Null(card.Draft);
+        Assert.Null(card.Why);
+        Assert.Equal("Version 2 runs with no Card of its own while you try it.", card.Cardless![0]);
+        Assert.Equal(4, card.Cardless.Count);
+        Assert.Equal(["POST /v1/tafs/depl_1/versions/2/try?can=cardless"], calls.Said);
+
+        // An answer with no draft that doesn't say cardless is never taken for one.
+        var odd = new Calls();
+        odd.Cloud["POST /v1/tafs/depl_1/versions/2/try?can=cardless"] = Answer("""{"draft": null}""");
+        var unread = await TafTrials.CardAsync(En, "depl_1", 2, odd.Make());
+        Assert.Null(unread.Cardless);
+        Assert.NotNull(unread.Why);
+    }
+
+    [Fact]
+    public async Task A_trial_with_no_Card_opens_with_no_draft_no_Windows_Hello_and_no_KIFF_call()
+    {
+        var calls = new Calls();
+        calls.Cloud["PUT /v1/tafs/depl_1/trial"] = CloudRead.Of(Cardless("trial"));
+        var started = await TafTrials.StartCardlessAsync(En, "depl_1", 2, calls.Make());
+        Assert.True(started.Open!.Cardless);
+        Assert.Null(started.Open.Draft);
+        Assert.Equal(["PUT /v1/tafs/depl_1/trial {\"n\":2}"], calls.Said);
+        // Its guide is tafs cloud's lines, never the app's about a trial Card.
+        Assert.Equal("Version 2 runs with no Card of its own while you try it.",
+            started.Open.Guide(En, "Refunds", TimeZoneInfo.Utc)[0]);
+
+        // tafs cloud opening a trial with a Card instead isn't taken for a trial with none.
+        var withCard = new Calls();
+        withCard.Cloud["PUT /v1/tafs/depl_1/trial"] = Answer(Open);
+        Assert.Null((await TafTrials.StartCardlessAsync(En, "depl_1", 2, withCard.Make())).Open);
+    }
+
+    [Fact]
+    public void A_trial_reads_as_cardless_only_when_tafs_cloud_says_so()
+    {
+        Assert.True(TafTrials.Read(Cardless("trial"))!.Cardless);
+        Assert.False(TafTrials.Read(JsonDocument.Parse(Open).RootElement)!.Cardless);
+        // No draft and no cardless: not a trial this app can read.
+        Assert.Null(TafTrials.Read(JsonDocument.Parse("""{"trial": {"id": "tr_1", "n": 2, "draft": ""}}""").RootElement));
+    }
+
+    [Fact]
+    public async Task Installing_a_trial_with_no_Card_is_signed_over_the_install_itself()
+    {
+        var open = TafTrials.Read(Cardless("trial"))!;
+        var calls = new Calls();
+        calls.Cloud["POST /v1/tafs/depl_1/trial/install"] = Answer("""{"live": 2, "ended": {"why": "installed"}}""");
+        Assert.Equal(new TrialInstall(true), await TafTrials.InstallAsync(En, "depl_1", open, null, calls.Make()));
+        Assert.Equal(["sign /v1/tafs/depl_1/trial/install", "POST /v1/tafs/depl_1/trial/install {} KIFF-Passkey-Assertion"], calls.Said);
+
+        // Windows Hello closed: nothing sent, nothing said.
+        var closed = new Calls { SignFails = new OperationCanceledException() };
+        Assert.Equal(new TrialInstall(false), await TafTrials.InstallAsync(En, "depl_1", open, null, closed.Make()));
+        Assert.Equal(["sign /v1/tafs/depl_1/trial/install"], closed.Said);
+
+        // tafs cloud refusing it says its words.
+        var refused = new Calls();
+        refused.Cloud["POST /v1/tafs/depl_1/trial/install"] = new CloudRead(null, "Confirm it on a device that approves.", 403);
+        Assert.Contains("Confirm it on a device that approves.", (await TafTrials.InstallAsync(En, "depl_1", open, null, refused.Make())).Why);
+    }
+
+    [Fact]
+    public async Task Go_back_from_a_trial_with_no_Card_ends_it_in_tafs_cloud_alone()
+    {
+        var open = TafTrials.Read(Cardless("trial"))!;
+        var calls = new Calls();
+        calls.Cloud["DELETE /v1/tafs/depl_1/trial"] = Answer("""{"ended": {"why": "back"}}""");
+        Assert.Null(await TafTrials.GoBackAsync(En, "depl_1", open, calls.Make()));
+        Assert.Equal(["DELETE /v1/tafs/depl_1/trial"], calls.Said);
+        Assert.Equal((null, null), await TafTrials.TrialCardAsync(En, open, calls.Make()));
     }
 
     [Fact]
