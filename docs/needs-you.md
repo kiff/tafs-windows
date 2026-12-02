@@ -180,6 +180,19 @@ Ported from the iPad's `YourStepCard`, `TafsCloud.YourStep`, `KIFFClient.handoff
   6. A sign-out at any point ends it quietly, sending nothing more.
 - **Not here:** a step on its taf's page (the request view), and Needs you's count, which counts held calls only.
 
+## A saved sign-in a taf needs (`SignInNeeds`, `MainWindow.SignIns.cs`)
+
+Home's `needs_you` items `sign_in_soon` and `sign_in_stopped`, as the iPad's `SignInNeedCard`, after Coach's chats:
+- **The card:** every word tafs cloud's. Its edge is amber when the sign-in needs the person soon and red when it stopped,
+  and so is its eyebrow. Then the title, the line, Sign in, and Later (soon) or Skip this run (stopped).
+- **Why?:** with a title from tafs cloud, it's a button that opens the answer; with none, the answer shows as it is.
+- **Later and Skip this run** are tafs cloud's "not now", sent as the session with `{}`:
+  - Later: `POST /v1/needs-you/sign-in/{grant}/{site}/later`;
+  - Skip this run: `POST /v1/tafs/{taf}/held-sign-in/skip`.
+  - The card goes at once, and Home is read again once tafs cloud says so. A refusal brings it back with tafs cloud's words.
+- **Sign in** opens planque's live view (`SiteSignIn`). Until the app opens that view, it isn't offered.
+- Signed out, no need, problem or put-off is kept.
+
 ## Did this happen? (`DidThisHappen`, `Unproven`)
 
 Ported from the iPad's `DidThisHappenCard` (NeedsYouView.swift), `KIFFClient.Unproven`/`didThisHappen` and

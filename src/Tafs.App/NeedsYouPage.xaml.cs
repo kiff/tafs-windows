@@ -337,7 +337,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with no held call and no call to say about, as the iPad's.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = views.Count == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && cardUnitsShown == 0 && knockedShown == 0
+        Empty.Visibility = views.Count == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -412,6 +412,88 @@ public sealed partial class NeedsYouPage : Page
         }
         ShowEmpty();
     }
+
+    /// <summary>Sign in on a sign-in need: planque's live view for its grant.</summary>
+    public static event Action<Tafs.Core.NeedsYou.SignInNeed>? SignInChosen;
+
+    /// <summary>Later (it needs the person soon) or Skip this run (it stopped) on a sign-in need.</summary>
+    public static event Action<Tafs.Core.NeedsYou.SignInNeed>? PutOffChosen;
+
+    int signInsShown;
+
+    /// <summary>The sign-in needs whose Why? is open.</summary>
+    readonly HashSet<string> signInWhyOpen = [];
+
+    /// <summary>
+    /// A saved sign-in a taf needs the person for, as the iPad's <c>SignInNeedCard</c>, every word tafs cloud's: on the panel
+    /// with a red edge when it stopped, amber when it's soon; the eyebrow, the title and the line; Sign in; Later or Skip
+    /// this run, and Why? when tafs cloud titles its answer (with no title, the answer shows as it is); then why the last try
+    /// didn't go through.
+    /// </summary>
+    internal void ShowSignInNeeds(IReadOnlyList<Tafs.Core.NeedsYou.SignInNeed> needs, IReadOnlyDictionary<string, string> problems,
+        IReadOnlySet<string> busy, bool canSignIn)
+    {
+        signInsShown = needs.Count;
+        SignInNeedCards.Children.Clear();
+        foreach (var need in needs)
+        {
+            var words = need.Words;
+            var lines = new StackPanel { Spacing = 10 };
+            if (words.Eyebrow is { } eyebrow)
+                lines.Children.Add(Words(eyebrow, 12, need.Stopped ? "TafsNo" : "TafsAmberText", semibold: true));
+            lines.Children.Add(Words(words.Title, 15, "TafsInkText", semibold: true));
+            lines.Children.Add(Words(words.Line, 14, "TafsSoft"));
+            // Sign in once this app can open planque's live view: never a button that does nothing.
+            if (canSignIn)
+            {
+                var signIn = Button(words.SignIn, "TafsPrimary", sending: busy.Contains(need.Id));
+                signIn.Click += (_, _) => SignInChosen?.Invoke(need);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(signIn, "needs-you.sign-in." + need.Id);
+                lines.Children.Add(signIn);
+            }
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            var other = Button(words.Other, "TafsOutlineButton", sending: busy.Contains(need.Id));
+            other.HorizontalAlignment = HorizontalAlignment.Left;
+            other.Click += (_, _) => PutOffChosen?.Invoke(need);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(other, need.Stopped ? "needs-you.sign-in.skip" : "needs-you.sign-in.later");
+            row.Children.Add(other);
+            if (words.Why is not null && words.WhyTitle is { } whyTitle)
+            {
+                var why = Button(whyTitle, "TafsOutlineButton", sending: false);
+                why.HorizontalAlignment = HorizontalAlignment.Left;
+                why.Click += (_, _) =>
+                {
+                    if (!signInWhyOpen.Remove(need.Id)) signInWhyOpen.Add(need.Id);
+                    ShowSignInNeeds(needs, problems, busy, canSignIn);
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(why, "needs-you.sign-in.why");
+                row.Children.Add(why);
+            }
+            lines.Children.Add(row);
+            // How it's known, in tafs cloud's words: always when it gives no title for it, else once Why? is open.
+            if (words.Why is { } answer && (words.WhyTitle is null || signInWhyOpen.Contains(need.Id)))
+            {
+                var whyWords = Words(answer, 13, "TafsDim");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(whyWords, "needs-you.sign-in.why-words");
+                lines.Children.Add(whyWords);
+            }
+            if (problems.TryGetValue(need.Id, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));
+            var card = new Border
+            {
+                Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed(need.Stopped ? "TafsNoEdge" : "TafsAmberEdge"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.sign-in-need");
+            SignInNeedCards.Children.Add(card);
+        }
+        ShowEmpty();
+    }
+
+    static TextBlock Words(string text, double size, string brush, bool semibold = false) => new()
+    {
+        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush),
+        FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+    };
 
     /// <summary>Why the last answer didn't go through, at the top in red, as the iPad's <c>lastError</c>; none hides it.</summary>
     internal void ShowError(string? why)

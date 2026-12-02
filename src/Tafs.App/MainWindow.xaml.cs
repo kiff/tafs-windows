@@ -293,6 +293,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Closed += ShowCoachWaiting;
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
+        NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
         // A payment reported from a receipt halts its taf: Home is read again to show it.
@@ -620,6 +621,8 @@ public sealed partial class MainWindow : Window
         // Coach's chats waiting on the person, with Home's count of all that waits.
         homeNeedsYou = NeedsYouTotal.Read(answer);
         ReadCoachWaiting(answer);
+        // A saved sign-in a taf needs the person for, on Needs you.
+        ReadSignInNeeds(answer);
         ShowHaltAll();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
@@ -1362,6 +1365,7 @@ public sealed partial class MainWindow : Window
         cloudResume = null;
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
+        ForgetSignInNeeds();
         ShowHaltAll();
         CoachMode.StartCoach = null;
         CoachMode.GiveTools = null;
