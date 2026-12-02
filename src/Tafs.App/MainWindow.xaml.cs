@@ -294,6 +294,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
+        NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
         // A payment reported from a receipt halts its taf: Home is read again to show it.
@@ -1366,6 +1367,7 @@ public sealed partial class MainWindow : Window
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
         ForgetSignInNeeds();
+        ForgetSiteSignIn();
         ShowHaltAll();
         CoachMode.StartCoach = null;
         CoachMode.GiveTools = null;
@@ -2236,7 +2238,11 @@ public sealed partial class MainWindow : Window
             var keep = beforeAccount;
             var back = connectAppsFromAccount ? () => { OnAccount(this, new RoutedEventArgs()); beforeAccount = keep; } : (Action?)null;
             connectAppsFromAccount = false;
-            Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(connectApps, cloudReadWithProof, setupProof, ConnectionsFor(), Back: back, Connecting: ConnectingFor()));
+            Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(connectApps, cloudReadWithProof, setupProof, ConnectionsFor(), Back: back, Connecting: ConnectingFor())
+            {
+                // Sign in again on a saved sign-in: planque's live view, as from Needs you.
+                SignIn = sample ? null : grant => OpenSiteSignInAsync(grant, "connect|" + grant),
+            });
         }
         else if (item.Tag is Screen.Calendar) Pages.Navigate(typeof(CalendarPage), calendarOpensOn);
         else if (item.Tag is TafRow trial && TrialFromRow(trial.Key) is { } inTrial) Pages.Navigate(typeof(TafPage), inTrial);

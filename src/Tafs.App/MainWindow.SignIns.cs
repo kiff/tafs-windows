@@ -30,7 +30,7 @@ public sealed partial class MainWindow
     void ShowSignInNeeds()
     {
         if (Pages.Content is NeedsYouPage page)
-            page.ShowSignInNeeds(signInNeeds, signInNeedProblem, puttingOff, canSignIn: false);
+            page.ShowSignInNeeds(signInNeeds, signInNeedProblem, puttingOff, canSignIn: !sample && planqueReady);
     }
 
     /// <summary>

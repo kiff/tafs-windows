@@ -35,7 +35,7 @@ Built so far:
 - the Record, as on the iPad ([record](record.md));
 - Calendar, Day, Week and Month, as on the iPad ([calendar](calendar.md));
 - Plan & usage, as on the iPad ([plan & usage](usage.md));
-- Connect apps, as on the iPad ([connect apps](connect-apps.md));
+- Connect apps, as on the iPad ([connect apps](connect-apps.md)), with planque's live sign-in view, the app's only web view;
 - Account, as on the iPad ([account](account.md));
 - Coach mode, as on the iPad ([coach](coach.md));
 - a taf's page, on its Activity, Card and Setup, as on the iPad ([a taf's page](taf.md)).

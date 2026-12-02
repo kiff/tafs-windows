@@ -11,8 +11,23 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
   `ConnectAppsPage.ShowSavedSignIns`), under the ways: each site signed in to on a cloud browser connection, with its
   initials, its health line and who uses it in one line (amber when it needs the person soon, red when it stopped), Why?
   when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent when the sign-in needs the person.
-  Sign in again opens planque's live view (`SiteSignIn`); until the app opens that view, it isn't offered. Why it didn't
-  open shows under the row.
+  Sign in again opens planque's live view (see below). Why it didn't open shows under the row.
+
+## planque's live sign-in view (`SiteSignIn`, `SiteSignInSheet`, `MainWindow.SiteSignIn.cs`)
+
+Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
+- **Asked for fresh each time** as this device: `POST https://planque.kiff.dev/v1/accounts/{tenant}/grants/{grant}/sign-in`
+  with `{}`, signed with `Planque-Device-Signature` by the TPM key, which asks no one. KIFF's token never goes to planque.
+- **planque answers** `{view, expires, words}`: a one-time page. A view off planque's https origin, or outside
+  `/browser/view/`, isn't opened and reads as planque down. A refusal is planque's `words` when it sends them, else the
+  plain line by status (planque's `error` is for the log).
+- **The sheet** covers the window: Close, planque's words, then the page. Close is the only way out; it reads Home and
+  Connect apps again for the sign-in's health and sends nothing to planque.
+- **The web view** (WebView2, the app's only one) runs in private, in a folder made for this view and deleted on Close, so
+  nothing of the sign-in stays on this PC. The page may go only to planque's own https origin, checked before each
+  navigation, redirects and frames included; pop-ups, downloads, permissions, other apps' links and browser sign-in boxes
+  are refused. No script is added and nothing of the app is offered to the page.
+- Without the WebView2 Runtime, it says so under the row instead of opening.
 - **Yours, then Discover.**
   - Yours holds the person's own apps: connected, signed in, or to sign in again. Discover holds the rest.
   - An app under Yours isn't under Discover in another catalog form (`stripe@3` beside `connector:composio:stripe`).

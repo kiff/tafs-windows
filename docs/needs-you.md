@@ -190,7 +190,8 @@ Home's `needs_you` items `sign_in_soon` and `sign_in_stopped`, as the iPad's `Si
   - Later: `POST /v1/needs-you/sign-in/{grant}/{site}/later`;
   - Skip this run: `POST /v1/tafs/{taf}/held-sign-in/skip`.
   - The card goes at once, and Home is read again once tafs cloud says so. A refusal brings it back with tafs cloud's words.
-- **Sign in** opens planque's live view (`SiteSignIn`). Until the app opens that view, it isn't offered.
+- **Sign in** opens planque's live view (docs/connect-apps.md, "planque's live sign-in view"), once this PC is set up with
+  planque. Why it didn't open shows on the card.
 - Signed out, no need, problem or put-off is kept.
 
 ## Did this happen? (`DidThisHappen`, `Unproven`)
