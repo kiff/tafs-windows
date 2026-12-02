@@ -265,6 +265,16 @@ public class HoldAllowTests
         Differs(Grants(Grant(Raised, ",\"entity_states\":[\"paid\",\"refunded\"]")), Grants(Grant(Cap, ",\"entity_states\":[\"paid\"]")), "a state added");
         Assert.True(Signs(Card(Grants(Grant(Raised)), Grants(Grant(Cap, ",\"entity_states\":[]")))), "no states, written as none or as an empty list");
         Assert.True(Signs(Card(Grants(Grant(Raised)), Grants(Grant(Cap, ",\"entity_states\":null")))), "no states, written as null");
+        // What it opens (K4): a term, compared field by field, in any order.
+        const string money = ""","opens":[{"class":"money"}]""";
+        const string both = ""","opens":[{"class":"money"},{"class":"category","argument":"mcc","value":"5411"}]""";
+        const string swapped = ""","opens":[{"class":"category","argument":"mcc","value":"5411"},{"class":"money"}]""";
+        Assert.True(Signs(Card(Grants(Grant(Raised, money)), Grants(Grant(Cap, money)))), "an opening kept as it is");
+        Assert.True(Signs(Card(Grants(Grant(Raised, swapped)), Grants(Grant(Cap, both)))), "the same openings in another order");
+        Differs(Grants(Grant(Raised, money)), Grants(Grant(Cap)), "an opening added");
+        Differs(Grants(Grant(Raised)), Grants(Grant(Cap, money)), "an opening dropped");
+        Differs(Grants(Grant(Raised, both.Replace("5411", "5999"))), Grants(Grant(Cap, both)), "an opening's value changed");
+        Differs(Grants(Grant(Raised, ""","opens":[{"class":"delete"}]""")), Grants(Grant(Cap, money)), "another class opened");
         // The other answers to a held call.
         Differs(Grants(Grant(Raised)), Grants(Grant(Cap, ",\"next_steps\":[\"return_first\"]")), "a next step dropped");
         Differs(Grants(Grant(Raised, ",\"next_steps\":[\"return_first\",\"proof_first\"]")), Grants(Grant(Cap, ",\"next_steps\":[\"return_first\"]")), "a next step added");

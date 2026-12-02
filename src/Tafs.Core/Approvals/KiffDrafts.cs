@@ -18,7 +18,14 @@ public sealed record DraftResources(string Parameter, IReadOnlyList<string>? Val
 /// compared with the Card in force (the iPad's <c>HoldAllow</c>), its scope, the states it applies in, and its next steps.
 /// </summary>
 public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyList<DraftCap>? PerActionMax = null,
-    DraftResources? Resources = null, IReadOnlyList<string>? EntityStates = null, IReadOnlyList<string>? NextSteps = null);
+    DraftResources? Resources = null, IReadOnlyList<string>? EntityStates = null, IReadOnlyList<string>? NextSteps = null,
+    IReadOnlyList<DraftOpening>? Opens = null);
+
+/// <summary>
+/// What a grant opens (KIFF's K4 openings): a class (<c>money</c>, <c>delete</c>…), or a category, only for an argument's value.
+/// Read so "Allow this from now on" compares it as a term (kiff/tafs#2509).
+/// </summary>
+public sealed record DraftOpening(string Class, string? Argument = null, string? Value = null);
 
 /// <summary>
 /// A total over a window: the quantity, its limit, KIFF's window, and its unit and scale; what it counts (attempts or effects,
@@ -209,7 +216,9 @@ public static class KiffDrafts
         && Shape.Optional(g, "per_action_max", v => Shape.List(v, c => Shape.Required(c, "quantity", Shape.Text) && Shape.Required(c, "max", Shape.Int)
             && Shape.Optional(c, "unit", Shape.Text) && Shape.Optional(c, "scale", IsScale)))
         && Shape.Optional(g, "resources", r => Shape.Required(r, "parameter", Shape.Text) && Shape.Optional(r, "values", v => Shape.List(v, Shape.Text)))
-        && Shape.Optional(g, "entity_states", v => Shape.List(v, Shape.Text)) && Shape.Optional(g, "next_steps", v => Shape.List(v, Shape.Text));
+        && Shape.Optional(g, "entity_states", v => Shape.List(v, Shape.Text)) && Shape.Optional(g, "next_steps", v => Shape.List(v, Shape.Text))
+        && Shape.Optional(g, "opens", v => Shape.List(v, o => Shape.Required(o, "class", Shape.Text)
+            && Shape.Optional(o, "argument", Shape.Text) && Shape.Optional(o, "value", Shape.Text)));
 
     static bool IsTotal(JsonElement a) =>
         Shape.Required(a, "quantity", Shape.Text) && Shape.Required(a, "limit", Shape.Int) && Shape.Required(a, "window", Shape.Text)
@@ -233,7 +242,8 @@ public static class KiffDrafts
                 List(g, "per_action_max", x => new DraftCap(Lenient.Text(x, "quantity")!, Lenient.Long(x, "max") ?? (long)x.GetProperty("max").GetDouble(),
                     Lenient.Text(x, "unit"), Lenient.Int(x, "scale"))),
                 Lenient.Field(g, "resources") is { ValueKind: JsonValueKind.Object } r ? new DraftResources(Lenient.Text(r, "parameter")!, Texts(r, "values")) : null,
-                Texts(g, "entity_states"), Texts(g, "next_steps"))),
+                Texts(g, "entity_states"), Texts(g, "next_steps"),
+                List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))))),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
             T("on_exceed"), Texts(c, "lines"), T("revises"),
