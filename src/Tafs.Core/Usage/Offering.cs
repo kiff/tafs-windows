@@ -250,9 +250,11 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? Renews, st
     /// </summary>
     static bool Builds(OfferItem plan, OfferItem before)
     {
-        if (before.Included.Count == 0) return false;
+        // The plan before must have lines and a credits line of its own, even when nothing is missing: without one, there's no
+        // credits line it can replace, and no heading is drawn (the reference and iOS, plan-cards.json's `line: ""`).
+        if (before.Included.Count == 0 || before.Line is not { Length: > 0 } line) return false;
         var missing = before.Included.Where(l => !plan.Included.Contains(l, StringComparer.Ordinal)).ToList();
-        return missing.Count <= 1 && missing.All(l => before.Line is { Length: > 0 } line && l.StartsWith(line, StringComparison.Ordinal));
+        return missing.Count <= 1 && missing.All(l => l.StartsWith(line, StringComparison.Ordinal));
     }
 
     /// <summary>

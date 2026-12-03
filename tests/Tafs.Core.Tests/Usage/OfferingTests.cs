@@ -397,6 +397,14 @@ public class OfferingTests
         // A credits line that is empty starts every line: it never makes a plan build on the one before.
         var blank = view with { Plans = [view.Plans[0] with { Item = view.Plans[0].Item with { Line = "" } }, view.Plans[1]] };
         Assert.Null(blank.Adds(1).Previous);
+        // With nothing missing either: a plan before with no credits line, empty or absent, gives no heading.
+        var whole = view.Plans[1] with { Item = view.Plans[1].Item with { Included = [.. view.Plans[0].Item.Included, "More"] } };
+        foreach (var line in new string?[] { "", null })
+        {
+            var noLine = view with { Plans = [view.Plans[0] with { Item = view.Plans[0].Item with { Line = line } }, whole] };
+            Assert.Null(noLine.Adds(1).Previous);
+            Assert.Equal(whole.Item.Included, noLine.Adds(1).Lines);
+        }
     }
 
     /// <summary>
