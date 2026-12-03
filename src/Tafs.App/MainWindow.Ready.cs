@@ -55,6 +55,13 @@ public sealed partial class MainWindow
         };
         // Home shown, from the sidebar or back from a step's screen: read again, so a step done elsewhere is ticked.
         OverviewPage.ReadyWanted += () => _ = ReadReadyAsync(sessions);
+        // Back from kiff.dev's upgrade page by its Open tafs: Choose a plan's offering, or Home's Get tafs ready, read again,
+        // so the plan bought there shows, as KIFF says it. Also when the window was already in front, so no activation reads it.
+        App.UpgradeReturned += () =>
+        {
+            if (Pages.Content is PlansPage plans) plans.CameBack();
+            if (Pages.Content is OverviewPage) _ = ReadReadyAsync(sessions);
+        };
         // Coach closed over the Overview: the job or the Card may be done now.
         CoachMode.Closed += () =>
         {

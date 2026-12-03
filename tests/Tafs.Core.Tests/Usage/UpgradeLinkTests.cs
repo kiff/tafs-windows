@@ -330,4 +330,25 @@ public class UpgradeLinkTests
         Assert.DoesNotContain("tiers_not_sold", answer.Said);
         Assert.Equal(answer.Said, UpgradeLink.Read(En, Plus, status, """{"error":"tiers_not_sold","message":"  "}""", fromWindows: true).Said);
     }
+
+    /// <summary>
+    /// The page's way back on Windows is exactly tafs://upgrade/done: nothing in it is read, and anything more or less (a bare
+    /// tafs://, a query saying what was bought, another host or path, a port, a user, a fragment) isn't it.
+    /// </summary>
+    [Fact]
+    public void The_way_back_is_exactly_tafs_upgrade_done_and_carries_nothing()
+    {
+        Assert.Equal("tafs://upgrade/done", UpgradeLink.Back);
+        Assert.True(UpgradeLink.IsBack(new Uri("tafs://upgrade/done")));
+        foreach (var other in new[]
+        {
+            "tafs://", "tafs://upgrade", "tafs://upgrade/", "tafs://upgrade/done/", "tafs://upgrade/done?paid=plan",
+            "tafs://upgrade/done#plan", "tafs://upgrade:8080/done", "tafs://me@upgrade/done", "tafs://UPGRADE/done",
+            "tafs://upgrade/DONE", "tafs://upgrade/done%2F", "tafs://planque/upgrade/done", "https://upgrade/done",
+            "dev.kiff.tafs://upgrade/done", "tafs://upgrade/./done",
+        })
+            Assert.False(UpgradeLink.IsBack(new Uri(other)), other);
+        Assert.False(UpgradeLink.IsBack(null));
+        Assert.False(UpgradeLink.IsBack(new Uri("upgrade/done", UriKind.Relative)));
+    }
 }

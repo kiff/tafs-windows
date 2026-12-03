@@ -154,4 +154,21 @@ public static class UpgradeLink
         if (fromWindows) query.Add(("from", "windows"));
         return new Uri("https://" + Host + PagePath + "?" + string.Join("&", query.Select(q => Uri.EscapeDataString(q.Name) + "=" + Uri.EscapeDataString(q.Value))));
     }
+
+    /// <summary>
+    /// The upgrade page's way back to the app on Windows (its Open tafs, shown only with <c>from=windows</c>): exactly
+    /// <c>tafs://upgrade/done</c>. It carries nothing: the app comes to the front and reads the offering and Get tafs ready
+    /// again, so what's shown is what KIFF says, never what the link says was bought.
+    /// </summary>
+    public const string Back = "tafs://upgrade/done";
+
+    /// <summary>
+    /// Whether <paramref name="url"/> is <see cref="Back"/> exactly: the <c>tafs</c> scheme, host <c>upgrade</c>, path
+    /// <c>/done</c>, and no user, port, query or fragment. Anything else (a bare <c>tafs://</c>, a query such as <c>?paid=</c>)
+    /// isn't, and is dropped as any unknown link is.
+    /// </summary>
+    public static bool IsBack(Uri? url) =>
+        url is { IsAbsoluteUri: true } && url.OriginalString == Back
+        && url.Scheme == PlanqueSignIn.Scheme && url.Host == "upgrade" && url.AbsolutePath == "/done"
+        && url.UserInfo.Length == 0 && url.IsDefaultPort && url.Query.Length == 0 && url.Fragment.Length == 0;
 }

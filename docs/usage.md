@@ -96,11 +96,16 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     - **Where KIFF has no link to give** (404, 405, 501) or isn't reached, the plain page opens, with a normal sign-in
       there: `https://app.kiff.dev/upgrade?plan=<id>` (or `?pack=<id>`), then `&lang=` the app's language when it is
       one of KIFF's tags (else none), then `&from=windows`, which only lets the page show Open tafs (the app's own
-      `dev.kiff.tafs` link). Each part is escaped, and nothing else goes in it, never a fragment (`UpgradeLink.Plain`).
+      link back, `tafs://upgrade/done`). Each part is escaped, and nothing else goes in it, never a fragment (`UpgradeLink.Plain`).
     - **Any other refusal** (`already_subscribed`, `billed_by_apple`, 401, 403, 409, 429, 5xx, …) opens nothing and says
       KIFF's `message`, in the app's language, as sent; with none, the app's line for its status (`error.signed_out`,
       `error.changed`, `error.down`, …), never KIFF's code.
     - A second press while one is out is ignored, and an answer that lands after a sign-out is dropped.
+    - **Open tafs on the page** opens `tafs://upgrade/done`, exactly: the `tafs` scheme, host `upgrade`, path `/done`, and
+      no user, port, query or fragment (`UpgradeLink.IsBack`). It carries nothing: the window comes to the front and
+      Choose a plan or Get tafs ready is read again, also when it was already in front, so the plan shown is what KIFF
+      says, never what a link says was bought. A bare `tafs://`, or one with `?paid=`, is any other link: dropped, and
+      the window isn't raised for it.
     - **Back at the front** (the window activated again), Choose a plan reads the offering again, and Home reads Get tafs
       ready again (`GET /v1/ready`), so the plan bought on the page shows as the account's.
   - **Its fixed labels** are the app's own lines (`plans.*` in `NewLines`, [words](words-and-contracts.md)); every other
