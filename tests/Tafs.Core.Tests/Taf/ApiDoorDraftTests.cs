@@ -128,8 +128,8 @@ public class ApiDoorDraftTests
             }
             ran++;
         }
-        // 43 cases at the pin: a lost one fails here.
-        Assert.True(ran >= 43, $"{ran} cases ran");
+        // 67 cases at the pin: a lost one fails here.
+        Assert.True(ran >= 67, $"{ran} cases ran");
     }
 
     /// <summary>Sets an RFC 6901 pointer; on a list, its length appends, and past it is an error.</summary>
