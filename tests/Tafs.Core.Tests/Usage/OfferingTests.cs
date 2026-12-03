@@ -400,8 +400,7 @@ public class OfferingTests
     }
 
     /// <summary>
-    /// The shared plan cards (<c>shared/vectors/plan-cards.json</c>), for their kiff.dev cases (the Mac's own, <c>app</c>, are
-    /// the Mac's): each starts from an offering-buy case's answer and pointers, then its own, and each card has what the case
+    /// The shared plan cards (<c>shared/vectors/plan-cards.json</c>), for their kiff.dev cases: each starts from an offering-buy case's answer and pointers, then its own, and each card has what the case
     /// says in the button's place, KIFF's price only with its period, the plan it builds on and its lines, in KIFF's order.
     /// </summary>
     [Fact]
@@ -413,7 +412,6 @@ public class OfferingTests
         foreach (var c in Read("plan-cards.json")["cases"]!.AsArray())
         {
             var name = (string)c!["name"]!;
-            if (c["app"] is not null) continue;
             var from = buys.Single(b => (string)b!["name"]! == (string)c["from"]!)!;
             var contract = SharedFiles.Contract(Path.GetFileName((string)from["contract"]!));
             var answer = JsonNode.Parse(ContractFile.Answer(contract).GetRawText())!;
