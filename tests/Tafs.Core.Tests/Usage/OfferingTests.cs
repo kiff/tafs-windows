@@ -210,6 +210,24 @@ public class OfferingTests
         Assert.False(view.Empty);
     }
 
+    /// <summary>
+    /// The account's current plan, listed alone (KIFF lists it even when it isn't on sale in this channel, with no buy and on
+    /// the web perhaps no price): "Current plan", no Buy, no price line, and KIFF's none line where the Buys would be.
+    /// </summary>
+    [Fact]
+    public void A_current_plan_alone_is_current_plan_with_no_buy_and_kiff_s_none()
+    {
+        var view = PlansView.Of(Answer("""{"items":[{"id":"solo_plus","kind":"plan","name":"Solo Plus","current":true,"buy":false}],"words":{"none":"Nothing can be bought here right now. Your plan and credits keep working."}}"""), managesBilling: true);
+        var card = Assert.Single(view.Plans);
+        Assert.True(card.Item.Current);
+        Assert.Null(card.Buy);
+        Assert.Null(card.Item.Price);
+        Assert.Null(PlansView.PerThousand(En, card.Item.Price));
+        Assert.Equal("Nothing can be bought here right now. Your plan and credits keep working.", view.None);
+        Assert.Null(view.NoBuy);
+        Assert.Empty(view.Packs);
+    }
+
     [Fact]
     public void No_buy_without_buy_true()
     {
