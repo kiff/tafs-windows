@@ -254,7 +254,8 @@ public sealed partial class PlansPage : Page
     /// <summary>
     /// A Buy, one at a time (a second press while one is out is ignored): KIFF's one-time link to kiff.dev's upgrade page opens
     /// in the browser, only when it is that page; with no link to ask for, the plain page; else KIFF's words, or the app's line
-    /// for why, under the title, and nothing opens. An answer that lands after the session changed is dropped.
+    /// for why, under the title, and nothing opens. An answer that lands after the session changed, or after Choose a plan was
+    /// left, is dropped and opens nothing.
     /// </summary>
     async Task BuyAsync(BuyItem item)
     {
