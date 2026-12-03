@@ -109,7 +109,8 @@ public sealed record PlanCard(OfferItem Item, bool Featured, CheckoutItem? Check
 /// only filled button), the one line in place of the plans' buttons when some can't be bought here (KIFF's
 /// <c>cancel_first</c> or <c>billed_elsewhere</c>, whichever it sent, once), the renewal line under the buttons, then the
 /// packs with their title and line, and KIFF's <c>none</c> when it sent one. A Buy only where KIFF says <c>buy</c>; nothing is
-/// drawn from anything else. A failed read draws nothing.
+/// drawn from anything else. A failed read draws nothing, and so does one for someone who doesn't manage billing: only they
+/// see Choose a plan and its Buys, since KIFF's checkout (<c>POST /v1/me/billing/checkout</c>) needs <c>billing.manage</c>.
 /// </summary>
 public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, string? Renews, string? PacksTitle, string? PacksSub,
     IReadOnlyList<PlanCard> Packs, string? None)
@@ -118,9 +119,13 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
 
     public bool Empty => Plans.Count == 0 && Packs.Count == 0 && None is null;
 
-    public static PlansView Of(Offering? offering)
+    /// <summary>
+    /// Choose a plan from KIFF's offering, for whoever manages billing (the session's <c>billing.manage</c>); for anyone else,
+    /// and for a failed read, nothing: no Choose a plan and no Buy.
+    /// </summary>
+    public static PlansView Of(Offering? offering, bool managesBilling)
     {
-        if (offering is null) return Nothing;
+        if (offering is null || !managesBilling) return Nothing;
         var plans = offering.Plans;
         // One featured plan at most: the first KIFF marks.
         var featured = plans.FirstOrDefault(p => p.Featured)?.Id;

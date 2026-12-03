@@ -39,8 +39,8 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
 - **Who bills the plan,** in one line ("Billed by KIFF").
 - **Where to buy,** for whoever manages billing, where tafs cloud's balance sells Solo or packs (`Balance.WhereToBuy`): a
   PC has no store, so, unless the plan is Team already, "Get Team on kiff.dev"; Solo and the packs are bought with Buy on
-  kiff.dev under **Choose a plan**. Only when KIFF's offering has nothing to draw: "Buy Solo or credits in the tafs app
-  on your phone."
+  kiff.dev under **Choose a plan**. Only when there is no Choose a plan (a member, or KIFF's offering has nothing to
+  draw): "Buy Solo or credits in the tafs app on your phone."
 - **A member** (no `billing.manage`): their request waiting ("You asked an admin to raise the spend limit. An admin
   answers.") with Withdraw; else the last answer, and Ask an admin where the plan lets them ask (a raise on Company, a
   pack on Solo while packs are on sale): which pack, why (optional), Ask. Primary when the balance is waiting.
@@ -48,8 +48,10 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   limit** (the balance's, which answers every open request for one), on a pack where packs sell, Choose a plan (its Buy on
   kiff.dev), or, when KIFF's offering has nothing to draw, "Buy Solo or credits in the tafs app on your phone.", else
   the can't-approve line; and **Decline** with an optional note, signed the same way as Raise: Windows Hello's passkey over that very request, then this session's TPM key (`KIFF-Device-Signature`).
-- **Choose a plan** (`PlansPage`, the desktop's wide view, `PlansView`): a button under who bills the plan, shown when
-  KIFF's offering has something to draw, opening the plans side by side. It reads KIFF's `GET /v1/offering?channel=web`
+- **Choose a plan** (`PlansPage`, the desktop's wide view, `PlansView`): a button under who bills the plan, shown only
+  for whoever manages billing (`billing.manage`; KIFF's `POST /v1/me/billing/checkout` refuses anyone else), as on Linux,
+  and when KIFF's offering has something to draw, opening the plans side by side. A member sees no Choose a plan and no
+  Buy: `PlansView.Of(offering, managesBilling)` is nothing for them, and Choose a plan draws nothing if reached. It reads KIFF's `GET /v1/offering?channel=web`
   itself, with the session (and `Accept-Language`) that reads KIFF's usage, each time Plan & usage or Choose a plan opens
   (`Offering`). A read that wasn't reached, wasn't a 2xx or isn't a JSON object draws nothing and offers no Buy, is never
   said as an error, and is never made up from anything else (no store flag, no tafs cloud balance). It is read

@@ -23,7 +23,7 @@ public class OfferingTests
 
     static Offering File(string name) => Offering.Of(CloudRead.Of(ContractFile.Answer(Ahead(name))))!;
 
-    static PlansView View(string name) => PlansView.Of(File(name));
+    static PlansView View(string name) => PlansView.Of(File(name), managesBilling: true);
 
     static string Sent(CheckoutItem item) => Encoding.UTF8.GetString(item.Body());
 
@@ -52,12 +52,12 @@ public class OfferingTests
     {
         foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
             Assert.Equal("solo_plus", Assert.Single(View(name).Plans, p => p.Featured).Item.Id);
-        var two = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","featured":true},{"id":"b","kind":"plan","name":"B","featured":true}]}"""));
+        var two = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","featured":true},{"id":"b","kind":"plan","name":"B","featured":true}]}"""), managesBilling: true);
         Assert.Equal("a", Assert.Single(two.Plans, p => p.Featured).Item.Id);
         // None marked: none highlighted, and the view opens on the first.
-        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A"}]}""")).Plans, p => p.Featured);
+        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A"}]}"""), managesBilling: true).Plans, p => p.Featured);
         // A pack is never the highlighted card.
-        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"p","kind":"pack","name":"P","featured":true}]}""")).Packs, p => p.Featured);
+        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"p","kind":"pack","name":"P","featured":true}]}"""), managesBilling: true).Packs, p => p.Featured);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class OfferingTests
     {
         foreach (var buy in new[] { "false", "\"true\"", "1", "null" })
         {
-            var view = PlansView.Of(Answer($$$"""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":{{{buy}}}},{"id":"credits-500","kind":"pack","name":"500","buy":{{{buy}}}}],"words":{"cancel_first":"C"}}"""));
+            var view = PlansView.Of(Answer($$$"""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":{{{buy}}}},{"id":"credits-500","kind":"pack","name":"500","buy":{{{buy}}}}],"words":{"cancel_first":"C"}}"""), managesBilling: true);
             Assert.Null(view.Plans[0].Checkout);
             Assert.Null(view.Packs[0].Checkout);
             Assert.Equal("C", view.NoBuy);
@@ -153,9 +153,30 @@ public class OfferingTests
         Assert.Null(Offering.Of(new CloudRead(null, Status: 200)));
         Assert.Null(Answer("[]"));
         Assert.Null(Answer("\"items\""));
-        Assert.True(PlansView.Of(null).Empty);
+        Assert.True(PlansView.Of(null, managesBilling: true).Empty);
         // An object with no items: nothing, and KIFF's none when it sends one.
-        Assert.True(PlansView.Of(Answer("{}")).Empty);
+        Assert.True(PlansView.Of(Answer("{}"), managesBilling: true).Empty);
+    }
+
+    [Fact]
+    public void Someone_who_does_not_manage_billing_gets_no_choose_a_plan_and_no_buy()
+    {
+        // KIFF's checkout needs billing.manage: a member's Plan & usage has no Choose a plan, and so nothing to Buy, as on Linux.
+        foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json", "kiff-offering-none.json" })
+        {
+            Assert.False(View(name).Empty);
+            var member = PlansView.Of(File(name), managesBilling: false);
+            Assert.True(member.Empty);
+            Assert.Empty(member.Plans);
+            Assert.Empty(member.Packs);
+            Assert.Null(member.NoBuy);
+            Assert.Null(member.None);
+        }
+        // Whoever manages billing still gets a Buy only where KIFF says buy.
+        var buys = Answer("""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":true},{"id":"credits-500","kind":"pack","name":"500","buy":true}]}""");
+        Assert.NotNull(PlansView.Of(buys, managesBilling: true).Plans[0].Checkout);
+        Assert.NotNull(PlansView.Of(buys, managesBilling: true).Packs[0].Checkout);
+        Assert.True(PlansView.Of(buys, managesBilling: false).Empty);
     }
 
     [Fact]

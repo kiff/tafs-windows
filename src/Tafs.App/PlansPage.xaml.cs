@@ -14,7 +14,7 @@ namespace Tafs.App;
 /// (<see cref="UsagePage.Calls"/>), each time it opens, drawn as <see cref="PlansView"/> says. The plans side by side: name and
 /// badge, who it's for, the price and "a month, VAT included", the credits' line and KIFF's bar, the price per 1,000, What you
 /// get; the account's plan marked; the featured one outlined, with the only filled button; Buy on kiff.dev only where KIFF says
-/// <c>buy</c>. A read that fails draws nothing. A Buy posts the item's id to KIFF's checkout and opens Stripe's own page, one at a
+/// <c>buy</c>, and only for whoever manages billing. A read that fails draws nothing. A Buy posts the item's id to KIFF's checkout and opens Stripe's own page, one at a
 /// time, as Plan &amp; usage did.
 /// </summary>
 public sealed partial class PlansPage : Page
@@ -44,16 +44,32 @@ public sealed partial class PlansPage : Page
         _ = LoadAsync();
     }
 
-    /// <summary>KIFF's offering, read again; a read that fails draws nothing, and isn't said.</summary>
+    /// <summary>
+    /// KIFF's offering, read again, with whether this person manages billing; a read that fails draws nothing, and isn't said.
+    /// For someone who doesn't manage billing it draws nothing and offers no Buy (KIFF's checkout needs billing.manage), as on Linux.
+    /// </summary>
     async Task LoadAsync()
     {
         if (UsagePage.Calls is not { } calls) return;
-        Offering? offering;
-        try { offering = Offering.Of(await calls.Kiff(Offering.Path)); }
-        catch (Exception) { offering = null; }
+        var read = ReadOfferingAsync(calls);
+        var manages = ManagesBillingAsync(calls);
+        await Task.WhenAll(read, manages);
         if (!ReferenceEquals(UsagePage.Calls, calls)) return;
-        view = PlansView.Of(offering);
+        view = PlansView.Of(read.Result, manages.Result);
         Show();
+    }
+
+    static async Task<Offering?> ReadOfferingAsync(UsageCalls calls)
+    {
+        try { return Offering.Of(await calls.Kiff(Offering.Path)); }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Whether this person manages billing; a check that fails counts as not, so no Buy shows.</summary>
+    internal static async Task<bool> ManagesBillingAsync(UsageCalls calls)
+    {
+        try { return await calls.ManagesBilling(); }
+        catch (Exception) { return false; }
     }
 
     void Show()

@@ -63,8 +63,9 @@ public sealed partial class UsagePage
         reads = new(b0 ?? reads.Balance, c0 ?? reads.This, p0 ?? reads.Previous);
         kiff = usage.Result.Answer is { } u ? KiffUsage.Read(u) : null;
         kiffWhy = kiff is null ? usage.Result.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected") : null;
-        plans = PlansView.Of(sells.Result);
         managesBilling = manages.Result;
+        // Choose a plan and its Buys only for whoever manages billing (KIFF's checkout needs billing.manage), as on Linux.
+        plans = PlansView.Of(sells.Result, managesBilling);
         ShowBalance(reads.Balance);
         ShowCredits();
         ShowKiff();
@@ -102,7 +103,7 @@ public sealed partial class UsagePage
         }
         if (u.BillingLine(w) is { } billing) KiffPanels.Children.Add(Card(Line(billing, 15)));
         // Where to buy: a PC has no store, so kiff.dev for Team, and for Solo and credits Choose a plan's Buy on kiff.dev where
-        // KIFF's offering has something to draw; only when it doesn't, the phone's app.
+        // KIFF's offering has something to draw for whoever manages billing; else (a member, or nothing to draw) the phone's app.
         if (reads.Balance?.WhereToBuy(u.Plan) is (true, var team) && (plans.Empty || team))
         {
             var buy = new StackPanel { Spacing = 8 };
@@ -115,7 +116,8 @@ public sealed partial class UsagePage
             }
             KiffPanels.Children.Add(Card(buy));
         }
-        // Choose a plan, with what kiff.dev sells the account, as KIFF's offering says: only when it has something to show.
+        // Choose a plan, with what kiff.dev sells the account, as KIFF's offering says: only for whoever manages billing, and only
+        // when it has something to show (plans is nothing for anyone else).
         if (!plans.Empty)
         {
             var choose = new Button { Content = w.Get("usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Stretch };

@@ -34,7 +34,7 @@ public sealed partial class MainWindow
             switch (goes)
             {
                 case ReadyGoes.Plans:
-                    OpenBeside(typeof(PlansPage));
+                    _ = OpenPlansFromReadyAsync();
                     break;
                 case ReadyGoes.ConnectApps:
                     Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.ConnectApps);
@@ -60,6 +60,19 @@ public sealed partial class MainWindow
         {
             if (Pages.Content is OverviewPage) _ = ReadReadyAsync(sessions);
         };
+    }
+
+    /// <summary>
+    /// Get tafs ready's Choose: Choose a plan for whoever manages billing; anyone else goes to Plan &amp; usage, with Ask an admin,
+    /// as on Linux. A press after another session began is dropped.
+    /// </summary>
+    async Task OpenPlansFromReadyAsync()
+    {
+        var reading = sessions;
+        var manages = UsagePage.Calls is { } calls && await PlansPage.ManagesBillingAsync(calls);
+        if (reading != sessions) return;
+        if (manages) OpenBeside(typeof(PlansPage));
+        else Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.Usage);
     }
 
     async Task ChromesThenReadyAsync(ChromesCalls chromes)
