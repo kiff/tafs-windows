@@ -50,9 +50,10 @@ public sealed record UpgradeAnswer(Uri? Url, string? Said);
 /// <summary>
 /// Buying from Choose a plan: kiff.dev's upgrade page (<c>https://app.kiff.dev/upgrade</c>) is the one place tafs is bought on
 /// the web, and it starts Stripe's checkout itself. The app asks KIFF for a one-time link that opens the page signed in to this
-/// account (<c>POST /v1/me/upgrade-link</c>) and opens it in the browser only when it is that page. Where KIFF doesn't have the
-/// link yet (404, 405, 501) or isn't reached, the plain page opens, with a normal sign-in there. KIFF decides who may buy and
-/// checks it all again on the page; the app keeps no rule of its own.
+/// account (<c>POST /v1/me/upgrade-link</c>, its one-time token in the fragment, <c>#t=</c>) and opens it in the browser, as
+/// given, only when it is that page. Where KIFF doesn't have the link yet (404, 405, 501) or isn't reached, the plain page
+/// opens, with a normal sign-in there and no fragment. KIFF decides who may buy and checks it all again on the page; the app
+/// keeps no rule of its own.
 /// </summary>
 public static class UpgradeLink
 {
@@ -91,18 +92,32 @@ public static class UpgradeLink
 
     /// <summary>
     /// The link when it is kiff.dev's upgrade page: https, exactly <see cref="Host"/>, its own port, no user part, the path
-    /// exactly <see cref="PagePath"/> with a query or none, no fragment, and nothing a browser could read another way (a
-    /// backslash, a space, a control character, a direction mark). None otherwise.
+    /// exactly <see cref="PagePath"/> with a query or none, either no fragment or KIFF's one-time token as the only fragment
+    /// (<c>#t=</c> and 16 to 512 base64url characters, nothing else: <see cref="TokenFragment"/>), and nothing a browser could
+    /// read another way (a backslash, a space, a control character, a direction mark). None otherwise. The link is opened as
+    /// given, never rebuilt, so the token stays in the fragment: the page swaps it by a POST, and it never reaches a server log
+    /// or a Referer.
     /// </summary>
     public static Uri? Page(string? raw)
     {
-        if (raw is null || raw.Any(c => c == '\\' || c == '#' || char.IsWhiteSpace(c) || char.IsControl(c) || Tafs.Core.Files.FileText.IsDirection(c))) return null;
+        if (raw is null || raw.Any(c => c == '\\' || char.IsWhiteSpace(c) || char.IsControl(c) || Tafs.Core.Files.FileText.IsDirection(c))) return null;
+        var hash = raw.IndexOf('#');
+        var head = hash < 0 ? raw : raw[..hash];
+        var fragment = hash < 0 ? null : raw[(hash + 1)..];
+        if (fragment is not null && !TokenFragment.IsMatch(fragment)) return null;
         const string page = "https://" + Host + PagePath;
-        if (raw != page && !raw.StartsWith(page + "?", StringComparison.Ordinal)) return null;
+        if (head != page && !head.StartsWith(page + "?", StringComparison.Ordinal)) return null;
         if (!Uri.TryCreate(raw, UriKind.Absolute, out var url)) return null;
         if (url.Scheme != Uri.UriSchemeHttps || url.Host != Host || url.UserInfo.Length > 0 || !url.IsDefaultPort || url.AbsolutePath != PagePath) return null;
+        if (url.Fragment != (fragment is null ? "" : "#" + fragment) || url.OriginalString != raw) return null;
         return url;
     }
+
+    /// <summary>
+    /// The upgrade link's only fragment: KIFF's one-time token, <c>t=</c> and 16 to 512 base64url characters (letters, digits,
+    /// <c>-</c>, <c>_</c>), and nothing after (no other key, no <c>&amp;</c>, no escape, not even a line end).
+    /// </summary>
+    static readonly System.Text.RegularExpressions.Regex TokenFragment = new(@"\At=[A-Za-z0-9_-]{16,512}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The plain upgrade page for <paramref name="item"/>, signed in on the page: <c>?plan=</c> or <c>?pack=</c> with its id;

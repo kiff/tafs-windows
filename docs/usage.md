@@ -79,15 +79,20 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     page starts Stripe's checkout itself, so the app has no checkout of its own (`UpgradeLink`). It sends
     `POST /v1/me/upgrade-link` as the session (and `Accept-Language`) that reads KIFF's usage, with `{"plan": id}` or
     `{"pack": id}`, the item's id as KIFF gave it once its shape is checked, and nothing else (`BuyItem.For`). KIFF's
-    answer is read leniently for its `url`, a short-lived one-time link that opens the page signed in to this account.
+    answer is read leniently for its `url`, a short-lived one-time link that opens the page signed in to this account:
+    `https://app.kiff.dev/upgrade#t=<token>`, the one-time token in the fragment, which the page swaps by a POST, so it
+    never reaches a server log or a Referer (the contract will be `kiff-upgrade-link.json` in kiff/tafs).
     - **It opens in the browser only when it is the upgrade page:** https, exactly `app.kiff.dev`, the default port, no
-      user part, the path exactly `/upgrade` (a query allowed, no fragment), and nothing a browser could read another way
-      (a backslash, a space, a control character, a direction mark) (`UpgradeLink.Page`). Anything else opens nothing
-      and reads "The request didn't go." with the app's own line (`billing.request.not_sent`, `error.ours`).
+      user part, the path exactly `/upgrade` (a query allowed), either no fragment or exactly one `#t=` followed by 16 to
+      512 base64url characters (`A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`) and nothing else (no `&`, no other key, no second
+      `#`, no `%` escape), and nothing a browser could read another way (a backslash, a space, a control character, a
+      direction mark) (`UpgradeLink.Page`). It is opened exactly as given, never rebuilt or re-encoded, so the token
+      stays in the fragment. Anything else opens nothing and reads "The request didn't go." with the app's own line
+      (`billing.request.not_sent`, `error.ours`).
     - **Where KIFF has no link to give** (404, 405, 501) or isn't reached, the plain page opens, with a normal sign-in
       there: `https://app.kiff.dev/upgrade?plan=<id>` (or `?pack=<id>`), then `&lang=` the app's language when it is
       one of KIFF's tags (else none), then `&from=windows`, which only lets the page show Open tafs (the app's own
-      `dev.kiff.tafs` link). Each part is escaped, and nothing else goes in it (`UpgradeLink.Plain`).
+      `dev.kiff.tafs` link). Each part is escaped, and nothing else goes in it, never a fragment (`UpgradeLink.Plain`).
     - **Any other refusal** (`already_subscribed`, `billed_by_apple`, 401, 403, 409, 429, 5xx, …) opens nothing and says
       KIFF's `message`, in the app's language, as sent; with none, the app's line for its status (`error.signed_out`,
       `error.changed`, `error.down`, …), never KIFF's code.

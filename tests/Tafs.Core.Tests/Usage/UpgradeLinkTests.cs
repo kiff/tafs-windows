@@ -67,10 +67,16 @@ public class UpgradeLinkTests
     [Theory]
     [InlineData("https://app.kiff.dev/upgrade")]
     [InlineData("https://app.kiff.dev/upgrade?t=Zm9vYmFy&plan=solo_plus")]
+    // KIFF's real shape: the one-time token in the fragment, swapped by a POST on the page.
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo_plus&lang=fr&from=windows#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade#t=0123456789abcdef")]
     public void Kiff_dev_s_upgrade_page_opens(string url)
     {
         var answer = UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url }), fromWindows: true);
+        // Opened exactly as given: not rebuilt or re-encoded, so the token stays in the fragment.
         Assert.Equal(url, answer.Url!.OriginalString);
+        Assert.Equal(url, answer.Url.AbsoluteUri);
         Assert.Null(answer.Said);
         // The answer read leniently: other fields don't matter.
         Assert.NotNull(UpgradeLink.Read(En, Plus, 201, JsonSerializer.Serialize(new { url, expires_in = 120, x = new[] { 1 } }), fromWindows: true).Url);
@@ -99,6 +105,32 @@ public class UpgradeLinkTests
     [InlineData("https://app.kiff.dev/x/../upgrade")]
     [InlineData("https://app.kiff.dev/%75pgrade")]
     [InlineData("https://app.kiff.dev/upgrade#x")]
+    [InlineData("https://app.kiff.dev/upgrade#")]
+    [InlineData("https://app.kiff.dev/upgrade#t=")]
+    [InlineData("https://app.kiff.dev/upgrade#t=short")]
+    [InlineData("https://app.kiff.dev/upgrade#t=0123456789abcde")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ&x=1")]
+    [InlineData("https://app.kiff.dev/upgrade#x=1&t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ#b")]
+    [InlineData("https://app.kiff.dev/upgrade#t=a#b")]
+    [InlineData("https://app.kiff.dev/upgrade##t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade#t=%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41%41")]
+    [InlineData("https://app.kiff.dev/upgrade#T=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ=")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ+/")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ ")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFy YmF6cXV4LV9f")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ\n")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ\u202E")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ\u200F")]
+    [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ\u2066")]
+    [InlineData("https://app.kiff.dev/upgradeX#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade/#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://evil.example/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://evil.example/#https://app.kiff.dev/upgrade")]
+    [InlineData("https://app.kiff.dev:443/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://user@app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("http://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
     [InlineData("https://app.kiff.dev\\@evil.example/upgrade")]
     [InlineData("https://app.kiff.dev/upgrade?x= y")]
     [InlineData("https://app.kiff.dev/upgrade?x=\u202Ey")]
@@ -113,6 +145,28 @@ public class UpgradeLinkTests
         var answer = UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url }), fromWindows: true);
         Assert.Null(answer.Url);
         Assert.Equal(Unreadable, answer.Said);
+    }
+
+    [Fact]
+    public void The_token_is_16_to_512_base64url_characters()
+    {
+        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 16)));
+        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('-', 256) + new string('_', 256)));
+        Assert.Null(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 15)));
+        Assert.Null(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 513)));
+        var tooLong = "https://app.kiff.dev/upgrade#t=" + new string('A', 513);
+        Assert.Null(UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url = tooLong }), fromWindows: true).Url);
+    }
+
+    [Fact]
+    public void The_plain_page_has_no_fragment()
+    {
+        foreach (var status in new[] { 0, 404, 405, 501 })
+        {
+            var url = UpgradeLink.Read(Fr, Plus, status, """{"url":"https://app.kiff.dev/upgrade#t=0123456789abcdef"}""", fromWindows: true).Url!;
+            Assert.Equal("", url.Fragment);
+            Assert.DoesNotContain('#', url.OriginalString);
+        }
     }
 
     [Fact]
