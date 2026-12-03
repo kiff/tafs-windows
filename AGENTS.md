@@ -20,4 +20,4 @@ Trail-Code is a local code map. Set it up once per machine, and run it only this
 - Every run has `DO_NOT_TRACK=1` and `TRAIL_CLOUD=0` set, so nothing is reported and the repository isn't linked to any cloud.
 - Never use `--deep`, `share`, `init --connect` or `init --team`. `--deep` sends code summaries to an AI service.
 - Don't run it in a directory whose `.env` holds secrets: the CLI reads `.env` from where it runs.
-- Nothing it generates is committed: `.trail/` is in `.gitignore`.
+- Nothing it generates is committed: `.trail/`, `graft/` and `.ignore` are in `.gitignore`. `trail build` also adds a `/graft/` line to `.gitignore` itself: check `git status` after a build, and commit none of trail's edits.
