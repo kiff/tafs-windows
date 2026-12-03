@@ -78,7 +78,7 @@ public static class ApiDoorDrafts
     {
         static bool Only(JsonElement o, string kind) => o.EnumerateObject().All(p => Keys[kind].Contains(p.Name));
         static bool Text(JsonElement o, string key) =>
-            o.TryGetProperty(key, out var v) && Drawn(v) is { } t && t.Trim().Length > 0;
+            o.TryGetProperty(key, out var v) && Drawn(v) is { } t && t.Trim().Length > 0 && Draws(t);
         if (!Only(body, "body") || !body.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String || kind.GetString() != "api") return false;
         if (body.TryGetProperty("draft_id", out var named) && (named.ValueKind != JsonValueKind.String || named.GetString() != draftId)) return false;
         if (!body.TryGetProperty("draft", out var d) || d.ValueKind != JsonValueKind.Object || !Only(d, "draft") || !Text(d, "name") || !Text(d, "job")) return false;
@@ -96,7 +96,9 @@ public static class ApiDoorDrafts
             var hasValues = f.TryGetProperty("values", out var values);
             if (t == "enum" != hasValues) return false;
             if (hasValues && (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() == 0
-                || values.EnumerateArray().Any(v => Drawn(v) is null))) return false;
+                || values.EnumerateArray().Any(v => Drawn(v) is not { } t || !Draws(t)))) return false;
+            // No two values may draw the same: compared without what draws nothing, in NFKC.
+            if (hasValues && values.EnumerateArray().Select(v => Seen(v.GetString()!)).Distinct(StringComparer.Ordinal).Count() != values.GetArrayLength()) return false;
         }
         return true;
     }
@@ -115,9 +117,10 @@ public static class ApiDoorDrafts
     /// <summary>
     /// Whether text draws as it reads, as kiff/tafs' <c>vectors/door-draft-keys.json</c> says: no control (Cc), line or paragraph
     /// separator (Zl, Zp), surrogate (Cs, a lone one), private-use (Co) or format character (Cf, so no override, isolate, zero
-    /// width space, BOM, soft hyphen or tag), except U+200C and U+200D, which join letters in Persian and emoji. A line feed
-    /// would draw a second line that looks like the card's own, and an override reorders what's read; the signature binds the
-    /// bytes, but the owner signs what they see.
+    /// width space, BOM, soft hyphen or tag), except U+200C and U+200D, which join letters in Persian and emoji; no code point
+    /// .NET's Unicode doesn't assign (Cn, a noncharacter included), which it can't know how to draw; and none of the letters
+    /// that draw as blank space (<see cref="Blank"/>). A line feed would draw a second line that looks like the card's own, and
+    /// an override reorders what's read; the signature binds the bytes, but the owner signs what they see.
     /// </summary>
     public static bool Shown(string text)
     {
@@ -132,11 +135,61 @@ public static class ApiDoorDrafts
             }
             else if (char.IsSurrogate(c)) return false;
             else if (c is '\u200C' or '\u200D') continue;
+            else if (Blank.Contains(c)) return false;
             else category = CharUnicodeInfo.GetUnicodeCategory(c);
             if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
-                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse) return false;
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse
+                or UnicodeCategory.OtherNotAssigned) return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Letters that draw as blank space, refused wherever they stand: the Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), the
+    /// Khmer invisible vowels (U+17B4, U+17B5), the braille blank (U+2800) and the combining grapheme joiner (U+034F), as tafs
+    /// cloud's <c>HIDDEN</c> refuses them. All are in the Basic Multilingual Plane.
+    /// </summary>
+    static readonly HashSet<char> Blank = ['\u034F', '\u115F', '\u1160', '\u17B4', '\u17B5', '\u2800', '\u3164', '\uFFA0'];
+
+    /// <summary>
+    /// Whether text has a character that draws as something: a letter, a digit, a symbol or punctuation (Unicode L, N, S, P), as
+    /// tafs cloud's <c>DRAWS</c>. A name, a job or a value of only a variation selector, a combining mark or the joiners draws
+    /// blank.
+    /// </summary>
+    public static bool Draws(string text)
+    {
+        for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+        {
+            switch (CharUnicodeInfo.GetUnicodeCategory(text, i))
+            {
+                case UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+                    or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter
+                    or UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber
+                    or UnicodeCategory.MathSymbol or UnicodeCategory.CurrencySymbol or UnicodeCategory.ModifierSymbol or UnicodeCategory.OtherSymbol
+                    or UnicodeCategory.ConnectorPunctuation or UnicodeCategory.DashPunctuation or UnicodeCategory.OpenPunctuation
+                    or UnicodeCategory.ClosePunctuation or UnicodeCategory.InitialQuotePunctuation or UnicodeCategory.FinalQuotePunctuation
+                    or UnicodeCategory.OtherPunctuation:
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Text as it draws beside other text: without the joiners and the variation selectors (U+200C, U+200D, U+180B–U+180F,
+    /// U+FE00–U+FE0F, U+E0100–U+E01EF), in NFKC (a ligature, a fullwidth letter or a letter with its accent is its plain
+    /// spelling), trimmed, as tafs cloud's <c>UNSEEN</c>. Two enum values the same this way draw the same option.
+    /// </summary>
+    public static string Seen(string text)
+    {
+        var kept = new StringBuilder(text.Length);
+        foreach (var r in text.EnumerateRunes())
+        {
+            var v = r.Value;
+            if (v is 0x200C or 0x200D or >= 0x180B and <= 0x180F or >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF) continue;
+            kept.Append(r.ToString());
+        }
+        return kept.ToString().Normalize(NormalizationForm.FormKC).Trim();
     }
 
     /// <summary>A field as a developer reads it: its name, then its choices or its type.</summary>

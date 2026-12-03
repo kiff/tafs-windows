@@ -41,8 +41,9 @@ public class OfferingTests
         Assert.All(view.Plans.Skip(1), p => Assert.Equal(NoBuy.CancelFirst, p.Why));
         Assert.All(view.Plans.Skip(1), p => Assert.Equal("Cancel your current plan in the billing portal. Once it ends, choose the new plan here.", p.WhyLine));
         Assert.Equal("Renews monthly until you cancel in kiff.dev's billing portal. Unused credits don't roll over; packs never expire.", view.Renews);
-        Assert.Equal(["credits-500", "credits-1500", "credits-5000"], view.Packs.Select(p => p.Item.Id));
-        Assert.Equal(["""{"pack":"credits-500"}""", """{"pack":"credits-1500"}""", """{"pack":"credits-5000"}"""], view.Packs.Select(p => Sent(p.Buy!)));
+        // The 5,000 pack is off sale: the contract lists the two left.
+        Assert.Equal(["credits-500", "credits-1500"], view.Packs.Select(p => p.Item.Id));
+        Assert.Equal(["""{"pack":"credits-500"}""", """{"pack":"credits-1500"}"""], view.Packs.Select(p => Sent(p.Buy!)));
         Assert.Equal("Packs of credits", view.PacksTitle);
         Assert.Equal("For when a month runs out, on any Solo plan. Packs never expire.", view.PacksSub);
         Assert.Null(view.None);
@@ -187,7 +188,8 @@ public class OfferingTests
         Assert.NotEmpty(others);
         Assert.All(others, p => Assert.Equal(NoBuy.BilledElsewhere, p.Why));
         Assert.All(others, p => Assert.Equal("Your plan is billed by Google Play. Change it in the tafs app on Android.", p.WhyLine));
-        Assert.Equal(3, view.Packs.Count(p => p.Buy is not null));
+        // The 5,000 pack is off sale: the contract lists the two left.
+        Assert.Equal(2, view.Packs.Count(p => p.Buy is not null));
         Assert.Equal("google", File("kiff-offering-web-billed-elsewhere.json").BilledBy);
     }
 
