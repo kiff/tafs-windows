@@ -46,6 +46,34 @@ public class ApiDoorDraftTests
     public void A_draft_that_is_not_an_api_door_s_or_lacks_its_name_or_job_is_none(string json) =>
         Assert.Null(ApiDoorDrafts.Read(JsonDocument.Parse(json).RootElement));
 
+    /// <summary>
+    /// A lone surrogate anywhere in the answer, not only in what the card draws: in <c>kind</c>, the draft's id, a field's type or a
+    /// key's name. .NET can't read it as a string, so the draft is none, never an error out of the read.
+    /// </summary>
+    [Theory]
+    [InlineData("/body/kind")]
+    [InlineData("/draft_id")]
+    [InlineData("/body/draft_id")]
+    [InlineData("/body/draft/fields/0/type")]
+    [InlineData("key")]
+    public void A_lone_surrogate_anywhere_is_none_not_an_error(string where)
+    {
+        var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("doors-api-draft.json")).GetRawText())!;
+        string text;
+        if (where == "key")
+        {
+            answer["body"]!["draft"]!["@@key@@"] = true;
+            text = answer.ToJsonString().Replace("\"@@key@@\"", "\"text\\ud800\"", StringComparison.Ordinal);
+        }
+        else
+        {
+            Set(answer, where, JsonValue.Create("@@lone@@"));
+            text = answer.ToJsonString().Replace("\"@@lone@@\"", "\"api\\ud800\"", StringComparison.Ordinal);
+        }
+        using var sent = JsonDocument.Parse(text);
+        Assert.Null(ApiDoorDrafts.Read(sent.RootElement));
+    }
+
     [Fact]
     public void The_approval_answers_the_door_and_its_first_key()
     {

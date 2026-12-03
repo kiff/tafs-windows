@@ -39,9 +39,16 @@ public static class ApiDoorDrafts
     /// <summary>
     /// tafs cloud's draft; none for an answer with no draft, a body that isn't an <c>api</c> door's, or a draft with no name or job,
     /// and none for a body this PC wouldn't draw in full (<see cref="Drawable"/>): Approve signs the whole body, so nothing in it goes
-    /// unseen.
+    /// unseen. An answer with text .NET can't read as a string (a lone surrogate escaped anywhere in it, a key name too) is none
+    /// as well, never an error out of here.
     /// </summary>
     public static DoorDraft? Read(JsonElement answer)
+    {
+        try { return ReadWhole(answer); }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    static DoorDraft? ReadWhole(JsonElement answer)
     {
         if (answer.ValueKind != JsonValueKind.Object || Lenient.Text(answer, "draft_id") is not { Length: > 0 } id
             || Lenient.Field(answer, "body") is not { ValueKind: JsonValueKind.Object } body || Lenient.Text(body, "kind") != "api"
