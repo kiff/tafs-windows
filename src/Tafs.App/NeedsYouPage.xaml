@@ -37,6 +37,9 @@
         <!-- Coach's chats waiting on the person, after the steps, as the iPad's: Set all aside above them. Drawn in code. -->
         <StackPanel x:Name="CoachWaitingCards" Spacing="14" />
 
+        <!-- A saved sign-in a taf needs the person for, after Coach's chats, as the iPad's SignInNeedCard. Drawn in code. -->
+        <StackPanel x:Name="SignInNeedCards" Spacing="14" />
+
         <!-- Did this happen?: a money call whose outcome KIFF can't prove, before the held calls, as the iPad's. Drawn in code. -->
         <StackPanel x:Name="UnprovenCalls" Spacing="14" />
 

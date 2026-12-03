@@ -126,6 +126,11 @@
         <StackPanel x:Name="Ways" Spacing="12" Padding="0,14" />
       </Border>
 
+      <!-- The sites signed in to on a cloud browser connection, with each sign-in's health and Sign in again. -->
+      <Border x:Name="SavedPanel" Style="{StaticResource TafsListPanel}" Margin="0,0,0,10" Visibility="Collapsed">
+        <StackPanel x:Name="Saved" Spacing="12" Padding="0,14" />
+      </Border>
+
       <TextBlock x:Name="YoursTitle" Style="{StaticResource TafsListHead}" />
       <Border x:Name="YoursPanel" Style="{StaticResource TafsListPanel}" SizeChanged="OnPanelSized">
         <ItemsControl x:Name="Yours" ItemTemplate="{StaticResource Row}" />

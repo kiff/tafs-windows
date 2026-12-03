@@ -92,7 +92,14 @@ public sealed record ConnectionsCalls(Func<Task<IReadOnlyList<Tafs.Core.Kiff.Pla
 /// signed grants read (the proof, as Setup sends it); with neither, only its title.
 /// </summary>
 public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, string?, Task<Tafs.Core.Taf.CloudRead>>? Read, Func<Task<string?>>? Proof,
-    ConnectionsCalls? Connections = null, bool OpenFirst = false, Action? Back = null, ConnectAppsConnecting? Connecting = null);
+    ConnectionsCalls? Connections = null, bool OpenFirst = false, Action? Back = null, ConnectAppsConnecting? Connecting = null)
+{
+    /// <summary>
+    /// Sign in again on a saved sign-in (its grant): planque's live view, opened over the app. The problem when it didn't
+    /// open, else none. With none, Sign in again isn't offered.
+    /// </summary>
+    public Func<string, Task<string?>>? SignIn { get; init; }
+}
 
 /// <summary>
 /// Connect apps: tafs cloud's list read as the session, searched as the person types, More apps for its next page; or the
@@ -299,7 +306,122 @@ public sealed partial class ConnectAppsPage : Page
         AskCoachPanel.Visibility = Seen(list?.ByKey == true);
         MorePanel.Visibility = Seen(list?.NextCursor is not null);
         ShowWays(list?.Ways ?? []);
+        ShowSavedSignIns(list?.SavedSignIns ?? []);
     }
+
+    /// <summary>Why Sign in again didn't open, by saved sign-in, shown under its row until it's asked again.</summary>
+    readonly Dictionary<string, string> signInProblem = [];
+
+    /// <summary>Why? opened, by saved sign-in.</summary>
+    readonly HashSet<string> whyOpen = [];
+
+    /// <summary>
+    /// The saved sign-ins (the iPad's <c>SavedSignInRow</c>): the site's initials and name, its health line and who uses
+    /// it, toned by the health, Why? when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent
+    /// when the sign-in needs the person.
+    /// </summary>
+    void ShowSavedSignIns(IReadOnlyList<Tafs.Core.Taf.SavedSignIn> saved)
+    {
+        Saved.Children.Clear();
+        foreach (var sign in saved) Saved.Children.Add(SavedSignInRow(sign));
+        SavedPanel.Visibility = Seen(saved.Count > 0);
+    }
+
+    FrameworkElement SavedSignInRow(Tafs.Core.Taf.SavedSignIn sign)
+    {
+        var row = new StackPanel { Spacing = 6 };
+        var top = new Grid { ColumnSpacing = 10 };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var initials = new Border
+        {
+            Width = 28, Height = 28, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center,
+            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsSoftWash"],
+            Child = new TextBlock
+            {
+                Text = sign.Initials, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsSoft"],
+            },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(initials, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        top.Children.Add(initials);
+
+        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var site = Text(sign.Site, 14, "TafsInk");
+        site.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
+        words.Children.Add(site);
+        if (sign.StatusLine is { } status)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            var health = Text(status, 12.5, sign.Health?.Tone switch
+            {
+                Tafs.Core.Taf.SignInTone.Soon => "TafsAmberText",
+                Tafs.Core.Taf.SignInTone.Stopped => "TafsNo",
+                _ => "TafsSoft",
+            });
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(health, "connect.site.health");
+            line.Children.Add(health);
+            if (sign.Health?.Why is { } why)
+            {
+                var info = new HyperlinkButton
+                {
+                    Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+                    Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsDim"],
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(info, why);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(info, "connect.site.why");
+                info.Click += (_, _) =>
+                {
+                    if (!whyOpen.Remove(sign.Id)) whyOpen.Add(sign.Id);
+                    ShowSavedSignIns(shown?.SavedSignIns ?? []);
+                };
+                line.Children.Add(info);
+            }
+            words.Children.Add(line);
+        }
+        Grid.SetColumn(words, 1);
+        top.Children.Add(words);
+
+        if (sign.SignIn is { } title && opening?.SignIn is { } signIn)
+        {
+            var button = new Button { Content = title, VerticalAlignment = VerticalAlignment.Center };
+            if (sign.Health?.AsksToSignIn == true) button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            else button.Style = (Style)Application.Current.Resources["TafsOutlineButton"];
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "connect.site.sign-in");
+            button.Click += async (_, _) =>
+            {
+                button.IsEnabled = false;
+                signInProblem.Remove(sign.Id);
+                var problem = await signIn(sign.Grant);
+                if (problem is not null) signInProblem[sign.Id] = problem;
+                ShowSavedSignIns(shown?.SavedSignIns ?? []);
+            };
+            Grid.SetColumn(button, 2);
+            top.Children.Add(button);
+        }
+        row.Children.Add(top);
+
+        if (whyOpen.Contains(sign.Id) && sign.Health?.Why is { } open)
+        {
+            var whyText = Text(open, 12.5, "TafsDim");
+            whyText.Margin = new Thickness(38, 0, 0, 0);
+            row.Children.Add(whyText);
+        }
+        if (signInProblem.TryGetValue(sign.Id, out var said))
+        {
+            var problemText = Text(said, 12.5, "TafsNo");
+            problemText.Margin = new Thickness(38, 0, 0, 0);
+            row.Children.Add(problemText);
+        }
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.saved-sign-in");
+        return row;
+    }
+
+    /// <summary>Reads the list again as it's searched now: after the live sign-in view closes, its health may have changed.</summary>
+    internal Task ReadAgainAsync() => ReadAsync(query);
 
     /// <summary>
     /// The two ways (the iPad's <c>BrowserWayRow</c>): each with its title, its state on this account when tafs cloud has

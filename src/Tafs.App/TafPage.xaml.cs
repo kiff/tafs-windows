@@ -37,6 +37,15 @@ public sealed record TafOpening(TafHead Head, CardBarLine? Card, Func<string, Ac
     /// KIFF's answer can come after the page opened, so it's asked each time, never kept from the opening.
     /// </summary>
     public Action? Improve => MayUseCoach?.Invoke() == true ? AskCoach : null;
+
+    /// <summary>
+    /// Sign in again on a browser connection (its grant, and where its problem is kept): planque's live view, over the
+    /// window. Why it didn't open, else none. With none, it isn't offered.
+    /// </summary>
+    public Func<string, string, Task<string?>>? SiteSignIn { get; init; }
+
+    /// <summary>tafs cloud's check that a connection (its grant) is still unused, before Disconnect ends it.</summary>
+    public Func<string, Task<CloudRead>>? DisconnectCheck { get; init; }
 }
 
 /// <summary>
