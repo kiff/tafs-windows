@@ -11,11 +11,11 @@ public static class NewLines
     /// <summary>Each key and its English, as the word book is asked to have it.</summary>
     public static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>
     {
-        // Choose a plan, the desktop's wide view. "Choose a plan" itself is the word book's usage.choose_plan.
+        // Choose a plan, the desktop's wide view. "Choose a plan" itself is the word book's usage.choose_plan, and each Buy the
+        // word book's billing.tier_on_web (the batch's plans.buy_web is not read).
         ["plans.per_thousand"] = "{price} per {thousand} credits",
         ["plans.what_you_get"] = "What you get",
         ["plans.choose_price"] = "Choose {plan} · {price} a month",
-        ["plans.buy_web"] = "Buy on kiff.dev",
         ["plans.compare"] = "Compare plans",
         ["plans.current"] = "Current plan",
         // Get tafs ready, at the top of Home. The plan's and alerts' titles are the word book's usage.choose_plan and

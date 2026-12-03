@@ -51,6 +51,8 @@ public partial class NewLinesTests
         Assert.Equal(22, batch.Count);
         foreach (var (key, english) in batch)
         {
+            // The batch's Buy on kiff.dev isn't read: each Buy is the word book's billing.tier_on_web (OfferingTests).
+            if (key == "plans.buy_web") continue;
             Assert.True(NewLines.English.TryGetValue(key, out var ours), $"{key} isn't read ahead of the word book");
             Assert.Equal(english, ours);
         }
@@ -58,6 +60,8 @@ public partial class NewLinesTests
         Assert.Empty(NewLines.English.Keys.Where(k => !batch.ContainsKey(k)));
         Assert.Equal("Current plan", NewLines.English["plans.current"]);
         Assert.False(NewLines.English.ContainsKey("plans.a_month_vat"));
+        Assert.False(NewLines.English.ContainsKey("plans.buy_web"));
+        Assert.Equal(21, NewLines.English.Count);
     }
 
     [Fact]

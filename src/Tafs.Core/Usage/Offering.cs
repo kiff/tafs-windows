@@ -177,7 +177,14 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
             ? NewLines.Get(w, "plans.per_thousand", ("price", p), ("thousand", 1000.ToString("N0", Locale.Culture(w.Language))))
             : null;
 
-    /// <summary>A plan's Buy, by name: "Choose Solo Plus · €49 a month" (its button reads Buy on kiff.dev).</summary>
+    /// <summary>
+    /// What a Buy reads, on a plan's card and a pack's row alike: the word book's <c>billing.tier_on_web</c> ("Get {plan} on
+    /// kiff.dev") filled with the item's own name as KIFF's offering sends it ("Get Solo Plus on kiff.dev", "Get 500 credits on
+    /// kiff.dev"), as the Mac's and the Linux app's Buy read.
+    /// </summary>
+    public static string BuyLabel(WordBook w, OfferItem item) => w.Get("billing.tier_on_web", ("plan", item.Name));
+
+    /// <summary>A plan's Buy, by name: "Choose Solo Plus · €49 a month" (its button reads Get Solo Plus on kiff.dev).</summary>
     public static string BuyName(WordBook w, OfferItem item) => item.Price is { } price
         ? NewLines.Get(w, "plans.choose_price", ("plan", item.Name), ("price", price.Text))
         : item.Name;

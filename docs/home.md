@@ -106,7 +106,7 @@ never a local flag, so it agrees on every device.
   Hide.
 - **Each step,** in tafs cloud's order: done is ticked, with its title dim and no button; `todo` and `unknown` are drawn
   alike, as to do (`unknown` counts as not done), an open circle, the title, its why-line and its button:
-  - Choose a plan / Choose: opens Choose a plan, with Buy on kiff.dev, for whoever manages billing; anyone else goes to
+  - Choose a plan / Choose: opens Choose a plan, with its Get {plan} on kiff.dev, for whoever manages billing; anyone else goes to
     Plan & usage, with Ask an admin, as on Linux ([usage](usage.md));
   - Turn on alerts: a computer has no push, so in the button's place it says "Turn alerts on in the tafs app on your
     phone.";

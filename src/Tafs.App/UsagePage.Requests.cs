@@ -102,7 +102,7 @@ public sealed partial class UsagePage
             return;
         }
         if (u.BillingLine(w) is { } billing) KiffPanels.Children.Add(Card(Line(billing, 15)));
-        // Where to buy: a PC has no store, so kiff.dev for Team, and for Solo and credits Choose a plan's Buy on kiff.dev where
+        // Where to buy: a PC has no store, so kiff.dev for Team, and for Solo and credits Choose a plan's Get {plan} on kiff.dev where
         // KIFF's offering has something to draw for whoever manages billing; else (a member, or nothing to draw) the phone's app.
         if (reads.Balance?.WhereToBuy(u.Plan) is (true, var team) && (plans.Empty || team))
         {

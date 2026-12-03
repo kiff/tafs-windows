@@ -13,7 +13,7 @@ namespace Tafs.App;
 /// Choose a plan, the desktop's wide view: KIFF's <c>GET /v1/offering?channel=web</c> read as the session that reads KIFF's usage
 /// (<see cref="UsagePage.Calls"/>), each time it opens, drawn as <see cref="PlansView"/> says. The plans side by side: name and
 /// badge, who it's for, the price and KIFF's line after it ("a month, VAT included"), the credits' line and KIFF's bar, the price per 1,000, What you
-/// get; the account's plan marked; the featured one outlined, with the only filled button; Buy on kiff.dev only where KIFF says
+/// get; the account's plan marked; the featured one outlined, with the only filled button; its Buy ("Get {plan} on kiff.dev") only where KIFF says
 /// <c>buy</c>, and only for whoever manages billing. A read that fails draws nothing. A Buy opens kiff.dev's upgrade page for the item, signed in
 /// through KIFF's one-time link (else the plain page), one at a time. Read again when the window comes back to the front, so
 /// the plan bought there shows.
@@ -135,7 +135,7 @@ public sealed partial class PlansPage : Page
         {
             var buy = new Button
             {
-                Content = NewLines.Get(w, "plans.buy_web"), Style = Look(card.Featured ? "TafsPrimary" : "TafsOutlineButton"),
+                Content = PlansView.BuyLabel(w, item), Style = Look(card.Featured ? "TafsPrimary" : "TafsOutlineButton"),
                 HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !busy, Margin = new Thickness(0, 6, 0, 0),
             };
             AutomationProperties.SetName(buy, PlansView.BuyName(w, item));
@@ -178,7 +178,7 @@ public sealed partial class PlansPage : Page
         return row;
     }
 
-    /// <summary>The packs, under their title and line, each with Buy on kiff.dev where KIFF says <c>buy</c>.</summary>
+    /// <summary>The packs, under their title and line, each with its Get {pack} on kiff.dev where KIFF says <c>buy</c>.</summary>
     void ShowPacks(WordBook w)
     {
         Packs.Children.Clear();
@@ -197,7 +197,7 @@ public sealed partial class PlansPage : Page
             row.Children.Add(words);
             if (pack.Buy is { } buying)
             {
-                var buy = new Button { Content = NewLines.Get(w, "plans.buy_web"), Style = Look("TafsOutlineButton"), IsEnabled = !busy, VerticalAlignment = VerticalAlignment.Center };
+                var buy = new Button { Content = PlansView.BuyLabel(w, pack.Item), Style = Look("TafsOutlineButton"), IsEnabled = !busy, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(buy, pack.Item.Name);
                 AutomationProperties.SetAutomationId(buy, "plans.buy." + pack.Item.Id);
                 buy.Click += async (_, _) => await BuyAsync(buying);

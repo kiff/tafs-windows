@@ -47,6 +47,45 @@ public class OfferingTests
         Assert.Null(view.None);
     }
 
+    public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
+
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void A_buy_reads_get_the_item_on_kiff_dev_in_each_language_with_the_plan_s_or_the_pack_s_own_name(string language)
+    {
+        // The pinned billing.tier_on_web, as the Mac's and Linux's Buy read, on a plan's card and a pack's row alike.
+        var w = WordBook.Load(SharedFiles.Strings, language);
+        Assert.True(w.Has("billing.tier_on_web"), language);
+        Assert.Equal("plan", Assert.Single(w.Placeholders("billing.tier_on_web")));
+        var view = View("kiff-offering-web.json");
+        var plus = view.Plans[1].Item;
+        var pack = view.Packs[0].Item;
+        foreach (var item in new[] { plus, pack })
+        {
+            var label = PlansView.BuyLabel(w, item);
+            Assert.Equal(w.Get("billing.tier_on_web", ("plan", item.Name)), label);
+            Assert.Contains(item.Name, label);
+            Assert.Contains("kiff.dev", label);
+            Assert.DoesNotContain("{", label);
+        }
+        Assert.NotEqual(PlansView.BuyLabel(w, plus), PlansView.BuyLabel(w, pack));
+    }
+
+    [Fact]
+    public void A_buy_reads_get_solo_plus_or_the_pack_on_kiff_dev_never_buy_on_kiff_dev()
+    {
+        var view = View("kiff-offering-web.json");
+        Assert.Equal("Get Solo Plus on kiff.dev", PlansView.BuyLabel(En, view.Plans[1].Item));
+        Assert.Equal($"Get {view.Packs[0].Item.Name} on kiff.dev", PlansView.BuyLabel(En, view.Packs[0].Item));
+        Assert.Equal(["Get Solo on kiff.dev", "Get Solo Plus on kiff.dev", "Get Solo Max on kiff.dev"], view.Plans.Select(p => PlansView.BuyLabel(En, p.Item)));
+        var fr = WordBook.Load(SharedFiles.Strings, "fr");
+        Assert.Equal("Passer à Solo Plus sur kiff.dev", PlansView.BuyLabel(fr, view.Plans[1].Item));
+        var de = WordBook.Load(SharedFiles.Strings, "de");
+        Assert.Equal($"{view.Packs[0].Item.Name} auf kiff.dev holen", PlansView.BuyLabel(de, view.Packs[0].Item));
+        // The screen reader still hears the plan and its price.
+        Assert.Equal("Choose Solo Plus · €49 a month", PlansView.BuyName(En, view.Plans[1].Item));
+    }
+
     [Fact]
     public void The_featured_plan_is_the_highlighted_one_and_only_one()
     {

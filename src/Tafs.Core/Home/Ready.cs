@@ -9,7 +9,7 @@ public enum ReadyGoes
 {
     /// <summary>No button here (a watch is added from the phone).</summary>
     None,
-    /// <summary>Choose a plan, with Buy on kiff.dev.</summary>
+    /// <summary>Choose a plan, with its Get {plan} on kiff.dev.</summary>
     Plans,
     /// <summary>No push on a computer: the step says to turn alerts on in the tafs app on the phone, in place of a button.</summary>
     AlertsOnPhone,

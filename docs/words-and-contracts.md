@@ -49,14 +49,14 @@ the app reads English of its own, and only these keys; a test holds each English
 When the pin has them all, `NewLines` goes and its callers read the word book as every other screen does.
 
 The keys are app 1.2's batch (kiff/tafs#2645 at 7214021; its English is copied into `tests/Tafs.Core.Tests/Strings/Ahead`, and a test
-holds each English here to it):
+holds each English here to it). The batch's `plans.buy_web` ("Buy on kiff.dev") is not kept or read: every Buy reads the
+word book's `billing.tier_on_web`, "Get {plan} on kiff.dev", with the plan's or pack's name, as the Mac's does:
 
 | Key | English |
 | :- | :- |
 | `plans.per_thousand` | {price} per {thousand} credits ({thousand} is 1,000 in the language's own way) |
 | `plans.what_you_get` | What you get |
 | `plans.choose_price` | Choose {plan} · {price} a month |
-| `plans.buy_web` | Buy on kiff.dev |
 | `plans.compare` | Compare plans |
 | `plans.current` | Current plan |
 | `ready.title` | Get tafs ready |
@@ -75,7 +75,7 @@ What follows each plan's price ("a month, VAT included" or "a month") is no line
 
 The rest are the word book's already, read as every other screen does: Choose a plan's heading and the plan step's title
 (`usage.choose_plan`), the alerts step's (`needs_you.turn_alerts`), Chrome's (`chrome.pair`), the buttons Choose, Connect,
-Start and Open (`common.choose`, `connect.apps.connect`, `coach.start`, `setup.open`), and Show and Hide (`record.show`,
+Start and Open (`common.choose`, `connect.apps.connect`, `coach.start`, `setup.open`), each Buy (`billing.tier_on_web`), and Show and Hide (`record.show`,
 `record.hide`).
 
 Typed accessors (a key that isn't there doesn't compile) come with the first screen that reads words:
