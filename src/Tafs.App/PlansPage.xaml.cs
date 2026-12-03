@@ -13,8 +13,8 @@ namespace Tafs.App;
 /// <c>GET /v1/offering?channel=web</c> read as the session that reads KIFF's usage (<see cref="UsagePage.Calls"/>), each time it
 /// opens, drawn as <see cref="PlansView"/> says. One column of full-width cards: the name and who it's for, the price and KIFF's
 /// line after it ("a month, VAT included"), one filled "Get {plan} on kiff.dev" the same on every card that can be bought (and
-/// in its place on any other card, why not: Current plan, or KIFF's line), "Cancel anytime" under it, then what the plan adds to
-/// the one before ("Everything in {plan}, plus:"). Once under the cards: KIFF's renewal line, then Terms and Privacy; then the
+/// in its place on any other card, why not: Current plan, KIFF's line, or the app's "Not available here right now."), then
+/// what the plan adds to the one before ("Everything in {plan}, plus:"). No "Cancel anytime": the renewal line says how, once. Once under the cards: KIFF's renewal line, then Terms and Privacy; then the
 /// packs. Only for whoever manages billing. A read that fails draws nothing. A Buy opens kiff.dev's upgrade page for the item,
 /// signed in through KIFF's one-time link (else the plain page), one at a time. Read again when the window comes back to the
 /// front, so the plan bought there shows.
@@ -103,7 +103,7 @@ public sealed partial class PlansPage : Page
 
     /// <summary>
     /// A plan's card, full width: its name and who it's for; the price and KIFF's line after it; one filled Get {plan} on
-    /// kiff.dev, the same on every card that can be bought, with Cancel anytime under it, or in its place why not; then what the
+    /// kiff.dev, the same on every card that can be bought, or in its place why not; then what the
     /// plan adds to the one before it.
     /// </summary>
     FrameworkElement PlanCardView(WordBook w, int index)
@@ -113,12 +113,12 @@ public sealed partial class PlansPage : Page
         var stack = new StackPanel { Spacing = 10 };
         stack.Children.Add(Line(item.Name, 20, bold: true));
         if (item.Who is { } who) stack.Children.Add(Line(who, 14, soft: true));
-        if (item.Price is { } price)
+        if (view.PriceOf(item) is { } price)
         {
             var amount = new StackPanel { Spacing = 2 };
             amount.Children.Add(new TextBlock
             {
-                Text = price.Text, FontSize = 28, TextWrapping = TextWrapping.NoWrap, Style = Look("TafsInkText"),
+                Text = price, FontSize = 28, TextWrapping = TextWrapping.NoWrap, Style = Look("TafsInkText"),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             });
             if (view.PriceLine is { } perMonth) amount.Children.Add(Line(perMonth, 13, soft: true));
@@ -135,11 +135,15 @@ public sealed partial class PlansPage : Page
             AutomationProperties.SetAutomationId(buy, "plans.buy." + item.Id);
             buy.Click += async (_, _) => await BuyAsync(buying);
             stack.Children.Add(buy);
-            stack.Children.Add(Line(w.Get("plans.cancel_anytime"), 12, soft: true));
         }
-        else if ((card.Why == NoBuy.Current ? w.Get("plans.current") : card.WhyLine) is { } why)
+        else
         {
-            // Why there's no Buy, in its place: never a disabled button, never a blank card.
+            // Why there's no Buy, in its place: never a disabled button, never a blank card. KIFF's line where it sent one.
+            var why = card.Why switch
+            {
+                NoBuy.Current => w.Get("plans.current"),
+                _ => card.WhyLine ?? w.Get("plans.not_available"),
+            };
             var reason = Line(why, 14, bold: card.Why == NoBuy.Current, soft: card.Why != NoBuy.Current);
             reason.Margin = new Thickness(0, 6, 0, 0);
             AutomationProperties.SetAutomationId(reason, "plans.no-buy." + item.Id);
@@ -148,7 +152,8 @@ public sealed partial class PlansPage : Page
         var (previous, adds) = view.Adds(index);
         if (adds.Count > 0)
         {
-            if (previous is not null) stack.Children.Add(Line(w.Get("plans.everything_in", ("plan", previous)), 14, bold: true));
+            // Never a heading over no lines.
+            if (previous is not null) stack.Children.Add(Line(w.Get("plans.everything_in", ("plan", previous.Name)), 14, bold: true));
             foreach (var l in adds) stack.Children.Add(Tick(l));
         }
         return new Border { Style = Look("TafsCard"), Child = stack };

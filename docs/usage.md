@@ -59,11 +59,11 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   left out, and so is a field of the wrong kind; a field KIFF leaves out is drawn as nothing.
   - **Each plan's card,** full width, one under the other in KIFF's order: its name; `who`; `price.text` large, on one
     line, with KIFF's `words.per_month` after it ("a month, VAT included" or "a month", KIFF's call for the channel and
-    the buyer's country, so the app holds no tax rule); when KIFF sent none, the price alone, with nothing after it (never
-    a VAT or "a month" of the app's own). Then the card's one button, or why not in its place (below), and then what the
+    the buyer's country, so the app holds no tax rule); when KIFF sent none, no price at all (never a price without its
+    period, nor a VAT or "a month" of the app's own). Then the card's one button, or why not in its place (below), and then what the
     plan adds to the one before it (`PlansView.Adds`): "Everything in {plan}, plus:" and only the `included` lines the plan
     before lacks, in KIFF's order, when the plan builds on it (it has every line of the plan before but at most that plan's
-    credits line, the one starting with KIFF's `line` for it); the first plan, or one that doesn't build on the plan
+    credits line, the one starting with KIFF's non-empty `line` for it), never a heading over no lines; the first plan, or one that doesn't build on the plan
     before, lists all it includes with no heading. No badge, bar, price per 1,000, featured outline or Compare.
   - **Buy** only on an item with `buy: true` and a `product`, never on the current plan (`Offering.Draw`). A plan also
     has none while another channel bills the account's plan (`billed_by` isn't kiff.dev's own, `stripe`, whether or not
@@ -72,11 +72,14 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     subscription starts beside the one held. This is the shared vector's rule for kiff.dev (`vectors/offering-buy.json`),
     walked case by case in the tests. A Buy is filled, full width and the same on every card that has one, reading the
     word book's `billing.tier_on_web`, "Get {plan} on kiff.dev", with the item's own name as KIFF sends it ("Get Solo Plus
-    on kiff.dev"), named "Choose {plan} · {price} a month" for a screen reader, with "Cancel anytime" under it
-    (`plans.cancel_anytime`). Nothing else draws or hides it.
+    on kiff.dev"), named "Choose {plan} · {price} a month" for a screen reader. No "Cancel anytime" on a card: the
+    renewal line under the cards says how, once. Nothing else draws or hides it.
   - **Why not, in the button's place** on every card with no Buy (`PlanCard.Why`), never a disabled button or a blank
-    card: "Current plan" on the account's plan; KIFF's `words.billed_elsewhere` while another channel bills it; KIFF's
-    `words.cancel_first` when the account holds a plan kiff.dev bills (whatever the plan's `buy` says).
+    card, as kiff/tafs's `vectors/plan-cards.json` says, walked case by case in the tests: "Current plan" on the
+    account's plan; KIFF's `words.billed_elsewhere` while another channel bills it; KIFF's `words.cancel_first` when the
+    account holds a plan kiff.dev's checkout can't change (whatever the plan's `buy` says); else the app's own line, "Not
+    available here right now." (`plans.not_available`), also where KIFF sent no line for why. No price is drawn without
+    its period: with no `words.per_month`, no plan shows a price or a Buy.
   - **Once under the cards:** KIFF's `words.renews`, then the Terms and Privacy links.
   - **The packs** after them, under `words.packs_title` and `words.packs_sub`, each with its price and its Buy where `buy`
     is true and it has a `product`, reading "Get {plan} on kiff.dev" with the pack's name ("Get 500 credits on
