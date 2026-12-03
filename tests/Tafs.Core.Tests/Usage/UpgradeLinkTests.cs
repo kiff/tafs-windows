@@ -1,0 +1,188 @@
+using System.Text;
+using System.Text.Json;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Usage;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Usage;
+
+/// <summary>
+/// A Buy from Choose a plan: one POST to KIFF's upgrade link with the offering item's id as it came, shape-checked, as a plan
+/// or a pack, and nothing else; only kiff.dev's own upgrade page opened; the plain page where KIFF has no link to ask for; any
+/// other refusal in KIFF's words or the app's line for its status, opening nothing. What is offered is <see cref="OfferingTests"/>.
+/// </summary>
+[Part("calendar")]
+public class UpgradeLinkTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+    static readonly WordBook Fr = WordBook.Load(SharedFiles.Strings, "fr");
+
+    static readonly BuyItem Plus = BuyItem.ForPlan("solo_plus")!;
+    static readonly BuyItem Pack = BuyItem.ForPack("credits-500")!;
+
+    static string Sent(BuyItem item) => Encoding.UTF8.GetString(item.Body());
+
+    static string Unreadable => En.Get("billing.request.not_sent", ("why", En.Get("error.ours")));
+
+    [Fact]
+    public void A_plan_or_a_pack_is_sent_by_its_id_as_it_came_and_nothing_else()
+    {
+        Assert.Equal("/v1/me/upgrade-link", UpgradeLink.Path);
+        Assert.Equal("""{"plan":"solo"}""", Sent(BuyItem.ForPlan("solo")!));
+        Assert.Equal("""{"plan":"solo_plus"}""", Sent(Plus));
+        Assert.Equal("""{"plan":"solo_max"}""", Sent(BuyItem.ForPlan("solo_max")!));
+        Assert.Equal("""{"pack":"credits-500"}""", Sent(Pack));
+        foreach (var id in new[] { "Solo", "credits 500", "../x", "", "solo\n", "a\"b", "solo.plus", "a&b=c", "x".PadLeft(41, 'x') })
+        {
+            Assert.Null(BuyItem.ForPlan(id));
+            Assert.Null(BuyItem.ForPack(id));
+        }
+        Assert.NotNull(BuyItem.ForPack("x".PadLeft(40, 'x')));
+    }
+
+    [Fact]
+    public void Only_an_item_kiff_says_this_account_can_buy_has_a_buy()
+    {
+        Assert.Equal("""{"plan":"solo_plus"}""", Sent(BuyItem.For(new OfferItem("solo_plus", false, "Solo Plus") { Buy = true })!));
+        Assert.Equal("""{"pack":"credits-500"}""", Sent(BuyItem.For(new OfferItem("credits-500", true, "500 credits") { Buy = true })!));
+        Assert.Null(BuyItem.For(new OfferItem("solo_plus", false, "Solo Plus")));
+        Assert.Null(BuyItem.For(new OfferItem("credits-500", true, "500 credits") { Current = true, Featured = true }));
+    }
+
+    [Fact]
+    public void No_buy_without_buy_true_or_for_someone_who_does_not_manage_billing()
+    {
+        var offering = Offering.Read(JsonDocument.Parse("""
+            {"items":[{"id":"solo","kind":"plan","name":"Solo","buy":true},{"id":"solo_plus","kind":"plan","name":"Solo Plus"},
+                      {"id":"credits-500","kind":"pack","name":"500","buy":true},{"id":"credits-1500","kind":"pack","name":"1500","buy":false}]}
+            """).RootElement);
+        var manager = PlansView.Of(offering, managesBilling: true);
+        Assert.Equal(["""{"plan":"solo"}""", null], manager.Plans.Select(p => p.Buy is { } b ? Sent(b) : null));
+        Assert.Equal(["""{"pack":"credits-500"}""", null], manager.Packs.Select(p => p.Buy is { } b ? Sent(b) : null));
+        var member = PlansView.Of(offering, managesBilling: false);
+        Assert.Empty(member.Plans);
+        Assert.Empty(member.Packs);
+    }
+
+    [Theory]
+    [InlineData("https://app.kiff.dev/upgrade")]
+    [InlineData("https://app.kiff.dev/upgrade?t=Zm9vYmFy&plan=solo_plus")]
+    public void Kiff_dev_s_upgrade_page_opens(string url)
+    {
+        var answer = UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url }), fromWindows: true);
+        Assert.Equal(url, answer.Url!.OriginalString);
+        Assert.Null(answer.Said);
+        // The answer read leniently: other fields don't matter.
+        Assert.NotNull(UpgradeLink.Read(En, Plus, 201, JsonSerializer.Serialize(new { url, expires_in = 120, x = new[] { 1 } }), fromWindows: true).Url);
+    }
+
+    [Theory]
+    [InlineData("http://app.kiff.dev/upgrade")]
+    [InlineData("https://kiff.dev/upgrade")]
+    [InlineData("https://evil.example/upgrade")]
+    [InlineData("https://app.kiff.dev.evil.example/upgrade")]
+    [InlineData("https://evilapp.kiff.dev/upgrade")]
+    [InlineData("https://x.app.kiff.dev/upgrade")]
+    [InlineData("https://app.kiff.dev./upgrade")]
+    [InlineData("https://APP.KIFF.DEV/upgrade")]
+    [InlineData("https://user:pass@app.kiff.dev/upgrade")]
+    [InlineData("https://app.kiff.dev@evil.example/upgrade")]
+    [InlineData("https://evil.example@app.kiff.dev/upgrade")]
+    [InlineData("https://app.kiff.dev:8443/upgrade")]
+    [InlineData("https://app.kiff.dev:443/upgrade")]
+    [InlineData("https://app.kiff.dev/upgradeX")]
+    [InlineData("https://app.kiff.dev/upgrade/")]
+    [InlineData("https://app.kiff.dev/upgrade/x")]
+    [InlineData("https://app.kiff.dev/Upgrade")]
+    [InlineData("https://app.kiff.dev/dashboard")]
+    [InlineData("https://app.kiff.dev/")]
+    [InlineData("https://app.kiff.dev/x/../upgrade")]
+    [InlineData("https://app.kiff.dev/%75pgrade")]
+    [InlineData("https://app.kiff.dev/upgrade#x")]
+    [InlineData("https://app.kiff.dev\\@evil.example/upgrade")]
+    [InlineData("https://app.kiff.dev/upgrade?x= y")]
+    [InlineData("https://app.kiff.dev/upgrade?x=\u202Ey")]
+    [InlineData("//app.kiff.dev/upgrade")]
+    [InlineData("/upgrade")]
+    [InlineData("upgrade?plan=solo")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("")]
+    public void Anything_but_the_upgrade_page_opens_nothing_and_reads_as_unreadable(string url)
+    {
+        Assert.Null(UpgradeLink.Page(url));
+        var answer = UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url }), fromWindows: true);
+        Assert.Null(answer.Url);
+        Assert.Equal(Unreadable, answer.Said);
+    }
+
+    [Fact]
+    public void An_answer_without_a_link_reads_as_unreadable_and_opens_nothing()
+    {
+        foreach (var body in new[] { "{}", """{"url":7}""", """{"url":null}""", "[]", "not json", "" })
+        {
+            var answer = UpgradeLink.Read(En, Plus, 200, body, fromWindows: true);
+            Assert.Null(answer.Url);
+            Assert.Equal(Unreadable, answer.Said);
+        }
+    }
+
+    [Theory]
+    [InlineData(404)]
+    [InlineData(405)]
+    [InlineData(501)]
+    [InlineData(0)]
+    public void Without_the_link_the_plain_page_opens(int status)
+    {
+        var answer = UpgradeLink.Read(Fr, Plus, status, """{"message":"Not found"}""", fromWindows: true);
+        Assert.Equal("https://app.kiff.dev/upgrade?plan=solo_plus&lang=fr&from=windows", answer.Url!.AbsoluteUri);
+        Assert.Null(answer.Said);
+        Assert.Equal("https://app.kiff.dev/upgrade?pack=credits-500&lang=fr&from=windows", UpgradeLink.Read(Fr, Pack, status, "", fromWindows: true).Url!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void The_plain_page_is_the_item_kiff_s_language_tag_and_from_windows_and_nothing_else()
+    {
+        Assert.Equal("https://app.kiff.dev/upgrade?plan=solo_plus&lang=en&from=windows", UpgradeLink.Plain(Plus, "en", fromWindows: true).AbsoluteUri);
+        Assert.Equal("https://app.kiff.dev/upgrade?pack=credits-500&lang=zh-Hant&from=windows", UpgradeLink.Plain(Pack, "zh-Hant", fromWindows: true).AbsoluteUri);
+        Assert.Equal("https://app.kiff.dev/upgrade?plan=solo_plus&lang=sr-Latn&from=windows", UpgradeLink.Plain(Plus, "sr-Latn", fromWindows: true).AbsoluteUri);
+        Assert.Equal("https://app.kiff.dev/upgrade?pack=credits-500&lang=pt-BR", UpgradeLink.Plain(Pack, "pt-BR", fromWindows: false).AbsoluteUri);
+        // A language that isn't one of KIFF's tags is left out, whatever it holds.
+        foreach (var lang in new[] { "xx", "fr-CA", "FR", "en&from=evil", "de#x", "en US", "", null })
+        {
+            Assert.Equal("https://app.kiff.dev/upgrade?plan=solo_plus&from=windows", UpgradeLink.Plain(Plus, lang, fromWindows: true).AbsoluteUri);
+            Assert.Equal("https://app.kiff.dev/upgrade?pack=credits-500", UpgradeLink.Plain(Pack, lang, fromWindows: false).AbsoluteUri);
+        }
+        // Every plain page is one the app would open.
+        foreach (var lang in new[] { "en", "ar", "zh-Hant", "pt-BR" })
+            Assert.NotNull(UpgradeLink.Page(UpgradeLink.Plain(Plus, lang, fromWindows: true).AbsoluteUri));
+    }
+
+    [Fact]
+    public void A_refusal_is_kiff_s_words_as_sent_and_opens_nothing()
+    {
+        var answer = UpgradeLink.Read(En, Plus, 409, """{"error":"billed_by_apple","message":"Apple bills this account's plan. Change it there."}""", fromWindows: true);
+        Assert.Null(answer.Url);
+        Assert.Equal("Apple bills this account's plan. Change it there.", answer.Said);
+        // Its words drawn as a line: no direction mark, no line of their own.
+        Assert.Equal("Apple bills it.", UpgradeLink.Read(En, Plus, 403, "{\"message\":\"Apple bills\\u202E\\nit.\"}", fromWindows: true).Said);
+        // A refusal's url is never opened.
+        Assert.Null(UpgradeLink.Read(En, Plus, 429, """{"url":"https://app.kiff.dev/upgrade","message":"Slow down."}""", fromWindows: true).Url);
+    }
+
+    [Theory]
+    [InlineData(401, "error.signed_out")]
+    [InlineData(403, "error.not_allowed")]
+    [InlineData(409, "error.changed")]
+    [InlineData(429, "error.busy")]
+    [InlineData(500, "error.down")]
+    [InlineData(503, "error.down")]
+    [InlineData(400, "error.ours")]
+    public void A_refusal_without_words_is_the_app_s_line_for_its_status_never_its_code(int status, string why)
+    {
+        var answer = UpgradeLink.Read(En, Plus, status, """{"error":"tiers_not_sold"}""", fromWindows: true);
+        Assert.Null(answer.Url);
+        Assert.Equal(En.Get("billing.request.not_sent", ("why", En.Get(why))), answer.Said);
+        Assert.DoesNotContain("tiers_not_sold", answer.Said);
+        Assert.Equal(answer.Said, UpgradeLink.Read(En, Plus, status, """{"error":"tiers_not_sold","message":"  "}""", fromWindows: true).Said);
+    }
+}

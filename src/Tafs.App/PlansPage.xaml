@@ -20,7 +20,7 @@
         <Button x:Name="CompareButton" Grid.Column="1" Style="{StaticResource TafsOutlineButton}" VerticalAlignment="Center"
                 Click="OnCompare" Visibility="Collapsed" AutomationProperties.AutomationId="plans.compare" />
       </Grid>
-      <!-- The checkout's answer when it didn't open: KIFF's words, or the app's line for why. -->
+      <!-- A Buy's answer when nothing opened: KIFF's words, or the app's line for why. -->
       <TextBlock x:Name="Said" FontSize="13" TextWrapping="Wrap" Style="{StaticResource TafsNoText}" Visibility="Collapsed" />
       <!-- The plans, side by side: one column each. -->
       <Grid x:Name="Cards" ColumnSpacing="16" />

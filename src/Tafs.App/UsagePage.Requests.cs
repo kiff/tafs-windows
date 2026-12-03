@@ -12,8 +12,8 @@ namespace Tafs.App;
 /// Decline, the device key's after Windows Hello (its act's words, then the request made from the tenant and a new
 /// <c>signed_at</c>). No <see cref="Sign"/> on a session that can't: its page says to approve on another device.
 /// KIFF's reads also give what kiff.dev sells the account (<see cref="Offering.Path"/>), for Choose a plan.
-/// <see cref="KiffSend"/> is a plain post to KIFF answered as sent (its status, 0 when it wasn't reached, and body): a checkout
-/// on kiff.dev from Choose a plan, whose refusal says KIFF's own <c>message</c>.
+/// <see cref="KiffSend"/> is a plain post to KIFF answered as sent (its status, 0 when it wasn't reached, and body): Choose a
+/// plan's ask for kiff.dev's upgrade link, whose refusal says KIFF's own <c>message</c>.
 /// </summary>
 public sealed record UsageCalls(Func<string, Task<CloudRead>> Cloud, Func<string, Task<CloudRead>> Kiff, Func<string, byte[], Task<CloudRead>> KiffPost,
     Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Sign, Func<Task<bool>> ManagesBilling,
@@ -64,7 +64,7 @@ public sealed partial class UsagePage
         kiff = usage.Result.Answer is { } u ? KiffUsage.Read(u) : null;
         kiffWhy = kiff is null ? usage.Result.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected") : null;
         managesBilling = manages.Result;
-        // Choose a plan and its Buys only for whoever manages billing (KIFF's checkout needs billing.manage), as on Linux.
+        // Choose a plan and its Buys only for whoever manages billing (only they can change the plan: billing.manage), as on Linux.
         plans = PlansView.Of(sells.Result, managesBilling);
         ShowBalance(reads.Balance);
         ShowCredits();

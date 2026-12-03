@@ -13,7 +13,7 @@ namespace Tafs.Core.Usage;
 public sealed record OfferPrice(long? Cents, string? Currency, string Text, string? PerThousand, bool VatIncluded);
 
 /// <summary>
-/// A plan or a credit pack in KIFF's offering: its id (posted as it came at checkout), its name, who it's for, its credits and
+/// A plan or a credit pack in KIFF's offering: its id (sent as it came with a Buy), its name, who it's for, its credits and
 /// their line, the bar KIFF drew to scale (<c>bar_pct</c>, 0 to 100), the "What you get" lines, the price, the badge, and
 /// whether it's the account's plan (<c>current</c>), the highlighted one (<c>featured</c>), and on sale to this account here
 /// now (<c>buy</c>). A field KIFF leaves out is none.
@@ -87,7 +87,7 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
         var kind = Lenient.Text(e, "kind");
-        if (kind is not ("plan" or "pack") || Lenient.Text(e, "id") is not { } id || !CheckoutItem.IsItemId(id) || Text(e, "name") is not { } name)
+        if (kind is not ("plan" or "pack") || Lenient.Text(e, "id") is not { } id || !BuyItem.IsItemId(id) || Text(e, "name") is not { } name)
             return null;
         return new OfferItem(id, kind == "pack", name)
         {
@@ -108,8 +108,8 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
     }
 }
 
-/// <summary>A card in Choose a plan: its item, whether it's the highlighted one, and its checkout when it has a Buy.</summary>
-public sealed record PlanCard(OfferItem Item, bool Featured, CheckoutItem? Checkout);
+/// <summary>A card in Choose a plan: its item, whether it's the highlighted one, and what its Buy sends when it has one.</summary>
+public sealed record PlanCard(OfferItem Item, bool Featured, BuyItem? Buy);
 
 /// <summary>
 /// Choose a plan as drawn from the offering, side by side on the desktop: the plans' cards (the featured one outlined, with the
@@ -117,7 +117,7 @@ public sealed record PlanCard(OfferItem Item, bool Featured, CheckoutItem? Check
 /// <c>cancel_first</c> or <c>billed_elsewhere</c>, whichever it sent, once), the renewal line under the buttons, then the
 /// packs with their title and line, and KIFF's <c>none</c> when it sent one. A Buy only where KIFF says <c>buy</c>; nothing is
 /// drawn from anything else. A failed read draws nothing, and so does one for someone who doesn't manage billing: only they
-/// see Choose a plan and its Buys, since KIFF's checkout (<c>POST /v1/me/billing/checkout</c>) needs <c>billing.manage</c>.
+/// see Choose a plan and its Buys, since only they can change the plan (<c>billing.manage</c>), on kiff.dev's upgrade page too.
 /// </summary>
 public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, string? Renews, string? PacksTitle, string? PacksSub,
     IReadOnlyList<PlanCard> Packs, string? None)
@@ -139,11 +139,11 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
         var plans = offering.Plans;
         // One featured plan at most: the first KIFF marks.
         var featured = plans.FirstOrDefault(p => p.Featured)?.Id;
-        var cards = plans.Select(p => new PlanCard(p, p.Id == featured, CheckoutItem.For(p))).ToList();
-        var packs = offering.Packs.Select(p => new PlanCard(p, false, CheckoutItem.For(p))).ToList();
+        var cards = plans.Select(p => new PlanCard(p, p.Id == featured, BuyItem.For(p))).ToList();
+        var packs = offering.Packs.Select(p => new PlanCard(p, false, BuyItem.For(p))).ToList();
         var w = offering.Words;
         return new(cards,
-            cards.Any(c => c.Checkout is null) ? w.CancelFirst ?? w.BilledElsewhere : null,
+            cards.Any(c => c.Buy is null) ? w.CancelFirst ?? w.BilledElsewhere : null,
             cards.Count > 0 ? w.Renews : null,
             packs.Count > 0 ? w.PacksTitle : null,
             packs.Count > 0 ? w.PacksSub : null,

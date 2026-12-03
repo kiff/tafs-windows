@@ -49,7 +49,7 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   kiff.dev), or, when KIFF's offering has nothing to draw, "Buy Solo or credits in the tafs app on your phone.", else
   the can't-approve line; and **Decline** with an optional note, signed the same way as Raise: Windows Hello's passkey over that very request, then this session's TPM key (`KIFF-Device-Signature`).
 - **Choose a plan** (`PlansPage`, the desktop's wide view, `PlansView`): a button under who bills the plan, shown only
-  for whoever manages billing (`billing.manage`; KIFF's `POST /v1/me/billing/checkout` refuses anyone else), as on Linux,
+  for whoever manages billing (`billing.manage`; only they can change the plan, and kiff.dev's upgrade page checks it again), as on Linux,
   and when KIFF's offering has something to draw, opening the plans side by side. A member sees no Choose a plan and no
   Buy: `PlansView.Of(offering, managesBilling)` is nothing for them, and Choose a plan draws nothing if reached. It reads KIFF's `GET /v1/offering?channel=web`
   itself, with the session (and `Accept-Language`) that reads KIFF's usage, each time Plan & usage or Choose a plan opens
@@ -72,14 +72,25 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   - **Nothing on sale:** KIFF's `words.none`, alone.
   - **Compare plans,** top right with more than one plan, opens a table under the cards: each What you get line once, in
     the order it first comes, ticked under each plan that has it (`PlansView.Compare`); pressed again, it closes.
-  - **A Buy** sends `POST /v1/me/billing/checkout` as the session with `{"plan": id}` or `{"pack": id}`, the item's id as
-    KIFF gave it once its shape is checked, and nothing else (`CheckoutItem.For`); it opens the answer's `url` in the
-    browser only when it is Stripe's own page: `https://checkout.stripe.com/…`, that exact host, no user part, no other
-    port. Anything else reads "The request didn't go." with the app's own line (`billing.request.not_sent`,
-    `error.ours`). A refusal (`already_subscribed`, `packs_need_solo`, `pack_not_sold`, `billed_by_apple`, …) says KIFF's
-    `message`, in the app's language, as sent; with none, the app's line for its status (`error.changed`,
-    `error.down`, …), never KIFF's code (`WebCheckout`). A second press while one is out is ignored, and an answer that
-    lands after a sign-out is dropped.
+  - **A Buy opens kiff.dev's upgrade page** (`https://app.kiff.dev/upgrade`), the one place tafs is bought on the web; the
+    page starts Stripe's checkout itself, so the app has no checkout of its own (`UpgradeLink`). It sends
+    `POST /v1/me/upgrade-link` as the session (and `Accept-Language`) that reads KIFF's usage, with `{"plan": id}` or
+    `{"pack": id}`, the item's id as KIFF gave it once its shape is checked, and nothing else (`BuyItem.For`). KIFF's
+    answer is read leniently for its `url`, a short-lived one-time link that opens the page signed in to this account.
+    - **It opens in the browser only when it is the upgrade page:** https, exactly `app.kiff.dev`, the default port, no
+      user part, the path exactly `/upgrade` (a query allowed, no fragment), and nothing a browser could read another way
+      (a backslash, a space, a control character, a direction mark) (`UpgradeLink.Page`). Anything else opens nothing
+      and reads "The request didn't go." with the app's own line (`billing.request.not_sent`, `error.ours`).
+    - **Where KIFF has no link to give** (404, 405, 501) or isn't reached, the plain page opens, with a normal sign-in
+      there: `https://app.kiff.dev/upgrade?plan=<id>` (or `?pack=<id>`), then `&lang=` the app's language when it is
+      one of KIFF's tags (else none), then `&from=windows`, which only lets the page show Open tafs (the app's own
+      `dev.kiff.tafs` link). Each part is escaped, and nothing else goes in it (`UpgradeLink.Plain`).
+    - **Any other refusal** (`already_subscribed`, `billed_by_apple`, 401, 403, 409, 429, 5xx, …) opens nothing and says
+      KIFF's `message`, in the app's language, as sent; with none, the app's line for its status (`error.signed_out`,
+      `error.changed`, `error.down`, …), never KIFF's code.
+    - A second press while one is out is ignored, and an answer that lands after a sign-out is dropped.
+    - **Back at the front** (the window activated again), Choose a plan reads the offering again, and Home reads Get tafs
+      ready again (`GET /v1/ready`), so the plan bought on the page shows as the account's.
   - **Its fixed labels** are the app's own lines (`plans.*` in `NewLines`, [words](words-and-contracts.md)); every other
     line is KIFF's. `who` and `badge` are drawn as sent; their keys (`who_key`, `badge_key`: `plans.who_*`,
     `plans.badge_*`) are ids for tests, and `country` is for display and isn't read.

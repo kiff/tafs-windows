@@ -421,7 +421,7 @@ public sealed partial class MainWindow : Window
             RecordPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
             // Plan & usage from usage-balance.json, usage-credits.json and kiff-usage.json beside the Home file, and what kiff.dev
             // sells, for Choose a plan, from kiff-offering.json there (KIFF's offering; none without it); with usage-admin, as
-            // someone who manages billing. Asking, raising, declining and a checkout on kiff.dev say they didn't reach.
+            // someone who manages billing. Asking, raising and declining say they didn't reach; a Buy says KIFF is down and opens nothing.
             var usageBeside = Path.GetDirectoryName(Path.GetFullPath(homeFile))!;
             CloudRead Beside(string name) => File.Exists(Path.Combine(usageBeside, name))
                 ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(usageBeside, name))) : CloudRead.Unreached(App.Words);
@@ -431,7 +431,7 @@ public sealed partial class MainWindow : Window
                 (_, _) => Task.FromResult(CloudRead.Unreached(App.Words)),
                 (_, _) => Task.FromResult<DeviceSent?>(new DeviceSent(DeviceSentKind.Sent)),
                 () => Task.FromResult(page == "usage-admin"),
-                (_, _) => Task.FromResult((0, "")));
+                (_, _) => Task.FromResult((503, "")));
             // The Calendar from calendar.json beside the Home file, as tafs cloud answers it.
             CalendarPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
             if (page == "record-search") RecordPage.Typed = "42";

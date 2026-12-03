@@ -14,8 +14,9 @@ namespace Tafs.App;
 /// (<see cref="UsagePage.Calls"/>), each time it opens, drawn as <see cref="PlansView"/> says. The plans side by side: name and
 /// badge, who it's for, the price and KIFF's line after it ("a month, VAT included"), the credits' line and KIFF's bar, the price per 1,000, What you
 /// get; the account's plan marked; the featured one outlined, with the only filled button; Buy on kiff.dev only where KIFF says
-/// <c>buy</c>, and only for whoever manages billing. A read that fails draws nothing. A Buy posts the item's id to KIFF's checkout and opens Stripe's own page, one at a
-/// time, as Plan &amp; usage did.
+/// <c>buy</c>, and only for whoever manages billing. A read that fails draws nothing. A Buy opens kiff.dev's upgrade page for the item, signed in
+/// through KIFF's one-time link (else the plain page), one at a time. Read again when the window comes back to the front, so
+/// the plan bought there shows.
 /// </summary>
 public sealed partial class PlansPage : Page
 {
@@ -46,7 +47,7 @@ public sealed partial class PlansPage : Page
 
     /// <summary>
     /// KIFF's offering, read again, with whether this person manages billing; a read that fails draws nothing, and isn't said.
-    /// For someone who doesn't manage billing it draws nothing and offers no Buy (KIFF's checkout needs billing.manage), as on Linux.
+    /// For someone who doesn't manage billing it draws nothing and offers no Buy (only they can change the plan: billing.manage), as on Linux.
     /// </summary>
     async Task LoadAsync()
     {
@@ -130,7 +131,7 @@ public sealed partial class PlansPage : Page
             stack.Children.Add(new TextBlock { Text = NewLines.Get(w, "plans.what_you_get"), Style = Look("TafsEyebrow") });
             foreach (var l in item.Included) stack.Children.Add(Tick(l));
         }
-        if (card.Checkout is { } checkout)
+        if (card.Buy is { } buying)
         {
             var buy = new Button
             {
@@ -139,7 +140,7 @@ public sealed partial class PlansPage : Page
             };
             AutomationProperties.SetName(buy, PlansView.BuyName(w, item));
             AutomationProperties.SetAutomationId(buy, "plans.buy." + item.Id);
-            buy.Click += async (_, _) => await CheckoutAsync(checkout);
+            buy.Click += async (_, _) => await BuyAsync(buying);
             stack.Children.Add(buy);
         }
         var border = new Border { Style = Look("TafsCard"), Child = stack };
@@ -194,12 +195,12 @@ public sealed partial class PlansPage : Page
             if (pack.Item.Price is { } amount) words.Children.Add(Line(amount.Text, 15));
             if (PlansView.PerThousand(w, pack.Item.Price) is { } per) words.Children.Add(Line(per, 13, soft: true));
             row.Children.Add(words);
-            if (pack.Checkout is { } checkout)
+            if (pack.Buy is { } buying)
             {
                 var buy = new Button { Content = NewLines.Get(w, "plans.buy_web"), Style = Look("TafsOutlineButton"), IsEnabled = !busy, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(buy, pack.Item.Name);
                 AutomationProperties.SetAutomationId(buy, "plans.buy." + pack.Item.Id);
-                buy.Click += async (_, _) => await CheckoutAsync(checkout);
+                buy.Click += async (_, _) => await BuyAsync(buying);
                 Grid.SetColumn(buy, 1);
                 row.Children.Add(buy);
             }
@@ -247,17 +248,21 @@ public sealed partial class PlansPage : Page
         CompareTable.Child = table;
     }
 
+    /// <summary>The window came back to the front: the offering read again, so a plan bought on kiff.dev shows as the account's.</summary>
+    internal void CameBack() => _ = LoadAsync();
+
     /// <summary>
-    /// A checkout on kiff.dev, one at a time (a second press while one is out is ignored): KIFF's Stripe page opens in the
-    /// browser, only when it is Stripe's own; else KIFF's words, or the app's line for why, under the title.
+    /// A Buy, one at a time (a second press while one is out is ignored): KIFF's one-time link to kiff.dev's upgrade page opens
+    /// in the browser, only when it is that page; with no link to ask for, the plain page; else KIFF's words, or the app's line
+    /// for why, under the title, and nothing opens. An answer that lands after the session changed is dropped.
     /// </summary>
-    async Task CheckoutAsync(CheckoutItem item)
+    async Task BuyAsync(BuyItem item)
     {
         if (busy || UsagePage.Calls is not { } calls) return;
         (busy, said) = (true, null);
         Show();
-        var (status, body) = await calls.KiffSend(WebCheckout.Path, item.Body());
-        var answer = WebCheckout.Read(App.Words, status, body);
+        var (status, body) = await calls.KiffSend(UpgradeLink.Path, item.Body());
+        var answer = UpgradeLink.Read(App.Words, item, status, body, OperatingSystem.IsWindows());
         busy = false;
         if (!ReferenceEquals(UsagePage.Calls, calls)) return;
         if (answer.Url is { } url) _ = Windows.System.Launcher.LaunchUriAsync(url);

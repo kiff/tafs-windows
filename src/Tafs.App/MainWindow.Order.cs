@@ -149,6 +149,10 @@ public sealed partial class MainWindow
         if (Pages.Content is AccountPage account) account.CameBack();
         // A thread whose following stopped while its run still works is read once, and followed again if it moves.
         if (Pages.Content is TafPage taf) taf.CameBack();
+        // Back from kiff.dev's upgrade page: Choose a plan's offering, or Home's Get tafs ready, read again, so the plan bought
+        // there shows. Not for a screenshot, which draws what it was given once.
+        if (screenshot is null && Pages.Content is PlansPage plans) plans.CameBack();
+        if (screenshot is null && Pages.Content is OverviewPage) _ = ReadReadyAsync(sessions);
         CoachMode.CameBack();
     }
 

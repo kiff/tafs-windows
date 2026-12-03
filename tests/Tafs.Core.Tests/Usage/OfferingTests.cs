@@ -25,7 +25,7 @@ public class OfferingTests
 
     static PlansView View(string name) => PlansView.Of(File(name), managesBilling: true);
 
-    static string Sent(CheckoutItem item) => Encoding.UTF8.GetString(item.Body());
+    static string Sent(BuyItem item) => Encoding.UTF8.GetString(item.Body());
 
     static Offering? Answer(string json) => Offering.Of(CloudRead.Of(JsonDocument.Parse(json).RootElement));
 
@@ -37,11 +37,11 @@ public class OfferingTests
         Assert.Equal(["Solo", "Solo Plus", "Solo Max"], view.Plans.Select(p => p.Item.Name));
         // Solo is the account's plan; while kiff.dev bills it, no other plan can be bought here.
         Assert.True(view.Plans[0].Item.Current);
-        Assert.All(view.Plans, p => Assert.Null(p.Checkout));
+        Assert.All(view.Plans, p => Assert.Null(p.Buy));
         Assert.Equal("Cancel your current plan in the billing portal. Once it ends, choose the new plan here.", view.NoBuy);
         Assert.Equal("Renews monthly until you cancel in kiff.dev's billing portal. Unused credits don't roll over; packs never expire.", view.Renews);
         Assert.Equal(["credits-500", "credits-1500", "credits-5000"], view.Packs.Select(p => p.Item.Id));
-        Assert.Equal(["""{"pack":"credits-500"}""", """{"pack":"credits-1500"}""", """{"pack":"credits-5000"}"""], view.Packs.Select(p => Sent(p.Checkout!)));
+        Assert.Equal(["""{"pack":"credits-500"}""", """{"pack":"credits-1500"}""", """{"pack":"credits-5000"}"""], view.Packs.Select(p => Sent(p.Buy!)));
         Assert.Equal("Packs of credits", view.PacksTitle);
         Assert.Equal("For when a month runs out, on any Solo plan. Packs never expire.", view.PacksSub);
         Assert.Null(view.None);
@@ -143,9 +143,9 @@ public class OfferingTests
     {
         var view = View("kiff-offering-web-billed-elsewhere.json");
         Assert.Equal(3, view.Plans.Count);
-        Assert.All(view.Plans, p => Assert.Null(p.Checkout));
+        Assert.All(view.Plans, p => Assert.Null(p.Buy));
         Assert.Equal("Your plan is billed by Google Play. Change it in the tafs app on Android.", view.NoBuy);
-        Assert.Equal(3, view.Packs.Count(p => p.Checkout is not null));
+        Assert.Equal(3, view.Packs.Count(p => p.Buy is not null));
         Assert.Equal("google", File("kiff-offering-web-billed-elsewhere.json").BilledBy);
     }
 
@@ -153,7 +153,7 @@ public class OfferingTests
     public void No_plan_buys_each_of_the_three_by_its_id_and_lists_no_pack()
     {
         var view = View("kiff-offering-web-no-plan.json");
-        Assert.Equal(["""{"plan":"solo"}""", """{"plan":"solo_plus"}""", """{"plan":"solo_max"}"""], view.Plans.Select(p => Sent(p.Checkout!)));
+        Assert.Equal(["""{"plan":"solo"}""", """{"plan":"solo_plus"}""", """{"plan":"solo_max"}"""], view.Plans.Select(p => Sent(p.Buy!)));
         Assert.Null(view.NoBuy);
         Assert.Empty(view.Packs);
         Assert.Null(view.PacksTitle);
@@ -179,8 +179,8 @@ public class OfferingTests
         foreach (var buy in new[] { "false", "\"true\"", "1", "null" })
         {
             var view = PlansView.Of(Answer($$$"""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":{{{buy}}}},{"id":"credits-500","kind":"pack","name":"500","buy":{{{buy}}}}],"words":{"cancel_first":"C"}}"""), managesBilling: true);
-            Assert.Null(view.Plans[0].Checkout);
-            Assert.Null(view.Packs[0].Checkout);
+            Assert.Null(view.Plans[0].Buy);
+            Assert.Null(view.Packs[0].Buy);
             Assert.Equal("C", view.NoBuy);
         }
         // An id that isn't KIFF's shape isn't listed, so it's never posted.
@@ -209,7 +209,7 @@ public class OfferingTests
     [Fact]
     public void Someone_who_does_not_manage_billing_gets_no_choose_a_plan_and_no_buy()
     {
-        // KIFF's checkout needs billing.manage: a member's Plan & usage has no Choose a plan, and so nothing to Buy, as on Linux.
+        // Only billing.manage changes the plan: a member's Plan & usage has no Choose a plan, and so nothing to Buy, as on Linux.
         foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json", "kiff-offering-none.json" })
         {
             Assert.False(View(name).Empty);
@@ -222,8 +222,8 @@ public class OfferingTests
         }
         // Whoever manages billing still gets a Buy only where KIFF says buy.
         var buys = Answer("""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":true},{"id":"credits-500","kind":"pack","name":"500","buy":true}]}""");
-        Assert.NotNull(PlansView.Of(buys, managesBilling: true).Plans[0].Checkout);
-        Assert.NotNull(PlansView.Of(buys, managesBilling: true).Packs[0].Checkout);
+        Assert.NotNull(PlansView.Of(buys, managesBilling: true).Plans[0].Buy);
+        Assert.NotNull(PlansView.Of(buys, managesBilling: true).Packs[0].Buy);
         Assert.True(PlansView.Of(buys, managesBilling: false).Empty);
     }
 
