@@ -341,6 +341,8 @@ public sealed partial class MainWindow : Window
         // The first Home: Ask Coach starts a new taf (the iPad's startNewTaf), How tafs works opens the three cards.
         OverviewPage.AskCoachChosen += () => OnNewTaf(this, new RoutedEventArgs());
         OverviewPage.HowItWorksChosen += () => _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme);
+        // Plan & usage's Choose a plan: the wide view of what kiff.dev sells.
+        UsagePage.PlansChosen += () => OpenBeside(typeof(PlansPage));
         SignInPage.SignedIn += session =>
         {
             ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
@@ -416,14 +418,14 @@ public sealed partial class MainWindow : Window
         {
             RecordPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
             // Plan & usage from usage-balance.json, usage-credits.json and kiff-usage.json beside the Home file, and what kiff.dev
-            // sells from kiff-usage-credits.json there (KIFF's can_buy.web; none without it); with usage-admin, as someone who
-            // manages billing. Asking, raising, declining and a checkout on kiff.dev say they didn't reach.
+            // sells, for Choose a plan, from kiff-offering.json there (KIFF's offering; none without it); with usage-admin, as
+            // someone who manages billing. Asking, raising, declining and a checkout on kiff.dev say they didn't reach.
             var usageBeside = Path.GetDirectoryName(Path.GetFullPath(homeFile))!;
             CloudRead Beside(string name) => File.Exists(Path.Combine(usageBeside, name))
                 ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(usageBeside, name))) : CloudRead.Unreached(App.Words);
             UsagePage.Calls = new UsageCalls(
                 path => Task.FromResult(Beside(path.StartsWith("/v1/usage/balance", StringComparison.Ordinal) ? "usage-balance.json" : "usage-credits.json")),
-                path => Task.FromResult(Beside(path == WebBuy.Path ? "kiff-usage-credits.json" : "kiff-usage.json")),
+                path => Task.FromResult(Beside(path == Offering.Path ? "kiff-offering.json" : "kiff-usage.json")),
                 (_, _) => Task.FromResult(CloudRead.Unreached(App.Words)),
                 (_, _) => Task.FromResult<DeviceSent?>(new DeviceSent(DeviceSentKind.Sent)),
                 () => Task.FromResult(page == "usage-admin"),

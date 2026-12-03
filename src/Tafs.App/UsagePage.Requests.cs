@@ -11,9 +11,9 @@ namespace Tafs.App;
 /// plain posts (its usage, asking, withdrawing), whether this person manages billing, and <see cref="Sign"/>: Raise the limit and
 /// Decline, the device key's after Windows Hello (its act's words, then the request made from the tenant and a new
 /// <c>signed_at</c>). No <see cref="Sign"/> on a session that can't: its page says to approve on another device.
-/// KIFF's reads also give what kiff.dev sells the account (<see cref="WebBuy.Path"/>, its <c>can_buy.web</c>).
+/// KIFF's reads also give what kiff.dev sells the account (<see cref="Offering.Path"/>), for Choose a plan.
 /// <see cref="KiffSend"/> is a plain post to KIFF answered as sent (its status, 0 when it wasn't reached, and body): a checkout
-/// on kiff.dev, whose refusal says KIFF's own <c>message</c>.
+/// on kiff.dev from Choose a plan, whose refusal says KIFF's own <c>message</c>.
 /// </summary>
 public sealed record UsageCalls(Func<string, Task<CloudRead>> Cloud, Func<string, Task<CloudRead>> Kiff, Func<string, byte[], Task<CloudRead>> KiffPost,
     Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Sign, Func<Task<bool>> ManagesBilling,
@@ -32,15 +32,15 @@ public sealed partial class UsagePage
 
     KiffUsage? kiff;
     string? kiffWhy;
-    /// <summary>What kiff.dev sells the account, as KIFF's last read of its credits said; nothing when that read failed.</summary>
-    WebBuy web = WebBuy.None;
+    /// <summary>What kiff.dev sells the account, as KIFF's last read of its offering said; nothing when that read failed.</summary>
+    PlansView plans = PlansView.Nothing;
     bool managesBilling;
     bool busy;
     string? said;
 
     /// <summary>
-    /// Everything read again: tafs cloud's balance and credits, KIFF's usage, what kiff.dev sells the account (KIFF's
-    /// <c>can_buy.web</c>) and who manages billing.
+    /// Everything read again: tafs cloud's balance and credits, KIFF's usage, what kiff.dev sells the account (KIFF's offering)
+    /// and who manages billing.
     /// </summary>
     async Task LoadAsync()
     {
@@ -49,7 +49,7 @@ public sealed partial class UsagePage
         var current = calls.Cloud("/v1/usage/credits");
         var previous = calls.Cloud("/v1/usage/credits?period=previous");
         var usage = calls.Kiff(KiffUsage.Path);
-        var sells = WebBuyAsync(calls);
+        var sells = OfferingAsync(calls);
         var manages = calls.ManagesBilling();
         await Task.WhenAll(balance, current, previous, usage, sells, manages);
         if (!ReferenceEquals(Calls, calls)) return;
@@ -63,7 +63,7 @@ public sealed partial class UsagePage
         reads = new(b0 ?? reads.Balance, c0 ?? reads.This, p0 ?? reads.Previous);
         kiff = usage.Result.Answer is { } u ? KiffUsage.Read(u) : null;
         kiffWhy = kiff is null ? usage.Result.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected") : null;
-        web = sells.Result;
+        plans = PlansView.Of(sells.Result);
         managesBilling = manages.Result;
         ShowBalance(reads.Balance);
         ShowCredits();
@@ -73,13 +73,13 @@ public sealed partial class UsagePage
     static string? Text(CloudRead r) => r.Answer?.GetRawText();
 
     /// <summary>
-    /// What kiff.dev sells the account: KIFF's <c>GET /v1/me/usage/credits</c> as the session, its <c>can_buy.web</c>. Anything
-    /// that goes wrong (not reached, refused, unreadable, no <c>web</c>) sells nothing, and is never said.
+    /// What kiff.dev sells the account: KIFF's <c>GET /v1/offering?channel=web</c> as the session. Anything that goes wrong (not
+    /// reached, refused, unreadable) sells nothing, and is never said.
     /// </summary>
-    static async Task<WebBuy> WebBuyAsync(UsageCalls calls)
+    static async Task<Offering?> OfferingAsync(UsageCalls calls)
     {
-        try { return WebBuy.Of(await calls.Kiff(WebBuy.Path)); }
-        catch (Exception) { return WebBuy.None; }
+        try { return Offering.Of(await calls.Kiff(Offering.Path)); }
+        catch (Exception) { return null; }
     }
 
     /// <summary>Why a read didn't come, in tafs cloud's words; none for a tafs cloud without it (404), as the iPad's.</summary>
@@ -114,24 +114,13 @@ public sealed partial class UsagePage
             }
             KiffPanels.Children.Add(Card(buy));
         }
-        // Solo, Solo Plus and Max, and credit packs on kiff.dev, for whoever manages billing, as KIFF says kiff.dev sells them
-        // (KIFF's can_buy.web on its usage/credits, never the app stores' flags): one link each; KIFF's checkout opens in the browser.
-        if (managesBilling)
+        // Choose a plan, with what kiff.dev sells the account, as KIFF's offering says: only when it has something to show.
+        if (!plans.Empty)
         {
-            var offers = new List<(string Name, CheckoutItem? Item, string Id)>();
-            if (u.SoloOnWeb(web) is { } solo) offers.Add((solo.Name, CheckoutItem.ForPlan(solo.Id), "usage.tier-on-web." + solo.Id));
-            foreach (var tier in u.TiersOnWeb(web)) offers.Add((tier.Name, CheckoutItem.ForPlan(tier.Id), "usage.tier-on-web." + tier.Id));
-            foreach (var pack in u.PacksOnWeb(web)) offers.Add((pack.Name, CheckoutItem.ForPack(pack.Id), "usage.pack-on-web." + pack.Id));
-            var links = new StackPanel { Spacing = 8 };
-            foreach (var (name, item, id) in offers)
-            {
-                if (item is not { } buys) continue;
-                var link = new HyperlinkButton { Content = w.Get("billing.tier_on_web", ("plan", name)), Padding = new Thickness(0), IsEnabled = !busy };
-                AutomationProperties.SetAutomationId(link, id);
-                link.Click += async (_, _) => await CheckoutAsync(buys);
-                links.Children.Add(link);
-            }
-            if (links.Children.Count > 0) KiffPanels.Children.Add(Card(links));
+            var choose = new Button { Content = w.Get("usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetAutomationId(choose, "usage.choose-plan");
+            choose.Click += (_, _) => PlansChosen?.Invoke();
+            KiffPanels.Children.Add(choose);
         }
         if (!managesBilling) AskPanel(w, u);
         else RequestsPanel(w, u);
@@ -303,23 +292,8 @@ public sealed partial class UsagePage
         await LoadAsync();
     }
 
-    /// <summary>
-    /// A checkout on kiff.dev (a plan or a credit pack), one at a time (a second press while one is out is ignored): KIFF's
-    /// Stripe page opens in the browser, only when it is Stripe's own; else KIFF's words, or the app's line for why, under the
-    /// balance.
-    /// </summary>
-    async Task CheckoutAsync(CheckoutItem item)
-    {
-        if (busy || Calls is not { } calls) return;
-        (busy, said) = (true, null);
-        ShowKiff();
-        var (status, body) = await calls.KiffSend(WebCheckout.Path, item.Body());
-        var answer = WebCheckout.Read(App.Words, status, body);
-        busy = false;
-        if (answer.Url is { } url && ReferenceEquals(Calls, calls)) _ = Windows.System.Launcher.LaunchUriAsync(url);
-        said = answer.Said;
-        if (ReferenceEquals(Calls, calls)) ShowKiff();
-    }
+    /// <summary>Choose a plan: the window opens it beside the sidebar.</summary>
+    public static event Action? PlansChosen;
 
     /// <summary>A plain post to KIFF as the session (ask, withdraw), one at a time; then everything read again.</summary>
     async Task PostAsync(string path, byte[] body)

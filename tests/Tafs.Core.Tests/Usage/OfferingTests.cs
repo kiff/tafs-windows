@@ -1,0 +1,179 @@
+using System.Text;
+using System.Text.Json;
+using Tafs.Core.Contracts;
+using Tafs.Core.Taf;
+using Tafs.Core.Tests.Ci;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Usage;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Usage;
+
+/// <summary>
+/// Choose a plan, from KIFF's <c>GET /v1/offering?channel=web</c> as its contract files have it (in <c>Usage/Ahead</c> until the
+/// pin reaches them): the plans side by side, the featured one highlighted, a Buy only where KIFF says <c>buy</c>, KIFF's own
+/// line once in place of the plans' buttons, the packs, and every figure as KIFF gave it.
+/// </summary>
+[Part("calendar")]
+public class OfferingTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+
+    static string Ahead(string name) => Path.Combine(RepoFiles.Root, "tests", "Tafs.Core.Tests", "Usage", "Ahead", name);
+
+    static Offering File(string name) => Offering.Of(CloudRead.Of(ContractFile.Answer(Ahead(name))))!;
+
+    static PlansView View(string name) => PlansView.Of(File(name));
+
+    static string Sent(CheckoutItem item) => Encoding.UTF8.GetString(item.Body());
+
+    static Offering? Answer(string json) => Offering.Of(CloudRead.Of(JsonDocument.Parse(json).RootElement));
+
+    [Fact]
+    public void The_web_file_draws_three_plans_with_no_buy_on_plus_or_max_cancel_first_once_and_the_packs_for_sale()
+    {
+        Assert.Equal("/v1/offering?channel=web", Offering.Path);
+        var view = View("kiff-offering-web.json");
+        Assert.Equal(["Solo", "Solo Plus", "Solo Max"], view.Plans.Select(p => p.Item.Name));
+        // Solo is the account's plan; while kiff.dev bills it, no other plan can be bought here.
+        Assert.True(view.Plans[0].Item.Current);
+        Assert.All(view.Plans, p => Assert.Null(p.Checkout));
+        Assert.Equal("Cancel your current plan in the billing portal. Once it ends, choose the new plan here.", view.NoBuy);
+        Assert.Equal("Renews monthly until you cancel in kiff.dev's billing portal. Unused credits don't roll over; packs never expire.", view.Renews);
+        Assert.Equal(["credits-500", "credits-1500", "credits-5000"], view.Packs.Select(p => p.Item.Id));
+        Assert.Equal(["""{"pack":"credits-500"}""", """{"pack":"credits-1500"}""", """{"pack":"credits-5000"}"""], view.Packs.Select(p => Sent(p.Checkout!)));
+        Assert.Equal("Packs of credits", view.PacksTitle);
+        Assert.Equal("For when a month runs out, on any Solo plan. Packs never expire.", view.PacksSub);
+        Assert.Null(view.None);
+    }
+
+    [Fact]
+    public void The_featured_plan_is_the_highlighted_one_and_only_one()
+    {
+        foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
+            Assert.Equal("solo_plus", Assert.Single(View(name).Plans, p => p.Featured).Item.Id);
+        var two = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","featured":true},{"id":"b","kind":"plan","name":"B","featured":true}]}"""));
+        Assert.Equal("a", Assert.Single(two.Plans, p => p.Featured).Item.Id);
+        // None marked: none highlighted, and the view opens on the first.
+        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A"}]}""")).Plans, p => p.Featured);
+        // A pack is never the highlighted card.
+        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"p","kind":"pack","name":"P","featured":true}]}""")).Packs, p => p.Featured);
+    }
+
+    [Fact]
+    public void Each_figure_is_kiff_s_as_given()
+    {
+        var plus = View("kiff-offering-web.json").Plans[1].Item;
+        Assert.Equal("For one person whose tafs run every day.", plus.Who);
+        Assert.Equal("New", plus.Badge);
+        Assert.Equal("3,000 credits a month", plus.Line);
+        Assert.Equal(3000, plus.Credits);
+        Assert.Equal(25, plus.BarPct);
+        Assert.Equal(4, plus.Included.Count);
+        Assert.Equal("3,000 credits a month for your tafs' runs", plus.Included[0]);
+        Assert.Equal(new OfferPrice(4900, "EUR", "€49", "€16.33", VatIncluded: true), plus.Price);
+        Assert.Equal("a month, VAT included", PlansView.PriceLine(En, plus.Price!));
+        Assert.Equal("€16.33 per 1,000", PlansView.PerThousand(En, plus.Price));
+        Assert.Equal("Choose Solo Plus · €49 a month", PlansView.BuyName(En, plus));
+        var plans = View("kiff-offering-web.json").Plans.Select(p => p.Item).ToList();
+        Assert.Equal([4, 25, 100], plans.Select(p => p.BarPct!.Value));
+        Assert.Equal(["€12.49", "€49", "€149"], plans.Select(p => p.Price!.Text));
+        Assert.Equal(["€24.98", "€16.33", "€12.42"], plans.Select(p => p.Price!.PerThousand!));
+        Assert.Equal("Best value", plans[2].Badge);
+        Assert.Null(plans[0].Badge);
+        // A price without VAT included says "a month" by the app's own line; per 1,000 only when KIFF sent it.
+        var bare = new OfferPrice(null, null, "$40", null, VatIncluded: false);
+        Assert.Equal("$40 a month", PlansView.PriceLine(En, bare));
+        Assert.Null(PlansView.PerThousand(En, bare));
+        // A bar out of 0 to 100 isn't drawn; it is never worked out from the credits.
+        var odd = Answer("""{"items":[{"id":"a","kind":"plan","name":"A","credits":500,"bar_pct":140},{"id":"b","kind":"plan","name":"B","credits":500,"bar_pct":"4"}]}""")!;
+        Assert.All(odd.Plans, p => Assert.Null(p.BarPct));
+    }
+
+    [Fact]
+    public void Billed_elsewhere_says_where_once_and_keeps_the_packs()
+    {
+        var view = View("kiff-offering-web-billed-elsewhere.json");
+        Assert.Equal(3, view.Plans.Count);
+        Assert.All(view.Plans, p => Assert.Null(p.Checkout));
+        Assert.Equal("Your plan is billed by Google Play. Change it in the tafs app on Android.", view.NoBuy);
+        Assert.Equal(3, view.Packs.Count(p => p.Checkout is not null));
+        Assert.Equal("google", File("kiff-offering-web-billed-elsewhere.json").BilledBy);
+    }
+
+    [Fact]
+    public void No_plan_buys_each_of_the_three_by_its_id_and_lists_no_pack()
+    {
+        var view = View("kiff-offering-web-no-plan.json");
+        Assert.Equal(["""{"plan":"solo"}""", """{"plan":"solo_plus"}""", """{"plan":"solo_max"}"""], view.Plans.Select(p => Sent(p.Checkout!)));
+        Assert.Null(view.NoBuy);
+        Assert.Empty(view.Packs);
+        Assert.Null(view.PacksTitle);
+        Assert.NotNull(view.Renews);
+        Assert.DoesNotContain(view.Plans, p => p.Item.Current);
+    }
+
+    [Fact]
+    public void Nothing_on_sale_says_kiff_s_none()
+    {
+        var view = View("kiff-offering-none.json");
+        Assert.Empty(view.Plans);
+        Assert.Empty(view.Packs);
+        Assert.Equal("Nothing can be bought here right now. Your plan and credits keep working.", view.None);
+        Assert.Null(view.NoBuy);
+        Assert.Null(view.Renews);
+        Assert.False(view.Empty);
+    }
+
+    [Fact]
+    public void No_buy_without_buy_true()
+    {
+        foreach (var buy in new[] { "false", "\"true\"", "1", "null" })
+        {
+            var view = PlansView.Of(Answer($$$"""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":{{{buy}}}},{"id":"credits-500","kind":"pack","name":"500","buy":{{{buy}}}}],"words":{"cancel_first":"C"}}"""));
+            Assert.Null(view.Plans[0].Checkout);
+            Assert.Null(view.Packs[0].Checkout);
+            Assert.Equal("C", view.NoBuy);
+        }
+        // An id that isn't KIFF's shape isn't listed, so it's never posted.
+        var odd = Answer("""{"items":[{"id":"Solo Plus","kind":"plan","name":"S","buy":true},{"id":"x","kind":"bundle","name":"X","buy":true},{"kind":"plan","name":"N","buy":true},{"id":"y","kind":"plan","buy":true}]}""")!;
+        Assert.Empty(odd.Items);
+    }
+
+    [Fact]
+    public void A_read_that_fails_draws_nothing_and_never_says_so()
+    {
+        var answer = ContractFile.Answer(Ahead("kiff-offering-web.json"));
+        Assert.Null(Offering.Of(null));
+        Assert.Null(Offering.Of(CloudRead.Unreached(En)));
+        Assert.Null(Offering.Of(CloudRead.Refused(En, 503, answer.GetRawText())));
+        Assert.Null(Offering.Of(new CloudRead(answer, Status: 0)));
+        Assert.Null(Offering.Of(new CloudRead(answer, Status: 403)));
+        Assert.Null(Offering.Of(new CloudRead(answer, Status: 302)));
+        Assert.Null(Offering.Of(new CloudRead(null, Status: 200)));
+        Assert.Null(Answer("[]"));
+        Assert.Null(Answer("\"items\""));
+        Assert.True(PlansView.Of(null).Empty);
+        // An object with no items: nothing, and KIFF's none when it sends one.
+        Assert.True(PlansView.Of(Answer("{}")).Empty);
+    }
+
+    [Fact]
+    public void A_line_is_drawn_as_a_line()
+    {
+        var o = Answer("{\"items\":[{\"id\":\"a\",\"kind\":\"plan\",\"name\":\"A\\u202E\\nB\",\"included\":[\"x\",7,\" \"]}],\"words\":{\"renews\":\"  \"}}")!;
+        Assert.Equal("A B", o.Items[0].Name);
+        Assert.Equal(["x"], o.Items[0].Included);
+        Assert.Null(o.Words.Renews);
+    }
+
+    [Fact]
+    public void Compare_lists_each_included_line_once_with_the_plans_that_have_it()
+    {
+        var compare = View("kiff-offering-web.json").Compare();
+        Assert.Equal(6, compare.Count);
+        Assert.Equal("500 credits a month for your tafs' runs", compare[0].Line);
+        Assert.Equal([true, false, false], compare[0].Has);
+        Assert.Equal([true, true, true], compare.Single(c => c.Line.StartsWith("Coach", StringComparison.Ordinal)).Has);
+    }
+}

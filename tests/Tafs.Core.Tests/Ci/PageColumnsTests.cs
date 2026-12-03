@@ -22,6 +22,7 @@ public class PageColumnsTests
         { "UsagePage", PageKind.Reading },
         { "OverviewPage", PageKind.List },
         { "AppConnectionsPage", PageKind.List },
+        { "PlansPage", PageKind.List },
         { "GalleryPage", PageKind.Gallery },
         { "BriefPage", PageKind.Brief },
         { "CalendarPage", PageKind.Calendar },

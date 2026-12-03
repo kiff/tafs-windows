@@ -44,28 +44,40 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   limit** (the balance's, which answers every open request for one), on a pack where packs sell, "Buy Solo or credits in
   the tafs app on your phone.", else the can't-approve line; and **Decline** with an optional note, signed the same way as
   Raise: Windows Hello's passkey over that very request, then this session's TPM key (`KIFF-Device-Signature`).
-- **Solo, Solo Plus and Max, and credit packs on kiff.dev,** for someone who manages billing, only as KIFF says kiff.dev
-  sells them now: the app reads KIFF's `GET /v1/me/usage/credits` itself, with the session (and `Accept-Language`) that
-  reads KIFF's usage, each time it reads that, and takes its top-level `can_buy.web` (`WebBuy`), never `can_buy.solo`,
-  `can_buy.tiers`, `can_buy.packs` or `can_buy.once` beside it, which are the app stores'; tafs cloud's balance isn't read
-  for this. A read that wasn't reached, wasn't a 2xx, didn't parse, or has no `can_buy` or no `web` offers nothing on
-  kiff.dev, and is never said as an error. It is read leniently, each part on its own: `solo` and `tiers` only when
-  exactly `true`; `packs` only a list of strings, each of KIFF's id shape (`^[a-z0-9-]{1,40}$`), anything else left out. "Get {plan} on kiff.dev" (`billing.tier_on_web`) for Solo, by the name
-  KIFF's store gives it (`store.plans`), when `web.solo` is true and the account isn't on it; for each of Solo Plus and
-  Max the store lists that the account isn't on, when `web.tiers` is true (Solo is never among them); and for each pack
-  `web.packs` lists that KIFF's store sells too (`store.packs`, by its name), never the First month pack, even listed.
-  The app keeps no rule of its own; KIFF checks it all again at checkout (`KiffUsage.SoloOnWeb`, `TiersOnWeb`,
-  `PacksOnWeb`). A press sends `POST /v1/me/billing/checkout` as the session with `{"plan": "solo"}`,
-  `{"plan": "solo_plus"}` or `{"plan": "solo_max"}`, from a closed set, or `{"pack": id}` with the id's shape checked
-  again, and nothing else (`CheckoutItem`); it opens the answer's `url` in the browser only when it is Stripe's own page:
-  `https://checkout.stripe.com/…`, that exact host, no user part, no other port. Anything else reads "The request didn't
-  go." with the app's own line (`billing.request.not_sent`, `error.ours`). A refusal (`already_subscribed`,
-  `packs_need_solo`, `pack_not_sold`, `billed_by_apple`, …) says KIFF's `message`, in the app's language, as sent; with
-  none, the app's line for its status (`error.changed`, `error.down`, …), never KIFF's code (`WebCheckout`). A second
-  press while one is out is ignored.
+- **Choose a plan** (`PlansPage`, the desktop's wide view, `PlansView`): a button under who bills the plan, shown when
+  KIFF's offering has something to draw, opening the plans side by side. It reads KIFF's `GET /v1/offering?channel=web`
+  itself, with the session (and `Accept-Language`) that reads KIFF's usage, each time Plan & usage or Choose a plan opens
+  (`Offering`). A read that wasn't reached, wasn't a 2xx or isn't a JSON object draws nothing and offers no Buy, is never
+  said as an error, and is never made up from anything else (no store flag, no tafs cloud balance). It is read
+  leniently: an item without an id of KIFF's shape (`^[a-z0-9_-]{1,40}$`), a `kind` of `plan` or `pack`, or a name is
+  left out, and so is a field of the wrong kind; a field KIFF leaves out is drawn as nothing.
+  - **Each plan's card,** in KIFF's order: its name and `badge`; "Current plan" on `current`; `who`; `price.text` large
+    with "a month, VAT included" where `price.vat` is `included` (else "{price} a month", `billing.price_per`); the
+    credits' `line`; a bar drawn to KIFF's `bar_pct` (0 to 100, never worked out from the credits; any other value draws
+    no bar); "{price} per 1,000" from `price.per_thousand` as KIFF wrote it; and What you get, KIFF's `included` lines.
+  - **The featured plan** (`featured`, the first KIFF marks, never a pack) is outlined, and its Buy is the only filled
+    button. None marked, none is outlined.
+  - **Buy on kiff.dev** only on an item with `buy: true`, named "Choose {plan} · {price} a month" for a screen reader.
+    `buy` is the one gate: nothing else draws or hides it. When some plan has no Buy, KIFF's `words.cancel_first` or
+    `words.billed_elsewhere`, whichever it sent, is said once under the cards, not on each card; then `words.renews`.
+  - **The packs** after the plans, under `words.packs_title` and `words.packs_sub`, each with its price, its price per
+    1,000 and Buy on kiff.dev where `buy` is true.
+  - **Nothing on sale:** KIFF's `words.none`, alone.
+  - **Compare plans,** top right with more than one plan, opens a table under the cards: each What you get line once, in
+    the order it first comes, ticked under each plan that has it (`PlansView.Compare`); pressed again, it closes.
+  - **A Buy** sends `POST /v1/me/billing/checkout` as the session with `{"plan": id}` or `{"pack": id}`, the item's id as
+    KIFF gave it once its shape is checked, and nothing else (`CheckoutItem.For`); it opens the answer's `url` in the
+    browser only when it is Stripe's own page: `https://checkout.stripe.com/…`, that exact host, no user part, no other
+    port. Anything else reads "The request didn't go." with the app's own line (`billing.request.not_sent`,
+    `error.ours`). A refusal (`already_subscribed`, `packs_need_solo`, `pack_not_sold`, `billed_by_apple`, …) says KIFF's
+    `message`, in the app's language, as sent; with none, the app's line for its status (`error.changed`,
+    `error.down`, …), never KIFF's code (`WebCheckout`). A second press while one is out is ignored, and an answer that
+    lands after a sign-out is dropped.
+  - **Its fixed labels** are the app's own lines (`plans.*` in `NewLines`, [words](words-and-contracts.md)); every other
+    line is KIFF's.
 - KIFF's read failing is said once, in red. A change goes one at a time, then everything is read again.
 - `--page usage` or `usage-admin` with `--home` reads `usage-balance.json`, `usage-credits.json` and `kiff-usage.json`
-  beside the Home file, and what kiff.dev sells from `kiff-usage-credits.json` there (none without it).
+  beside the Home file, and what kiff.dev sells, for Choose a plan, from `kiff-offering.json` there (none without it).
 
 **Not on Windows in this release:** buying Solo and packs in an app store (a PC has none; what kiff.dev sells is bought
 there, as above).
