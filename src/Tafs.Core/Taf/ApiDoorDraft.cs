@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Tafs.Core.Kiff;
@@ -38,9 +39,16 @@ public static class ApiDoorDrafts
     /// <summary>
     /// tafs cloud's draft; none for an answer with no draft, a body that isn't an <c>api</c> door's, or a draft with no name or job,
     /// and none for a body this PC wouldn't draw in full (<see cref="Drawable"/>): Approve signs the whole body, so nothing in it goes
-    /// unseen.
+    /// unseen. An answer with text .NET can't read as a string (a lone surrogate escaped anywhere in it, a key name too) is none
+    /// as well, never an error out of here.
     /// </summary>
     public static DoorDraft? Read(JsonElement answer)
+    {
+        try { return ReadWhole(answer); }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    static DoorDraft? ReadWhole(JsonElement answer)
     {
         if (answer.ValueKind != JsonValueKind.Object || Lenient.Text(answer, "draft_id") is not { Length: > 0 } id
             || Lenient.Field(answer, "body") is not { ValueKind: JsonValueKind.Object } body || Lenient.Text(body, "kind") != "api"
@@ -63,19 +71,20 @@ public static class ApiDoorDrafts
     /// <c>kind</c> <c>api</c>; a <c>draft_id</c>, when sent, the draft read; a name and job of text, not blank; <c>fields</c> a list
     /// of objects, each with a name, one of <see cref="FieldTypes"/>, a <c>max</c> (a positive whole number) on a string only, and
     /// <c>values</c> (a list of text, not empty) on an enum, which must have them, and on nothing else; <c>outcomes</c> a list of
-    /// text; <c>text</c> true or false.
+    /// text; <c>text</c> true or false. And nothing hidden in what the card draws (<see cref="Shown"/>): the name, the job, each
+    /// field's name, each enum value and each outcome, checked before trimming.
     /// </summary>
     public static bool Drawable(JsonElement body, string draftId)
     {
         static bool Only(JsonElement o, string kind) => o.EnumerateObject().All(p => Keys[kind].Contains(p.Name));
         static bool Text(JsonElement o, string key) =>
-            o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString()!.Trim().Length > 0;
+            o.TryGetProperty(key, out var v) && Drawn(v) is { } t && t.Trim().Length > 0;
         if (!Only(body, "body") || !body.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String || kind.GetString() != "api") return false;
         if (body.TryGetProperty("draft_id", out var named) && (named.ValueKind != JsonValueKind.String || named.GetString() != draftId)) return false;
         if (!body.TryGetProperty("draft", out var d) || d.ValueKind != JsonValueKind.Object || !Only(d, "draft") || !Text(d, "name") || !Text(d, "job")) return false;
         if (d.TryGetProperty("text", out var text) && text.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
         if (d.TryGetProperty("outcomes", out var outcomes)
-            && (outcomes.ValueKind != JsonValueKind.Array || outcomes.EnumerateArray().Any(o => o.ValueKind != JsonValueKind.String))) return false;
+            && (outcomes.ValueKind != JsonValueKind.Array || outcomes.EnumerateArray().Any(o => Drawn(o) is null))) return false;
         if (!d.TryGetProperty("fields", out var fields)) return true;
         if (fields.ValueKind != JsonValueKind.Array) return false;
         foreach (var f in fields.EnumerateArray())
@@ -87,7 +96,45 @@ public static class ApiDoorDrafts
             var hasValues = f.TryGetProperty("values", out var values);
             if (t == "enum" != hasValues) return false;
             if (hasValues && (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() == 0
-                || values.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String))) return false;
+                || values.EnumerateArray().Any(v => Drawn(v) is null))) return false;
+        }
+        return true;
+    }
+
+    /// <summary>A drawn value's text, untrimmed, only when it is text and <see cref="Shown"/>; else none.</summary>
+    static string? Drawn(JsonElement v)
+    {
+        if (v.ValueKind != JsonValueKind.String) return null;
+        string text;
+        // A lone surrogate escaped in the JSON isn't text this PC can draw: refused, never repaired.
+        try { text = v.GetString()!; }
+        catch (InvalidOperationException) { return null; }
+        return Shown(text) ? text : null;
+    }
+
+    /// <summary>
+    /// Whether text draws as it reads, as kiff/tafs' <c>vectors/door-draft-keys.json</c> says: no control (Cc), line or paragraph
+    /// separator (Zl, Zp), surrogate (Cs, a lone one), private-use (Co) or format character (Cf, so no override, isolate, zero
+    /// width space, BOM, soft hyphen or tag), except U+200C and U+200D, which join letters in Persian and emoji. A line feed
+    /// would draw a second line that looks like the card's own, and an override reorders what's read; the signature binds the
+    /// bytes, but the owner signs what they see.
+    /// </summary>
+    public static bool Shown(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            UnicodeCategory category;
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                category = CharUnicodeInfo.GetUnicodeCategory(text, i);
+                i++;
+            }
+            else if (char.IsSurrogate(c)) return false;
+            else if (c is '\u200C' or '\u200D') continue;
+            else category = CharUnicodeInfo.GetUnicodeCategory(c);
+            if (category is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator
+                or UnicodeCategory.ParagraphSeparator or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse) return false;
         }
         return true;
     }
