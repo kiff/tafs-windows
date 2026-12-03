@@ -48,17 +48,17 @@ key, in every language; until then, the English kept in `NewLines.English`, fill
 the app reads English of its own, and only these keys; a test holds each English to the word book's once the pin has it.
 When the pin has them all, `NewLines` goes and its callers read the word book as every other screen does.
 
-The keys are app 1.2's batch (kiff/tafs#2645; its English is copied into `tests/Tafs.Core.Tests/Strings/Ahead`, and a test
+The keys are app 1.2's batch (kiff/tafs#2645 at 7214021; its English is copied into `tests/Tafs.Core.Tests/Strings/Ahead`, and a test
 holds each English here to it):
 
 | Key | English |
 | :- | :- |
-| `plans.a_month_vat` | a month, VAT included (only when KIFF's offering sends no `words.per_month`) |
 | `plans.per_thousand` | {price} per {thousand} credits ({thousand} is 1,000 in the language's own way) |
 | `plans.what_you_get` | What you get |
 | `plans.choose_price` | Choose {plan} · {price} a month |
 | `plans.buy_web` | Buy on kiff.dev |
 | `plans.compare` | Compare plans |
+| `plans.current` | Current plan |
 | `ready.title` | Get tafs ready |
 | `ready.progress` | {done} of {total} done |
 | `ready.plan_why`, `ready.alerts_why` | Credits for your tafs' AI each month. / So you know at once when a taf needs your yes. |
@@ -70,11 +70,12 @@ holds each English here to it):
 | `ready.alerts_desktop` | Turn alerts on in the tafs app on your phone. (in place of the alerts button on a computer) |
 | `ready.computer`, `ready.watch` | Add your computer / Ask something from your watch |
 
-One key isn't in the batch yet and keeps its English here until it is: `plans.current`, "Current plan".
+What follows each plan's price ("a month, VAT included" or "a month") is no line of the app's: it is KIFF's offering's
+`words.per_month`, and without it the price is drawn alone.
 
 The rest are the word book's already, read as every other screen does: Choose a plan's heading and the plan step's title
 (`usage.choose_plan`), the alerts step's (`needs_you.turn_alerts`), Chrome's (`chrome.pair`), the buttons Choose, Connect,
-Start and Add (`common.choose`, `connect.apps.connect`, `coach.start`, `door.add_short`), and Show and Hide (`record.show`,
+Start and Open (`common.choose`, `connect.apps.connect`, `coach.start`, `setup.open`), and Show and Hide (`record.show`,
 `record.hide`).
 
 Typed accessors (a key that isn't there doesn't compile) come with the first screen that reads words:

@@ -59,8 +59,8 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   left out, and so is a field of the wrong kind; a field KIFF leaves out is drawn as nothing.
   - **Each plan's card,** in KIFF's order: its name and `badge`; "Current plan" on `current`; `who`; `price.text` large
     with KIFF's `words.per_month` after it ("a month, VAT included" or "a month", KIFF's call for the channel and the
-    buyer's country, so the app holds no tax rule); only when KIFF sent none, "a month, VAT included" where `price.vat` is
-    `included`, else "{price} a month" (`billing.price_per`); the credits' `line`; a bar drawn to KIFF's `bar_pct` (0 to 100, never worked out from the credits; any other value draws
+    buyer's country, so the app holds no tax rule); when KIFF sent none, the price alone, with nothing after it (never a
+    VAT or "a month" of the app's own); the credits' `line`; a bar drawn to KIFF's `bar_pct` (0 to 100, never worked out from the credits; any other value draws
     no bar); "{price} per 1,000 credits" from `price.per_thousand` as KIFF wrote it, 1,000 in the language's own way; and What you get, KIFF's `included` lines.
   - **The featured plan** (`featured`, the first KIFF marks, never a pack) is outlined, and its Buy is the only filled
     button. None marked, none is outlined.

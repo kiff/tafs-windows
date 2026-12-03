@@ -119,7 +119,7 @@ public sealed partial class PlansPage : Page
         {
             var amount = new StackPanel { Spacing = 2 };
             amount.Children.Add(Line(price.Text, 28, bold: true));
-            amount.Children.Add(Line(view.PriceLine(w, price), 13, soft: true));
+            if (view.PriceLine is { } perMonth) amount.Children.Add(Line(perMonth, 13, soft: true));
             stack.Children.Add(amount);
         }
         if (item.Line is { } credits) stack.Children.Add(Line(credits, 15, bold: true));

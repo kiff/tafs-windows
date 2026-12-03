@@ -72,7 +72,7 @@ public class OfferingTests
         Assert.Equal(4, plus.Included.Count);
         Assert.Equal("3,000 credits a month for your tafs' runs", plus.Included[0]);
         Assert.Equal(new OfferPrice(4900, "EUR", "€49", "€16.33", VatIncluded: true), plus.Price);
-        Assert.Equal("a month, VAT included", View("kiff-offering-web.json").PriceLine(En, plus.Price!));
+        Assert.Equal("a month, VAT included", View("kiff-offering-web.json").PriceLine);
         Assert.Equal("€16.33 per 1,000 credits", PlansView.PerThousand(En, plus.Price));
         Assert.Equal("Choose Solo Plus · €49 a month", PlansView.BuyName(En, plus));
         var plans = View("kiff-offering-web.json").Plans.Select(p => p.Item).ToList();
@@ -90,7 +90,7 @@ public class OfferingTests
     }
 
     [Fact]
-    public void The_line_after_each_price_is_kiff_s_per_month_as_sent()
+    public void The_line_after_each_price_is_kiff_s_per_month_as_sent_and_without_it_the_price_is_alone()
     {
         foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
         {
@@ -98,16 +98,16 @@ public class OfferingTests
             var perMonth = ContractFile.Answer(Ahead(name)).GetProperty("words").GetProperty("per_month").GetString();
             Assert.Equal(perMonth, File(name).Words.PerMonth);
             Assert.Equal(perMonth, view.PerMonth);
-            Assert.All(view.Plans, p => Assert.Equal(perMonth, view.PriceLine(En, p.Item.Price!)));
+            Assert.Equal(perMonth, view.PriceLine);
         }
         // KIFF decides it, for the channel and the country: "a month" is drawn as sent, never with VAT added on a guess.
         var month = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"$40","vat":"included"}}],"words":{"per_month":"a month"}}"""), managesBilling: true);
-        Assert.Equal("a month", month.PriceLine(En, month.Plans[0].Item.Price!));
-        // Only when KIFF sent none: the app's own "a month, VAT included" where the price says so, else "{price} a month".
+        Assert.Equal("a month", month.PriceLine);
+        // When KIFF sent none, the price is drawn alone: nothing after it, VAT included or not, and no "a month" of the app's own.
         var none = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"€49","vat":"included"}},{"id":"b","kind":"plan","name":"B","price":{"text":"$40"}}]}"""), managesBilling: true);
         Assert.Null(none.PerMonth);
-        Assert.Equal("a month, VAT included", none.PriceLine(En, none.Plans[0].Item.Price!));
-        Assert.Equal("$40 a month", none.PriceLine(En, none.Plans[1].Item.Price!));
+        Assert.Null(none.PriceLine);
+        Assert.Equal(["€49", "$40"], none.Plans.Select(p => p.Item.Price!.Text));
     }
 
     [Fact]

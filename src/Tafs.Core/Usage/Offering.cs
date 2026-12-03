@@ -163,13 +163,10 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
 
     /// <summary>
     /// A plan's line after its price: KIFF's <c>words.per_month</c> as it sent it ("a month, VAT included" or "a month", KIFF's
-    /// call for the channel and the country). Only when KIFF sent none, the app's own "a month, VAT included" where the price
-    /// says VAT is included, else "{price} a month", so VAT is never said included on a guess.
+    /// call for the channel and the country). When KIFF sent none, nothing: the price is drawn alone, never with a "month" or a
+    /// VAT of the app's own.
     /// </summary>
-    public string PriceLine(WordBook w, OfferPrice price) =>
-        PerMonth ?? (price.VatIncluded
-            ? NewLines.Get(w, "plans.a_month_vat")
-            : w.Get("billing.price_per", ("price", price.Text), ("period", w.Get("usage.month"))));
+    public string? PriceLine => PerMonth;
 
     /// <summary>
     /// The price per 1,000 credits, as KIFF wrote it: "€16.33 per 1,000 credits", with 1,000 written as the language writes

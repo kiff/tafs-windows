@@ -12,13 +12,11 @@ public static class NewLines
     public static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>
     {
         // Choose a plan, the desktop's wide view. "Choose a plan" itself is the word book's usage.choose_plan.
-        ["plans.a_month_vat"] = "a month, VAT included",
         ["plans.per_thousand"] = "{price} per {thousand} credits",
         ["plans.what_you_get"] = "What you get",
         ["plans.choose_price"] = "Choose {plan} · {price} a month",
         ["plans.buy_web"] = "Buy on kiff.dev",
         ["plans.compare"] = "Compare plans",
-        // Not in the word book's batch yet: kept under this key, in English, until it is.
         ["plans.current"] = "Current plan",
         // Get tafs ready, at the top of Home. The plan's and alerts' titles are the word book's usage.choose_plan and
         // needs_you.turn_alerts, Chrome's chrome.pair; the buttons common.choose, connect.apps.connect and coach.start; Show and

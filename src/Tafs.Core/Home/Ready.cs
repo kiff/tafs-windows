@@ -90,16 +90,17 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
 
     /// <summary>
     /// Each step as drawn: a counted one with its title, why-line and button (alerts with its line in the button's place); an
-    /// optional one with its title, and Add where this computer has a screen for it. A done step keeps its title and has no button.
+    /// optional one with its title, and Open (the word book's <c>setup.open</c>, as on Linux) where this computer has a screen for it:
+    /// Chrome and the computer; the watch has none. A done step keeps its title and has no button.
     /// </summary>
     public static ReadyLine Line(WordBook w, ReadyStep step)
     {
         var goes = Goes(step.Id);
         var title = Title(w, step.Id);
         if (step.Optional)
-            return new(step, title, null, !step.Done && goes != ReadyGoes.None ? w.Get("door.add_short") : null, null, goes);
+            return new(step, title, null, !step.Done && goes != ReadyGoes.None ? w.Get("setup.open") : null, null, goes);
         var why = NewLines.Get(w, $"ready.{step.Id}_why");
-        if (step.Done) return new(step, title, why, null, null, goes);
+        if (step.Done || goes == ReadyGoes.None) return new(step, title, why, null, null, goes);
         return goes == ReadyGoes.AlertsOnPhone
             ? new(step, title, why, null, NewLines.Get(w, "ready.alerts_desktop"), goes)
             : new(step, title, why, Button(w, step.Id), null, goes);
@@ -114,13 +115,13 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
         _ => NewLines.Get(w, $"ready.{id}"),
     };
 
-    /// <summary>A counted step's button: Choose, Connect and Start are the word book's, Review the 1.2 batch's; any other is Add, as an optional step's.</summary>
+    /// <summary>A counted step's button: Choose, Connect and Start are the word book's, Review the 1.2 batch's; any other is Open, as an optional step's.</summary>
     static string Button(WordBook w, string id) => id switch
     {
         "plan" => w.Get("common.choose"),
         "app" => w.Get("connect.apps.connect"),
         "job" => w.Get("coach.start"),
         "card" => NewLines.Get(w, "ready.review"),
-        _ => w.Get("door.add_short"),
+        _ => w.Get("setup.open"),
     };
 }

@@ -60,7 +60,7 @@ public class ReadyTests
         Assert.Null(plan.Button);
         // Optional ones are apart: Chrome done, the computer to add, the watch with nothing to press here.
         Assert.Equal([true, false, false], ready.Optionals.Select(s => s.Done));
-        Assert.Equal("Add", ReadyList.Line(En, ready.Optionals[1]).Button);
+        Assert.Equal("Open", ReadyList.Line(En, ready.Optionals[1]).Button);
         Assert.Null(ReadyList.Line(En, ready.Optionals[2]).Button);
         Assert.Null(ReadyList.Line(En, ready.Optionals[1]).Why);
     }
@@ -71,7 +71,7 @@ public class ReadyTests
         var steps = File("tafs-ready.json").Steps.Select(s => ReadyList.Line(En, s)).ToList();
         Assert.Equal(["Choose a plan", "Turn on alerts", "Connect your first app", "Tell Coach the first job", "Sign the first Card",
             "Pair a Chrome", "Add your computer", "Ask something from your watch"], steps.Select(s => s.Title));
-        Assert.Equal(["Choose", null, "Connect", "Start", "Review", "Add", "Add", null], steps.Select(s => s.Button));
+        Assert.Equal(["Choose", null, "Connect", "Start", "Review", "Open", "Open", null], steps.Select(s => s.Button));
         Assert.Equal([ReadyGoes.Plans, ReadyGoes.AlertsOnPhone, ReadyGoes.ConnectApps, ReadyGoes.Coach, ReadyGoes.Card,
             ReadyGoes.Chrome, ReadyGoes.Pairing, ReadyGoes.None], steps.Select(s => s.Goes));
         // No push on a computer: alerts says where to turn them on, in its button's place.

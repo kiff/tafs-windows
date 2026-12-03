@@ -54,9 +54,10 @@ public partial class NewLinesTests
             Assert.True(NewLines.English.TryGetValue(key, out var ours), $"{key} isn't read ahead of the word book");
             Assert.Equal(english, ours);
         }
-        // The one line the batch doesn't have yet keeps its English; every other is the batch's.
-        Assert.Equal(["plans.current"], NewLines.English.Keys.Where(k => !batch.ContainsKey(k)));
+        // Every line kept here is the batch's: none of its own, none the batch dropped.
+        Assert.Empty(NewLines.English.Keys.Where(k => !batch.ContainsKey(k)));
         Assert.Equal("Current plan", NewLines.English["plans.current"]);
+        Assert.False(NewLines.English.ContainsKey("plans.a_month_vat"));
     }
 
     [Fact]
@@ -64,10 +65,10 @@ public partial class NewLinesTests
     {
         // Titles, buttons and Show/Hide the pinned word book already has are read from it, never kept here.
         foreach (var key in new[] { "usage.choose_plan", "needs_you.turn_alerts", "chrome.pair", "common.choose", "connect.apps.connect",
-                     "coach.start", "door.add_short", "record.show", "record.hide" })
+                     "coach.start", "setup.open", "record.show", "record.hide" })
             Assert.True(En.Has(key), key);
         Assert.DoesNotContain(NewLines.English.Keys, k => k.Count(c => c == '.') > 1);
-        Assert.DoesNotContain(NewLines.English.Values, e => e is "Show" or "Hide" or "Choose" or "Connect" or "Start" or "Add" or "Choose a plan" or "Turn on alerts");
+        Assert.DoesNotContain(NewLines.English.Values, e => e is "Show" or "Hide" or "Choose" or "Connect" or "Start" or "Open" or "Choose a plan" or "Turn on alerts");
     }
 
     [Fact]
