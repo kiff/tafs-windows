@@ -101,11 +101,12 @@ public sealed partial class UsagePage
             return;
         }
         if (u.BillingLine(w) is { } billing) KiffPanels.Children.Add(Card(Line(billing, 15)));
-        // Where to buy: a PC has no store, so the phone's app for Solo and credits, and kiff.dev for Team.
-        if (reads.Balance?.WhereToBuy(u.Plan) is (true, var team))
+        // Where to buy: a PC has no store, so kiff.dev for Team, and for Solo and credits Choose a plan's Buy on kiff.dev where
+        // KIFF's offering has something to draw; only when it doesn't, the phone's app.
+        if (reads.Balance?.WhereToBuy(u.Plan) is (true, var team) && (plans.Empty || team))
         {
             var buy = new StackPanel { Spacing = 8 };
-            buy.Children.Add(Line(w.Get("billing.buy_on_phone"), 14, soft: true));
+            if (plans.Empty) buy.Children.Add(Line(w.Get("billing.buy_on_phone"), 14, soft: true));
             if (team)
             {
                 var link = new HyperlinkButton { Content = w.Get("billing.team_on_web"), NavigateUri = Balance.TeamCheckout, Padding = new Thickness(0) };
@@ -188,8 +189,15 @@ public sealed partial class UsagePage
             item.Children.Add(Line(u.RequestLine(w, r), 15));
             if (r.Reason.Length > 0) item.Children.Add(Line(r.Reason, 14, soft: true));
             // A raise is approved by raising the limit, as the balance's Raise (raising answers every open request for one); a pack,
-            // while tafs cloud sells packs, is bought in the phone's app (the iPad's Approve buys it in the store); else the shared line.
+            // while tafs cloud sells packs, is bought on kiff.dev through Choose a plan where KIFF's offering has something to draw,
+            // else in the phone's app (the iPad's Approve buys it in the store); else the shared line.
             if (r.Kind == "raise" && reads.Balance?.Raise is { } offer) item.Children.Add(RaiseButton(w, offer, primary: false));
+            else if (r.Kind == "pack" && reads.Balance?.SellsPacks == true && !plans.Empty)
+            {
+                var choose = new Button { Content = w.Get("usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Left };
+                choose.Click += (_, _) => PlansChosen?.Invoke();
+                item.Children.Add(choose);
+            }
             else item.Children.Add(Line(w.Get(r.Kind == "pack" && reads.Balance?.SellsPacks == true ? "billing.buy_on_phone" : "approval.device_can_not_approve_approve"), 13, soft: true));
             var decline = new Button { Content = w.Get(busy ? "usage.requests.declining" : "usage.requests.decline"), Style = Look("TafsOutlineButton"), IsEnabled = !busy,
                 HorizontalAlignment = HorizontalAlignment.Left };

@@ -23,7 +23,8 @@ public sealed record Balance(Tone State, string Words, int? MeterPct, string? De
     /// Where to buy on a PC, which has no store: where tafs cloud sells packs or Solo (the iPad's <c>BalancePanel</c> with
     /// <c>buy</c>), "Buy Solo or credits in the tafs app on your phone." (<c>billing.buy_on_phone</c>), and with it, unless the
     /// plan is Team already, "Get Team on kiff.dev" (<c>billing.team_on_web</c>). Nothing where tafs cloud sells nothing:
-    /// a Company admin raises the limit instead, and a member asks an admin.
+    /// a Company admin raises the limit instead, and a member asks an admin. Plan &amp; usage says the phone's line only when
+    /// KIFF's offering has nothing to draw; else Solo and credits are Choose a plan's Buy on kiff.dev.
     /// </summary>
     public (bool OnPhone, bool TeamOnWeb) WhereToBuy(string? plan) =>
         SellsPacks || SellsSolo ? (true, plan != "team") : (false, false);

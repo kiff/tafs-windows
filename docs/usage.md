@@ -37,13 +37,17 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   your account." Raised or not, everything is read again: after KIFF's "the limit changed", the balance offers the
   raise from the limit it is now.
 - **Who bills the plan,** in one line ("Billed by KIFF").
+- **Where to buy,** for whoever manages billing, where tafs cloud's balance sells Solo or packs (`Balance.WhereToBuy`): a
+  PC has no store, so, unless the plan is Team already, "Get Team on kiff.dev"; Solo and the packs are bought with Buy on
+  kiff.dev under **Choose a plan**. Only when KIFF's offering has nothing to draw: "Buy Solo or credits in the tafs app
+  on your phone."
 - **A member** (no `billing.manage`): their request waiting ("You asked an admin to raise the spend limit. An admin
   answers.") with Withdraw; else the last answer, and Ask an admin where the plan lets them ask (a raise on Company, a
   pack on Solo while packs are on sale): which pack, why (optional), Ask. Primary when the balance is waiting.
 - **Someone who manages billing:** members' open requests in the shared words with their reason; on a raise, **Raise the
-  limit** (the balance's, which answers every open request for one), on a pack where packs sell, "Buy Solo or credits in
-  the tafs app on your phone.", else the can't-approve line; and **Decline** with an optional note, signed the same way as
-  Raise: Windows Hello's passkey over that very request, then this session's TPM key (`KIFF-Device-Signature`).
+  limit** (the balance's, which answers every open request for one), on a pack where packs sell, Choose a plan (its Buy on
+  kiff.dev), or, when KIFF's offering has nothing to draw, "Buy Solo or credits in the tafs app on your phone.", else
+  the can't-approve line; and **Decline** with an optional note, signed the same way as Raise: Windows Hello's passkey over that very request, then this session's TPM key (`KIFF-Device-Signature`).
 - **Choose a plan** (`PlansPage`, the desktop's wide view, `PlansView`): a button under who bills the plan, shown when
   KIFF's offering has something to draw, opening the plans side by side. It reads KIFF's `GET /v1/offering?channel=web`
   itself, with the session (and `Accept-Language`) that reads KIFF's usage, each time Plan & usage or Choose a plan opens
