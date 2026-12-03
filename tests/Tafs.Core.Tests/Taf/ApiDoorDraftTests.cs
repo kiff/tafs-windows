@@ -46,6 +46,34 @@ public class ApiDoorDraftTests
     public void A_draft_that_is_not_an_api_door_s_or_lacks_its_name_or_job_is_none(string json) =>
         Assert.Null(ApiDoorDrafts.Read(JsonDocument.Parse(json).RootElement));
 
+    /// <summary>
+    /// A lone surrogate anywhere in the answer, not only in what the card draws: in <c>kind</c>, the draft's id, a field's type or a
+    /// key's name. .NET can't read it as a string, so the draft is none, never an error out of the read.
+    /// </summary>
+    [Theory]
+    [InlineData("/body/kind")]
+    [InlineData("/draft_id")]
+    [InlineData("/body/draft_id")]
+    [InlineData("/body/draft/fields/0/type")]
+    [InlineData("key")]
+    public void A_lone_surrogate_anywhere_is_none_not_an_error(string where)
+    {
+        var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("doors-api-draft.json")).GetRawText())!;
+        string text;
+        if (where == "key")
+        {
+            answer["body"]!["draft"]!["@@key@@"] = true;
+            text = answer.ToJsonString().Replace("\"@@key@@\"", "\"text\\ud800\"", StringComparison.Ordinal);
+        }
+        else
+        {
+            Set(answer, where, JsonValue.Create("@@lone@@"));
+            text = answer.ToJsonString().Replace("\"@@lone@@\"", "\"api\\ud800\"", StringComparison.Ordinal);
+        }
+        using var sent = JsonDocument.Parse(text);
+        Assert.Null(ApiDoorDrafts.Read(sent.RootElement));
+    }
+
     [Fact]
     public void The_approval_answers_the_door_and_its_first_key()
     {
@@ -73,24 +101,35 @@ public class ApiDoorDraftTests
             Assert.Equal(keys!.AsArray().Select(k => (string)k!), ApiDoorDrafts.Keys[kind]);
         Assert.Equal(ApiDoorDrafts.Keys.Count, vector["keys"]!.AsObject().Count);
         Assert.Equal(vector["field_types"]!.AsArray().Select(k => (string)k!), ApiDoorDrafts.FieldTypes);
+        // The cases' values are spliced in as their raw JSON text: a lone surrogate (\ud800) can't live in a JsonNode's string, and
+        // the case is that it reaches the reader as tafs cloud would send it.
+        using var raw = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", "door-draft-keys.json")));
         var ran = 0;
-        foreach (var c in vector["cases"]!.AsArray())
+        foreach (var c in raw.RootElement.GetProperty("cases").EnumerateArray())
         {
-            var name = (string)c!["name"]!;
+            var name = c.GetProperty("name").GetString()!;
             var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract(Path.GetFileName((string)vector["contract"]!))).GetRawText())!;
-            foreach (var (pointer, value) in c["set"]!.AsObject())
-                Set(answer, pointer, value?.DeepClone());
-            var read = ApiDoorDrafts.Read(JsonDocument.Parse(answer.ToJsonString()).RootElement);
-            Assert.True((bool)c["ok"]! == read is not null, name);
+            var spliced = new List<string>();
+            foreach (var set in c.GetProperty("set").EnumerateObject())
+            {
+                Set(answer, set.Name, JsonValue.Create("@@set" + spliced.Count + "@@"));
+                spliced.Add(set.Value.GetRawText());
+            }
+            var text = answer.ToJsonString();
+            for (var i = 0; i < spliced.Count; i++) text = text.Replace("\"@@set" + i + "@@\"", spliced[i], StringComparison.Ordinal);
+            using var sent = JsonDocument.Parse(text);
+            var read = ApiDoorDrafts.Read(sent.RootElement);
+            Assert.True(c.GetProperty("ok").GetBoolean() == read is not null, name);
             if (read is not null)
             {
-                Assert.Equal((string)answer["body"]!["draft"]!["name"]!, read.Name);
-                Assert.Equal(Tafs.Core.Kiff.Jcs.Canonical(Encoding.UTF8.GetBytes(answer["body"]!.ToJsonString())), read.Body);
+                var body = sent.RootElement.GetProperty("body");
+                Assert.Equal(body.GetProperty("draft").GetProperty("name").GetString(), read.Name);
+                Assert.Equal(Tafs.Core.Kiff.Jcs.Canonical(Encoding.UTF8.GetBytes(body.GetRawText())), read.Body);
             }
             ran++;
         }
-        // 28 cases at the pin: a lost one fails here.
-        Assert.True(ran >= 28, $"{ran} cases ran");
+        // 43 cases at the pin: a lost one fails here.
+        Assert.True(ran >= 43, $"{ran} cases ran");
     }
 
     /// <summary>Sets an RFC 6901 pointer; on a list, its length appends, and past it is an error.</summary>
