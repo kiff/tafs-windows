@@ -64,13 +64,18 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     no bar); "{price} per 1,000 credits" from `price.per_thousand` as KIFF wrote it, 1,000 in the language's own way; and What you get, KIFF's `included` lines.
   - **The featured plan** (`featured`, the first KIFF marks, never a pack) is outlined, and its Buy is the only filled
     button. None marked, none is outlined.
-  - **Buy** only on an item with `buy: true`: it reads the word book's `billing.tier_on_web`, "Get {plan} on kiff.dev",
+  - **Buy** only on an item with `buy: true` and a `product`, never on the current plan (`Offering.Draw`). A plan also
+    has none while another channel bills the account's plan (`billed_by` isn't kiff.dev's own, `stripe`, whether or not
+    KIFF sent `words.billed_elsewhere`), and none when buying it would change a plan (it names a `change`, KIFF says who
+    bills the account's plan, or a plan is current): kiff.dev's checkout starts a plan, it never changes one, so no second
+    subscription starts beside the one held. This is the shared vector's rule for kiff.dev (`vectors/offering-buy.json`),
+    walked case by case in the tests. A Buy reads the word book's `billing.tier_on_web`, "Get {plan} on kiff.dev",
     filled with the item's own name as KIFF sends it ("Get Solo Plus on kiff.dev"), as on the Mac and Linux, and is named
     "Choose {plan} · {price} a month" for a screen reader.
-    `buy` is the one gate: nothing else draws or hides it. When some plan has no Buy, KIFF's `words.cancel_first` or
+    Nothing else draws or hides it. When some plan has no Buy, KIFF's `words.cancel_first` or
     `words.billed_elsewhere`, whichever it sent, is said once under the cards, not on each card; then `words.renews`.
   - **The packs** after the plans, under `words.packs_title` and `words.packs_sub`, each with its price, its price per
-    1,000 and its Buy where `buy` is true, reading "Get {plan} on kiff.dev" with the pack's name ("Get 500 credits on
+    1,000 and its Buy where `buy` is true and it has a `product`, reading "Get {plan} on kiff.dev" with the pack's name ("Get 500 credits on
     kiff.dev").
   - **Nothing on sale:** KIFF's `words.none`, alone.
   - **Compare plans,** top right with more than one plan, opens a table under the cards: each What you get line once, in

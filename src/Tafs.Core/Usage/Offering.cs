@@ -16,7 +16,8 @@ public sealed record OfferPrice(long? Cents, string? Currency, string Text, stri
 /// A plan or a credit pack in KIFF's offering: its id (sent as it came with a Buy), its name, who it's for, its credits and
 /// their line, the bar KIFF drew to scale (<c>bar_pct</c>, 0 to 100), the "What you get" lines, the price, the badge, and
 /// whether it's the account's plan (<c>current</c>), the highlighted one (<c>featured</c>), and on sale to this account here
-/// now (<c>buy</c>). A field KIFF leaves out is none.
+/// now (<c>buy</c>), the product the channel sells it as (<c>product</c>), and the plan change it would be (<c>change</c>,
+/// "upgrade" or "downgrade"). A field KIFF leaves out is none.
 /// </summary>
 public sealed record OfferItem(string Id, bool IsPack, string Name)
 {
@@ -30,7 +31,12 @@ public sealed record OfferItem(string Id, bool IsPack, string Name)
     public bool Current { get; init; }
     public bool Featured { get; init; }
     public bool Buy { get; init; }
+    public string? Product { get; init; }
+    public string? Change { get; init; }
 }
+
+/// <summary>How an item of the offering is drawn: as the account's current plan, with a Buy, or with no button.</summary>
+public enum OfferDraw { None, Current, Choose }
 
 /// <summary>
 /// The offering's lines that depend on the account or the channel, as KIFF writes them: how the plan renews, the packs' title
@@ -47,7 +53,8 @@ public sealed record OfferWords(string? Renews, string? PacksTitle, string? Pack
 
 /// <summary>
 /// What kiff.dev sells the account, as KIFF's <c>GET /v1/offering?channel=web</c> says it, read with the session that reads KIFF's
-/// usage. Its <c>country</c> is for display only and isn't read, nor are the who-line's and badge's keys (<c>who_key</c>,
+/// usage: its channel, the store it answers for (<c>store</c>, <c>web</c> here), who bills the account's plan
+/// (<c>billed_by</c>: <c>stripe</c> for kiff.dev, <c>apple</c> or <c>google</c> for a store), the items and the words. Its <c>country</c> is for display only and isn't read, nor are the who-line's and badge's keys (<c>who_key</c>,
 /// <c>badge_key</c>, ids for tests): who and badge are drawn as sent. Read leniently: a read that isn't reached, isn't a 2xx or isn't an object is none, never said as an error and never
 /// made up from anything else; an item without an id of KIFF's shape, a kind the app knows or a name is left out, and so is a
 /// field of the wrong kind.
@@ -55,6 +62,41 @@ public sealed record OfferWords(string? Renews, string? PacksTitle, string? Pack
 public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<OfferItem> Items, OfferWords Words)
 {
     public const string Path = "/v1/offering?channel=web";
+
+    /// <summary>The store KIFF answered for: <c>web</c> for kiff.dev, which is where the desktop buys.</summary>
+    public string? Store { get; init; }
+
+    /// <summary>Who bills a plan bought in each store: Apple, Google Play, and Stripe for kiff.dev.</summary>
+    static readonly Dictionary<string, string> StoreBiller = new(StringComparer.Ordinal)
+    {
+        ["apple"] = "apple",
+        ["google"] = "google",
+        ["web"] = "stripe",
+    };
+
+    /// <summary>
+    /// Whether another channel bills the account's plan: KIFF names who bills it (<c>billed_by</c>) and it isn't this store's
+    /// own (Stripe for kiff.dev), whether or not KIFF sent its <c>billed_elsewhere</c> line.
+    /// </summary>
+    public bool BilledElsewhere =>
+        BilledBy is not null && !(StoreBiller.TryGetValue(Store ?? "web", out var own) && own == BilledBy);
+
+    /// <summary>
+    /// How an item is drawn. The account's plan is drawn as the current plan, with no Buy. Any other item has a Buy only when
+    /// KIFF says <c>buy</c> and names its product; a plan also not while another channel bills the account's plan, and not when
+    /// buying it would change a plan (it names a change, the account's plan is billed, or a plan is current): kiff.dev's
+    /// checkout starts a plan, it never changes one, and the desktop buys only there. Whatever KIFF's <c>buy</c> says.
+    /// </summary>
+    public OfferDraw Draw(OfferItem item)
+    {
+        if (item.Current) return OfferDraw.Current;
+        if (!item.Buy || item.Product is null) return OfferDraw.None;
+        if (item.IsPack) return OfferDraw.Choose;
+        if (BilledElsewhere) return OfferDraw.None;
+        var replaces = item.Change is not null || BilledBy is not null || Plans.Any(p => p.Current);
+        // Only a store's own subscription can be changed in place; on kiff.dev (the desktop's one place to buy) it never can.
+        return replaces ? OfferDraw.None : OfferDraw.Choose;
+    }
 
     public IReadOnlyList<OfferItem> Plans => Items.Where(i => !i.IsPack).ToList();
     public IReadOnlyList<OfferItem> Packs => Items.Where(i => i.IsPack).ToList();
@@ -76,7 +118,7 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
                 PerMonth = Text(w, "per_month"),
             }
             : OfferWords.Empty;
-        return new(Text(answer, "channel"), Text(answer, "billed_by"), items, words);
+        return new(Text(answer, "channel"), Text(answer, "billed_by"), items, words) { Store = Text(answer, "store") };
     }
 
     /// <summary>A line as drawn: no direction mark, no line break, and none when nothing is left.</summary>
@@ -104,6 +146,8 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
             Current = Lenient.Bool(e, "current"),
             Featured = Lenient.Bool(e, "featured"),
             Buy = Lenient.Bool(e, "buy"),
+            Product = Text(e, "product"),
+            Change = Text(e, "change"),
         };
     }
 }
@@ -115,8 +159,9 @@ public sealed record PlanCard(OfferItem Item, bool Featured, BuyItem? Buy);
 /// Choose a plan as drawn from the offering, side by side on the desktop: the plans' cards (the featured one outlined, with the
 /// only filled button), the one line in place of the plans' buttons when some can't be bought here (KIFF's
 /// <c>cancel_first</c> or <c>billed_elsewhere</c>, whichever it sent, once), the renewal line under the buttons, then the
-/// packs with their title and line, and KIFF's <c>none</c> when it sent one. A Buy only where KIFF says <c>buy</c>; nothing is
-/// drawn from anything else. A failed read draws nothing, and so does one for someone who doesn't manage billing: only they
+/// packs with their title and line, and KIFF's <c>none</c> when it sent one. A Buy only where <see cref="Offering.Draw"/> says
+/// so: KIFF's <c>buy</c> and a product, not the current plan, and for a plan nothing that would change or sit beside the plan
+/// the account has; nothing is drawn from anything else. A failed read draws nothing, and so does one for someone who doesn't manage billing: only they
 /// see Choose a plan and its Buys, since only they can change the plan (<c>billing.manage</c>), on kiff.dev's upgrade page too.
 /// </summary>
 public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, string? Renews, string? PacksTitle, string? PacksSub,
@@ -139,8 +184,9 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
         var plans = offering.Plans;
         // One featured plan at most: the first KIFF marks.
         var featured = plans.FirstOrDefault(p => p.Featured)?.Id;
-        var cards = plans.Select(p => new PlanCard(p, p.Id == featured, BuyItem.For(p))).ToList();
-        var packs = offering.Packs.Select(p => new PlanCard(p, false, BuyItem.For(p))).ToList();
+        BuyItem? Buy(OfferItem i) => offering.Draw(i) == OfferDraw.Choose ? BuyItem.For(i) : null;
+        var cards = plans.Select(p => new PlanCard(p, p.Id == featured, Buy(p))).ToList();
+        var packs = offering.Packs.Select(p => new PlanCard(p, false, Buy(p))).ToList();
         var w = offering.Words;
         return new(cards,
             cards.Any(c => c.Buy is null) ? w.CancelFirst ?? w.BilledElsewhere : null,

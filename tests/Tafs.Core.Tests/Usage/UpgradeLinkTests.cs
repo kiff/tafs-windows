@@ -54,8 +54,8 @@ public class UpgradeLinkTests
     public void No_buy_without_buy_true_or_for_someone_who_does_not_manage_billing()
     {
         var offering = Offering.Read(JsonDocument.Parse("""
-            {"items":[{"id":"solo","kind":"plan","name":"Solo","buy":true},{"id":"solo_plus","kind":"plan","name":"Solo Plus"},
-                      {"id":"credits-500","kind":"pack","name":"500","buy":true},{"id":"credits-1500","kind":"pack","name":"1500","buy":false}]}
+            {"items":[{"id":"solo","kind":"plan","name":"Solo","product":"kiff_solo_monthly","buy":true},{"id":"solo_plus","kind":"plan","name":"Solo Plus"},
+                      {"id":"credits-500","kind":"pack","name":"500","product":"kiff_credits_500","buy":true},{"id":"credits-1500","kind":"pack","name":"1500","buy":false}]}
             """).RootElement);
         var manager = PlansView.Of(offering, managesBilling: true);
         Assert.Equal(["""{"plan":"solo"}""", null], manager.Plans.Select(p => p.Buy is { } b ? Sent(b) : null));

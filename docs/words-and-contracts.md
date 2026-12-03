@@ -88,6 +88,12 @@ KIFF's `GET /v1/offering` files (`kiff-offering-web.json`, `-web-billed-elsewher
 `kiff-offering-none.json`) and tafs cloud's `GET /v1/ready` files (`tafs-ready.json`, `tafs-ready-some.json`) are read at
 the pin, from `shared/contracts/`, as every other contract is.
 
+The shared vector for buying from the offering (`shared/vectors/offering-buy.json`) is read at the pin too. Its kiff.dev
+cases (the answer's `store` is `web`) each start from one of those files, set and then remove JSON pointers, and say what
+Choose a plan draws: a Buy only with KIFF's `buy` and a `product`, never on the current plan, and on a plan never while
+`billed_by` names another channel than `stripe` or while buying it would change a plan (it names a `change`, `billed_by` is
+sent, or a plan is current). A case that draws or buys otherwise fails the tests; its store cases are for the phones.
+
 Covered today: the AI-data consent (200, 403, 409), Coach's first start (with and without the
 batch), the time zone of a new account, and Home's part of the recipes. Each new fixture in the
 shared repository gets its type and a test here when a screen needs it.

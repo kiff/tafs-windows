@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Contracts;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Ci;
@@ -276,10 +277,90 @@ public class OfferingTests
             Assert.Null(member.None);
         }
         // Whoever manages billing still gets a Buy only where KIFF says buy.
-        var buys = Answer("""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":true},{"id":"credits-500","kind":"pack","name":"500","buy":true}]}""");
+        var buys = Answer("""{"items":[{"id":"solo","kind":"plan","name":"Solo","product":"kiff_solo_monthly","buy":true},{"id":"credits-500","kind":"pack","name":"500","product":"kiff_credits_500","buy":true}]}""");
         Assert.NotNull(PlansView.Of(buys, managesBilling: true).Plans[0].Buy);
         Assert.NotNull(PlansView.Of(buys, managesBilling: true).Packs[0].Buy);
         Assert.True(PlansView.Of(buys, managesBilling: false).Empty);
+    }
+
+    /// <summary>
+    /// The shared vector for buying from KIFF's offering (<c>shared/vectors/offering-buy.json</c>), for its kiff.dev cases, the
+    /// one place the desktop buys: each starts from its contract's answer, sets then removes JSON pointers, and Choose a plan,
+    /// drawn for whoever manages billing, has a Buy exactly where the case says choose, the current plan with no Buy where it
+    /// says current, no Buy where it says none, and no item it doesn't list. A tap that buys finds a Buy on the item, and that
+    /// item is the product the case buys; a tap that does nothing finds no Buy.
+    /// </summary>
+    [Fact]
+    public void Every_kiff_dev_case_of_the_buy_vector_draws_and_buys_as_it_says()
+    {
+        var vector = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", "offering-buy.json")))!;
+        var ran = 0;
+        foreach (var c in vector["cases"]!.AsArray())
+        {
+            var name = (string)c!["name"]!;
+            var contract = SharedFiles.Contract(Path.GetFileName((string)c["contract"]!));
+            var answer = JsonNode.Parse(ContractFile.Answer(contract).GetRawText())!;
+            if ((string?)answer["store"] != "web") continue;
+            foreach (var (pointer, value) in c["set"]?.AsObject() ?? new JsonObject())
+                Set(answer, pointer, value?.DeepClone());
+            foreach (var pointer in c["remove"]?.AsArray() ?? [])
+                Remove(answer, (string)pointer!);
+            var view = PlansView.Of(Answer(answer.ToJsonString()), managesBilling: true);
+            var cards = view.Plans.Concat(view.Packs).ToList();
+            var draw = c["expect"]!["draw"]!.AsObject();
+            Assert.True(draw.Select(d => d.Key).Order(StringComparer.Ordinal).SequenceEqual(cards.Select(k => k.Item.Id).Order(StringComparer.Ordinal)), name);
+            foreach (var (id, how) in draw)
+            {
+                var card = cards.Single(k => k.Item.Id == id);
+                var drawn = card.Buy is not null ? "choose" : card.Item.Current && !card.Item.IsPack ? "current" : "none";
+                Assert.True((string)how! == drawn, $"{name}: {id} is drawn {drawn}, not {how}");
+            }
+            var tap = c["expect"]!["tap"]!;
+            var tapped = cards.SingleOrDefault(k => k.Item.Id == (string)c["tap"]!);
+            switch ((string)tap["do"]!)
+            {
+                case "purchase":
+                    Assert.True(tapped?.Buy is not null, name);
+                    Assert.Equal((string)tap["product"]!, tapped!.Item.Product);
+                    break;
+                case "nothing":
+                    Assert.True(tapped?.Buy is null, name);
+                    break;
+                default:
+                    Assert.Fail($"{name}: kiff.dev never replaces a plan");
+                    break;
+            }
+            ran++;
+        }
+        // Seven kiff.dev cases at the pin: a lost one fails here.
+        Assert.True(ran >= 7, $"{ran} kiff.dev cases ran");
+    }
+
+    /// <summary>An RFC 6901 pointer's tokens.</summary>
+    static string[] Tokens(string pointer) => pointer.Split('/').Skip(1).Select(t => t.Replace("~1", "/").Replace("~0", "~")).ToArray();
+
+    static JsonNode Parent(JsonNode doc, string[] path)
+    {
+        var at = doc;
+        foreach (var t in path[..^1])
+            at = (at is JsonArray a ? a[int.Parse(t, System.Globalization.CultureInfo.InvariantCulture)] : at[t]) ?? throw new InvalidOperationException($"no /{string.Join('/', path)}");
+        return at;
+    }
+
+    static void Set(JsonNode doc, string pointer, JsonNode? value)
+    {
+        var path = Tokens(pointer);
+        var p = Parent(doc, path);
+        if (p is JsonArray a) a[int.Parse(path[^1], System.Globalization.CultureInfo.InvariantCulture)] = value;
+        else p[path[^1]] = value;
+    }
+
+    static void Remove(JsonNode doc, string pointer)
+    {
+        var path = Tokens(pointer);
+        var p = Parent(doc, path);
+        if (p is JsonArray a) a.RemoveAt(int.Parse(path[^1], System.Globalization.CultureInfo.InvariantCulture));
+        else Assert.True(p.AsObject().Remove(path[^1]), $"no {pointer}");
     }
 
     [Fact]
