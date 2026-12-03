@@ -24,12 +24,27 @@ public static class ApiDoorDrafts
 {
     public static string DraftPath(string taf, string draft) => TafDoors.Path(taf) + "/drafts/" + CloudRead.PathPart(draft);
 
-    /// <summary>tafs cloud's draft; none for an answer with no draft, a body that isn't an <c>api</c> door's, or a draft with no name or job.</summary>
+    /// <summary>The only keys a signed body may carry, by object, as kiff/tafs' <c>vectors/door-draft-keys.json</c> lists them.</summary>
+    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Keys = new Dictionary<string, IReadOnlyList<string>>
+    {
+        ["body"] = ["kind", "draft_id", "draft"],
+        ["draft"] = ["name", "fields", "job", "outcomes", "text"],
+        ["field"] = ["name", "type", "max", "values"],
+    };
+
+    /// <summary>The only types a field may have.</summary>
+    public static readonly IReadOnlyList<string> FieldTypes = ["string", "number", "boolean", "enum"];
+
+    /// <summary>
+    /// tafs cloud's draft; none for an answer with no draft, a body that isn't an <c>api</c> door's, or a draft with no name or job,
+    /// and none for a body this PC wouldn't draw in full (<see cref="Drawable"/>): Approve signs the whole body, so nothing in it goes
+    /// unseen.
+    /// </summary>
     public static DoorDraft? Read(JsonElement answer)
     {
         if (answer.ValueKind != JsonValueKind.Object || Lenient.Text(answer, "draft_id") is not { Length: > 0 } id
             || Lenient.Field(answer, "body") is not { ValueKind: JsonValueKind.Object } body || Lenient.Text(body, "kind") != "api"
-            || Lenient.Field(body, "draft") is not { ValueKind: JsonValueKind.Object } d) return null;
+            || Lenient.Field(body, "draft") is not { ValueKind: JsonValueKind.Object } d || !Drawable(body, id)) return null;
         var name = Lenient.Text(d, "name")?.Trim() ?? "";
         var job = Lenient.Text(d, "job")?.Trim() ?? "";
         if (name.Length == 0 || job.Length == 0) return null;
@@ -40,6 +55,41 @@ public static class ApiDoorDrafts
             .ToList();
         var outcomes = Lenient.Array(d, "outcomes").Where(o => o.ValueKind == JsonValueKind.String).Select(o => o.GetString()!).ToList();
         return new(id, name, fields, job, outcomes, Lenient.Bool(d, "text"), Jcs.Canonical(Encoding.UTF8.GetBytes(body.GetRawText())));
+    }
+
+    /// <summary>
+    /// Whether every key of the body is one the card draws, with a value of its kind (kiff/tafs' <c>vectors/door-draft-keys.json</c>):
+    /// the body's, the draft's and each field's keys only those <see cref="Keys"/> lists (a key there with null counts as present);
+    /// <c>kind</c> <c>api</c>; a <c>draft_id</c>, when sent, the draft read; a name and job of text, not blank; <c>fields</c> a list
+    /// of objects, each with a name, one of <see cref="FieldTypes"/>, a <c>max</c> (a positive whole number) on a string only, and
+    /// <c>values</c> (a list of text, not empty) on an enum, which must have them, and on nothing else; <c>outcomes</c> a list of
+    /// text; <c>text</c> true or false.
+    /// </summary>
+    public static bool Drawable(JsonElement body, string draftId)
+    {
+        static bool Only(JsonElement o, string kind) => o.EnumerateObject().All(p => Keys[kind].Contains(p.Name));
+        static bool Text(JsonElement o, string key) =>
+            o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String && v.GetString()!.Trim().Length > 0;
+        if (!Only(body, "body") || !body.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String || kind.GetString() != "api") return false;
+        if (body.TryGetProperty("draft_id", out var named) && (named.ValueKind != JsonValueKind.String || named.GetString() != draftId)) return false;
+        if (!body.TryGetProperty("draft", out var d) || d.ValueKind != JsonValueKind.Object || !Only(d, "draft") || !Text(d, "name") || !Text(d, "job")) return false;
+        if (d.TryGetProperty("text", out var text) && text.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        if (d.TryGetProperty("outcomes", out var outcomes)
+            && (outcomes.ValueKind != JsonValueKind.Array || outcomes.EnumerateArray().Any(o => o.ValueKind != JsonValueKind.String))) return false;
+        if (!d.TryGetProperty("fields", out var fields)) return true;
+        if (fields.ValueKind != JsonValueKind.Array) return false;
+        foreach (var f in fields.EnumerateArray())
+        {
+            if (f.ValueKind != JsonValueKind.Object || !Only(f, "field") || !Text(f, "name")
+                || !f.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String || !FieldTypes.Contains(type.GetString())) return false;
+            var t = type.GetString();
+            if (f.TryGetProperty("max", out var max) && (t != "string" || max.ValueKind != JsonValueKind.Number || !max.TryGetInt64(out var most) || most < 1)) return false;
+            var hasValues = f.TryGetProperty("values", out var values);
+            if (t == "enum" != hasValues) return false;
+            if (hasValues && (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() == 0
+                || values.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String))) return false;
+        }
+        return true;
     }
 
     /// <summary>A field as a developer reads it: its name, then its choices or its type.</summary>
