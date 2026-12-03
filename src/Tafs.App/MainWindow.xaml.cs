@@ -293,6 +293,8 @@ public sealed partial class MainWindow : Window
         CoachMode.Closed += ShowCoachWaiting;
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
+        NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
+        NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
         // A payment reported from a receipt halts its taf: Home is read again to show it.
@@ -620,6 +622,8 @@ public sealed partial class MainWindow : Window
         // Coach's chats waiting on the person, with Home's count of all that waits.
         homeNeedsYou = NeedsYouTotal.Read(answer);
         ReadCoachWaiting(answer);
+        // A saved sign-in a taf needs the person for, on Needs you.
+        ReadSignInNeeds(answer);
         ShowHaltAll();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
@@ -1362,6 +1366,8 @@ public sealed partial class MainWindow : Window
         cloudResume = null;
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
+        ForgetSignInNeeds();
+        ForgetSiteSignIn();
         ShowHaltAll();
         CoachMode.StartCoach = null;
         CoachMode.GiveTools = null;
@@ -2232,7 +2238,11 @@ public sealed partial class MainWindow : Window
             var keep = beforeAccount;
             var back = connectAppsFromAccount ? () => { OnAccount(this, new RoutedEventArgs()); beforeAccount = keep; } : (Action?)null;
             connectAppsFromAccount = false;
-            Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(connectApps, cloudReadWithProof, setupProof, ConnectionsFor(), Back: back, Connecting: ConnectingFor()));
+            Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(connectApps, cloudReadWithProof, setupProof, ConnectionsFor(), Back: back, Connecting: ConnectingFor())
+            {
+                // Sign in again on a saved sign-in: planque's live view, as from Needs you.
+                SignIn = sample ? null : grant => OpenSiteSignInAsync(grant, "connect|" + grant),
+            });
         }
         else if (item.Tag is Screen.Calendar) Pages.Navigate(typeof(CalendarPage), calendarOpensOn);
         else if (item.Tag is TafRow trial && TrialFromRow(trial.Key) is { } inTrial) Pages.Navigate(typeof(TafPage), inTrial);
@@ -2363,6 +2373,12 @@ public sealed partial class MainWindow : Window
                 Manages: taf.Agent is { } agent && manage?.GetValueOrDefault(agent) == true,
                 // Try it and Install this version on its versions, and Make it live, for whoever manages it on a PC whose passkey signs.
                 Trying: TryingFor(taf), Installing: InstallingFor(taf))
+            {
+                // A browser connection's Sign in again on Setup: planque's live view, as from Connect apps.
+                SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),
+                // Disconnect on a connection tafs cloud offers as unused: checked again first, then ended as Remove access.
+                DisconnectCheck = DisconnectCheckFor(taf),
+            }
             : SampleTaf(w, key, opensOn);
 
     /// <summary>

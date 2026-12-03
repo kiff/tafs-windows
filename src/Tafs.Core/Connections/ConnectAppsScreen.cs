@@ -68,6 +68,9 @@ public sealed record ConnectAppsList(IReadOnlyList<ConnectApp> Apps, bool ByKey,
 
     /// <summary>The two ways a taf uses websites, at the account level (<c>ways</c>); empty from a tafs cloud without them.</summary>
     public IReadOnlyList<Tafs.Core.Taf.BrowserWay> Ways { get; init; } = [];
+
+    /// <summary>Each saved sign-in on a <c>cloud</c> connection, with its health (<c>saved_sign_ins</c>).</summary>
+    public IReadOnlyList<Tafs.Core.Taf.SavedSignIn> SavedSignIns { get; init; } = [];
 }
 
 /// <summary>A live taf whose Card still uses a removed taf's connection, by tafs cloud's name.</summary>
@@ -130,6 +133,7 @@ public static class ConnectAppsScreen
         {
             RemovedTafs = Removed(root),
             Ways = Tafs.Core.Taf.BrowserWays.Ways(root),
+            SavedSignIns = Tafs.Core.Taf.BrowserWays.SavedSignIns(root),
         };
     }
 
@@ -178,8 +182,8 @@ public static class ConnectAppsScreen
 
     /// <summary>
     /// More apps, as the iPad's <c>loadMoreConnectApps</c>: the next page added under those shown, an app listed already not
-    /// again; Coach connects others if either page says so; the next page's cursor and catalog go on. The two ways and the
-    /// removed tafs stay as the first page read them: a further page only adds apps.
+    /// again; Coach connects others if either page says so; the next page's cursor and catalog go on. The two ways, the
+    /// saved sign-ins and the removed tafs stay as the first page read them: a further page only adds apps.
     /// </summary>
     public static ConnectAppsList More(ConnectAppsList shown, ConnectAppsList page)
     {
@@ -187,7 +191,7 @@ public static class ConnectAppsScreen
         return page with
         {
             Apps = shown.Apps.Concat(page.Apps.Where(a => !seen.Contains(a.Entry))).ToList(), ByKey = shown.ByKey || page.ByKey,
-            Ways = shown.Ways, RemovedTafs = shown.RemovedTafs,
+            Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, RemovedTafs = shown.RemovedTafs,
         };
     }
 

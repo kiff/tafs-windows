@@ -18,6 +18,18 @@ public sealed record SetupConnection(string Id, string Name, string Status, stri
 {
     /// <summary>The steps of the taf's workflow on this connection (<c>workflow_steps</c>), as its sheet lists them.</summary>
     public IReadOnlyList<WorkflowStep> WorkflowSteps { get; init; } = [];
+
+    /// <summary>A browser connection's way's words, when its way is one this app knows; none otherwise.</summary>
+    public WayWords? WayWords { get; init; }
+
+    /// <summary>A <c>cloud</c> connection's sites, each with its sign-in's health, in tafs cloud's order.</summary>
+    public IReadOnlyList<SetupSite> Sites { get; init; } = [];
+
+    /// <summary>tafs cloud's offer to disconnect it, as no version uses it; for whoever manages the taf.</summary>
+    public UnusedOffer? Unused { get; init; }
+
+    /// <summary>Sign in again on a connected browser connection, in tafs cloud's words.</summary>
+    public SiteSignInAction? SiteSignIn { get; init; }
 }
 
 /// <summary>One app around the taf in Setup's ring: the connection that does the work, with any other sign-in to the same app.</summary>
@@ -183,6 +195,11 @@ public static class TafSetup
             Lenient.Int(c, "action_count") ?? 0, Lenient.Bool(c, "running"))
         {
             WorkflowSteps = Lenient.Array(c, "workflow_steps").Select(Step).OfType<WorkflowStep>().ToList(),
+            // Each read on its own: one that doesn't read is none on this connection, never the setup.
+            WayWords = BrowserWays.WayWordsOf(c),
+            Sites = BrowserWays.Sites(c),
+            Unused = BrowserWays.Unused(c),
+            SiteSignIn = BrowserWays.SiteSignIn(c),
         };
     }
 
