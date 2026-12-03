@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Strings;
@@ -29,10 +31,50 @@ public partial class NewLinesTests
         }
     }
 
+    /// <summary>The 1.2 batch's English (kiff/tafs#2645), as copied into <c>Strings/Ahead</c>.</summary>
+    static Dictionary<string, string> Batch()
+    {
+        var all = new Dictionary<string, string>();
+        foreach (var name in new[] { "plans.json", "ready.json" })
+        {
+            var path = Path.Combine(RepoFiles.Root, "tests", "Tafs.Core.Tests", "Strings", "Ahead", name);
+            foreach (var line in JsonDocument.Parse(File.ReadAllText(path)).RootElement.EnumerateObject())
+                all.Add(line.Name, line.Value.GetString()!);
+        }
+        return all;
+    }
+
+    [Fact]
+    public void Each_english_is_the_1_2_batch_s_and_the_batch_has_no_key_left_out()
+    {
+        var batch = Batch();
+        Assert.Equal(22, batch.Count);
+        foreach (var (key, english) in batch)
+        {
+            Assert.True(NewLines.English.TryGetValue(key, out var ours), $"{key} isn't read ahead of the word book");
+            Assert.Equal(english, ours);
+        }
+        // The one line the batch doesn't have yet keeps its English; every other is the batch's.
+        Assert.Equal(["plans.current"], NewLines.English.Keys.Where(k => !batch.ContainsKey(k)));
+        Assert.Equal("Current plan", NewLines.English["plans.current"]);
+    }
+
+    [Fact]
+    public void A_line_the_word_book_has_already_is_not_kept_twice()
+    {
+        // Titles, buttons and Show/Hide the pinned word book already has are read from it, never kept here.
+        foreach (var key in new[] { "usage.choose_plan", "needs_you.turn_alerts", "chrome.pair", "common.choose", "connect.apps.connect",
+                     "coach.start", "door.add_short", "record.show", "record.hide" })
+            Assert.True(En.Has(key), key);
+        Assert.DoesNotContain(NewLines.English.Keys, k => k.Count(c => c == '.') > 1);
+        Assert.DoesNotContain(NewLines.English.Values, e => e is "Show" or "Hide" or "Choose" or "Connect" or "Start" or "Add" or "Choose a plan" or "Turn on alerts");
+    }
+
     [Fact]
     public void A_key_the_pin_lacks_reads_its_english_filled()
     {
-        Assert.Equal("Choose Solo Plus · €49 a month", NewLines.Get(En, "plans.choose", ("plan", "Solo Plus"), ("price", "€49")));
+        Assert.Equal("Choose Solo Plus · €49 a month", NewLines.Get(En, "plans.choose_price", ("plan", "Solo Plus"), ("price", "€49")));
+        Assert.Equal("€16.33 per 1,000 credits", NewLines.Get(En, "plans.per_thousand", ("price", "€16.33"), ("thousand", "1,000")));
         Assert.Equal("3 of 5 done", NewLines.Get(En, "ready.progress", ("done", "3"), ("total", "5")));
         Assert.All(NewLines.English.Values, e => Assert.DoesNotContain("|", e));
     }

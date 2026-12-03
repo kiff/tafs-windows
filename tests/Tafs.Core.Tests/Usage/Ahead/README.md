@@ -1,7 +1,7 @@
 # Contract files ahead of the pin
 
-KIFF's `GET /v1/offering` as the shared repository's `contracts/` has it, copied here byte for byte before those files are
-merged there, so Choose a plan is tested against them now:
+KIFF's `GET /v1/offering` as the shared repository's `contracts/` has it in kiff/tafs#2643 at 7b6dcc3, copied here byte for
+byte before those files are merged there, so Choose a plan is tested against them now:
 
 - `kiff-offering-web.json`: an account on Solo that kiff.dev bills;
 - `kiff-offering-web-billed-elsewhere.json`: an account whose plan a store bills;

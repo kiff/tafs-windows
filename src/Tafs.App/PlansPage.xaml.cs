@@ -12,7 +12,7 @@ namespace Tafs.App;
 /// <summary>
 /// Choose a plan, the desktop's wide view: KIFF's <c>GET /v1/offering?channel=web</c> read as the session that reads KIFF's usage
 /// (<see cref="UsagePage.Calls"/>), each time it opens, drawn as <see cref="PlansView"/> says. The plans side by side: name and
-/// badge, who it's for, the price and "a month, VAT included", the credits' line and KIFF's bar, the price per 1,000, What you
+/// badge, who it's for, the price and KIFF's line after it ("a month, VAT included"), the credits' line and KIFF's bar, the price per 1,000, What you
 /// get; the account's plan marked; the featured one outlined, with the only filled button; Buy on kiff.dev only where KIFF says
 /// <c>buy</c>, and only for whoever manages billing. A read that fails draws nothing. A Buy posts the item's id to KIFF's checkout and opens Stripe's own page, one at a
 /// time, as Plan &amp; usage did.
@@ -119,7 +119,7 @@ public sealed partial class PlansPage : Page
         {
             var amount = new StackPanel { Spacing = 2 };
             amount.Children.Add(Line(price.Text, 28, bold: true));
-            amount.Children.Add(Line(PlansView.PriceLine(w, price), 13, soft: true));
+            amount.Children.Add(Line(view.PriceLine(w, price), 13, soft: true));
             stack.Children.Add(amount);
         }
         if (item.Line is { } credits) stack.Children.Add(Line(credits, 15, bold: true));
@@ -134,7 +134,7 @@ public sealed partial class PlansPage : Page
         {
             var buy = new Button
             {
-                Content = NewLines.Get(w, "plans.buy_on_web"), Style = Look(card.Featured ? "TafsPrimary" : "TafsOutlineButton"),
+                Content = NewLines.Get(w, "plans.buy_web"), Style = Look(card.Featured ? "TafsPrimary" : "TafsOutlineButton"),
                 HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !busy, Margin = new Thickness(0, 6, 0, 0),
             };
             AutomationProperties.SetName(buy, PlansView.BuyName(w, item));
@@ -196,7 +196,7 @@ public sealed partial class PlansPage : Page
             row.Children.Add(words);
             if (pack.Checkout is { } checkout)
             {
-                var buy = new Button { Content = NewLines.Get(w, "plans.buy_on_web"), Style = Look("TafsOutlineButton"), IsEnabled = !busy, VerticalAlignment = VerticalAlignment.Center };
+                var buy = new Button { Content = NewLines.Get(w, "plans.buy_web"), Style = Look("TafsOutlineButton"), IsEnabled = !busy, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(buy, pack.Item.Name);
                 AutomationProperties.SetAutomationId(buy, "plans.buy." + pack.Item.Id);
                 buy.Click += async (_, _) => await CheckoutAsync(checkout);

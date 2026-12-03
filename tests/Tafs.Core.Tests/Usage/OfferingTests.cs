@@ -72,8 +72,8 @@ public class OfferingTests
         Assert.Equal(4, plus.Included.Count);
         Assert.Equal("3,000 credits a month for your tafs' runs", plus.Included[0]);
         Assert.Equal(new OfferPrice(4900, "EUR", "€49", "€16.33", VatIncluded: true), plus.Price);
-        Assert.Equal("a month, VAT included", PlansView.PriceLine(En, plus.Price!));
-        Assert.Equal("€16.33 per 1,000", PlansView.PerThousand(En, plus.Price));
+        Assert.Equal("a month, VAT included", View("kiff-offering-web.json").PriceLine(En, plus.Price!));
+        Assert.Equal("€16.33 per 1,000 credits", PlansView.PerThousand(En, plus.Price));
         Assert.Equal("Choose Solo Plus · €49 a month", PlansView.BuyName(En, plus));
         var plans = View("kiff-offering-web.json").Plans.Select(p => p.Item).ToList();
         Assert.Equal([4, 25, 100], plans.Select(p => p.BarPct!.Value));
@@ -81,13 +81,61 @@ public class OfferingTests
         Assert.Equal(["€24.98", "€16.33", "€12.42"], plans.Select(p => p.Price!.PerThousand!));
         Assert.Equal("Best value", plans[2].Badge);
         Assert.Null(plans[0].Badge);
-        // A price without VAT included says "a month" by the app's own line; per 1,000 only when KIFF sent it.
+        // Per 1,000 only when KIFF sent it.
         var bare = new OfferPrice(null, null, "$40", null, VatIncluded: false);
-        Assert.Equal("$40 a month", PlansView.PriceLine(En, bare));
         Assert.Null(PlansView.PerThousand(En, bare));
         // A bar out of 0 to 100 isn't drawn; it is never worked out from the credits.
         var odd = Answer("""{"items":[{"id":"a","kind":"plan","name":"A","credits":500,"bar_pct":140},{"id":"b","kind":"plan","name":"B","credits":500,"bar_pct":"4"}]}""")!;
         Assert.All(odd.Plans, p => Assert.Null(p.BarPct));
+    }
+
+    [Fact]
+    public void The_line_after_each_price_is_kiff_s_per_month_as_sent()
+    {
+        foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
+        {
+            var view = View(name);
+            var perMonth = ContractFile.Answer(Ahead(name)).GetProperty("words").GetProperty("per_month").GetString();
+            Assert.Equal(perMonth, File(name).Words.PerMonth);
+            Assert.Equal(perMonth, view.PerMonth);
+            Assert.All(view.Plans, p => Assert.Equal(perMonth, view.PriceLine(En, p.Item.Price!)));
+        }
+        // KIFF decides it, for the channel and the country: "a month" is drawn as sent, never with VAT added on a guess.
+        var month = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"$40","vat":"included"}}],"words":{"per_month":"a month"}}"""), managesBilling: true);
+        Assert.Equal("a month", month.PriceLine(En, month.Plans[0].Item.Price!));
+        // Only when KIFF sent none: the app's own "a month, VAT included" where the price says so, else "{price} a month".
+        var none = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"€49","vat":"included"}},{"id":"b","kind":"plan","name":"B","price":{"text":"$40"}}]}"""), managesBilling: true);
+        Assert.Null(none.PerMonth);
+        Assert.Equal("a month, VAT included", none.PriceLine(En, none.Plans[0].Item.Price!));
+        Assert.Equal("$40 a month", none.PriceLine(En, none.Plans[1].Item.Price!));
+    }
+
+    [Fact]
+    public void Who_and_badge_are_drawn_as_sent_and_their_keys_and_the_country_are_not_read()
+    {
+        var answer = ContractFile.Answer(Ahead("kiff-offering-web.json"));
+        Assert.Equal("FR", answer.GetProperty("country").GetString());
+        var items = answer.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("kind").GetString() == "plan").ToList();
+        Assert.All(items, i => Assert.StartsWith("plans.who_", i.GetProperty("who_key").GetString(), StringComparison.Ordinal));
+        Assert.Equal(["plans.badge_new", "plans.badge_best_value"],
+            items.Where(i => i.TryGetProperty("badge_key", out _)).Select(i => i.GetProperty("badge_key").GetString()));
+        var plans = View("kiff-offering-web.json").Plans.Select(p => p.Item).ToList();
+        Assert.Equal(items.Select(i => i.GetProperty("who").GetString()), plans.Select(p => p.Who));
+        Assert.Equal([null, "New", "Best value"], plans.Select(p => p.Badge));
+        // The country changes nothing drawn.
+        var without = Offering.Read(JsonDocument.Parse(answer.GetRawText().Replace("\"country\": \"FR\",", "")).RootElement)!;
+        Assert.Equal(File("kiff-offering-web.json").Items.Select(i => (i.Id, i.Who, i.Badge)), without.Items.Select(i => (i.Id, i.Who, i.Badge)));
+    }
+
+    [Fact]
+    public void Per_thousand_writes_1_000_as_the_language_does()
+    {
+        var price = new OfferPrice(4900, "EUR", "49 €", "16,33 €", VatIncluded: true);
+        var de = WordBook.Load(SharedFiles.Strings, "de");
+        var line = PlansView.PerThousand(de, price)!;
+        Assert.Contains("16,33 €", line, StringComparison.Ordinal);
+        Assert.Contains(1000.ToString("N0", Locale.Culture("de")), line, StringComparison.Ordinal);
+        Assert.Equal("1.000", 1000.ToString("N0", Locale.Culture("de")));
     }
 
     [Fact]

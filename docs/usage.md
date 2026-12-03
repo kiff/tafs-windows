@@ -58,9 +58,10 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
   leniently: an item without an id of KIFF's shape (`^[a-z0-9_-]{1,40}$`), a `kind` of `plan` or `pack`, or a name is
   left out, and so is a field of the wrong kind; a field KIFF leaves out is drawn as nothing.
   - **Each plan's card,** in KIFF's order: its name and `badge`; "Current plan" on `current`; `who`; `price.text` large
-    with "a month, VAT included" where `price.vat` is `included` (else "{price} a month", `billing.price_per`); the
-    credits' `line`; a bar drawn to KIFF's `bar_pct` (0 to 100, never worked out from the credits; any other value draws
-    no bar); "{price} per 1,000" from `price.per_thousand` as KIFF wrote it; and What you get, KIFF's `included` lines.
+    with KIFF's `words.per_month` after it ("a month, VAT included" or "a month", KIFF's call for the channel and the
+    buyer's country, so the app holds no tax rule); only when KIFF sent none, "a month, VAT included" where `price.vat` is
+    `included`, else "{price} a month" (`billing.price_per`); the credits' `line`; a bar drawn to KIFF's `bar_pct` (0 to 100, never worked out from the credits; any other value draws
+    no bar); "{price} per 1,000 credits" from `price.per_thousand` as KIFF wrote it, 1,000 in the language's own way; and What you get, KIFF's `included` lines.
   - **The featured plan** (`featured`, the first KIFF marks, never a pack) is outlined, and its Buy is the only filled
     button. None marked, none is outlined.
   - **Buy on kiff.dev** only on an item with `buy: true`, named "Choose {plan} · {price} a month" for a screen reader.
@@ -80,7 +81,8 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     `error.down`, …), never KIFF's code (`WebCheckout`). A second press while one is out is ignored, and an answer that
     lands after a sign-out is dropped.
   - **Its fixed labels** are the app's own lines (`plans.*` in `NewLines`, [words](words-and-contracts.md)); every other
-    line is KIFF's.
+    line is KIFF's. `who` and `badge` are drawn as sent; their keys (`who_key`, `badge_key`: `plans.who_*`,
+    `plans.badge_*`) are ids for tests, and `country` is for display and isn't read.
 - KIFF's read failing is said once, in red. A change goes one at a time, then everything is read again.
 - `--page usage` or `usage-admin` with `--home` reads `usage-balance.json`, `usage-credits.json` and `kiff-usage.json`
   beside the Home file, and what kiff.dev sells, for Choose a plan, from `kiff-offering.json` there (none without it).

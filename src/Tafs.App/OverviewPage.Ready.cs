@@ -73,7 +73,7 @@ public sealed partial class OverviewPage
         title.Children.Add(heading);
         title.Children.Add(Text(list.Progress(w), 13, soft: true));
         head.Children.Add(title);
-        var hide = new Button { Content = NewLines.Get(w, "ready.hide"), Style = Look("TafsQuietButton"), VerticalAlignment = VerticalAlignment.Top };
+        var hide = new Button { Content = w.Get("record.hide"), Style = Look("TafsQuietButton"), VerticalAlignment = VerticalAlignment.Top };
         AutomationProperties.SetAutomationId(hide, "home.ready.hide");
         hide.Click += (_, _) =>
         {
@@ -93,7 +93,7 @@ public sealed partial class OverviewPage
             more.Children.Add(Text(NewLines.Get(w, "ready.optional"), 14, soft: true));
             if (!optionalShown)
             {
-                var show = new Button { Content = NewLines.Get(w, "ready.show"), Style = Look("TafsQuietButton"), VerticalAlignment = VerticalAlignment.Center };
+                var show = new Button { Content = w.Get("record.show"), Style = Look("TafsQuietButton"), VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetAutomationId(show, "home.ready.show");
                 show.Click += (_, _) =>
                 {

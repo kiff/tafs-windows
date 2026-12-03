@@ -35,16 +35,20 @@ public sealed record OfferItem(string Id, bool IsPack, string Name)
 /// <summary>
 /// The offering's lines that depend on the account or the channel, as KIFF writes them: how the plan renews, the packs' title
 /// and line, why no other plan can be bought here (<c>cancel_first</c> while kiff.dev bills one, <c>billed_elsewhere</c> while a
-/// store does), and <c>none</c> when nothing is on sale.
+/// store does), <c>none</c> when nothing is on sale, and <c>per_month</c>, what follows each plan's price ("a month, VAT included"
+/// or "a month"), as KIFF decided it for the channel and the buyer's country.
 /// </summary>
 public sealed record OfferWords(string? Renews, string? PacksTitle, string? PacksSub, string? CancelFirst, string? BilledElsewhere, string? None)
 {
     public static readonly OfferWords Empty = new(null, null, null, null, null, null);
+
+    public string? PerMonth { get; init; }
 }
 
 /// <summary>
 /// What kiff.dev sells the account, as KIFF's <c>GET /v1/offering?channel=web</c> says it, read with the session that reads KIFF's
-/// usage. Read leniently: a read that isn't reached, isn't a 2xx or isn't an object is none, never said as an error and never
+/// usage. Its <c>country</c> is for display only and isn't read, nor are the who-line's and badge's keys (<c>who_key</c>,
+/// <c>badge_key</c>, ids for tests): who and badge are drawn as sent. Read leniently: a read that isn't reached, isn't a 2xx or isn't an object is none, never said as an error and never
 /// made up from anything else; an item without an id of KIFF's shape, a kind the app knows or a name is left out, and so is a
 /// field of the wrong kind.
 /// </summary>
@@ -68,6 +72,9 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
             if (Item(e) is { } item && items.All(i => i.Id != item.Id)) items.Add(item);
         var words = Lenient.Field(answer, "words") is { ValueKind: JsonValueKind.Object } w
             ? new OfferWords(Text(w, "renews"), Text(w, "packs_title"), Text(w, "packs_sub"), Text(w, "cancel_first"), Text(w, "billed_elsewhere"), Text(w, "none"))
+            {
+                PerMonth = Text(w, "per_month"),
+            }
             : OfferWords.Empty;
         return new(Text(answer, "channel"), Text(answer, "billed_by"), items, words);
     }
@@ -115,6 +122,9 @@ public sealed record PlanCard(OfferItem Item, bool Featured, CheckoutItem? Check
 public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, string? Renews, string? PacksTitle, string? PacksSub,
     IReadOnlyList<PlanCard> Packs, string? None)
 {
+    /// <summary>KIFF's <c>words.per_month</c>, drawn after each plan's price; none when it sent none.</summary>
+    public string? PerMonth { get; init; }
+
     public static readonly PlansView Nothing = new([], null, null, null, null, [], null);
 
     public bool Empty => Plans.Count == 0 && Packs.Count == 0 && None is null;
@@ -137,7 +147,10 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
             cards.Count > 0 ? w.Renews : null,
             packs.Count > 0 ? w.PacksTitle : null,
             packs.Count > 0 ? w.PacksSub : null,
-            packs, w.None);
+            packs, w.None)
+        {
+            PerMonth = w.PerMonth,
+        };
     }
 
     /// <summary>
@@ -148,17 +161,27 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
         Plans.SelectMany(p => p.Item.Included).Distinct(StringComparer.Ordinal)
             .Select(l => (l, (IReadOnlyList<bool>)Plans.Select(p => p.Item.Included.Contains(l, StringComparer.Ordinal)).ToList())).ToList();
 
-    /// <summary>A plan's price line beside its amount: "a month, VAT included" where VAT is included, else "{price} a month".</summary>
-    public static string PriceLine(WordBook w, OfferPrice price) => price.VatIncluded
-        ? NewLines.Get(w, "plans.month_vat_included")
-        : w.Get("billing.price_per", ("price", price.Text), ("period", w.Get("usage.month")));
+    /// <summary>
+    /// A plan's line after its price: KIFF's <c>words.per_month</c> as it sent it ("a month, VAT included" or "a month", KIFF's
+    /// call for the channel and the country). Only when KIFF sent none, the app's own "a month, VAT included" where the price
+    /// says VAT is included, else "{price} a month", so VAT is never said included on a guess.
+    /// </summary>
+    public string PriceLine(WordBook w, OfferPrice price) =>
+        PerMonth ?? (price.VatIncluded
+            ? NewLines.Get(w, "plans.a_month_vat")
+            : w.Get("billing.price_per", ("price", price.Text), ("period", w.Get("usage.month"))));
 
-    /// <summary>The price per 1,000 credits, as KIFF wrote it: "€16.33 per 1,000"; none when KIFF sent none.</summary>
+    /// <summary>
+    /// The price per 1,000 credits, as KIFF wrote it: "€16.33 per 1,000 credits", with 1,000 written as the language writes
+    /// numbers; none when KIFF sent none.
+    /// </summary>
     public static string? PerThousand(WordBook w, OfferPrice? price) =>
-        price?.PerThousand is { } p ? NewLines.Get(w, "plans.per_thousand", ("price", p)) : null;
+        price?.PerThousand is { } p
+            ? NewLines.Get(w, "plans.per_thousand", ("price", p), ("thousand", 1000.ToString("N0", Locale.Culture(w.Language))))
+            : null;
 
     /// <summary>A plan's Buy, by name: "Choose Solo Plus · €49 a month" (its button reads Buy on kiff.dev).</summary>
     public static string BuyName(WordBook w, OfferItem item) => item.Price is { } price
-        ? NewLines.Get(w, "plans.choose", ("plan", item.Name), ("price", price.Text))
+        ? NewLines.Get(w, "plans.choose_price", ("plan", item.Name), ("price", price.Text))
         : item.Name;
 }

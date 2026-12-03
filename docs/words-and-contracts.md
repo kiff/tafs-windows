@@ -48,33 +48,34 @@ key, in every language; until then, the English kept in `NewLines.English`, fill
 the app reads English of its own, and only these keys; a test holds each English to the word book's once the pin has it.
 When the pin has them all, `NewLines` goes and its callers read the word book as every other screen does.
 
-The keys asked for:
+The keys are app 1.2's batch (kiff/tafs#2645; its English is copied into `tests/Tafs.Core.Tests/Strings/Ahead`, and a test
+holds each English here to it):
 
 | Key | English |
 | :- | :- |
-| `plans.month_vat_included` | a month, VAT included |
-| `plans.per_thousand` | {price} per 1,000 |
+| `plans.a_month_vat` | a month, VAT included (only when KIFF's offering sends no `words.per_month`) |
+| `plans.per_thousand` | {price} per {thousand} credits ({thousand} is 1,000 in the language's own way) |
 | `plans.what_you_get` | What you get |
-| `plans.current` | Current plan |
-| `plans.choose` | Choose {plan} · {price} a month |
-| `plans.buy_on_web` | Buy on kiff.dev |
+| `plans.choose_price` | Choose {plan} · {price} a month |
+| `plans.buy_web` | Buy on kiff.dev |
 | `plans.compare` | Compare plans |
 | `ready.title` | Get tafs ready |
 | `ready.progress` | {done} of {total} done |
-| `ready.plan.title`, `.why`, `.button` | Choose a plan / Credits for your tafs' AI each month. / Choose |
-| `ready.alerts.title`, `.why`, `.button` | Turn on alerts / So a yes never waits, on your phone or watch. / Turn on |
-| `ready.app.title`, `.why`, `.button` | Connect your first app / Your helpdesk, shop, mail or CRM: where the work is. / Connect |
-| `ready.job.title`, `.why`, `.button` | Tell Coach the first job / In your own words, or pick a ready-made one. / Start |
-| `ready.card.title`, `.why`, `.button` | Sign the first Card / What the taf does alone, asks first, and never does. / Review |
+| `ready.plan_why`, `ready.alerts_why` | Credits for your tafs' AI each month. / So you know at once when a taf needs your yes. |
+| `ready.app`, `ready.app_why` | Connect your first app / Your helpdesk, shop, mail or CRM: where the work is. |
+| `ready.job`, `ready.job_why` | Tell Coach the first job / In your own words, or pick a ready-made one. |
+| `ready.card`, `ready.card_why`, `ready.review` | Sign the first Card / What the taf does alone, asks first, and never does. / Review |
 | `ready.optional` | Optional: add Chrome, your computer or your watch |
-| `ready.show` | Show |
 | `ready.leaves` | The checklist leaves Home once every step is done, or when you hide it. |
-| `ready.alerts.on_phone` | Turn alerts on in the tafs app on your phone. (desktop) |
-| `ready.hide` | Hide (desktop) |
-| `ready.chrome.title`, `ready.computer.title`, `ready.watch.title` | Add Chrome / Add your computer / Add your watch (desktop) |
-| `ready.add` | Add (desktop) |
+| `ready.alerts_desktop` | Turn alerts on in the tafs app on your phone. (in place of the alerts button on a computer) |
+| `ready.computer`, `ready.watch` | Add your computer / Ask something from your watch |
 
-"Choose a plan" is the word book's `usage.choose_plan` already.
+One key isn't in the batch yet and keeps its English here until it is: `plans.current`, "Current plan".
+
+The rest are the word book's already, read as every other screen does: Choose a plan's heading and the plan step's title
+(`usage.choose_plan`), the alerts step's (`needs_you.turn_alerts`), Chrome's (`chrome.pair`), the buttons Choose, Connect,
+Start and Add (`common.choose`, `connect.apps.connect`, `coach.start`, `door.add_short`), and Show and Hide (`record.show`,
+`record.hide`).
 
 Typed accessors (a key that isn't there doesn't compile) come with the first screen that reads words:
 they are generated from the same files.
@@ -88,7 +89,7 @@ doesn't use are ignored.
 
 **Ahead of the pin:** KIFF's `GET /v1/offering` files (`kiff-offering-web.json`, `-web-billed-elsewhere`, `-web-no-plan`,
 `kiff-offering-none.json`) and tafs cloud's `GET /v1/ready` files (`tafs-ready.json`, `tafs-ready-some.json`) are
-approved in the shared repository but not merged there yet. They're copied byte for byte into the test tree
+approved in the shared repository but not merged there yet (kiff/tafs#2643 at 7b6dcc3, #2644 at ed33488). They're copied byte for byte into the test tree
 (`tests/Tafs.Core.Tests/Usage/Ahead`, `tests/Tafs.Core.Tests/Home/Ahead`, each with a README) and move to the pin once
 merged: the tests then read them from `shared/contracts/` and those folders go.
 

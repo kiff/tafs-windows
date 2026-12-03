@@ -70,13 +70,21 @@ public class ReadyTests
     {
         var steps = File("tafs-ready.json").Steps.Select(s => ReadyList.Line(En, s)).ToList();
         Assert.Equal(["Choose a plan", "Turn on alerts", "Connect your first app", "Tell Coach the first job", "Sign the first Card",
-            "Add Chrome", "Add your computer", "Add your watch"], steps.Select(s => s.Title));
+            "Pair a Chrome", "Add your computer", "Ask something from your watch"], steps.Select(s => s.Title));
         Assert.Equal(["Choose", null, "Connect", "Start", "Review", "Add", "Add", null], steps.Select(s => s.Button));
         Assert.Equal([ReadyGoes.Plans, ReadyGoes.AlertsOnPhone, ReadyGoes.ConnectApps, ReadyGoes.Coach, ReadyGoes.Card,
             ReadyGoes.Chrome, ReadyGoes.Pairing, ReadyGoes.None], steps.Select(s => s.Goes));
         // No push on a computer: alerts says where to turn them on, in its button's place.
         Assert.Equal("Turn alerts on in the tafs app on your phone.", steps[1].InPlace);
-        Assert.Equal("So a yes never waits, on your phone or watch.", steps[1].Why);
+        Assert.Equal("So you know at once when a taf needs your yes.", steps[1].Why);
+        Assert.Equal(["Credits for your tafs' AI each month.", "So you know at once when a taf needs your yes.",
+            "Your helpdesk, shop, mail or CRM: where the work is.", "In your own words, or pick a ready-made one.",
+            "What the taf does alone, asks first, and never does.", null, null, null], steps.Select(s => s.Why));
+        // The titles and buttons the word book had already are its own, in every language.
+        var de = WordBook.Load(SharedFiles.Strings, "de");
+        var plan = ReadyList.Line(de, File("tafs-ready.json").Steps[0]);
+        Assert.Equal(de.Get("usage.choose_plan"), plan.Title);
+        Assert.Equal(de.Get("common.choose"), plan.Button);
     }
 
     [Fact]
