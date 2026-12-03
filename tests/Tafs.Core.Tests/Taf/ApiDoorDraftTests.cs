@@ -73,24 +73,35 @@ public class ApiDoorDraftTests
             Assert.Equal(keys!.AsArray().Select(k => (string)k!), ApiDoorDrafts.Keys[kind]);
         Assert.Equal(ApiDoorDrafts.Keys.Count, vector["keys"]!.AsObject().Count);
         Assert.Equal(vector["field_types"]!.AsArray().Select(k => (string)k!), ApiDoorDrafts.FieldTypes);
+        // The cases' values are spliced in as their raw JSON text: a lone surrogate (\ud800) can't live in a JsonNode's string, and
+        // the case is that it reaches the reader as tafs cloud would send it.
+        using var raw = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", "door-draft-keys.json")));
         var ran = 0;
-        foreach (var c in vector["cases"]!.AsArray())
+        foreach (var c in raw.RootElement.GetProperty("cases").EnumerateArray())
         {
-            var name = (string)c!["name"]!;
+            var name = c.GetProperty("name").GetString()!;
             var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract(Path.GetFileName((string)vector["contract"]!))).GetRawText())!;
-            foreach (var (pointer, value) in c["set"]!.AsObject())
-                Set(answer, pointer, value?.DeepClone());
-            var read = ApiDoorDrafts.Read(JsonDocument.Parse(answer.ToJsonString()).RootElement);
-            Assert.True((bool)c["ok"]! == read is not null, name);
+            var spliced = new List<string>();
+            foreach (var set in c.GetProperty("set").EnumerateObject())
+            {
+                Set(answer, set.Name, JsonValue.Create("@@set" + spliced.Count + "@@"));
+                spliced.Add(set.Value.GetRawText());
+            }
+            var text = answer.ToJsonString();
+            for (var i = 0; i < spliced.Count; i++) text = text.Replace("\"@@set" + i + "@@\"", spliced[i], StringComparison.Ordinal);
+            using var sent = JsonDocument.Parse(text);
+            var read = ApiDoorDrafts.Read(sent.RootElement);
+            Assert.True(c.GetProperty("ok").GetBoolean() == read is not null, name);
             if (read is not null)
             {
-                Assert.Equal((string)answer["body"]!["draft"]!["name"]!, read.Name);
-                Assert.Equal(Tafs.Core.Kiff.Jcs.Canonical(Encoding.UTF8.GetBytes(answer["body"]!.ToJsonString())), read.Body);
+                var body = sent.RootElement.GetProperty("body");
+                Assert.Equal(body.GetProperty("draft").GetProperty("name").GetString(), read.Name);
+                Assert.Equal(Tafs.Core.Kiff.Jcs.Canonical(Encoding.UTF8.GetBytes(body.GetRawText())), read.Body);
             }
             ran++;
         }
-        // 28 cases at the pin: a lost one fails here.
-        Assert.True(ran >= 28, $"{ran} cases ran");
+        // 43 cases at the pin: a lost one fails here.
+        Assert.True(ran >= 43, $"{ran} cases ran");
     }
 
     /// <summary>Sets an RFC 6901 pointer; on a list, its length appends, and past it is an error.</summary>
