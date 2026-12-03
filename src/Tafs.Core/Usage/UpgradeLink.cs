@@ -85,20 +85,21 @@ public static class UpgradeLink
             var message = Lenient.Text(json, "message") is { } m && KiffHeld.Visible(m).Trim() is { Length: > 0 } shown ? shown : null;
             return new(null, message ?? NotSent(w, KiffErrors.Words(w, status)));
         }
-        return Page(Lenient.Text(json, "url")) is { } url ? new(url, null) : new(null, NotSent(w, w.Get("error.ours")));
+        return Page(Lenient.Text(json, "url"), fromWindows) is { } url ? new(url, null) : new(null, NotSent(w, w.Get("error.ours")));
     }
 
     static string NotSent(WordBook w, string why) => w.Get("billing.request.not_sent", ("why", why));
 
     /// <summary>
     /// The link when it is kiff.dev's upgrade page: https, exactly <see cref="Host"/>, its own port, no user part, the path
-    /// exactly <see cref="PagePath"/> with a query or none, either no fragment or KIFF's one-time token as the only fragment
+    /// exactly <see cref="PagePath"/>, either no query or only the keys tafs cloud's <c>/upgrade</c> takes
+    /// (<see cref="QueryAllowed"/>: <c>plan</c>, <c>pack</c>, <c>lang</c>, <c>from</c>), either no fragment or KIFF's one-time token as the only fragment
     /// (<c>#t=</c> and 16 to 512 base64url characters, nothing else: <see cref="TokenFragment"/>), and nothing a browser could
     /// read another way (a backslash, a space, a control character, a direction mark). None otherwise. The link is opened as
     /// given, never rebuilt, so the token stays in the fragment: the page swaps it by a POST, and it never reaches a server log
-    /// or a Referer.
+    /// or a Referer. <paramref name="fromWindows"/>: the Windows app's link, whose <c>from</c> can only be <c>windows</c>.
     /// </summary>
-    public static Uri? Page(string? raw)
+    public static Uri? Page(string? raw, bool fromWindows)
     {
         if (raw is null || raw.Any(c => c == '\\' || char.IsWhiteSpace(c) || char.IsControl(c) || Tafs.Core.Files.FileText.IsDirection(c))) return null;
         var hash = raw.IndexOf('#');
@@ -106,12 +107,34 @@ public static class UpgradeLink
         var fragment = hash < 0 ? null : raw[(hash + 1)..];
         if (fragment is not null && !TokenFragment.IsMatch(fragment)) return null;
         const string page = "https://" + Host + PagePath;
-        if (head != page && !head.StartsWith(page + "?", StringComparison.Ordinal)) return null;
+        if (head != page && !(head.StartsWith(page + "?", StringComparison.Ordinal) && QueryAllowed(head[(page.Length + 1)..], fromWindows))) return null;
         if (!Uri.TryCreate(raw, UriKind.Absolute, out var url)) return null;
         if (url.Scheme != Uri.UriSchemeHttps || url.Host != Host || url.UserInfo.Length > 0 || !url.IsDefaultPort || url.AbsolutePath != PagePath) return null;
         if (url.Fragment != (fragment is null ? "" : "#" + fragment) || url.OriginalString != raw) return null;
         return url;
     }
+
+    /// <summary>
+    /// Whether <paramref name="query"/> (after the <c>?</c>) is one tafs cloud's <c>/upgrade</c> takes: one or more
+    /// <c>key=value</c> pairs joined by <c>&amp;</c>, each key one of <c>plan</c>, <c>pack</c>, <c>lang</c>, <c>from</c> and
+    /// each at most once, each value 1 to 40 of <c>A</c>–<c>Z</c>, <c>a</c>–<c>z</c>, <c>0</c>–<c>9</c>, <c>_</c>, <c>-</c>
+    /// (so <c>pt-BR</c>), and nothing else: no empty query, key or value, no <c>%</c> escape, no <c>+</c>, no other character.
+    /// From Windows, <c>from</c> is only <c>windows</c>.
+    /// </summary>
+    static bool QueryAllowed(string query, bool fromWindows)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pair in query.Split('&'))
+        {
+            var m = QueryPair.Match(pair);
+            if (!m.Success || !seen.Add(m.Groups[1].Value)) return false;
+            if (fromWindows && m.Groups[1].Value == "from" && m.Groups[2].Value != "windows") return false;
+        }
+        return seen.Count > 0;
+    }
+
+    /// <summary>One of the upgrade page's query pairs: an allowed key, <c>=</c>, and 1 to 40 of <c>[A-Za-z0-9_-]</c>.</summary>
+    static readonly System.Text.RegularExpressions.Regex QueryPair = new(@"\A(plan|pack|lang|from)=([A-Za-z0-9_-]{1,40})\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// The upgrade link's only fragment: KIFF's one-time token, <c>t=</c> and 16 to 512 base64url characters (letters, digits,

@@ -83,7 +83,11 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     `https://app.kiff.dev/upgrade#t=<token>`, the one-time token in the fragment, which the page swaps by a POST, so it
     never reaches a server log or a Referer (the contract will be `kiff-upgrade-link.json` in kiff/tafs).
     - **It opens in the browser only when it is the upgrade page:** https, exactly `app.kiff.dev`, the default port, no
-      user part, the path exactly `/upgrade` (a query allowed), either no fragment or exactly one `#t=` followed by 16 to
+      user part, the path exactly `/upgrade`, either no query or only the keys tafs cloud's `/upgrade` takes:
+      `key=value` pairs joined by `&`, each key one of `plan`, `pack`, `lang`, `from` and each at most once, each value 1
+      to 40 of `A`–`Z`, `a`–`z`, `0`–`9`, `_`, `-` (so `lang=pt-BR`), and from Windows `from` only `windows`; no empty
+      `?`, key or value, no `%` escape, no `+`, no other character (so no invisible one such as U+200B or U+FEFF). The
+      app's own plain page passes the same check. Then either no fragment or exactly one `#t=` followed by 16 to
       512 base64url characters (`A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`) and nothing else (no `&`, no other key, no second
       `#`, no `%` escape), and nothing a browser could read another way (a backslash, a space, a control character, a
       direction mark) (`UpgradeLink.Page`). It is opened exactly as given, never rebuilt or re-encoded, so the token

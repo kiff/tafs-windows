@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Tafs.Core.Kiff;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Usage;
 using Tafs.Core.Words;
@@ -66,7 +67,7 @@ public class UpgradeLinkTests
 
     [Theory]
     [InlineData("https://app.kiff.dev/upgrade")]
-    [InlineData("https://app.kiff.dev/upgrade?t=Zm9vYmFy&plan=solo_plus")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo_plus")]
     // KIFF's real shape: the one-time token in the fragment, swapped by a POST on the page.
     [InlineData("https://app.kiff.dev/upgrade#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
     [InlineData("https://app.kiff.dev/upgrade?plan=solo_plus&lang=fr&from=windows#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
@@ -141,19 +142,109 @@ public class UpgradeLinkTests
     [InlineData("")]
     public void Anything_but_the_upgrade_page_opens_nothing_and_reads_as_unreadable(string url)
     {
-        Assert.Null(UpgradeLink.Page(url));
+        Assert.Null(UpgradeLink.Page(url, fromWindows: true));
         var answer = UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url }), fromWindows: true);
         Assert.Null(answer.Url);
         Assert.Equal(Unreadable, answer.Said);
     }
 
+    [Theory]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo_plus")]
+    [InlineData("https://app.kiff.dev/upgrade?pack=credits-500")]
+    [InlineData("https://app.kiff.dev/upgrade?lang=pt-BR")]
+    [InlineData("https://app.kiff.dev/upgrade?from=windows")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo&pack=credits-500&lang=zh-Hant&from=windows")]
+    [InlineData("https://app.kiff.dev/upgrade?from=windows&lang=fr&plan=solo_max")]
+    [InlineData("https://app.kiff.dev/upgrade?lang=sr-Latn&pack=credits-1500#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    public void The_query_takes_plan_pack_lang_and_from(string url)
+    {
+        Assert.Equal(url, UpgradeLink.Page(url, fromWindows: true)!.OriginalString);
+        Assert.Equal(url, UpgradeLink.Page(url, fromWindows: false)!.OriginalString);
+        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade?plan=" + new string('x', 40), fromWindows: true));
+    }
+
+    [Theory]
+    // A key tafs cloud's /upgrade doesn't take.
+    [InlineData("https://app.kiff.dev/upgrade?u=1")]
+    [InlineData("https://app.kiff.dev/upgrade?next=x")]
+    [InlineData("https://app.kiff.dev/upgrade?return=x")]
+    [InlineData("https://app.kiff.dev/upgrade?t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade?t=Zm9vYmFy&plan=solo_plus")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo&next=x")]
+    [InlineData("https://app.kiff.dev/upgrade?Plan=solo")]
+    // A key twice.
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo&plan=solo_plus")]
+    [InlineData("https://app.kiff.dev/upgrade?lang=fr&plan=solo&lang=fr")]
+    // Empty parts.
+    [InlineData("https://app.kiff.dev/upgrade?")]
+    [InlineData("https://app.kiff.dev/upgrade?#t=Zm9vYmFyYmF6cXV4LV9fLTEyMzQ")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=")]
+    [InlineData("https://app.kiff.dev/upgrade?plan")]
+    [InlineData("https://app.kiff.dev/upgrade?=solo")]
+    [InlineData("https://app.kiff.dev/upgrade?&plan=solo")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo&")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo&&lang=fr")]
+    [InlineData("https://app.kiff.dev/upgrade??plan=solo")]
+    [InlineData("https://app.kiff.dev/upgrade?plan==solo")]
+    // Escapes, '+' and other characters.
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo%5Fplus")]
+    [InlineData("https://app.kiff.dev/upgrade?pl%61n=solo")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo+plus")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo\u200B")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=\u200Bsolo")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo\uFEFF")]
+    [InlineData("https://app.kiff.dev/upgrade?\uFEFFplan=solo")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=s\u00F6lo")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo;lang=fr")]
+    [InlineData("https://app.kiff.dev/upgrade?from=https://evil.example")]
+    [InlineData("https://app.kiff.dev/upgrade?from=a/b")]
+    [InlineData("https://app.kiff.dev/upgrade?from=a:b")]
+    [InlineData("https://app.kiff.dev/upgrade?lang=fr.x")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo.plus")]
+    [InlineData("https://app.kiff.dev/upgrade?plan=solo~")]
+    // Over 40 characters.
+    [InlineData("https://app.kiff.dev/upgrade?plan=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")]
+    public void Any_other_query_opens_nothing(string url)
+    {
+        Assert.Null(UpgradeLink.Page(url, fromWindows: true));
+        Assert.Null(UpgradeLink.Page(url, fromWindows: false));
+        Assert.Null(UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url }), fromWindows: true).Url);
+    }
+
+    [Fact]
+    public void From_windows_from_is_only_windows()
+    {
+        foreach (var from in new[] { "linux", "mac", "Windows", "windows_", "x" })
+        {
+            var url = "https://app.kiff.dev/upgrade?plan=solo&from=" + from;
+            Assert.Null(UpgradeLink.Page(url, fromWindows: true));
+            Assert.Equal(url, UpgradeLink.Page(url, fromWindows: false)!.OriginalString);
+        }
+        Assert.Null(UpgradeLink.Read(En, Plus, 200, """{"url":"https://app.kiff.dev/upgrade?from=linux"}""", fromWindows: true).Url);
+        Assert.NotNull(UpgradeLink.Read(En, Plus, 200, """{"url":"https://app.kiff.dev/upgrade?from=linux"}""", fromWindows: false).Url);
+    }
+
+    [Fact]
+    public void The_app_s_own_plain_page_passes_the_same_check()
+    {
+        var langs = ProfileWords.KiffLanguages.Cast<string?>().Append("en").Append("xx").Append(null);
+        foreach (var item in new[] { Plus, Pack, BuyItem.ForPlan("solo")!, BuyItem.ForPack("x".PadLeft(40, 'x'))! })
+        foreach (var lang in langs)
+        foreach (var fromWindows in new[] { true, false })
+        {
+            var plain = UpgradeLink.Plain(item, lang, fromWindows);
+            Assert.Equal(plain.OriginalString, UpgradeLink.Page(plain.OriginalString, fromWindows)!.OriginalString);
+            Assert.Equal(plain.AbsoluteUri, UpgradeLink.Page(plain.AbsoluteUri, fromWindows)!.AbsoluteUri);
+        }
+    }
+
     [Fact]
     public void The_token_is_16_to_512_base64url_characters()
     {
-        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 16)));
-        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('-', 256) + new string('_', 256)));
-        Assert.Null(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 15)));
-        Assert.Null(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 513)));
+        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 16), fromWindows: true));
+        Assert.NotNull(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('-', 256) + new string('_', 256), fromWindows: true));
+        Assert.Null(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 15), fromWindows: true));
+        Assert.Null(UpgradeLink.Page("https://app.kiff.dev/upgrade#t=" + new string('A', 513), fromWindows: true));
         var tooLong = "https://app.kiff.dev/upgrade#t=" + new string('A', 513);
         Assert.Null(UpgradeLink.Read(En, Plus, 200, JsonSerializer.Serialize(new { url = tooLong }), fromWindows: true).Url);
     }
@@ -208,7 +299,7 @@ public class UpgradeLinkTests
         }
         // Every plain page is one the app would open.
         foreach (var lang in new[] { "en", "ar", "zh-Hant", "pt-BR" })
-            Assert.NotNull(UpgradeLink.Page(UpgradeLink.Plain(Plus, lang, fromWindows: true).AbsoluteUri));
+            Assert.NotNull(UpgradeLink.Page(UpgradeLink.Plain(Plus, lang, fromWindows: true).AbsoluteUri, fromWindows: true));
     }
 
     [Fact]
