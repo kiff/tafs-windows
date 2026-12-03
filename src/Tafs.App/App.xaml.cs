@@ -152,6 +152,12 @@ public partial class App : Application
     public static event Action<Tafs.Core.Taf.WhatsAppSignedUp>? WhatsAppReturned;
 
     /// <summary>
+    /// Back from kiff.dev's upgrade page by its Open tafs (<c>tafs://upgrade/done</c>, exactly): what was bought is read again
+    /// from KIFF, never from the link. Raised on the window's thread.
+    /// </summary>
+    public static event Action? UpgradeReturned;
+
+    /// <summary>
     /// The window as the one tafs: Windows hands it the <c>tafs:</c> scheme (registered for this user, as Windows App SDK
     /// does for an app that isn't packaged), and every later start's activation, brought to the front. A start that was
     /// itself a return passes it on.
@@ -199,7 +205,8 @@ public partial class App : Application
         if (activation.Kind != Microsoft.Windows.AppLifecycle.ExtendedActivationKind.Protocol) return true;
         if (activation.Data is not Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs protocol) return false;
         if (protocol.Uri.Scheme == Tafs.Core.SignIn.AppSignIn.Scheme) return AppSignInFlow.Takes(protocol.Uri.OriginalString);
-        return Tafs.Core.Kiff.PlanqueSignIn.Read(protocol.Uri) is not null || Tafs.Core.Taf.WhatsAppDoor.Read(protocol.Uri) is not null;
+        return Tafs.Core.Kiff.PlanqueSignIn.Read(protocol.Uri) is not null || Tafs.Core.Taf.WhatsAppDoor.Read(protocol.Uri) is not null
+            || Tafs.Core.Usage.UpgradeLink.IsBack(protocol.Uri);
     }
 
     static void Returned(Microsoft.Windows.AppLifecycle.AppActivationArguments activation)
@@ -216,5 +223,7 @@ public partial class App : Application
             SignedInReturned?.Invoke(signedIn);
         else if (Tafs.Core.Taf.WhatsAppDoor.Read(protocol.Uri) is { } signedUp)
             WhatsAppReturned?.Invoke(signedUp);
+        else if (Tafs.Core.Usage.UpgradeLink.IsBack(protocol.Uri))
+            UpgradeReturned?.Invoke();
     }
 }

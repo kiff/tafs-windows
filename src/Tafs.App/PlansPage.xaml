@@ -1,0 +1,39 @@
+<!-- Choose a plan, the desktop's wide view (from Plan & usage, and from Get tafs ready): the plans side by side, Compare plans
+     top right, then the packs. Everything but the title row is drawn in code from KIFF's offering. -->
+<Page x:Class="Tafs.App.PlansPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:Tafs.App"
+      Background="{ThemeResource TafsBackground}">
+  <ScrollViewer>
+    <local:PageColumn Kind="List">
+    <StackPanel Padding="24,16,24,24" Spacing="16">
+      <Button x:Name="BackButton" Click="OnBack" Style="{StaticResource TafsQuietButton}" FontSize="15" Foreground="{ThemeResource TafsCoach}"
+              Padding="0" AutomationProperties.AutomationId="back" />
+      <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="Heading" FontSize="28" FontWeight="Bold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}"
+                   AutomationProperties.HeadingLevel="Level1" />
+        <Button x:Name="CompareButton" Grid.Column="1" Style="{StaticResource TafsOutlineButton}" VerticalAlignment="Center"
+                Click="OnCompare" Visibility="Collapsed" AutomationProperties.AutomationId="plans.compare" />
+      </Grid>
+      <!-- A Buy's answer when nothing opened: KIFF's words, or the app's line for why. -->
+      <TextBlock x:Name="Said" FontSize="13" TextWrapping="Wrap" Style="{StaticResource TafsNoText}" Visibility="Collapsed" />
+      <!-- The plans, side by side: one column each. -->
+      <Grid x:Name="Cards" ColumnSpacing="16" />
+      <!-- KIFF's line in place of the plans' buttons, once, and how the plan renews. -->
+      <TextBlock x:Name="NoBuy" FontSize="14" TextWrapping="Wrap" Style="{StaticResource TafsInkText}" Visibility="Collapsed" />
+      <TextBlock x:Name="Renews" FontSize="13" TextWrapping="Wrap" Style="{StaticResource TafsSoftText}" Visibility="Collapsed" />
+      <!-- Compare plans: each plan's What you get lines, one row each. -->
+      <Border x:Name="CompareTable" Style="{StaticResource TafsCard}" Visibility="Collapsed" />
+      <!-- The packs, with their title and line. -->
+      <StackPanel x:Name="Packs" Spacing="12" />
+      <!-- Nothing on sale here: KIFF's line. -->
+      <TextBlock x:Name="None" FontSize="14" TextWrapping="Wrap" Style="{StaticResource TafsSoftText}" Visibility="Collapsed" />
+    </StackPanel>
+    </local:PageColumn>
+  </ScrollViewer>
+</Page>

@@ -17,6 +17,10 @@
         <Border x:Name="OverviewArt" HorizontalAlignment="Center" Margin="0,12,0,0" />
       </StackPanel>
 
+      <!-- Get tafs ready, tafs cloud's checklist: its count and bar, each step with why and its button, the optional ones behind
+           Show, and Hide. Drawn in code; gone once every step is done, when hidden, or when its read fails. -->
+      <Border x:Name="Ready" Style="{StaticResource TafsCard}" Visibility="Collapsed" AutomationProperties.AutomationId="home.ready" />
+
       <!-- What waits for the person, above the tafs: one raised row per held call, as on the iPad. -->
       <StackPanel x:Name="NeedsYou" Spacing="8" Visibility="Collapsed">
         <TextBlock x:Name="NeedsYouLabel" Style="{StaticResource TafsEyebrow}" Foreground="{StaticResource TafsAmber}" />

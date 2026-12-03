@@ -11,9 +11,13 @@ namespace Tafs.App;
 /// plain posts (its usage, asking, withdrawing), whether this person manages billing, and <see cref="Sign"/>: Raise the limit and
 /// Decline, the device key's after Windows Hello (its act's words, then the request made from the tenant and a new
 /// <c>signed_at</c>). No <see cref="Sign"/> on a session that can't: its page says to approve on another device.
+/// KIFF's reads also give what kiff.dev sells the account (<see cref="Offering.Path"/>), for Choose a plan.
+/// <see cref="KiffSend"/> is a plain post to KIFF answered as sent (its status, 0 when it wasn't reached, and body): Choose a
+/// plan's ask for kiff.dev's upgrade link, whose refusal says KIFF's own <c>message</c>.
 /// </summary>
 public sealed record UsageCalls(Func<string, Task<CloudRead>> Cloud, Func<string, Task<CloudRead>> Kiff, Func<string, byte[], Task<CloudRead>> KiffPost,
-    Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Sign, Func<Task<bool>> ManagesBilling);
+    Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Sign, Func<Task<bool>> ManagesBilling,
+    Func<string, byte[], Task<(int Status, string Body)>> KiffSend);
 
 /// <summary>
 /// Plan &amp; usage as the session reads it, as the iPad's <c>UsageView</c> in its order: the balance with Raise the limit (its
@@ -28,11 +32,16 @@ public sealed partial class UsagePage
 
     KiffUsage? kiff;
     string? kiffWhy;
+    /// <summary>What kiff.dev sells the account, as KIFF's last read of its offering said; nothing when that read failed.</summary>
+    PlansView plans = PlansView.Nothing;
     bool managesBilling;
     bool busy;
     string? said;
 
-    /// <summary>Everything read again: tafs cloud's balance and credits, KIFF's usage and who manages billing.</summary>
+    /// <summary>
+    /// Everything read again: tafs cloud's balance and credits, KIFF's usage, what kiff.dev sells the account (KIFF's offering)
+    /// and who manages billing.
+    /// </summary>
     async Task LoadAsync()
     {
         if (Calls is not { } calls) return;
@@ -40,8 +49,9 @@ public sealed partial class UsagePage
         var current = calls.Cloud("/v1/usage/credits");
         var previous = calls.Cloud("/v1/usage/credits?period=previous");
         var usage = calls.Kiff(KiffUsage.Path);
+        var sells = OfferingAsync(calls);
         var manages = calls.ManagesBilling();
-        await Task.WhenAll(balance, current, previous, usage, manages);
+        await Task.WhenAll(balance, current, previous, usage, sells, manages);
         if (!ReferenceEquals(Calls, calls)) return;
         // A read that failed keeps what was read before, and says why in tafs cloud's words, as the iPad's balanceError and
         // creditsError; a tafs cloud without the read (404) says nothing, as before.
@@ -54,12 +64,24 @@ public sealed partial class UsagePage
         kiff = usage.Result.Answer is { } u ? KiffUsage.Read(u) : null;
         kiffWhy = kiff is null ? usage.Result.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected") : null;
         managesBilling = manages.Result;
+        // Choose a plan and its Buys only for whoever manages billing (only they can change the plan: billing.manage), as on Linux.
+        plans = PlansView.Of(sells.Result, managesBilling);
         ShowBalance(reads.Balance);
         ShowCredits();
         ShowKiff();
     }
 
     static string? Text(CloudRead r) => r.Answer?.GetRawText();
+
+    /// <summary>
+    /// What kiff.dev sells the account: KIFF's <c>GET /v1/offering?channel=web</c> as the session. Anything that goes wrong (not
+    /// reached, refused, unreadable) sells nothing, and is never said.
+    /// </summary>
+    static async Task<Offering?> OfferingAsync(UsageCalls calls)
+    {
+        try { return Offering.Of(await calls.Kiff(Offering.Path)); }
+        catch (Exception) { return null; }
+    }
 
     /// <summary>Why a read didn't come, in tafs cloud's words; none for a tafs cloud without it (404), as the iPad's.</summary>
     static string? Why(CloudRead r) => r.Status == 404 ? null : r.Why;
@@ -80,11 +102,12 @@ public sealed partial class UsagePage
             return;
         }
         if (u.BillingLine(w) is { } billing) KiffPanels.Children.Add(Card(Line(billing, 15)));
-        // Where to buy: a PC has no store, so the phone's app for Solo and credits, and kiff.dev for Team.
-        if (reads.Balance?.WhereToBuy(u.Plan) is (true, var team))
+        // Where to buy: a PC has no store, so kiff.dev for Team, and for Solo and credits Choose a plan's Get {plan} on kiff.dev where
+        // KIFF's offering has something to draw for whoever manages billing; else (a member, or nothing to draw) the phone's app.
+        if (reads.Balance?.WhereToBuy(u.Plan) is (true, var team) && (plans.Empty || team))
         {
             var buy = new StackPanel { Spacing = 8 };
-            buy.Children.Add(Line(w.Get("billing.buy_on_phone"), 14, soft: true));
+            if (plans.Empty) buy.Children.Add(Line(w.Get("billing.buy_on_phone"), 14, soft: true));
             if (team)
             {
                 var link = new HyperlinkButton { Content = w.Get("billing.team_on_web"), NavigateUri = Balance.TeamCheckout, Padding = new Thickness(0) };
@@ -92,6 +115,15 @@ public sealed partial class UsagePage
                 buy.Children.Add(link);
             }
             KiffPanels.Children.Add(Card(buy));
+        }
+        // Choose a plan, with what kiff.dev sells the account, as KIFF's offering says: only for whoever manages billing, and only
+        // when it has something to show (plans is nothing for anyone else).
+        if (!plans.Empty)
+        {
+            var choose = new Button { Content = w.Get("usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetAutomationId(choose, "usage.choose-plan");
+            choose.Click += (_, _) => PlansChosen?.Invoke();
+            KiffPanels.Children.Add(choose);
         }
         if (!managesBilling) AskPanel(w, u);
         else RequestsPanel(w, u);
@@ -159,8 +191,15 @@ public sealed partial class UsagePage
             item.Children.Add(Line(u.RequestLine(w, r), 15));
             if (r.Reason.Length > 0) item.Children.Add(Line(r.Reason, 14, soft: true));
             // A raise is approved by raising the limit, as the balance's Raise (raising answers every open request for one); a pack,
-            // while tafs cloud sells packs, is bought in the phone's app (the iPad's Approve buys it in the store); else the shared line.
+            // while tafs cloud sells packs, is bought on kiff.dev through Choose a plan where KIFF's offering has something to draw,
+            // else in the phone's app (the iPad's Approve buys it in the store); else the shared line.
             if (r.Kind == "raise" && reads.Balance?.Raise is { } offer) item.Children.Add(RaiseButton(w, offer, primary: false));
+            else if (r.Kind == "pack" && reads.Balance?.SellsPacks == true && !plans.Empty)
+            {
+                var choose = new Button { Content = w.Get("usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Left };
+                choose.Click += (_, _) => PlansChosen?.Invoke();
+                item.Children.Add(choose);
+            }
             else item.Children.Add(Line(w.Get(r.Kind == "pack" && reads.Balance?.SellsPacks == true ? "billing.buy_on_phone" : "approval.device_can_not_approve_approve"), 13, soft: true));
             var decline = new Button { Content = w.Get(busy ? "usage.requests.declining" : "usage.requests.decline"), Style = Look("TafsOutlineButton"), IsEnabled = !busy,
                 HorizontalAlignment = HorizontalAlignment.Left };
@@ -262,6 +301,9 @@ public sealed partial class UsagePage
         busy = false;
         await LoadAsync();
     }
+
+    /// <summary>Choose a plan: the window opens it beside the sidebar.</summary>
+    public static event Action? PlansChosen;
 
     /// <summary>A plain post to KIFF as the session (ask, withdraw), one at a time; then everything read again.</summary>
     async Task PostAsync(string path, byte[] body)

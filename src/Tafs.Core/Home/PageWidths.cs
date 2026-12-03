@@ -6,7 +6,7 @@ public enum PageKind { Reading, List, Gallery, Brief, Calendar }
 /// <summary>
 /// Every page's column, the same on every app: capped at its kind's width, the iPad's and the Mac's caps, and centred in the
 /// window. 720 for reading pages (Account, Devices, People, Alerts, Needs you, Connect apps, Plan &amp; usage, Block all),
-/// 980 for list pages (Overview, an app's connections), 640 for the gallery, 1100 for the Brief, 1180 for Calendar. A window
+/// 980 for list pages (Overview, an app's connections, Choose a plan), 640 for the gallery, 1100 for the Brief, 1180 for Calendar. A window
 /// narrower than the cap gives the column all of its width, so nothing changes there.
 /// </summary>
 public static class PageWidths

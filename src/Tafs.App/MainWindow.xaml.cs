@@ -343,6 +343,10 @@ public sealed partial class MainWindow : Window
         // The first Home: Ask Coach starts a new taf (the iPad's startNewTaf), How tafs works opens the three cards.
         OverviewPage.AskCoachChosen += () => OnNewTaf(this, new RoutedEventArgs());
         OverviewPage.HowItWorksChosen += () => _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme);
+        // Plan & usage's Choose a plan: the wide view of what kiff.dev sells.
+        UsagePage.PlansChosen += () => OpenBeside(typeof(PlansPage));
+        // Get tafs ready's steps, and the checklist read again as Home shows.
+        ListenForReady();
         SignInPage.SignedIn += session =>
         {
             ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
@@ -417,17 +421,19 @@ public sealed partial class MainWindow : Window
         if (homeFile is not null)
         {
             RecordPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
-            // Plan & usage from usage-balance.json, usage-credits.json and kiff-usage.json beside the Home file; with usage-admin,
-            // as someone who manages billing. Asking, raising and declining say they didn't reach.
+            // Plan & usage from usage-balance.json, usage-credits.json and kiff-usage.json beside the Home file, and what kiff.dev
+            // sells, for Choose a plan, from kiff-offering.json there (KIFF's offering; none without it); with usage-admin, as
+            // someone who manages billing. Asking, raising and declining say they didn't reach; a Buy says KIFF is down and opens nothing.
             var usageBeside = Path.GetDirectoryName(Path.GetFullPath(homeFile))!;
             CloudRead Beside(string name) => File.Exists(Path.Combine(usageBeside, name))
                 ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(usageBeside, name))) : CloudRead.Unreached(App.Words);
             UsagePage.Calls = new UsageCalls(
                 path => Task.FromResult(Beside(path.StartsWith("/v1/usage/balance", StringComparison.Ordinal) ? "usage-balance.json" : "usage-credits.json")),
-                _ => Task.FromResult(Beside("kiff-usage.json")),
+                path => Task.FromResult(Beside(path == Offering.Path ? "kiff-offering.json" : "kiff-usage.json")),
                 (_, _) => Task.FromResult(CloudRead.Unreached(App.Words)),
                 (_, _) => Task.FromResult<DeviceSent?>(new DeviceSent(DeviceSentKind.Sent)),
-                () => Task.FromResult(page == "usage-admin"));
+                () => Task.FromResult(page == "usage-admin"),
+                (_, _) => Task.FromResult((503, "")));
             // The Calendar from calendar.json beside the Home file, as tafs cloud answers it.
             CalendarPage.Read = path => Task.FromResult(ContractRead(App.Words, homeFile, path));
             if (page == "record-search") RecordPage.Typed = "42";
@@ -634,6 +640,7 @@ public sealed partial class MainWindow : Window
         _ = ReadRecordAsync(listed, reading);
         _ = ReadHeldAsync(listed, reading);
         _ = ReadBriefAsync(read, reading);
+        _ = ReadReadyAsync(reading);
         var reports = await Task.WhenAll(listed.Tafs.Select(t => TafRuns.LoadReportAsync(w, t.Id, read)));
         if (reading != sessions) return;
         overviewRows = WithUsedBy(HomeList.Rows(w, listed, TimeZoneInfo.Local, listed.Tafs.Select((t, i) => (t.Id, Report: reports[i])).ToDictionary(r => r.Id, r => r.Report)));
@@ -1186,7 +1193,12 @@ public sealed partial class MainWindow : Window
                 catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
             },
             DeviceSigner(session, () => usageFor == sessions),
-            async () => Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true);
+            async () => Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true,
+            async (path, body) =>
+            {
+                try { return await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), body, bearer, App.Words.Language); }
+                catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return (0, ""); }
+            });
         ReceiptSheet.Read = path => KiffBytesAsync(bearer, path);
         // The pictures a paired Chrome kept before a step (the iPad's ChromeShotView): planque's safe routes, signed by this PC's
         // device key, no session token; none signed out.
@@ -1277,6 +1289,7 @@ public sealed partial class MainWindow : Window
     void ForgetSession()
     {
         sessions++;
+        readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
         ConnectAppsPage.Forget();
@@ -1980,6 +1993,7 @@ public sealed partial class MainWindow : Window
                 : path.StartsWith("/v1/record/cases/", StringComparison.Ordinal) ? "record-case.json"
                 : path.StartsWith("/v1/record?", StringComparison.Ordinal) ? "record-search.json"
                 : path.StartsWith(Tafs.Core.Missions.Brief.Route, StringComparison.Ordinal) ? "brief.json"
+                : path == ReadyList.Path ? "ready.json"
                 : path.StartsWith("/v1/calendar?", StringComparison.Ordinal) ? "calendar.json"
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
@@ -2218,7 +2232,7 @@ public sealed partial class MainWindow : Window
         // Another screen chosen: Needs you's row opens the brief again.
         if (item != needsYouRow) needsYouUnderBrief = false;
         if (item == BrandItem)
-            Pages.Navigate(typeof(OverviewPage), new OverviewOpening(held, overviewRows, home?.Labels, HomeRecipesOpening(), NeedsYouRest(), FirstHomeLines()));
+            Pages.Navigate(typeof(OverviewPage), new OverviewOpening(held, overviewRows, home?.Labels, HomeRecipesOpening(), NeedsYouRest(), FirstHomeLines(), readyList));
         else if (item.Tag is Screen.NeedsYou) ShowNeedsYouOrBrief();
         // A held call opens its taf's page, where its side column answers it, as the iPad's sidebar does. One whose taf isn't on
         // Home, or a window too narrow for that column, opens Needs you, which answers it at any width.

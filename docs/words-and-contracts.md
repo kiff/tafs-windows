@@ -40,6 +40,40 @@ line fills the same values as English, each count has the forms its numbers ask 
 
 Nothing is translated here. A new key goes into the shared repository first, then the pin moves.
 
+### Choose a plan's and Get tafs ready's lines
+
+App 1.2's batch (`plans.*`, `ready.*`, kiff/tafs#2649) is in the word book at the pin, in every language, and its screens
+read it as every other screen does. A test (`PlansReadyLinesTests`) holds every key they read to every shipped language,
+a regional variant over its base, with the values English fills. The batch's `plans.buy_web` ("Buy on kiff.dev") isn't
+read: every Buy reads the word book's `billing.tier_on_web`, "Get {plan} on kiff.dev", with the plan's or pack's name, as
+the Mac's does. The keys read, with their English:
+
+| Key | English |
+| :- | :- |
+| `plans.per_thousand` | {price} per {thousand} credits ({thousand} is 1,000 in the language's own way) |
+| `plans.what_you_get` | What you get |
+| `plans.choose_price` | Choose {plan} · {price} a month |
+| `plans.compare` | Compare plans |
+| `plans.current` | Current plan |
+| `ready.title` | Get tafs ready |
+| `ready.progress` | {done} of {total} done |
+| `ready.plan_why`, `ready.alerts_why` | Credits for your tafs' AI each month. / So you know at once when a taf needs your yes. |
+| `ready.app`, `ready.app_why` | Connect your first app / Your helpdesk, shop, mail or CRM: where the work is. |
+| `ready.job`, `ready.job_why` | Tell Coach the first job / In your own words, or pick a ready-made one. |
+| `ready.card`, `ready.card_why`, `ready.review` | Sign the first Card / What the taf does alone, asks first, and never does. / Review |
+| `ready.optional` | Optional: add Chrome, your computer or your watch |
+| `ready.leaves` | The checklist leaves Home once every step is done, or when you hide it. |
+| `ready.alerts_desktop` | Turn alerts on in the tafs app on your phone. (in place of the alerts button on a computer) |
+| `ready.computer`, `ready.watch` | Add your computer / Ask something from your watch |
+
+What follows each plan's price ("a month, VAT included" or "a month") is no line of the app's: it is KIFF's offering's
+`words.per_month`, and without it the price is drawn alone.
+
+The rest are the word book's already, read as every other screen does: Choose a plan's heading and the plan step's title
+(`usage.choose_plan`), the alerts step's (`needs_you.turn_alerts`), Chrome's (`chrome.pair`), the buttons Choose, Connect,
+Start and Open (`common.choose`, `connect.apps.connect`, `coach.start`, `setup.open`), each Buy (`billing.tier_on_web`), and Show and Hide (`record.show`,
+`record.hide`).
+
 Typed accessors (a key that isn't there doesn't compile) come with the first screen that reads words:
 they are generated from the same files.
 
@@ -49,6 +83,16 @@ they are generated from the same files.
 (`Answers.cs`). A field a type requires and an answer lacks fails the decode, so a change in what
 tafs cloud answers fails the `contracts` part on the pin bump, before any screen. Fields the app
 doesn't use are ignored.
+
+KIFF's `GET /v1/offering` files (`kiff-offering-web.json`, `-web-billed-elsewhere`, `-web-no-plan`,
+`kiff-offering-none.json`) and tafs cloud's `GET /v1/ready` files (`tafs-ready.json`, `tafs-ready-some.json`) are read at
+the pin, from `shared/contracts/`, as every other contract is.
+
+The shared vector for buying from the offering (`shared/vectors/offering-buy.json`) is read at the pin too. Its kiff.dev
+cases (the answer's `store` is `web`) each start from one of those files, set and then remove JSON pointers, and say what
+Choose a plan draws: a Buy only with KIFF's `buy` and a `product`, never on the current plan, and on a plan never while
+`billed_by` names another channel than `stripe` or while buying it would change a plan (it names a `change`, `billed_by` is
+sent, or a plan is current). A case that draws or buys otherwise fails the tests; its store cases are for the phones.
 
 Covered today: the AI-data consent (200, 403, 409), Coach's first start (with and without the
 batch), the time zone of a new account, and Home's part of the recipes. Each new fixture in the
