@@ -48,6 +48,9 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
     public int Total => Counted.Count;
     public int Left => Total - Done;
 
+    /// <summary>Every counted step done; never for a list with none counted (an empty list is never complete).</summary>
+    public bool Complete => Total > 0 && Left == 0;
+
     /// <summary>Whether Home shows it: some counted step left, and not hidden here.</summary>
     public bool Shows(bool hidden) => !hidden && Left > 0;
 

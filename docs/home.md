@@ -117,8 +117,9 @@ never a local flag, so it agrees on every device.
 - **The optional ones** (`optional: true`: Chrome, the computer, the watch) are counted apart, behind "Optional: add
   Chrome, your computer or your watch" and Show. Chrome's Open (`setup.open`, as on Linux) opens the Chromes paired to
   the account, the computer's opens adding this computer with the phone; the watch has no button here.
-- **A step id the app doesn't know is skipped,** and so is one listed twice. A field that's missing or of another kind
-  reads as none.
+- **A step id the app doesn't know is skipped,** and so is one listed twice (the first listed is drawn). A field that's
+  missing or of another kind reads as none. kiff/tafs' shared vector (`vectors/ready-read.json`) holds every case of this
+  read, and the tests walk all of it ([words](words-and-contracts.md)).
 - **It leaves Home** once every counted step is done, or when the person presses Hide (kept on this PC, under
   `%LOCALAPPDATA%\tafs\ready-hidden`). A read that fails (not reached, not a 2xx, no `steps` list) hides it too, and
   isn't said.
