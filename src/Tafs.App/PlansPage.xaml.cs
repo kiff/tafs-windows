@@ -264,7 +264,8 @@ public sealed partial class PlansPage : Page
         var (status, body) = await calls.KiffSend(UpgradeLink.Path, item.Body());
         var answer = UpgradeLink.Read(App.Words, item, status, body, OperatingSystem.IsWindows());
         busy = false;
-        if (!ReferenceEquals(UsagePage.Calls, calls)) return;
+        // An answer that lands after another session began, or after Choose a plan was left, opens nothing.
+        if (!ReferenceEquals(UsagePage.Calls, calls) || !ReferenceEquals(Frame?.Content, this)) return;
         if (answer.Url is { } url) _ = Windows.System.Launcher.LaunchUriAsync(url);
         said = answer.Said;
         Show();

@@ -105,7 +105,8 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     - **Any other refusal** (`already_subscribed`, `billed_by_apple`, 401, 403, 409, 429, 5xx, …) opens nothing and says
       KIFF's `message`, in the app's language, as sent; with none, the app's line for its status (`error.signed_out`,
       `error.changed`, `error.down`, …), never KIFF's code.
-    - A second press while one is out is ignored, and an answer that lands after a sign-out is dropped.
+    - A second press while one is out is ignored, and an answer that lands after a sign-out, or after Choose a plan was
+      left, opens nothing.
     - **Open tafs on the page** opens `tafs://upgrade/done`, exactly: the `tafs` scheme, host `upgrade`, path `/done`, and
       no user, port, query or fragment (`UpgradeLink.IsBack`). It carries nothing: the window comes to the front and
       Choose a plan or Get tafs ready is read again, also when it was already in front, so the plan shown is what KIFF
