@@ -40,6 +40,42 @@ line fills the same values as English, each count has the forms its numbers ask 
 
 Nothing is translated here. A new key goes into the shared repository first, then the pin moves.
 
+### Lines ahead of the word book (`NewLines`)
+
+Choose a plan and Get tafs ready came before their lines reached the word book. Their lines are read through
+`NewLines.Get`, by the key they're asked for under in the shared repository: the word book's line when the pin has the
+key, in every language; until then, the English kept in `NewLines.English`, filled the same way. That is the one place
+the app reads English of its own, and only these keys; a test holds each English to the word book's once the pin has it.
+When the pin has them all, `NewLines` goes and its callers read the word book as every other screen does.
+
+The keys asked for:
+
+| Key | English |
+| :- | :- |
+| `plans.month_vat_included` | a month, VAT included |
+| `plans.per_thousand` | {price} per 1,000 |
+| `plans.what_you_get` | What you get |
+| `plans.current` | Current plan |
+| `plans.choose` | Choose {plan} · {price} a month |
+| `plans.buy_on_web` | Buy on kiff.dev |
+| `plans.compare` | Compare plans |
+| `ready.title` | Get tafs ready |
+| `ready.progress` | {done} of {total} done |
+| `ready.plan.title`, `.why`, `.button` | Choose a plan / Credits for your tafs' AI each month. / Choose |
+| `ready.alerts.title`, `.why`, `.button` | Turn on alerts / So a yes never waits, on your phone or watch. / Turn on |
+| `ready.app.title`, `.why`, `.button` | Connect your first app / Your helpdesk, shop, mail or CRM: where the work is. / Connect |
+| `ready.job.title`, `.why`, `.button` | Tell Coach the first job / In your own words, or pick a ready-made one. / Start |
+| `ready.card.title`, `.why`, `.button` | Sign the first Card / What the taf does alone, asks first, and never does. / Review |
+| `ready.optional` | Optional: add Chrome, your computer or your watch |
+| `ready.show` | Show |
+| `ready.leaves` | The checklist leaves Home once every step is done, or when you hide it. |
+| `ready.alerts.on_phone` | Turn alerts on in the tafs app on your phone. (desktop) |
+| `ready.hide` | Hide (desktop) |
+| `ready.chrome.title`, `ready.computer.title`, `ready.watch.title` | Add Chrome / Add your computer / Add your watch (desktop) |
+| `ready.add` | Add (desktop) |
+
+"Choose a plan" is the word book's `usage.choose_plan` already.
+
 Typed accessors (a key that isn't there doesn't compile) come with the first screen that reads words:
 they are generated from the same files.
 
