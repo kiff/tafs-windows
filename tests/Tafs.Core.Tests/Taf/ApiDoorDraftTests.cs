@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Contracts;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
@@ -57,4 +59,54 @@ public class ApiDoorDraftTests
     [Fact]
     public void A_used_draft_is_told_apart() =>
         Assert.True(ApiDoorDrafts.Used(new CloudRead(null, "This draft was used", 410, "draft_used")));
+
+    /// <summary>
+    /// The shared vector for Coach's drafted door (<c>shared/vectors/door-draft-keys.json</c>), every case: each sets JSON pointers on
+    /// the pinned draft, and the card is drawn (and Approve may sign) exactly where the case says <c>ok</c>, always from the body. The
+    /// keys and types this PC allows are the vector's.
+    /// </summary>
+    [Fact]
+    public void Every_case_of_the_door_keys_vector_is_drawn_or_refused_as_it_says()
+    {
+        var vector = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", "door-draft-keys.json")))!;
+        foreach (var (kind, keys) in vector["keys"]!.AsObject())
+            Assert.Equal(keys!.AsArray().Select(k => (string)k!), ApiDoorDrafts.Keys[kind]);
+        Assert.Equal(ApiDoorDrafts.Keys.Count, vector["keys"]!.AsObject().Count);
+        Assert.Equal(vector["field_types"]!.AsArray().Select(k => (string)k!), ApiDoorDrafts.FieldTypes);
+        var ran = 0;
+        foreach (var c in vector["cases"]!.AsArray())
+        {
+            var name = (string)c!["name"]!;
+            var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract(Path.GetFileName((string)vector["contract"]!))).GetRawText())!;
+            foreach (var (pointer, value) in c["set"]!.AsObject())
+                Set(answer, pointer, value?.DeepClone());
+            var read = ApiDoorDrafts.Read(JsonDocument.Parse(answer.ToJsonString()).RootElement);
+            Assert.True((bool)c["ok"]! == read is not null, name);
+            if (read is not null)
+            {
+                Assert.Equal((string)answer["body"]!["draft"]!["name"]!, read.Name);
+                Assert.Equal(Tafs.Core.Kiff.Jcs.Canonical(Encoding.UTF8.GetBytes(answer["body"]!.ToJsonString())), read.Body);
+            }
+            ran++;
+        }
+        // 28 cases at the pin: a lost one fails here.
+        Assert.True(ran >= 28, $"{ran} cases ran");
+    }
+
+    /// <summary>Sets an RFC 6901 pointer; on a list, its length appends, and past it is an error.</summary>
+    static void Set(JsonNode doc, string pointer, JsonNode? value)
+    {
+        var path = pointer.Split('/').Skip(1).Select(t => t.Replace("~1", "/").Replace("~0", "~")).ToArray();
+        var at = doc;
+        foreach (var t in path[..^1])
+            at = (at is JsonArray a ? a[int.Parse(t, System.Globalization.CultureInfo.InvariantCulture)] : at[t]) ?? throw new InvalidOperationException($"no {pointer}");
+        if (at is JsonArray list)
+        {
+            var i = int.Parse(path[^1], System.Globalization.CultureInfo.InvariantCulture);
+            if (i == list.Count) list.Add(value);
+            else if (i < list.Count) list[i] = value;
+            else throw new InvalidOperationException($"no {pointer}");
+        }
+        else at[path[^1]] = value;
+    }
 }
