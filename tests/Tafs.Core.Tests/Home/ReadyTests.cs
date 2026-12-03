@@ -9,8 +9,8 @@ using Tafs.Core.Words;
 namespace Tafs.Core.Tests.Home;
 
 /// <summary>
-/// Get tafs ready at the top of Home, from tafs cloud's <c>GET /v1/ready</c> as its contract files have it (in <c>Home/Ahead</c>
-/// until the pin reaches them): the count over the five steps that aren't optional, unknown drawn as to do, the optional ones
+/// Get tafs ready at the top of Home, from tafs cloud's <c>GET /v1/ready</c> as its contract files have it at the pin
+/// (<c>shared/contracts/tafs-ready*.json</c>): the count over the five steps that aren't optional, unknown drawn as to do, the optional ones
 /// apart, a step id the app doesn't know skipped, and gone once every step is done, when hidden, or when the read fails.
 /// </summary>
 [Part("home")]
@@ -18,9 +18,7 @@ public class ReadyTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
 
-    static string Ahead(string name) => Path.Combine(RepoFiles.Root, "tests", "Tafs.Core.Tests", "Home", "Ahead", name);
-
-    static ReadyList File(string name) => ReadyList.Of(CloudRead.Of(ContractFile.Answer(Ahead(name))))!;
+    static ReadyList File(string name) => ReadyList.Of(CloudRead.Of(ContractFile.Answer(SharedFiles.Contract(name))))!;
 
     static ReadyList? Answer(string json) => ReadyList.Of(CloudRead.Of(JsonDocument.Parse(json).RootElement));
 
@@ -32,7 +30,7 @@ public class ReadyTests
         Assert.Equal(["plan", "alerts", "app", "job", "card"], ready.Counted.Select(s => s.Id));
         Assert.Equal(["chrome", "computer", "watch"], ready.Optionals.Select(s => s.Id));
         Assert.Equal(5, ready.Left);
-        Assert.Equal(ContractFile.Answer(Ahead("tafs-ready.json")).GetProperty("left").GetInt32(), ready.Left);
+        Assert.Equal(ContractFile.Answer(SharedFiles.Contract("tafs-ready.json")).GetProperty("left").GetInt32(), ready.Left);
         Assert.Equal("0 of 5 done", ready.Progress(En));
         Assert.Equal(0, ready.Fraction);
         Assert.True(ready.Shows(hidden: false));
@@ -44,7 +42,7 @@ public class ReadyTests
     {
         var ready = File("tafs-ready-some.json");
         Assert.Equal(2, ready.Left);
-        Assert.Equal(ContractFile.Answer(Ahead("tafs-ready-some.json")).GetProperty("left").GetInt32(), ready.Left);
+        Assert.Equal(ContractFile.Answer(SharedFiles.Contract("tafs-ready-some.json")).GetProperty("left").GetInt32(), ready.Left);
         Assert.Equal("3 of 5 done", ready.Progress(En));
         Assert.Equal(0.6, ready.Fraction, 3);
         // app's state is unknown: not done, with its button, as a step to do.
@@ -104,7 +102,7 @@ public class ReadyTests
         Assert.Equal(0, done.Left);
         Assert.False(done.Shows(hidden: false));
         Assert.False(Answer("""{"steps":[]}""")!.Shows(hidden: false));
-        var answer = ContractFile.Answer(Ahead("tafs-ready.json"));
+        var answer = ContractFile.Answer(SharedFiles.Contract("tafs-ready.json"));
         Assert.Null(ReadyList.Of(null));
         Assert.Null(ReadyList.Of(CloudRead.Unreached(En)));
         Assert.Null(ReadyList.Of(new CloudRead(answer, Status: 500)));

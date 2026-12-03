@@ -40,17 +40,13 @@ line fills the same values as English, each count has the forms its numbers ask 
 
 Nothing is translated here. A new key goes into the shared repository first, then the pin moves.
 
-### Lines ahead of the word book (`NewLines`)
+### Choose a plan's and Get tafs ready's lines
 
-Choose a plan and Get tafs ready came before their lines reached the word book. Their lines are read through
-`NewLines.Get`, by the key they're asked for under in the shared repository: the word book's line when the pin has the
-key, in every language; until then, the English kept in `NewLines.English`, filled the same way. That is the one place
-the app reads English of its own, and only these keys; a test holds each English to the word book's once the pin has it.
-When the pin has them all, `NewLines` goes and its callers read the word book as every other screen does.
-
-The keys are app 1.2's batch (kiff/tafs#2645 at 7214021; its English is copied into `tests/Tafs.Core.Tests/Strings/Ahead`, and a test
-holds each English here to it). The batch's `plans.buy_web` ("Buy on kiff.dev") is not kept or read: every Buy reads the
-word book's `billing.tier_on_web`, "Get {plan} on kiff.dev", with the plan's or pack's name, as the Mac's does:
+App 1.2's batch (`plans.*`, `ready.*`, kiff/tafs#2649) is in the word book at the pin, in every language, and its screens
+read it as every other screen does. A test (`PlansReadyLinesTests`) holds every key they read to every shipped language,
+a regional variant over its base, with the values English fills. The batch's `plans.buy_web` ("Buy on kiff.dev") isn't
+read: every Buy reads the word book's `billing.tier_on_web`, "Get {plan} on kiff.dev", with the plan's or pack's name, as
+the Mac's does. The keys read, with their English:
 
 | Key | English |
 | :- | :- |
@@ -88,11 +84,9 @@ they are generated from the same files.
 tafs cloud answers fails the `contracts` part on the pin bump, before any screen. Fields the app
 doesn't use are ignored.
 
-**Ahead of the pin:** KIFF's `GET /v1/offering` files (`kiff-offering-web.json`, `-web-billed-elsewhere`, `-web-no-plan`,
-`kiff-offering-none.json`) and tafs cloud's `GET /v1/ready` files (`tafs-ready.json`, `tafs-ready-some.json`) are
-approved in the shared repository but not merged there yet (kiff/tafs#2643 at 7b6dcc3, #2644 at ed33488). They're copied byte for byte into the test tree
-(`tests/Tafs.Core.Tests/Usage/Ahead`, `tests/Tafs.Core.Tests/Home/Ahead`, each with a README) and move to the pin once
-merged: the tests then read them from `shared/contracts/` and those folders go.
+KIFF's `GET /v1/offering` files (`kiff-offering-web.json`, `-web-billed-elsewhere`, `-web-no-plan`,
+`kiff-offering-none.json`) and tafs cloud's `GET /v1/ready` files (`tafs-ready.json`, `tafs-ready-some.json`) are read at
+the pin, from `shared/contracts/`, as every other contract is.
 
 Covered today: the AI-data consent (200, 403, 409), Coach's first start (with and without the
 batch), the time zone of a new account, and Home's part of the recipes. Each new fixture in the

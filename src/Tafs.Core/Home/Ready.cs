@@ -82,7 +82,7 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
     };
 
     /// <summary>"3 of 5 done".</summary>
-    public string Progress(WordBook w) => NewLines.Get(w, "ready.progress",
+    public string Progress(WordBook w) => w.Get("ready.progress",
         ("done", Done.ToString(Locale.Culture(w.Language))), ("total", Total.ToString(Locale.Culture(w.Language))));
 
     /// <summary>How far along, 0 to 1, for the progress bar.</summary>
@@ -99,10 +99,10 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
         var title = Title(w, step.Id);
         if (step.Optional)
             return new(step, title, null, !step.Done && goes != ReadyGoes.None ? w.Get("setup.open") : null, null, goes);
-        var why = NewLines.Get(w, $"ready.{step.Id}_why");
+        var why = w.Get($"ready.{step.Id}_why");
         if (step.Done || goes == ReadyGoes.None) return new(step, title, why, null, null, goes);
         return goes == ReadyGoes.AlertsOnPhone
-            ? new(step, title, why, null, NewLines.Get(w, "ready.alerts_desktop"), goes)
+            ? new(step, title, why, null, w.Get("ready.alerts_desktop"), goes)
             : new(step, title, why, Button(w, step.Id), null, goes);
     }
 
@@ -112,7 +112,7 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
         "plan" => w.Get("usage.choose_plan"),
         "alerts" => w.Get("needs_you.turn_alerts"),
         "chrome" => w.Get("chrome.pair"),
-        _ => NewLines.Get(w, $"ready.{id}"),
+        _ => w.Get($"ready.{id}"),
     };
 
     /// <summary>A counted step's button: Choose, Connect and Start are the word book's, Review the 1.2 batch's; any other is Open, as an optional step's.</summary>
@@ -121,7 +121,7 @@ public sealed record ReadyList(IReadOnlyList<ReadyStep> Steps)
         "plan" => w.Get("common.choose"),
         "app" => w.Get("connect.apps.connect"),
         "job" => w.Get("coach.start"),
-        "card" => NewLines.Get(w, "ready.review"),
+        "card" => w.Get("ready.review"),
         _ => w.Get("setup.open"),
     };
 }

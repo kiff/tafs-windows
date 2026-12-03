@@ -40,7 +40,7 @@ public sealed partial class PlansPage : Page
         BackButton.Content = "‹ " + w.Get("common.back");
         BackButton.Visibility = Seen(Frame.CanGoBack);
         Heading.Text = w.Get("usage.choose_plan");
-        CompareButton.Content = NewLines.Get(w, "plans.compare");
+        CompareButton.Content = w.Get("plans.compare");
         Show();
         _ = LoadAsync();
     }
@@ -114,7 +114,7 @@ public sealed partial class PlansPage : Page
                 Child = new TextBlock { Text = badge, FontSize = 12, Style = Look("TafsAmberWords") },
             });
         stack.Children.Add(title);
-        if (item.Current) stack.Children.Add(Line(NewLines.Get(w, "plans.current"), 13, bold: true, soft: true));
+        if (item.Current) stack.Children.Add(Line(w.Get("plans.current"), 13, bold: true, soft: true));
         if (item.Who is { } who) stack.Children.Add(Line(who, 14, soft: true));
         if (item.Price is { } price)
         {
@@ -128,7 +128,7 @@ public sealed partial class PlansPage : Page
         if (PlansView.PerThousand(w, item.Price) is { } per) stack.Children.Add(Line(per, 13, soft: true));
         if (item.Included.Count > 0)
         {
-            stack.Children.Add(new TextBlock { Text = NewLines.Get(w, "plans.what_you_get"), Style = Look("TafsEyebrow") });
+            stack.Children.Add(new TextBlock { Text = w.Get("plans.what_you_get"), Style = Look("TafsEyebrow") });
             foreach (var l in item.Included) stack.Children.Add(Tick(l));
         }
         if (card.Buy is { } buying)

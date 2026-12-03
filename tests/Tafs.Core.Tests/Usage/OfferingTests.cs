@@ -10,8 +10,8 @@ using Tafs.Core.Words;
 namespace Tafs.Core.Tests.Usage;
 
 /// <summary>
-/// Choose a plan, from KIFF's <c>GET /v1/offering?channel=web</c> as its contract files have it (in <c>Usage/Ahead</c> until the
-/// pin reaches them): the plans side by side, the featured one highlighted, a Buy only where KIFF says <c>buy</c>, KIFF's own
+/// Choose a plan, from KIFF's <c>GET /v1/offering?channel=web</c> as its contract files have it at the pin
+/// (<c>shared/contracts/kiff-offering-*.json</c>): the plans side by side, the featured one highlighted, a Buy only where KIFF says <c>buy</c>, KIFF's own
 /// line once in place of the plans' buttons, the packs, and every figure as KIFF gave it.
 /// </summary>
 [Part("calendar")]
@@ -19,9 +19,7 @@ public class OfferingTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
 
-    static string Ahead(string name) => Path.Combine(RepoFiles.Root, "tests", "Tafs.Core.Tests", "Usage", "Ahead", name);
-
-    static Offering File(string name) => Offering.Of(CloudRead.Of(ContractFile.Answer(Ahead(name))))!;
+    static Offering File(string name) => Offering.Of(CloudRead.Of(ContractFile.Answer(SharedFiles.Contract(name))))!;
 
     static PlansView View(string name) => PlansView.Of(File(name), managesBilling: true);
 
@@ -134,7 +132,7 @@ public class OfferingTests
         foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
         {
             var view = View(name);
-            var perMonth = ContractFile.Answer(Ahead(name)).GetProperty("words").GetProperty("per_month").GetString();
+            var perMonth = ContractFile.Answer(SharedFiles.Contract(name)).GetProperty("words").GetProperty("per_month").GetString();
             Assert.Equal(perMonth, File(name).Words.PerMonth);
             Assert.Equal(perMonth, view.PerMonth);
             Assert.Equal(perMonth, view.PriceLine);
@@ -152,7 +150,7 @@ public class OfferingTests
     [Fact]
     public void Who_and_badge_are_drawn_as_sent_and_their_keys_and_the_country_are_not_read()
     {
-        var answer = ContractFile.Answer(Ahead("kiff-offering-web.json"));
+        var answer = ContractFile.Answer(SharedFiles.Contract("kiff-offering-web.json"));
         Assert.Equal("FR", answer.GetProperty("country").GetString());
         var items = answer.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("kind").GetString() == "plan").ToList();
         Assert.All(items, i => Assert.StartsWith("plans.who_", i.GetProperty("who_key").GetString(), StringComparison.Ordinal));
@@ -230,7 +228,7 @@ public class OfferingTests
     [Fact]
     public void A_read_that_fails_draws_nothing_and_never_says_so()
     {
-        var answer = ContractFile.Answer(Ahead("kiff-offering-web.json"));
+        var answer = ContractFile.Answer(SharedFiles.Contract("kiff-offering-web.json"));
         Assert.Null(Offering.Of(null));
         Assert.Null(Offering.Of(CloudRead.Unreached(En)));
         Assert.Null(Offering.Of(CloudRead.Refused(En, 503, answer.GetRawText())));

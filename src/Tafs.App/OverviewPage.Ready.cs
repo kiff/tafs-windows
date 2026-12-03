@@ -68,7 +68,7 @@ public sealed partial class OverviewPage
         head.ColumnDefinitions.Add(new ColumnDefinition());
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var title = new StackPanel { Spacing = 2 };
-        var heading = Text(NewLines.Get(w, "ready.title"), 17, bold: true);
+        var heading = Text(w.Get("ready.title"), 17, bold: true);
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         title.Children.Add(heading);
         title.Children.Add(Text(list.Progress(w), 13, soft: true));
@@ -90,7 +90,7 @@ public sealed partial class OverviewPage
             var more = new Grid { ColumnSpacing = 12 };
             more.ColumnDefinitions.Add(new ColumnDefinition());
             more.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            more.Children.Add(Text(NewLines.Get(w, "ready.optional"), 14, soft: true));
+            more.Children.Add(Text(w.Get("ready.optional"), 14, soft: true));
             if (!optionalShown)
             {
                 var show = new Button { Content = w.Get("record.show"), Style = Look("TafsQuietButton"), VerticalAlignment = VerticalAlignment.Center };
@@ -106,7 +106,7 @@ public sealed partial class OverviewPage
             stack.Children.Add(more);
             if (optionalShown) foreach (var step in list.Optionals) stack.Children.Add(Step(ReadyList.Line(w, step)));
         }
-        stack.Children.Add(Text(NewLines.Get(w, "ready.leaves"), 12, soft: true));
+        stack.Children.Add(Text(w.Get("ready.leaves"), 12, soft: true));
         Ready.Child = stack;
         Ready.Visibility = Visibility.Visible;
     }

@@ -122,8 +122,7 @@ never a local flag, so it agrees on every device.
 - **It leaves Home** once every counted step is done, or when the person presses Hide (kept on this PC, under
   `%LOCALAPPDATA%\tafs\ready-hidden`). A read that fails (not reached, not a 2xx, no `steps` list) hides it too, and
   isn't said.
-- **Its lines** are the app's own: the 1.2 batch's `ready.*` (in `NewLines` until the pin has them), and the word book's
-  where it had the line already: the plan's and alerts' titles (`usage.choose_plan`, `needs_you.turn_alerts`), Chrome's
+- **Its lines** are the word book's, in every language: the 1.2 batch's `ready.*`, and the lines it had already: the plan's and alerts' titles (`usage.choose_plan`, `needs_you.turn_alerts`), Chrome's
   (`chrome.pair`), Choose, Connect and Start (`common.choose`, `connect.apps.connect`, `coach.start`), Open
   (`setup.open`), Show and Hide (`record.show`, `record.hide`) ([words](words-and-contracts.md)).
 - `--home` reads `ready.json` beside the Home file; without it, no checklist.

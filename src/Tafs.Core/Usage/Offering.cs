@@ -174,7 +174,7 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
     /// </summary>
     public static string? PerThousand(WordBook w, OfferPrice? price) =>
         price?.PerThousand is { } p
-            ? NewLines.Get(w, "plans.per_thousand", ("price", p), ("thousand", 1000.ToString("N0", Locale.Culture(w.Language))))
+            ? w.Get("plans.per_thousand", ("price", p), ("thousand", 1000.ToString("N0", Locale.Culture(w.Language))))
             : null;
 
     /// <summary>
@@ -186,6 +186,6 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
 
     /// <summary>A plan's Buy, by name: "Choose Solo Plus · €49 a month" (its button reads Get Solo Plus on kiff.dev).</summary>
     public static string BuyName(WordBook w, OfferItem item) => item.Price is { } price
-        ? NewLines.Get(w, "plans.choose_price", ("plan", item.Name), ("price", price.Text))
+        ? w.Get("plans.choose_price", ("plan", item.Name), ("price", price.Text))
         : item.Name;
 }

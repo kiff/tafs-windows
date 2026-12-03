@@ -108,7 +108,7 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
       the window isn't raised for it.
     - **Back at the front** (the window activated again), Choose a plan reads the offering again, and Home reads Get tafs
       ready again (`GET /v1/ready`), so the plan bought on the page shows as the account's.
-  - **Its fixed labels** are the app's own lines (`plans.*` in `NewLines`, [words](words-and-contracts.md)); every other
+  - **Its fixed labels** are the word book's `plans.*`, in every language ([words](words-and-contracts.md)); every other
     line is KIFF's. `who` and `badge` are drawn as sent; their keys (`who_key`, `badge_key`: `plans.who_*`,
     `plans.badge_*`) are ids for tests, and `country` is for display and isn't read.
 - KIFF's read failing is said once, in red. A change goes one at a time, then everything is read again.
