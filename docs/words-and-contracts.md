@@ -94,6 +94,12 @@ Choose a plan draws: a Buy only with KIFF's `buy` and a `product`, never on the 
 `billed_by` names another channel than `stripe` or while buying it would change a plan (it names a `change`, `billed_by` is
 sent, or a plan is current). A case that draws or buys otherwise fails the tests; its store cases are for the phones.
 
+The shared vector for reading Get tafs ready (`shared/vectors/ready-read.json`) is read at the pin as well, every case: each
+starts from a `tafs-ready*.json` answer, sets then removes JSON pointers, and says what Home draws: the steps (a known id
+only, each id once, the first listed; `done` only for the state `done`), the count over the steps that aren't optional,
+whether every counted step is done (never with none counted), and whether the checklist shows. The app's known ids are the
+vector's. A case that reads otherwise fails the tests (`ReadyTests`).
+
 Covered today: the AI-data consent (200, 403, 409), Coach's first start (with and without the
 batch), the time zone of a new account, and Home's part of the recipes. Each new fixture in the
 shared repository gets its type and a test here when a screen needs it.

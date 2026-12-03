@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Contracts;
 using Tafs.Core.Home;
 using Tafs.Core.Taf;
@@ -109,5 +110,78 @@ public class ReadyTests
         Assert.Null(ReadyList.Of(new CloudRead(null, Status: 200)));
         Assert.Null(Answer("""{"left":5}"""));
         Assert.Null(Answer("[]"));
+    }
+
+    /// <summary>
+    /// The shared vector for reading Get tafs ready (<c>shared/vectors/ready-read.json</c>), every case: each starts from its
+    /// contract's answer, sets then removes JSON pointers, and the list drawn is the case's steps (none where it says null), with its
+    /// done, total, complete and shows. The app's known ids are the vector's.
+    /// </summary>
+    [Fact]
+    public void Every_case_of_the_ready_vector_reads_as_it_says()
+    {
+        var vector = JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", "ready-read.json")))!;
+        Assert.Equal(vector["known"]!.AsArray().Select(k => (string)k!), ReadyList.Known);
+        var ran = 0;
+        foreach (var c in vector["cases"]!.AsArray())
+        {
+            var name = (string)c!["name"]!;
+            var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract(Path.GetFileName((string)c["contract"]!))).GetRawText())!;
+            foreach (var (pointer, value) in c["set"]?.AsObject() ?? new JsonObject())
+                Set(answer, pointer, value?.DeepClone());
+            foreach (var pointer in c["remove"]?.AsArray() ?? [])
+                Remove(answer, (string)pointer!);
+            var ready = Answer(answer.ToJsonString());
+            var expect = c["expect"]!;
+            if (expect["steps"] is null)
+                Assert.True(ready is null, name);
+            else
+            {
+                Assert.True(ready is not null, name);
+                var steps = expect["steps"]!.AsArray().Select(s => new ReadyStep((string)s!["id"]!, (bool)s["done"]!, (bool)s["optional"]!));
+                Assert.True(steps.SequenceEqual(ready!.Steps), $"{name}: {string.Join(", ", ready.Steps)}");
+            }
+            Assert.True((int)expect["done"]! == (ready?.Done ?? 0), name);
+            Assert.True((int)expect["total"]! == (ready?.Total ?? 0), name);
+            Assert.True((bool)expect["complete"]! == (ready?.Complete ?? false), name);
+            Assert.True((bool)expect["shows"]! == (ready?.Shows(hidden: false) ?? false), name);
+            ran++;
+        }
+        // Eleven cases at the pin: a lost one fails here.
+        Assert.True(ran >= 11, $"{ran} cases ran");
+    }
+
+    /// <summary>An RFC 6901 pointer's tokens.</summary>
+    static string[] Tokens(string pointer) => pointer.Split('/').Skip(1).Select(t => t.Replace("~1", "/").Replace("~0", "~")).ToArray();
+
+    static JsonNode Parent(JsonNode doc, string[] path)
+    {
+        var at = doc;
+        foreach (var t in path[..^1])
+            at = (at is JsonArray a ? a[int.Parse(t, System.Globalization.CultureInfo.InvariantCulture)] : at[t]) ?? throw new InvalidOperationException($"no /{string.Join('/', path)}");
+        return at;
+    }
+
+    /// <summary>Sets a pointer; on a list, its length appends, as the reference walk does, and past it is an error.</summary>
+    static void Set(JsonNode doc, string pointer, JsonNode? value)
+    {
+        var path = Tokens(pointer);
+        var p = Parent(doc, path);
+        if (p is JsonArray a)
+        {
+            var i = int.Parse(path[^1], System.Globalization.CultureInfo.InvariantCulture);
+            if (i == a.Count) a.Add(value);
+            else if (i < a.Count) a[i] = value;
+            else throw new InvalidOperationException($"no {pointer}");
+        }
+        else p[path[^1]] = value;
+    }
+
+    static void Remove(JsonNode doc, string pointer)
+    {
+        var path = Tokens(pointer);
+        var p = Parent(doc, path);
+        if (p is JsonArray a) a.RemoveAt(int.Parse(path[^1], System.Globalization.CultureInfo.InvariantCulture));
+        else Assert.True(p.AsObject().Remove(path[^1]), $"no {pointer}");
     }
 }
