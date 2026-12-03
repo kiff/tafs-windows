@@ -87,9 +87,10 @@ tafs cloud answers fails the `contracts` part on the pin bump, before any screen
 doesn't use are ignored.
 
 **Ahead of the pin:** KIFF's `GET /v1/offering` files (`kiff-offering-web.json`, `-web-billed-elsewhere`, `-web-no-plan`,
-`kiff-offering-none.json`) are approved in the shared repository but not merged there yet. They're copied byte for byte
-into the test tree (`tests/Tafs.Core.Tests/Usage/Ahead`, with a README) and move to the pin once merged: the tests then
-read them from `shared/contracts/` and that folder goes.
+`kiff-offering-none.json`) and tafs cloud's `GET /v1/ready` files (`tafs-ready.json`, `tafs-ready-some.json`) are
+approved in the shared repository but not merged there yet. They're copied byte for byte into the test tree
+(`tests/Tafs.Core.Tests/Usage/Ahead`, `tests/Tafs.Core.Tests/Home/Ahead`, each with a README) and move to the pin once
+merged: the tests then read them from `shared/contracts/` and those folders go.
 
 Covered today: the AI-data consent (200, 403, 409), Coach's first start (with and without the
 batch), the time zone of a new account, and Home's part of the recipes. Each new fixture in the

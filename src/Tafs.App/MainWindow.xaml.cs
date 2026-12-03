@@ -343,6 +343,8 @@ public sealed partial class MainWindow : Window
         OverviewPage.HowItWorksChosen += () => _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme);
         // Plan & usage's Choose a plan: the wide view of what kiff.dev sells.
         UsagePage.PlansChosen += () => OpenBeside(typeof(PlansPage));
+        // Get tafs ready's steps, and the checklist read again as Home shows.
+        ListenForReady();
         SignInPage.SignedIn += session =>
         {
             ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
@@ -634,6 +636,7 @@ public sealed partial class MainWindow : Window
         _ = ReadRecordAsync(listed, reading);
         _ = ReadHeldAsync(listed, reading);
         _ = ReadBriefAsync(read, reading);
+        _ = ReadReadyAsync(reading);
         var reports = await Task.WhenAll(listed.Tafs.Select(t => TafRuns.LoadReportAsync(w, t.Id, read)));
         if (reading != sessions) return;
         overviewRows = WithUsedBy(HomeList.Rows(w, listed, TimeZoneInfo.Local, listed.Tafs.Select((t, i) => (t.Id, Report: reports[i])).ToDictionary(r => r.Id, r => r.Report)));
@@ -1282,6 +1285,7 @@ public sealed partial class MainWindow : Window
     void ForgetSession()
     {
         sessions++;
+        readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
         ConnectAppsPage.Forget();
@@ -1983,6 +1987,7 @@ public sealed partial class MainWindow : Window
                 : path.StartsWith("/v1/record/cases/", StringComparison.Ordinal) ? "record-case.json"
                 : path.StartsWith("/v1/record?", StringComparison.Ordinal) ? "record-search.json"
                 : path.StartsWith(Tafs.Core.Missions.Brief.Route, StringComparison.Ordinal) ? "brief.json"
+                : path == ReadyList.Path ? "ready.json"
                 : path.StartsWith("/v1/calendar?", StringComparison.Ordinal) ? "calendar.json"
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
@@ -2221,7 +2226,7 @@ public sealed partial class MainWindow : Window
         // Another screen chosen: Needs you's row opens the brief again.
         if (item != needsYouRow) needsYouUnderBrief = false;
         if (item == BrandItem)
-            Pages.Navigate(typeof(OverviewPage), new OverviewOpening(held, overviewRows, home?.Labels, HomeRecipesOpening(), NeedsYouRest(), FirstHomeLines()));
+            Pages.Navigate(typeof(OverviewPage), new OverviewOpening(held, overviewRows, home?.Labels, HomeRecipesOpening(), NeedsYouRest(), FirstHomeLines(), readyList));
         else if (item.Tag is Screen.NeedsYou) ShowNeedsYouOrBrief();
         // A held call opens its taf's page, where its side column answers it, as the iPad's sidebar does. One whose taf isn't on
         // Home, or a window too narrow for that column, opens Needs you, which answers it at any width.

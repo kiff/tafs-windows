@@ -95,6 +95,35 @@ page, and Narrator reads it as one:
 Refunds, Chargebacks and Access. Without it, and with no tafs from tafs cloud, it shows "No tafs yet." under the
 headings.
 
+## Get tafs ready (`ReadyList`, `OverviewPage.Ready.cs`)
+
+A checklist at the top of the Overview, above NEEDS YOU, from tafs cloud's `GET /v1/ready` read with the person's session
+as Home is: with each read of Home's list, each time the Overview shows (so a step done on a screen it opened is ticked on
+the way back), when Coach closes over it, and after Chrome's dialog closes. Each step is ticked from the server's state,
+never a local flag, so it agrees on every device.
+
+- **Its head:** "Get tafs ready", "{done} of {total} done" and a bar over the steps that aren't optional (five today), and
+  Hide.
+- **Each step,** in tafs cloud's order: done is ticked, with its title dim and no button; `todo` and `unknown` are drawn
+  alike, as to do (`unknown` counts as not done), an open circle, the title, its why-line and its button:
+  - Choose a plan / Choose: opens Choose a plan, with Buy on kiff.dev ([usage](usage.md));
+  - Turn on alerts: a computer has no push, so in the button's place it says "Turn alerts on in the tafs app on your
+    phone.";
+  - Connect your first app / Connect: Connect apps;
+  - Tell Coach the first job / Start: a new taf, as the first Home's Ask Coach (the ready-made jobs where tafs cloud lists
+    them, else Coach in a new conversation);
+  - Sign the first Card / Review: Coach, where a taf's Card is drafted and signed.
+- **The optional ones** (`optional: true`: Chrome, the computer, the watch) are counted apart, behind "Optional: add
+  Chrome, your computer or your watch" and Show. Chrome's Add opens the Chromes paired to the account, the computer's
+  opens adding this computer with the phone; the watch has no button here.
+- **A step id the app doesn't know is skipped,** and so is one listed twice. A field that's missing or of another kind
+  reads as none.
+- **It leaves Home** once every counted step is done, or when the person presses Hide (kept on this PC, under
+  `%LOCALAPPDATA%\tafs\ready-hidden`). A read that fails (not reached, not a 2xx, no `steps` list) hides it too, and
+  isn't said.
+- **Its lines** are the app's own (`ready.*` in `NewLines`, [words](words-and-contracts.md)).
+- `--home` reads `ready.json` beside the Home file; without it, no checklist.
+
 ## Labels (`LabelChips`, `HomeLabels`)
 
 Chips on the tafs list, for the person to filter it by, as kiff/tafs `docs/labels.md` and the iPad's `LabelChips`,

@@ -79,7 +79,7 @@ None: ChromeShotView, the last, is ported (the picture before a Chrome step, fro
 
 | iPad file | Lines | Why |
 | :- | -: | :- |
-| HomeView.swift | 403 | The phone's Home. A wide window uses HomeSplitView. Its first Home (lines 137–152: Ask Coach and How tafs works over an empty Home) is every desktop's, and is on Windows (`OverviewPage`, `Onboarding.FirstHomeLines`). |
+| HomeView.swift | 403 | The phone's Home. A wide window uses HomeSplitView. Its first Home (lines 137–152: Ask Coach and How tafs works over an empty Home) is every desktop's, and is on Windows (`OverviewPage`, `Onboarding.FirstHomeLines`). Get tafs ready at the top of Home, from tafs cloud's `GET /v1/ready`, is on Windows too, with Choose a plan's Buy on kiff.dev and alerts said to be turned on in the phone's app (`OverviewPage.Ready.cs`, `MainWindow.Ready.cs`, `Tafs.Core/Home/Ready.cs`, docs/home.md). |
 | TafsBar.swift | 121 | The phone's bar along the foot. A wide window has the sidebar. |
 | PairComputerView.swift | 222 | The phone's side of pairing: the camera reads a computer's code. |
 | TafDialPanel.swift | 228 | Not reachable at the pin: the iPad opens `DoorsView` only as `.only(door.id)` from Setup › Starts when, so the remote's panel never shows. Reopen it if the iPad turns it on. |

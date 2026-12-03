@@ -19,7 +19,7 @@ public sealed record HeldLine(string Title, string AnswerBy, HeldCall? Call = nu
 /// the account's labels.
 /// </summary>
 public sealed record OverviewOpening(IReadOnlyList<HeldCall> Held, IReadOnlyList<OverviewRow> Rows, HomeLabels? Labels = null,
-    GalleryOpening? Recipes = null, string? Rest = null, (string Title, string? Lead)? FirstHome = null);
+    GalleryOpening? Recipes = null, string? Rest = null, (string Title, string? Lead)? FirstHome = null, ReadyList? Ready = null);
 
 public sealed partial class OverviewPage : Page
 {
@@ -107,6 +107,8 @@ public sealed partial class OverviewPage : Page
         ShowHeld(opening?.Held ?? [], opening?.Rest);
         ShowRows(opening?.Rows ?? [], opening?.Labels);
         ShowRecipes(opening?.Rows.Count == 0 ? opening.Recipes : null);
+        ShowReady(opening?.Ready);
+        ReadyWanted?.Invoke();
     }
 
     /// <summary>
