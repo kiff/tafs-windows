@@ -409,6 +409,12 @@ public class OfferingTests
         }
     }
 
+    static JsonNode ContractAnswer(JsonArray buys, JsonNode c)
+    {
+        var from = buys.Single(b => (string)b!["name"]! == (string)c["from"]!)!;
+        return JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract(Path.GetFileName((string)from["contract"]!))).GetRawText())!;
+    }
+
     /// <summary>
     /// The shared plan cards (<c>shared/vectors/plan-cards.json</c>), for their kiff.dev cases: each starts from an offering-buy case's answer and pointers, then its own, and each card has what the case
     /// says in the button's place, KIFF's price only with its period, the plan it builds on and its lines, in KIFF's order.
@@ -418,6 +424,8 @@ public class OfferingTests
     {
         JsonNode Read(string name) => JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", name)))!;
         var buys = Read("offering-buy.json")["cases"]!.AsArray();
+        // The vector's own count of kiff.dev cases, so a case skipped by anything but its store fails.
+        var web = Read("plan-cards.json")["cases"]!.AsArray().Count(c => (string?)ContractAnswer(buys, c!)["store"] == "web");
         var ran = 0;
         foreach (var c in Read("plan-cards.json")["cases"]!.AsArray())
         {
@@ -463,7 +471,7 @@ public class OfferingTests
                 Assert.True(((bool?)c["expect"]!["none"] ?? false) == (view.None is not null), $"{name}: none");
             ran++;
         }
-        Assert.True(ran >= 12, $"{ran} kiff.dev cases ran");
+        Assert.True(web > 0 && ran == web, $"{ran} of {web} kiff.dev cases ran");
     }
 
     [Fact]
