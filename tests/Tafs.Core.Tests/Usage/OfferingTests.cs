@@ -37,7 +37,9 @@ public class OfferingTests
         // Solo is the account's plan; while kiff.dev bills it, no other plan can be bought here.
         Assert.True(view.Plans[0].Item.Current);
         Assert.All(view.Plans, p => Assert.Null(p.Buy));
-        Assert.Equal("Cancel your current plan in the billing portal. Once it ends, choose the new plan here.", view.NoBuy);
+        Assert.Equal(NoBuy.Current, view.Plans[0].Why);
+        Assert.All(view.Plans.Skip(1), p => Assert.Equal(NoBuy.CancelFirst, p.Why));
+        Assert.All(view.Plans.Skip(1), p => Assert.Equal("Cancel your current plan in the billing portal. Once it ends, choose the new plan here.", p.WhyLine));
         Assert.Equal("Renews monthly until you cancel in kiff.dev's billing portal. Unused credits don't roll over; packs never expire.", view.Renews);
         // The 5,000 pack is off sale: the contract lists the two left.
         Assert.Equal(["credits-500", "credits-1500"], view.Packs.Select(p => p.Item.Id));
@@ -86,17 +88,27 @@ public class OfferingTests
         Assert.Equal("Choose Solo Plus · €49 a month", PlansView.BuyName(En, view.Plans[1].Item));
     }
 
+    /// <summary>
+    /// The owner's single list: every card that can be bought has the same Buy (none is the highlighted one), and every other
+    /// card says why not in the Buy's place: Current plan, or KIFF's line for the plan it applies to. No card is left blank.
+    /// </summary>
     [Fact]
-    public void The_featured_plan_is_the_highlighted_one_and_only_one()
+    public void Every_card_has_the_same_buy_or_why_not_in_its_place()
     {
-        foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
-            Assert.Equal("solo_plus", Assert.Single(View(name).Plans, p => p.Featured).Item.Id);
-        var two = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","featured":true},{"id":"b","kind":"plan","name":"B","featured":true}]}"""), managesBilling: true);
-        Assert.Equal("a", Assert.Single(two.Plans, p => p.Featured).Item.Id);
-        // None marked: none highlighted, and the view opens on the first.
-        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A"}]}"""), managesBilling: true).Plans, p => p.Featured);
-        // A pack is never the highlighted card.
-        Assert.DoesNotContain(PlansView.Of(Answer("""{"items":[{"id":"p","kind":"pack","name":"P","featured":true}]}"""), managesBilling: true).Packs, p => p.Featured);
+        var current = View("kiff-offering-web.json");
+        Assert.Equal([NoBuy.Current, NoBuy.CancelFirst, NoBuy.CancelFirst], current.Plans.Select(p => p.Why));
+        Assert.All(current.Plans, p => Assert.Null(p.Buy));
+        var cancelFirst = File("kiff-offering-web.json").Words.CancelFirst;
+        Assert.NotNull(cancelFirst);
+        Assert.Equal([null, cancelFirst, cancelFirst], current.Plans.Select(p => p.WhyLine));
+        Assert.True(current.HasCurrent);
+        var none = View("kiff-offering-web-no-plan.json");
+        Assert.All(none.Plans, p => Assert.Equal(NoBuy.None, p.Why));
+        Assert.All(none.Plans, p => Assert.NotNull(p.Buy));
+        Assert.False(none.HasCurrent);
+        // A featured mark changes nothing drawn: no card is set apart.
+        var featured = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","product":"pa","buy":true,"featured":true},{"id":"b","kind":"plan","name":"B","product":"pb","buy":true}],"words":{"per_month":"a month"}}"""), managesBilling: true);
+        Assert.All(featured.Plans, p => Assert.NotNull(p.Buy));
     }
 
     [Fact]
@@ -112,7 +124,6 @@ public class OfferingTests
         Assert.Equal("3,000 credits a month for your tafs' runs", plus.Included[0]);
         Assert.Equal(new OfferPrice(4900, "EUR", "€49", "€16.33", VatIncluded: true), plus.Price);
         Assert.Equal("a month, VAT included", View("kiff-offering-web.json").PriceLine);
-        Assert.Equal("€16.33 per 1,000 credits", PlansView.PerThousand(En, plus.Price));
         Assert.Equal("Choose Solo Plus · €49 a month", PlansView.BuyName(En, plus));
         var plans = View("kiff-offering-web.json").Plans.Select(p => p.Item).ToList();
         Assert.Equal([4, 25, 100], plans.Select(p => p.BarPct!.Value));
@@ -120,16 +131,13 @@ public class OfferingTests
         Assert.Equal(["€24.98", "€16.33", "€12.42"], plans.Select(p => p.Price!.PerThousand!));
         Assert.Equal("Best value", plans[2].Badge);
         Assert.Null(plans[0].Badge);
-        // Per 1,000 only when KIFF sent it.
-        var bare = new OfferPrice(null, null, "$40", null, VatIncluded: false);
-        Assert.Null(PlansView.PerThousand(En, bare));
         // A bar out of 0 to 100 isn't drawn; it is never worked out from the credits.
         var odd = Answer("""{"items":[{"id":"a","kind":"plan","name":"A","credits":500,"bar_pct":140},{"id":"b","kind":"plan","name":"B","credits":500,"bar_pct":"4"}]}""")!;
         Assert.All(odd.Plans, p => Assert.Null(p.BarPct));
     }
 
     [Fact]
-    public void The_line_after_each_price_is_kiff_s_per_month_as_sent_and_without_it_the_price_is_alone()
+    public void The_line_after_each_price_is_kiff_s_per_month_as_sent_and_without_it_no_price_is_drawn()
     {
         foreach (var name in new[] { "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json" })
         {
@@ -142,11 +150,15 @@ public class OfferingTests
         // KIFF decides it, for the channel and the country: "a month" is drawn as sent, never with VAT added on a guess.
         var month = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"$40","vat":"included"}}],"words":{"per_month":"a month"}}"""), managesBilling: true);
         Assert.Equal("a month", month.PriceLine);
-        // When KIFF sent none, the price is drawn alone: nothing after it, VAT included or not, and no "a month" of the app's own.
-        var none = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"€49","vat":"included"}},{"id":"b","kind":"plan","name":"B","price":{"text":"$40"}}]}"""), managesBilling: true);
+        Assert.Equal("$40", month.PriceOf(month.Plans[0].Item));
+        // When KIFF sent none, no price is drawn, VAT included or not: never a price without its period. A plan on sale has no
+        // Buy then either: not priced.
+        var none = PlansView.Of(Answer("""{"items":[{"id":"a","kind":"plan","name":"A","price":{"text":"€49","vat":"included"},"buy":true,"product":"p_a"},{"id":"b","kind":"plan","name":"B","price":{"text":"$40"}}]}"""), managesBilling: true);
         Assert.Null(none.PerMonth);
         Assert.Null(none.PriceLine);
-        Assert.Equal(["€49", "$40"], none.Plans.Select(p => p.Item.Price!.Text));
+        Assert.All(none.Plans, p => Assert.Null(none.PriceOf(p.Item)));
+        Assert.Null(none.Plans[0].Buy);
+        Assert.Equal([NoBuy.NotPriced, NoBuy.NotAvailable], none.Plans.Select(p => p.Why));
     }
 
     [Fact]
@@ -167,23 +179,16 @@ public class OfferingTests
     }
 
     [Fact]
-    public void Per_thousand_writes_1_000_as_the_language_does()
-    {
-        var price = new OfferPrice(4900, "EUR", "49 €", "16,33 €", VatIncluded: true);
-        var de = WordBook.Load(SharedFiles.Strings, "de");
-        var line = PlansView.PerThousand(de, price)!;
-        Assert.Contains("16,33 €", line, StringComparison.Ordinal);
-        Assert.Contains(1000.ToString("N0", Locale.Culture("de")), line, StringComparison.Ordinal);
-        Assert.Equal("1.000", 1000.ToString("N0", Locale.Culture("de")));
-    }
-
-    [Fact]
-    public void Billed_elsewhere_says_where_once_and_keeps_the_packs()
+    public void Billed_elsewhere_says_where_on_each_card_it_applies_to_and_keeps_the_packs()
     {
         var view = View("kiff-offering-web-billed-elsewhere.json");
         Assert.Equal(3, view.Plans.Count);
         Assert.All(view.Plans, p => Assert.Null(p.Buy));
-        Assert.Equal("Your plan is billed by Google Play. Change it in the tafs app on Android.", view.NoBuy);
+        var others = view.Plans.Where(p => !p.Item.Current).ToList();
+        Assert.NotEmpty(others);
+        Assert.All(others, p => Assert.Equal(NoBuy.BilledElsewhere, p.Why));
+        Assert.All(others, p => Assert.Equal("Your plan is billed by Google Play. Change it in the tafs app on Android.", p.WhyLine));
+        // The 5,000 pack is off sale: the contract lists the two left.
         Assert.Equal(2, view.Packs.Count(p => p.Buy is not null));
         Assert.Equal("google", File("kiff-offering-web-billed-elsewhere.json").BilledBy);
     }
@@ -193,7 +198,7 @@ public class OfferingTests
     {
         var view = View("kiff-offering-web-no-plan.json");
         Assert.Equal(["""{"plan":"solo"}""", """{"plan":"solo_plus"}""", """{"plan":"solo_max"}"""], view.Plans.Select(p => Sent(p.Buy!)));
-        Assert.Null(view.NoBuy);
+        Assert.All(view.Plans, p => Assert.Equal(NoBuy.None, p.Why));
         Assert.Empty(view.Packs);
         Assert.Null(view.PacksTitle);
         Assert.NotNull(view.Renews);
@@ -207,7 +212,6 @@ public class OfferingTests
         Assert.Empty(view.Plans);
         Assert.Empty(view.Packs);
         Assert.Equal("Nothing can be bought here right now. Your plan and credits keep working.", view.None);
-        Assert.Null(view.NoBuy);
         Assert.Null(view.Renews);
         Assert.False(view.Empty);
     }
@@ -224,9 +228,8 @@ public class OfferingTests
         Assert.True(card.Item.Current);
         Assert.Null(card.Buy);
         Assert.Null(card.Item.Price);
-        Assert.Null(PlansView.PerThousand(En, card.Item.Price));
+        Assert.Equal(NoBuy.Current, card.Why);
         Assert.Equal("Nothing can be bought here right now. Your plan and credits keep working.", view.None);
-        Assert.Null(view.NoBuy);
         Assert.Empty(view.Packs);
     }
 
@@ -238,7 +241,9 @@ public class OfferingTests
             var view = PlansView.Of(Answer($$$"""{"items":[{"id":"solo","kind":"plan","name":"Solo","buy":{{{buy}}}},{"id":"credits-500","kind":"pack","name":"500","buy":{{{buy}}}}],"words":{"cancel_first":"C"}}"""), managesBilling: true);
             Assert.Null(view.Plans[0].Buy);
             Assert.Null(view.Packs[0].Buy);
-            Assert.Equal("C", view.NoBuy);
+            // KIFF doesn't sell it here: no Buy, and not its cancel-first line, which is about changing a plan.
+            Assert.Equal(NoBuy.NotAvailable, view.Plans[0].Why);
+            Assert.Null(view.Plans[0].WhyLine);
         }
         // An id that isn't KIFF's shape isn't listed, so it's never posted.
         var odd = Answer("""{"items":[{"id":"Solo Plus","kind":"plan","name":"S","buy":true},{"id":"x","kind":"bundle","name":"X","buy":true},{"kind":"plan","name":"N","buy":true},{"id":"y","kind":"plan","buy":true}]}""")!;
@@ -274,11 +279,10 @@ public class OfferingTests
             Assert.True(member.Empty);
             Assert.Empty(member.Plans);
             Assert.Empty(member.Packs);
-            Assert.Null(member.NoBuy);
             Assert.Null(member.None);
         }
         // Whoever manages billing still gets a Buy only where KIFF says buy.
-        var buys = Answer("""{"items":[{"id":"solo","kind":"plan","name":"Solo","product":"kiff_solo_monthly","buy":true},{"id":"credits-500","kind":"pack","name":"500","product":"kiff_credits_500","buy":true}]}""");
+        var buys = Answer("""{"items":[{"id":"solo","kind":"plan","name":"Solo","product":"kiff_solo_monthly","buy":true},{"id":"credits-500","kind":"pack","name":"500","product":"kiff_credits_500","buy":true}],"words":{"per_month":"a month"}}""");
         Assert.NotNull(PlansView.Of(buys, managesBilling: true).Plans[0].Buy);
         Assert.NotNull(PlansView.Of(buys, managesBilling: true).Packs[0].Buy);
         Assert.True(PlansView.Of(buys, managesBilling: false).Empty);
@@ -373,13 +377,117 @@ public class OfferingTests
         Assert.Null(o.Words.Renews);
     }
 
+    /// <summary>
+    /// What each plan adds to the one before it: the first lists all it includes; each later one, "Everything in {the one
+    /// before}, plus:" and only KIFF's lines the one before doesn't have, in its own order. No line is made up.
+    /// </summary>
     [Fact]
-    public void Compare_lists_each_included_line_once_with_the_plans_that_have_it()
+    public void Each_plan_lists_what_it_adds_to_the_one_before()
     {
-        var compare = View("kiff-offering-web.json").Compare();
-        Assert.Equal(6, compare.Count);
-        Assert.Equal("500 credits a month for your tafs' runs", compare[0].Line);
-        Assert.Equal([true, false, false], compare[0].Has);
-        Assert.Equal([true, true, true], compare.Single(c => c.Line.StartsWith("Coach", StringComparison.Ordinal)).Has);
+        var view = View("kiff-offering-web.json");
+        var (first, all) = view.Adds(0);
+        Assert.Null(first);
+        Assert.Equal(view.Plans[0].Item.Included, all);
+        var (before, adds) = view.Adds(1);
+        Assert.Equal(view.Plans[0].Item, before);
+        Assert.Equal(view.Plans[1].Item.Included.Where(l => !view.Plans[0].Item.Included.Contains(l)), adds);
+        Assert.Contains("3,000 credits a month for your tafs' runs", adds);
+        Assert.DoesNotContain(adds, l => l.StartsWith("Coach", StringComparison.Ordinal));
+        for (var i = 1; i < view.Plans.Count; i++)
+            Assert.All(view.Adds(i).Lines, l => Assert.Contains(l, view.Plans[i].Item.Included));
+        Assert.Equal("Everything in Solo, plus:", En.Get("plans.everything_in", ("plan", "Solo")));
+        // A credits line that is empty starts every line: it never makes a plan build on the one before.
+        var blank = view with { Plans = [view.Plans[0] with { Item = view.Plans[0].Item with { Line = "" } }, view.Plans[1]] };
+        Assert.Null(blank.Adds(1).Previous);
+        // With nothing missing either: a plan before with no credits line, empty or absent, gives no heading.
+        var whole = view.Plans[1] with { Item = view.Plans[1].Item with { Included = [.. view.Plans[0].Item.Included, "More"] } };
+        foreach (var line in new string?[] { "", null })
+        {
+            var noLine = view with { Plans = [view.Plans[0] with { Item = view.Plans[0].Item with { Line = line } }, whole] };
+            Assert.Null(noLine.Adds(1).Previous);
+            Assert.Equal(whole.Item.Included, noLine.Adds(1).Lines);
+        }
+    }
+
+    static JsonNode ContractAnswer(JsonArray buys, JsonNode c)
+    {
+        var from = buys.Single(b => (string)b!["name"]! == (string)c["from"]!)!;
+        return JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract(Path.GetFileName((string)from["contract"]!))).GetRawText())!;
+    }
+
+    /// <summary>
+    /// The shared plan cards (<c>shared/vectors/plan-cards.json</c>), for their kiff.dev cases: each starts from an offering-buy case's answer and pointers, then its own, and each card has what the case
+    /// says in the button's place, KIFF's price only with its period, the plan it builds on and its lines, in KIFF's order.
+    /// </summary>
+    [Fact]
+    public void Every_kiff_dev_case_of_the_plan_cards_vector_draws_each_card_as_it_says()
+    {
+        JsonNode Read(string name) => JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", name)))!;
+        var buys = Read("offering-buy.json")["cases"]!.AsArray();
+        // The vector's own count of kiff.dev cases, so a case skipped by anything but its store fails.
+        var web = Read("plan-cards.json")["cases"]!.AsArray().Count(c => (string?)ContractAnswer(buys, c!)["store"] == "web");
+        var ran = 0;
+        foreach (var c in Read("plan-cards.json")["cases"]!.AsArray())
+        {
+            var name = (string)c!["name"]!;
+            var from = buys.Single(b => (string)b!["name"]! == (string)c["from"]!)!;
+            var contract = SharedFiles.Contract(Path.GetFileName((string)from["contract"]!));
+            var answer = JsonNode.Parse(ContractFile.Answer(contract).GetRawText())!;
+            if ((string?)answer["store"] != "web") continue;
+            foreach (var step in new[] { from, c })
+            {
+                foreach (var (pointer, value) in step["set"]?.AsObject() ?? new JsonObject())
+                    Set(answer, pointer, value?.DeepClone());
+                foreach (var pointer in step["remove"]?.AsArray() ?? [])
+                    Remove(answer, (string)pointer!);
+            }
+            var view = PlansView.Of(Answer(answer.ToJsonString()), managesBilling: true);
+            var want = c["expect"]!["cards"]!.AsArray();
+            Assert.True(want.Count == view.Plans.Count, $"{name}: cards");
+            for (var i = 0; i < want.Count; i++)
+            {
+                var (card, w) = (view.Plans[i], want[i]!);
+                var id = card.Item.Id;
+                Assert.True((string)w["id"]! == id, $"{name}: order");
+                var slot = card.Why switch
+                {
+                    NoBuy.None when card.Buy is not null => "choose",
+                    NoBuy.Current => "current",
+                    NoBuy.BilledElsewhere => "billed_elsewhere",
+                    NoBuy.CancelFirst => "cancel_first",
+                    NoBuy.NotPriced => "not_priced",
+                    NoBuy.NotAvailable => "not_available",
+                    _ => "blank",
+                };
+                Assert.True((string)w["slot"]! == slot, $"{name}: {id} is {slot}, not {w["slot"]}");
+                if (slot is "billed_elsewhere" or "cancel_first")
+                    Assert.True((string?)answer["words"]![slot] == card.WhyLine, $"{name}: {id}'s line");
+                Assert.True((string?)w["price"] == view.PriceOf(card.Item), $"{name}: {id}'s price");
+                var (before, lines) = view.Adds(i);
+                Assert.True((string?)w["everything_in"] == before?.Id, $"{name}: {id} builds on");
+                Assert.True(w["lines"]!.AsArray().Select(l => (string)l!).SequenceEqual(lines), $"{name}: {id}'s lines");
+            }
+            if (want.Count == 0)
+                Assert.True(((bool?)c["expect"]!["none"] ?? false) == (view.None is not null), $"{name}: none");
+            ran++;
+        }
+        Assert.True(web > 0 && ran == web, $"{ran} of {web} kiff.dev cases ran");
+    }
+
+    [Fact]
+    public void A_plan_that_drops_more_than_the_credits_line_of_the_one_before_lists_all_it_includes_with_no_heading()
+    {
+        var view = View("kiff-offering-web.json");
+        var (a, b) = (view.Plans[0], view.Plans[1]);
+        var lacking = b with { Item = b.Item with { Included = b.Item.Included.Where(l => l != a.Item.Included.Last()).ToList() } };
+        var odd = view with { Plans = [a, lacking] };
+        if (a.Item.Included.Count(l => !lacking.Item.Included.Contains(l)) > 1 || !a.Item.Included.Last().StartsWith(a.Item.Line!))
+        {
+            var (before, lines) = odd.Adds(1);
+            Assert.Null(before);
+            Assert.Equal(lacking.Item.Included, lines);
+        }
+        var none = view with { Plans = [a with { Item = a.Item with { Included = [] } }, b] };
+        Assert.Equal((null, b.Item.Included), (none.Adds(1).Previous, none.Adds(1).Lines));
     }
 }
