@@ -287,16 +287,16 @@ public sealed partial class BuyingPage : Page
         var kind = Kinds[Math.Max(0, documents.SelectedIndex)];
         var place = kind switch
         {
-            "drive" => new DocumentsPlace(kind, Grant(), documentsFolder.Text),
-            "accounting" => new DocumentsPlace(kind, Grant()),
+            "drive" => new DocumentsPlace(kind, Grant(kind), documentsFolder.Text),
+            "accounting" => new DocumentsPlace(kind, Grant(kind)),
             "taf" => new DocumentsPlace(kind, Taf: (documentsTaf.SelectedItem as ComboBoxItem)?.Tag as string ?? ""),
             _ => new DocumentsPlace(kind),
         };
         return new BuyingProfile(buyerName.Text, buyerEmail.Text.Trim(), Optional(buyerPhone.Text.Replace(" ", "")), to, invoice, place);
     }
 
-    string Grant() =>
-        places!.GrantToSend((documentsConnection.SelectedItem as ComboBoxItem)?.Tag as string, kept?.Profile?.DocumentsTo.Connection);
+    string Grant(string kind) =>
+        places!.GrantToSend(kind, (documentsConnection.SelectedItem as ComboBoxItem)?.Tag as string, kept?.Profile?.DocumentsTo);
 
     IEnumerable<string> Typed() =>
         new[] { buyerName.Text, buyerEmail.Text, buyerPhone.Text, invoiceName.Text, invoiceVat.Text, documentsFolder.Text }

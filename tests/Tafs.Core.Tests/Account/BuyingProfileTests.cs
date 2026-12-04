@@ -127,11 +127,20 @@ public class BuyingProfileTests
         var unread = new BuyingPlaces(true, [("a", "A")], null);
         var read = new BuyingPlaces(true, [("a", "A")], [("g_new", "Drive", "a")]);
         var none = new BuyingPlaces(true, [("a", "A")], []);
-        Assert.Equal("g_kept", unread.GrantToSend(null, "g_kept"));
-        Assert.Equal("g_kept", unread.GrantToSend("", "g_kept"));
-        Assert.Equal("", unread.GrantToSend(null, null));
-        Assert.Equal("g_new", read.GrantToSend("g_new", "g_kept"));
-        Assert.Equal("", read.GrantToSend(null, "g_kept"));
-        Assert.Equal("", none.GrantToSend(null, "g_kept"));
+        var drive = new DocumentsPlace("drive", "g_kept", "Invoices");
+        var books = new DocumentsPlace("accounting", "g_books");
+        // The same kind, the list unread: the kept grant.
+        Assert.Equal("g_kept", unread.GrantToSend("drive", null, drive));
+        Assert.Equal("g_kept", unread.GrantToSend("drive", "", drive));
+        Assert.Equal("g_books", unread.GrantToSend("accounting", null, books));
+        // Another kind: none, never the accounting app's grant as a drive's.
+        Assert.Equal("", unread.GrantToSend("drive", null, books));
+        Assert.Equal("", unread.GrantToSend("accounting", null, drive));
+        Assert.Equal("", unread.GrantToSend("drive", null, new DocumentsPlace("files")));
+        Assert.Equal("", unread.GrantToSend("drive", null, null));
+        // The list read: only what's chosen from it.
+        Assert.Equal("g_new", read.GrantToSend("drive", "g_new", drive));
+        Assert.Equal("", read.GrantToSend("drive", null, drive));
+        Assert.Equal("", none.GrantToSend("drive", null, drive));
     }
 }

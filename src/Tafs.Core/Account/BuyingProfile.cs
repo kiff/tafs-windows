@@ -297,12 +297,15 @@ public sealed record BuyingPlaces(bool Company, IReadOnlyList<(string Id, string
     }
 
     /// <summary>
-    /// The grant a drive or an accounting place sends: the one chosen from the list; with the list unread (tafs cloud couldn't
-    /// read the connections), the kept one, so a change elsewhere in the form still saves rather than sending none. A list
-    /// that was read is the whole choice: a kept grant no longer on it isn't sent.
+    /// The grant a <paramref name="kind"/> place (drive or accounting) sends: the one chosen from the list; with the list
+    /// unread (tafs cloud couldn't read the connections), the kept place's, but only for the kind it was kept as, so a change
+    /// elsewhere in the form still saves rather than sending none, and an accounting app's grant never goes as a drive's. A
+    /// list that was read is the whole choice: a kept grant no longer on it isn't sent.
     /// </summary>
-    public string GrantToSend(string? chosen, string? kept) =>
-        chosen is { Length: > 0 } ? chosen : Connections is null ? kept ?? "" : "";
+    public string GrantToSend(string kind, string? chosen, DocumentsPlace? kept) =>
+        chosen is { Length: > 0 } ? chosen
+        : Connections is null && kept is { } k && k.Kind == kind ? k.Connection ?? ""
+        : "";
 
     /// <summary>The ids the PUT takes for <c>documents_to: {kind: "taf"}</c>, for the form's own check.</summary>
     public IReadOnlySet<string> TafIds => Tafs.Select(t => t.Id).ToHashSet();
