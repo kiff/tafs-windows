@@ -139,7 +139,7 @@ public sealed partial class BuyingPage : Page
         Form.Children.Add(Section(w.Get("buying.buyer_title"), null, buyerName, buyerEmail, buyerPhone));
 
         deliverTo.Clear();
-        IEnumerable<BuyingAddress?> start = p?.DeliverTo is { Count: > 0 } to ? to : new BuyingAddress?[] { null };
+        IEnumerable<BuyingAddress?> start = p?.DeliverTo is { Count: > 0 } to ? System.Linq.Enumerable.Cast<BuyingAddress?>(to) : new BuyingAddress?[] { null };
         foreach (var a in start) deliverTo.Add(new AddressFields(a));
         addAddress.Content = w.Get("buying.add_address");
         addAddress.Style = Look("TafsOutlineButton");
