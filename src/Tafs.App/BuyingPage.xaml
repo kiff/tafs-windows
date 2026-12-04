@@ -1,0 +1,23 @@
+<!-- Settings → Buying (docs/buying.md): who a taf's orders are in the name of, where they're delivered, what invoices say and
+     where the shop's documents go. Only for whoever manages billing. The form is drawn in code from tafs cloud's profile. -->
+<Page x:Class="Tafs.App.BuyingPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:Tafs.App"
+      Background="{ThemeResource TafsBackground}">
+  <ScrollViewer>
+    <local:PageColumn Kind="List">
+    <StackPanel Padding="24,16,24,24" Spacing="16">
+      <Button x:Name="BackButton" Click="OnBack" Style="{StaticResource TafsQuietButton}" FontSize="15" Foreground="{ThemeResource TafsCoach}"
+              Padding="0" AutomationProperties.AutomationId="back" />
+      <TextBlock x:Name="Heading" FontSize="28" FontWeight="Bold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}"
+                 AutomationProperties.HeadingLevel="Level1" />
+      <TextBlock x:Name="Intro" FontSize="14" TextWrapping="Wrap" Style="{StaticResource TafsSoftText}" />
+      <TextBlock x:Name="Who" FontSize="13" TextWrapping="Wrap" Style="{StaticResource TafsSoftText}" />
+      <!-- Why the profile wasn't kept, or that it was. -->
+      <TextBlock x:Name="Said" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+      <StackPanel x:Name="Form" Spacing="24" />
+    </StackPanel>
+    </local:PageColumn>
+  </ScrollViewer>
+</Page>

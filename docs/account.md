@@ -34,7 +34,7 @@ The sections, in the iPad's order:
   - **In the sidebar,** under Account: the person's email, else the account's name, once read. Narrator reads both.
   - **View only**, with Add this Windows PC, shows exactly when the kept session's `approval_mode` says view ([the session](session.md)).
 - **People & apps,** for a KIFF account: People & groups, Devices, and Connect apps, which opens the sidebar's screen.
-- **Plan:** Plan & usage, which opens its screen.
+- **Plan:** Plan & usage, which opens its screen, and Buying, which opens Settings → Buying (below).
 - **Coach,** once tafs cloud's setting is read (`Suggestions`, `GET /v1/me/suggestions`): Show suggestions, a switch with
   tafs cloud's words for what it does now. Only someone who manages the account's tafs (`cards.manage`) can change it
   (`PUT {show}`); refused, why shows in red.
@@ -86,6 +86,32 @@ The sections, in the iPad's order:
     session started that lands afterwards is dropped. The window then opens sign-in. If Windows refuses to forget the session, it
     says "Sign out didn't go through" with Windows' error code only, and stays here to try again.
   - signed out: Sign in with KIFF.
+
+## Buying (`BuyingProfile`, `BuyingPlaces`, `BuyingPage`)
+
+The account's buying profile, as tafs cloud keeps it (`GET` and `PUT /v1/me/buying`, kiff/tafs `docs/buying.md`). It's
+what a buying taf's Card is drafted from, and it gives no taf anything on its own.
+
+- **Who orders are for:** the buyer's name, the email shops write to, and a phone.
+- **Deliver to:** 1 to 5 addresses, each removable, with Add an address.
+- **Invoices:** the name, the address (or the same as the first delivery address) and a VAT number, with the help line
+  for a company or for a person.
+- **Where the shop's documents go:** Files, a drive (a connected app and a folder), an accounting app, or another taf.
+  - The taf and the connected app are chosen from tafs cloud's list (`GET /v1/me/buying/places`, kiff/tafs
+    `contracts/buying-places.json`), by id and by grant, never typed. Whether the account is a company comes from that
+    list too.
+  - The profile and the list are read together: a form drawn without both could name a place the `PUT` refuses.
+  - An empty list says so under its choice (`buying.documents_no_taf`, `buying.documents_no_connection`). A list tafs
+    cloud couldn't read says `buying.unavailable`, never "none".
+  - A name is drawn without the code points that don't show (`BuyingProfile.Hidden`).
+
+**Who.** Only whoever manages billing (`billing.manage`) gets the form. Anyone else, and a 403 from tafs cloud, reads
+why (`buying.error.forbidden`).
+
+**Saving.** Save checks the whole profile first, as tafs cloud does: every case of kiff/tafs
+`vectors/buying-profile.json` is walked by the tests. A refusal shows in the app's words (`buying.error.<code>`). The
+`PUT` carries the version the form was read at. A change drafted on an older version is refused (409 `stale`): the form
+is read again as it now stands, and says so (`buying.error.stale`). It never sends the older draft over the newer one.
 
 ## Alerts (`AlertPrefs`, `AlertsScreen`, `AlertsPage`)
 
