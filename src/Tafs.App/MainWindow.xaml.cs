@@ -1222,16 +1222,12 @@ public sealed partial class MainWindow : Window
         RecordPage.Read = path => CloudReadAsync(bearer, path);
         // The Calendar's work to come, as the session; a taf's work opens the taf when it's on Home.
         CalendarPage.Read = path => CloudReadAsync(bearer, path);
-        // Settings → Buying, as the session: tafs cloud's profile, and from KIFF whether this person manages billing and
-        // whether the account is a company's. Only billing.manage reads or changes it, which tafs cloud checks again.
+        // Settings → Buying, as the session: tafs cloud's profile and what it may name (its places, with whether the account is
+        // a company's), and from KIFF whether this person manages billing, which tafs cloud checks again.
         BuyingPage.Read = path => CloudReadAsync(bearer, path);
         BuyingPage.Put = (path, body) => CloudChangeAsync(bearer, HttpMethod.Put, path, body);
-        BuyingPage.Who = async () =>
-        {
-            var me = (await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer;
-            return (Tafs.Core.Coach.CoachAccess.Capabilities(me)?.Contains("billing.manage") == true, BuyingProfile.IsCompany(me));
-        };
-        BuyingPage.Tafs = () => home?.Tafs.Select(t => (t.Id, t.Name)).ToList();
+        BuyingPage.ManagesBilling = async () =>
+            Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true;
         // Export receipts: tafs cloud's answer as it came, so KIFF's receipts are exactly as issued.
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.

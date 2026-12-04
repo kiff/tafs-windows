@@ -89,4 +89,31 @@ public class BuyingProfileTests
             .Where(p => p.TryGetProperty("code", out _)).Select(p => p.GetProperty("code").GetString()!).Distinct();
         foreach (var code in codes.Append("hidden")) Assert.True(w.Has("buying.error." + code), code);
     }
+
+    [Fact]
+    public void The_places_contract_reads_whole_and_a_name_draws_without_hidden_code_points()
+    {
+        var places = BuyingPlaces.Of(global::Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract("buying-places.json")))!;
+        Assert.Equal("/v1/me/buying/places", BuyingPlaces.Path);
+        Assert.True(places.Company);
+        Assert.Equal([("invoices", "Invoices"), ("orders", "Orders")], places.Tafs);
+        Assert.Equal([("g_drive1", "Example Drive", "invoices"), ("g_books1", "books.example", "invoices")], places.Connections!);
+        Assert.True(places.TafIds.SetEquals(["invoices", "orders"]));
+
+        // Connections absent: tafs cloud couldn't read them, never an account with none; [] is none.
+        var absent = BuyingPlaces.Of(JsonDocument.Parse("""{"places":{"company":false,"tafs":[]}}""").RootElement)!;
+        Assert.Null(absent.Connections);
+        Assert.False(absent.Company);
+        var none = BuyingPlaces.Of(JsonDocument.Parse("""{"places":{"company":false,"tafs":[],"connections":[]}}""").RootElement)!;
+        Assert.Empty(none.Connections!);
+        Assert.Null(BuyingPlaces.Of(JsonDocument.Parse("""{"places":{"tafs":[]}}""").RootElement));
+
+        // A name with a bidi override or a zero-width space draws without them.
+        Assert.Equal("Drive", BuyingPlaces.Shown("Dr\u202Eive\u200B"));
+        Assert.Equal("?", BuyingPlaces.Shown("\u200B"));
+        Assert.Equal("caf\u00E9 \uD83D\uDE00", BuyingPlaces.Shown("caf\u00E9 \uD83D\uDE00"));
+        // An entry without its grant, name or taf, or a second of the same grant, is left out.
+        var odd = BuyingPlaces.Of(JsonDocument.Parse("""{"places":{"company":true,"tafs":[{"id":"a","name":"A"}],"connections":[{"grant":"g","name":"N","taf":"a"},{"grant":"g","name":"M","taf":"a"},{"name":"X","taf":"a"},{"grant":"h","taf":"a"}]}}""").RootElement)!;
+        Assert.Equal([("g", "N", "a")], odd.Connections!);
+    }
 }

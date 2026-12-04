@@ -153,10 +153,6 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
         return null;
     }
 
-    /// <summary>Whether KIFF's <c>GET /v1/me</c> says the account is a company's (<c>account_kind</c>), as tafs cloud reads it.</summary>
-    public static bool IsCompany(JsonElement? me) =>
-        me is { ValueKind: JsonValueKind.Object } m && m.TryGetProperty("account_kind", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == "company";
-
     /// <summary>The profile's own check, for the form before it's sent.</summary>
     public string? Check(bool company, IReadOnlySet<string>? tafs) =>
         Check(JsonSerializer.SerializeToElement(Json()), company, tafs);
@@ -254,4 +250,52 @@ public sealed record KeptBuying(BuyingProfile? Profile, long Version, string? By
     /// <summary>A refused change's code from tafs cloud's 400 or 409 answer (<c>stale</c> on a 409), if it says one.</summary>
     public static string? Code(JsonElement answer) =>
         answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+}
+
+/// <summary>
+/// <c>GET /v1/me/buying/places</c>: what Settings → Buying offers to choose from, for whoever manages billing. Whether the
+/// account is a company's; the tafs "another taf" may name, exactly the set the PUT takes; and the app connections a drive or
+/// an accounting app may name, by grant id, each with the taf it was made for. <see cref="Connections"/> is none when tafs
+/// cloud couldn't read them, never shown as an account with none. Names are drawn with any hidden code point dropped.
+/// </summary>
+public sealed record BuyingPlaces(bool Company, IReadOnlyList<(string Id, string Name)> Tafs, IReadOnlyList<(string Grant, string Name, string Taf)>? Connections)
+{
+    public const string Path = "/v1/me/buying/places";
+
+    public static BuyingPlaces? Of(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("places", out var p) || p.ValueKind != JsonValueKind.Object
+            || !p.TryGetProperty("company", out var c) || c.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            || !p.TryGetProperty("tafs", out var t) || t.ValueKind != JsonValueKind.Array) return null;
+        static string? S(JsonElement e, string k) =>
+            e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString()!.Length > 0 ? v.GetString() : null;
+        var tafs = new List<(string, string)>();
+        foreach (var x in t.EnumerateArray())
+            if (S(x, "id") is { } id && !tafs.Any(y => y.Item1 == id)) tafs.Add((id, Shown(S(x, "name") ?? id)));
+        List<(string, string, string)>? connections = null;
+        if (p.TryGetProperty("connections", out var cs) && cs.ValueKind == JsonValueKind.Array)
+        {
+            connections = [];
+            foreach (var x in cs.EnumerateArray())
+                if (S(x, "grant") is { } grant && S(x, "name") is { } name && S(x, "taf") is { } taf && !connections.Any(y => y.Item1 == grant))
+                    connections.Add((grant, Shown(name), taf));
+        }
+        return new BuyingPlaces(c.GetBoolean(), tafs, connections);
+    }
+
+    /// <summary>A name as drawn: each hidden code point (<see cref="BuyingProfile.Hidden"/>) dropped, so none draws reversed or blank.</summary>
+    public static string Shown(string name)
+    {
+        var b = new System.Text.StringBuilder(name.Length);
+        for (var i = 0; i < name.Length; i += char.IsSurrogatePair(name, i) ? 2 : 1)
+        {
+            var piece = char.IsSurrogatePair(name, i) ? name.Substring(i, 2) : name[i].ToString();
+            if (!BuyingProfile.HasHidden(piece)) b.Append(piece);
+        }
+        var shown = b.ToString().Trim();
+        return shown.Length > 0 ? shown : name.Length > 0 ? "?" : "";
+    }
+
+    /// <summary>The ids the PUT takes for <c>documents_to: {kind: "taf"}</c>, for the form's own check.</summary>
+    public IReadOnlySet<string> TafIds => Tafs.Select(t => t.Id).ToHashSet();
 }

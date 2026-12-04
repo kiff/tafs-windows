@@ -24,14 +24,12 @@ public sealed partial class BuyingPage : Page
     /// <summary>tafs cloud's <c>PUT</c>, as the session.</summary>
     public static Func<string, byte[], Task<CloudRead>>? Put { get; set; }
 
-    /// <summary>Whether this person manages billing, and whether the account is a company's, as KIFF says.</summary>
-    public static Func<Task<(bool ManagesBilling, bool Company)>>? Who { get; set; }
-
-    /// <summary>The account's tafs, for documents handed to another taf: id and name.</summary>
-    public static Func<IReadOnlyList<(string Id, string Name)>>? Tafs { get; set; }
+    /// <summary>Whether this person manages billing, as KIFF says.</summary>
+    public static Func<Task<bool>>? ManagesBilling { get; set; }
 
     KeptBuying? kept;
-    bool company;
+    BuyingPlaces? places;
+    bool company => places?.Company == true;
     bool busy;
     int reading;
 
@@ -46,7 +44,9 @@ public sealed partial class BuyingPage : Page
     readonly AddressFields invoiceAddress = new();
     readonly TextBox invoiceVat = Field("buying.invoice_vat");
     readonly RadioButtons documents = new() { MaxColumns = 1 };
-    readonly TextBox documentsConnection = Field("buying.documents_connection");
+    readonly ComboBox documentsConnection = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    readonly TextBlock documentsConnectionNone = Under();
+    readonly TextBlock documentsTafNone = Under();
     readonly TextBox documentsFolder = Field("buying.documents_folder");
     readonly ComboBox documentsTaf = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button save = new();
@@ -57,6 +57,8 @@ public sealed partial class BuyingPage : Page
 
     static Style Look(string key) => (Style)Application.Current.Resources[key];
     static Visibility Seen(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+
+    static TextBlock Under() => new() { TextWrapping = TextWrapping.Wrap, FontSize = 13, Style = Look("TafsSoftText") };
 
     static TextBox Field(string key)
     {
@@ -90,22 +92,26 @@ public sealed partial class BuyingPage : Page
     {
         var w = App.Words;
         var mine = ++reading;
-        if (Read is not { } read || Who is not { } who) return;
-        (bool ManagesBilling, bool Company) me;
-        try { me = await who(); }
-        catch (Exception) { me = (false, false); }
+        if (Read is not { } read || ManagesBilling is not { } manages) return;
+        bool billing;
+        try { billing = await manages(); }
+        catch (Exception) { billing = false; }
         if (mine != reading) return;
-        Form.Children.Clear();
-        if (!me.ManagesBilling)
+        Clear(Form);
+        if (!billing)
         {
             Show(null);
             return;
         }
-        company = me.Company;
-        var answer = await read(BuyingProfile.Path);
+        // The profile and what it may name, read together: a form drawn without both could name a place the PUT refuses.
+        var profileRead = read(BuyingProfile.Path);
+        var placesRead = read(BuyingPlaces.Path);
+        await Task.WhenAll(profileRead, placesRead);
         if (mine != reading) return;
-        kept = answer.Answer is { } json ? KeptBuying.Of(json) : null;
-        if (kept is null)
+        var answer = profileRead.Result.Answer is null ? profileRead.Result : placesRead.Result;
+        kept = profileRead.Result.Answer is { } json ? KeptBuying.Of(json) : null;
+        places = placesRead.Result.Answer is { } pj ? BuyingPlaces.Of(pj) : null;
+        if (kept is null || places is null)
         {
             Show(w.Get("common.could_not_read_why", ("what", w.Get("buying.title")), ("why", answer.Why ?? w.Get("error.ours"))), no: true);
             return;
@@ -133,7 +139,8 @@ public sealed partial class BuyingPage : Page
         Form.Children.Add(Section(w.Get("buying.buyer_title"), null, buyerName, buyerEmail, buyerPhone));
 
         deliverTo.Clear();
-        foreach (var a in p?.DeliverTo is { Count: > 0 } to ? to : [null]) deliverTo.Add(new AddressFields(a));
+        IEnumerable<BuyingAddress?> start = p?.DeliverTo is { Count: > 0 } to ? to : new BuyingAddress?[] { null };
+        foreach (var a in start) deliverTo.Add(new AddressFields(a));
         addAddress.Content = w.Get("buying.add_address");
         addAddress.Style = Look("TafsOutlineButton");
         addAddress.Click -= OnAddAddress;
@@ -160,17 +167,36 @@ public sealed partial class BuyingPage : Page
         foreach (var kind in Kinds) documents.Items.Add(w.Get("buying.documents_" + kind));
         var place = p?.DocumentsTo ?? new DocumentsPlace(company ? "drive" : "files");
         documents.SelectedIndex = Math.Max(0, Array.IndexOf(Kinds, place.Kind));
-        documentsConnection.Text = place.Connection ?? "";
         documentsFolder.Text = place.Folder ?? "";
+        // The connected app: one list under both a drive and an accounting app, by grant id. None read is said, never shown
+        // as an account with none; an empty list says how to get one.
+        documentsConnection.Header = w.Get("buying.documents_connection");
+        AutomationProperties.SetName(documentsConnection, w.Get("buying.documents_connection"));
+        documentsConnection.Items.Clear();
+        var connections = places!.Connections ?? [];
+        var tafNames = places.Tafs.ToDictionary(t => t.Id, t => t.Name);
+        foreach (var c in connections)
+            documentsConnection.Items.Add(new ComboBoxItem
+            {
+                // Two apps of the same name, each for its taf: the taf's name tells them apart.
+                Content = connections.Count(o => o.Name == c.Name) > 1 && tafNames.TryGetValue(c.Taf, out var tn) ? $"{c.Name} \u00B7 {tn}" : c.Name,
+                Tag = c.Grant,
+            });
+        documentsConnection.SelectedIndex = connections.ToList().FindIndex(c => c.Grant == place.Connection);
+        documentsConnectionNone.Text = places.Connections is null ? w.Get("buying.unavailable") : w.Get("buying.documents_no_connection");
+        documentsConnectionNone.Visibility = Seen(connections.Count == 0);
         documentsTaf.Header = w.Get("buying.documents_which_taf");
+        AutomationProperties.SetName(documentsTaf, w.Get("buying.documents_which_taf"));
         documentsTaf.Items.Clear();
-        var tafs = Tafs?.Invoke() ?? [];
+        var tafs = places.Tafs;
         foreach (var t in tafs) documentsTaf.Items.Add(new ComboBoxItem { Content = t.Name, Tag = t.Id });
         documentsTaf.SelectedIndex = tafs.ToList().FindIndex(t => t.Id == place.Taf);
+        documentsTafNone.Text = w.Get("buying.documents_no_taf");
+        documentsTafNone.Visibility = Seen(tafs.Count == 0);
         documents.SelectionChanged -= OnDocumentsChanged;
         documents.SelectionChanged += OnDocumentsChanged;
         ShowDocumentFields();
-        Form.Children.Add(Section(w.Get("buying.documents_title"), w.Get("buying.documents_help"), documents, documentsConnection, documentsFolder, documentsTaf));
+        Form.Children.Add(Section(w.Get("buying.documents_title"), w.Get("buying.documents_help"), documents, documentsConnection, documentsConnectionNone, documentsFolder, documentsTaf, documentsTafNone));
 
         var never = new TextBlock { Text = w.Get("buying.never_asked"), TextWrapping = TextWrapping.Wrap, FontSize = 13, Style = Look("TafsSoftText") };
         Form.Children.Add(never);
@@ -194,9 +220,20 @@ public sealed partial class BuyingPage : Page
         return s;
     }
 
+    /// <summary>
+    /// A panel emptied, and each panel in it let go of what it holds: the form's fields (and an address's own panel) are kept
+    /// across draws, and an element still in an old section or row can't be put in a new one. One level only, so a kept
+    /// address panel keeps its fields.
+    /// </summary>
+    static void Clear(Panel panel)
+    {
+        foreach (var child in panel.Children) if (child is Panel inner) inner.Children.Clear();
+        panel.Children.Clear();
+    }
+
     void DrawAddresses(WordBook w)
     {
-        addresses.Children.Clear();
+        Clear(addresses);
         foreach (var a in deliverTo)
         {
             var box = new StackPanel { Spacing = 8 };
@@ -227,8 +264,10 @@ public sealed partial class BuyingPage : Page
     {
         var kind = Kinds[Math.Max(0, documents.SelectedIndex)];
         documentsConnection.Visibility = Seen(kind is "drive" or "accounting");
+        documentsConnectionNone.Visibility = Seen(kind is "drive" or "accounting" && documentsConnection.Items.Count == 0);
         documentsFolder.Visibility = Seen(kind == "drive");
         documentsTaf.Visibility = Seen(kind == "taf");
+        documentsTafNone.Visibility = Seen(kind == "taf" && documentsTaf.Items.Count == 0);
     }
 
     static string? Optional(string text) => text.Trim().Length == 0 ? null : text;
@@ -248,16 +287,18 @@ public sealed partial class BuyingPage : Page
         var kind = Kinds[Math.Max(0, documents.SelectedIndex)];
         var place = kind switch
         {
-            "drive" => new DocumentsPlace(kind, documentsConnection.Text, documentsFolder.Text),
-            "accounting" => new DocumentsPlace(kind, documentsConnection.Text),
+            "drive" => new DocumentsPlace(kind, Grant(), documentsFolder.Text),
+            "accounting" => new DocumentsPlace(kind, Grant()),
             "taf" => new DocumentsPlace(kind, Taf: (documentsTaf.SelectedItem as ComboBoxItem)?.Tag as string ?? ""),
             _ => new DocumentsPlace(kind),
         };
         return new BuyingProfile(buyerName.Text, buyerEmail.Text.Trim(), Optional(buyerPhone.Text.Replace(" ", "")), to, invoice, place);
     }
 
+    string Grant() => (documentsConnection.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+
     IEnumerable<string> Typed() =>
-        new[] { buyerName.Text, buyerEmail.Text, buyerPhone.Text, invoiceName.Text, invoiceVat.Text, documentsConnection.Text, documentsFolder.Text }
+        new[] { buyerName.Text, buyerEmail.Text, buyerPhone.Text, invoiceName.Text, invoiceVat.Text, documentsFolder.Text }
             .Concat(deliverTo.SelectMany(a => a.Texts)).Concat(invoiceAddress.Texts);
 
     /// <summary>
@@ -274,8 +315,7 @@ public sealed partial class BuyingPage : Page
             return;
         }
         var profile = Drafted();
-        var tafs = Tafs?.Invoke() is { } list ? list.Select(t => t.Id).ToHashSet() : null;
-        if (profile.Check(company, tafs) is { } code)
+        if (profile.Check(company, places?.TafIds) is { } code)
         {
             Show(w.Get("buying.error." + code), no: true);
             return;
