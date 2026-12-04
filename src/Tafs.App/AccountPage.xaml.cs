@@ -40,6 +40,7 @@ public sealed partial class AccountPage : Page
 
     void OnClose(object sender, RoutedEventArgs e) => CloseChosen?.Invoke();
     public static event Action? UsageChosen;
+    public static event Action? BuyingChosen;
 
     AccountOpening opening = new(false, ElementTheme.Default);
     // Export my chats, as the iPad's ExportChatsSection: preparing, why the last one failed, and the files it made.
@@ -275,7 +276,11 @@ public sealed partial class AccountPage : Page
         }
         // Plan, as the iPad's: Plan & usage, opening its screen.
         if (mode == AccountMode.Kiff)
-            Section(w.Get("settings.plan"), [Opens(Row(w.Get("usage.title"), "", chevron: true), w.Get("usage.title"), () => UsageChosen?.Invoke())]);
+            Section(w.Get("settings.plan"), [
+                Opens(Row(w.Get("usage.title"), "", chevron: true), w.Get("usage.title"), () => UsageChosen?.Invoke()),
+                // Buying (docs/buying.md): who a taf's orders are for and where they go; its page says who may change it.
+                Opens(Row(w.Get("buying.title"), "", chevron: true), w.Get("buying.title"), () => BuyingChosen?.Invoke()),
+            ]);
         Section(null, [Opens(Row(w.Get("settings.alerts"), "", chevron: true), w.Get("settings.alerts"), () => AlertsChosen?.Invoke())]);
         Section(w.Get("settings.theme_title"), [ThemePicker(w)]);
         // Sign-in, the email-code setting, as the iPad's Account preferences.
