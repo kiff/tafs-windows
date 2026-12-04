@@ -295,7 +295,8 @@ public sealed partial class BuyingPage : Page
         return new BuyingProfile(buyerName.Text, buyerEmail.Text.Trim(), Optional(buyerPhone.Text.Replace(" ", "")), to, invoice, place);
     }
 
-    string Grant() => (documentsConnection.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+    string Grant() =>
+        places!.GrantToSend((documentsConnection.SelectedItem as ComboBoxItem)?.Tag as string, kept?.Profile?.DocumentsTo.Connection);
 
     IEnumerable<string> Typed() =>
         new[] { buyerName.Text, buyerEmail.Text, buyerPhone.Text, invoiceName.Text, invoiceVat.Text, documentsFolder.Text }
