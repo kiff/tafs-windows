@@ -103,6 +103,9 @@ what a buying taf's Card is drafted from, and it gives no taf anything on its ow
   - The profile and the list are read together: a form drawn without both could name a place the `PUT` refuses.
   - An empty list says so under its choice (`buying.documents_no_taf`, `buying.documents_no_connection`). A list tafs
     cloud couldn't read says `buying.unavailable`, never "none".
+  - With the connections unread, a kept drive or accounting place keeps its grant while its kind is unchanged
+    (`BuyingPlaces.GrantToSend`), so a
+    change elsewhere in the form still saves. A list that was read is the whole choice.
   - A name is drawn without the code points that don't show (`BuyingProfile.Hidden`).
 
 **Who.** Only whoever manages billing (`billing.manage`) gets the form. Anyone else, and a 403 from tafs cloud, reads

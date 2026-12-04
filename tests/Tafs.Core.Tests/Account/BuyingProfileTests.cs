@@ -116,4 +116,31 @@ public class BuyingProfileTests
         var odd = BuyingPlaces.Of(JsonDocument.Parse("""{"places":{"company":true,"tafs":[{"id":"a","name":"A"}],"connections":[{"grant":"g","name":"N","taf":"a"},{"grant":"g","name":"M","taf":"a"},{"name":"X","taf":"a"},{"grant":"h","taf":"a"}]}}""").RootElement)!;
         Assert.Equal([("g", "N", "a")], odd.Connections!);
     }
+
+    /// <summary>
+    /// A drive or accounting place sends the grant chosen; with the connections unread, the kept one, so a change elsewhere
+    /// still saves; with them read, only one on the list.
+    /// </summary>
+    [Fact]
+    public void A_kept_grant_is_sent_while_the_connections_are_unread()
+    {
+        var unread = new BuyingPlaces(true, [("a", "A")], null);
+        var read = new BuyingPlaces(true, [("a", "A")], [("g_new", "Drive", "a")]);
+        var none = new BuyingPlaces(true, [("a", "A")], []);
+        var drive = new DocumentsPlace("drive", "g_kept", "Invoices");
+        var books = new DocumentsPlace("accounting", "g_books");
+        // The same kind, the list unread: the kept grant.
+        Assert.Equal("g_kept", unread.GrantToSend("drive", null, drive));
+        Assert.Equal("g_kept", unread.GrantToSend("drive", "", drive));
+        Assert.Equal("g_books", unread.GrantToSend("accounting", null, books));
+        // Another kind: none, never the accounting app's grant as a drive's.
+        Assert.Equal("", unread.GrantToSend("drive", null, books));
+        Assert.Equal("", unread.GrantToSend("accounting", null, drive));
+        Assert.Equal("", unread.GrantToSend("drive", null, new DocumentsPlace("files")));
+        Assert.Equal("", unread.GrantToSend("drive", null, null));
+        // The list read: only what's chosen from it.
+        Assert.Equal("g_new", read.GrantToSend("drive", "g_new", drive));
+        Assert.Equal("", read.GrantToSend("drive", null, drive));
+        Assert.Equal("", none.GrantToSend("drive", null, drive));
+    }
 }
