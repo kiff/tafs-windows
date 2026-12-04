@@ -3,20 +3,21 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
-using Microsoft.UI.Xaml.Shapes;
 using Tafs.Core.Usage;
 using Tafs.Core.Words;
 
 namespace Tafs.App;
 
 /// <summary>
-/// Choose a plan, the desktop's wide view: KIFF's <c>GET /v1/offering?channel=web</c> read as the session that reads KIFF's usage
-/// (<see cref="UsagePage.Calls"/>), each time it opens, drawn as <see cref="PlansView"/> says. The plans side by side: name and
-/// badge, who it's for, the price and KIFF's line after it ("a month, VAT included"), the credits' line and KIFF's bar, the price per 1,000, What you
-/// get; the account's plan marked; the featured one outlined, with the only filled button; its Buy ("Get {plan} on kiff.dev") only where KIFF says
-/// <c>buy</c>, and only for whoever manages billing. A read that fails draws nothing. A Buy opens kiff.dev's upgrade page for the item, signed in
-/// through KIFF's one-time link (else the plain page), one at a time. Read again when the window comes back to the front, so
-/// the plan bought there shows.
+/// Choose a plan (Change plan when KIFF marks the account's plan), the owner's single list on every app: KIFF's
+/// <c>GET /v1/offering?channel=web</c> read as the session that reads KIFF's usage (<see cref="UsagePage.Calls"/>), each time it
+/// opens, drawn as <see cref="PlansView"/> says. One column of full-width cards: the name and who it's for, the price and KIFF's
+/// line after it ("a month, VAT included"), one filled "Get {plan} on kiff.dev" the same on every card that can be bought (and
+/// in its place on any other card, why not: Current plan, KIFF's line, or the app's "Not available here right now."), then
+/// what the plan adds to the one before ("Everything in {plan}, plus:"). No "Cancel anytime": the renewal line says how, once. Once under the cards: KIFF's renewal line, then Terms and Privacy; then the
+/// packs. Only for whoever manages billing. A read that fails draws nothing. A Buy opens kiff.dev's upgrade page for the item,
+/// signed in through KIFF's one-time link (else the plain page), one at a time. Read again when the window comes back to the
+/// front, so the plan bought there shows.
 /// </summary>
 public sealed partial class PlansPage : Page
 {
@@ -39,8 +40,6 @@ public sealed partial class PlansPage : Page
         var w = App.Words;
         BackButton.Content = "‹ " + w.Get("common.back");
         BackButton.Visibility = Seen(Frame.CanGoBack);
-        Heading.Text = w.Get("usage.choose_plan");
-        CompareButton.Content = w.Get("plans.compare");
         Show();
         _ = LoadAsync();
     }
@@ -76,66 +75,60 @@ public sealed partial class PlansPage : Page
     void Show()
     {
         var w = App.Words;
+        Heading.Text = w.Get(view.HasCurrent ? "usage.change_plan" : "usage.choose_plan");
         Said.Text = said ?? "";
         Said.Visibility = Seen(said is not null);
         Cards.Children.Clear();
-        Cards.ColumnDefinitions.Clear();
-        for (var i = 0; i < view.Plans.Count; i++)
-        {
-            Cards.ColumnDefinitions.Add(new ColumnDefinition());
-            var card = PlanCardView(w, view.Plans[i]);
-            Grid.SetColumn(card, i);
-            Cards.Children.Add(card);
-        }
-        CompareButton.Visibility = Seen(view.Plans.Count > 1);
-        if (view.Plans.Count <= 1) CompareTable.Visibility = Visibility.Collapsed;
-        NoBuy.Text = view.NoBuy ?? "";
-        NoBuy.Visibility = Seen(view.NoBuy is not null);
+        for (var i = 0; i < view.Plans.Count; i++) Cards.Children.Add(PlanCardView(w, i));
         Renews.Text = view.Renews ?? "";
         Renews.Visibility = Seen(view.Renews is not null);
+        Legal.Children.Clear();
+        if (view.Plans.Count > 0)
+        {
+            Legal.Children.Add(LegalLink(w.Get("settings.terms"), Tafs.Core.SignIn.SignInScreen.Terms(w.Language), "plans.terms"));
+            Legal.Children.Add(LegalLink(w.Get("settings.privacy_policy"), Tafs.Core.SignIn.SignInScreen.Privacy(w.Language), "plans.privacy"));
+        }
+        Legal.Visibility = Seen(view.Plans.Count > 0);
         ShowPacks(w);
         None.Text = view.None ?? "";
         None.Visibility = Seen(view.None is not null);
-        if (CompareTable.Visibility == Visibility.Visible) ShowCompare();
     }
 
-    /// <summary>A plan's card, as the iPad's side by side.</summary>
-    FrameworkElement PlanCardView(WordBook w, PlanCard card)
+    static HyperlinkButton LegalLink(string text, Uri uri, string id)
     {
+        var link = new HyperlinkButton { Content = text, NavigateUri = uri, Padding = new Thickness(0), FontSize = 13 };
+        AutomationProperties.SetAutomationId(link, id);
+        return link;
+    }
+
+    /// <summary>
+    /// A plan's card, full width: its name and who it's for; the price and KIFF's line after it; one filled Get {plan} on
+    /// kiff.dev, the same on every card that can be bought, or in its place why not; then what the
+    /// plan adds to the one before it.
+    /// </summary>
+    FrameworkElement PlanCardView(WordBook w, int index)
+    {
+        var card = view.Plans[index];
         var item = card.Item;
         var stack = new StackPanel { Spacing = 10 };
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        title.Children.Add(Line(item.Name, 20, bold: true));
-        if (item.Badge is { } badge)
-            title.Children.Add(new Border
-            {
-                CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center,
-                BorderBrush = (Brush)Application.Current.Resources["TafsAmber"], BorderThickness = new Thickness(1),
-                Child = new TextBlock { Text = badge, FontSize = 12, Style = Look("TafsAmberWords") },
-            });
-        stack.Children.Add(title);
-        if (item.Current) stack.Children.Add(Line(w.Get("plans.current"), 13, bold: true, soft: true));
+        stack.Children.Add(Line(item.Name, 20, bold: true));
         if (item.Who is { } who) stack.Children.Add(Line(who, 14, soft: true));
-        if (item.Price is { } price)
+        if (view.PriceOf(item) is { } price)
         {
             var amount = new StackPanel { Spacing = 2 };
-            amount.Children.Add(Line(price.Text, 28, bold: true));
+            amount.Children.Add(new TextBlock
+            {
+                Text = price, FontSize = 28, TextWrapping = TextWrapping.NoWrap, Style = Look("TafsInkText"),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            });
             if (view.PriceLine is { } perMonth) amount.Children.Add(Line(perMonth, 13, soft: true));
             stack.Children.Add(amount);
-        }
-        if (item.Line is { } credits) stack.Children.Add(Line(credits, 15, bold: true));
-        if (item.BarPct is { } pct) stack.Children.Add(Bar(pct));
-        if (PlansView.PerThousand(w, item.Price) is { } per) stack.Children.Add(Line(per, 13, soft: true));
-        if (item.Included.Count > 0)
-        {
-            stack.Children.Add(new TextBlock { Text = w.Get("plans.what_you_get"), Style = Look("TafsEyebrow") });
-            foreach (var l in item.Included) stack.Children.Add(Tick(l));
         }
         if (card.Buy is { } buying)
         {
             var buy = new Button
             {
-                Content = PlansView.BuyLabel(w, item), Style = Look(card.Featured ? "TafsPrimary" : "TafsOutlineButton"),
+                Content = PlansView.BuyLabel(w, item), Style = Look("TafsPrimary"),
                 HorizontalAlignment = HorizontalAlignment.Stretch, IsEnabled = !busy, Margin = new Thickness(0, 6, 0, 0),
             };
             AutomationProperties.SetName(buy, PlansView.BuyName(w, item));
@@ -143,27 +136,27 @@ public sealed partial class PlansPage : Page
             buy.Click += async (_, _) => await BuyAsync(buying);
             stack.Children.Add(buy);
         }
-        var border = new Border { Style = Look("TafsCard"), Child = stack };
-        // The featured plan is outlined.
-        if (card.Featured)
+        else
         {
-            border.BorderBrush = (Brush)Application.Current.Resources["TafsBrand"];
-            border.BorderThickness = new Thickness(2);
+            // Why there's no Buy, in its place: never a disabled button, never a blank card. KIFF's line where it sent one.
+            var why = card.Why switch
+            {
+                NoBuy.Current => w.Get("plans.current"),
+                _ => card.WhyLine ?? w.Get("plans.not_available"),
+            };
+            var reason = Line(why, 14, bold: card.Why == NoBuy.Current, soft: card.Why != NoBuy.Current);
+            reason.Margin = new Thickness(0, 6, 0, 0);
+            AutomationProperties.SetAutomationId(reason, "plans.no-buy." + item.Id);
+            stack.Children.Add(reason);
         }
-        return border;
-    }
-
-    /// <summary>KIFF's bar, drawn to its <c>bar_pct</c>, never worked out here.</summary>
-    static Grid Bar(int pct)
-    {
-        var bar = new Grid { Height = 5 };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(pct, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100 - pct, GridUnitType.Star) });
-        var track = new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = (Brush)Application.Current.Resources["TafsLine"] };
-        Grid.SetColumnSpan(track, 2);
-        bar.Children.Add(track);
-        bar.Children.Add(new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = (Brush)Application.Current.Resources["TafsOk"] });
-        return bar;
+        var (previous, adds) = view.Adds(index);
+        if (adds.Count > 0)
+        {
+            // Never a heading over no lines.
+            if (previous is not null) stack.Children.Add(Line(w.Get("plans.everything_in", ("plan", previous.Name)), 14, bold: true));
+            foreach (var l in adds) stack.Children.Add(Tick(l));
+        }
+        return new Border { Style = Look("TafsCard"), Child = stack };
     }
 
     static Grid Tick(string text)
@@ -193,7 +186,6 @@ public sealed partial class PlansPage : Page
             var words = new StackPanel { Spacing = 2 };
             words.Children.Add(Line(pack.Item.Name, 15, bold: true));
             if (pack.Item.Price is { } amount) words.Children.Add(Line(amount.Text, 15));
-            if (PlansView.PerThousand(w, pack.Item.Price) is { } per) words.Children.Add(Line(per, 13, soft: true));
             row.Children.Add(words);
             if (pack.Buy is { } buying)
             {
@@ -206,46 +198,6 @@ public sealed partial class PlansPage : Page
             }
             Packs.Children.Add(new Border { Style = Look("TafsCard"), Child = row });
         }
-    }
-
-    /// <summary>Compare plans: opens the table of every plan's What you get lines under the cards, and closes it again.</summary>
-    void OnCompare(object sender, RoutedEventArgs e)
-    {
-        CompareTable.Visibility = Seen(CompareTable.Visibility != Visibility.Visible);
-        if (CompareTable.Visibility != Visibility.Visible) return;
-        ShowCompare();
-        CompareTable.StartBringIntoView();
-    }
-
-    void ShowCompare()
-    {
-        var table = new Grid { ColumnSpacing = 12, RowSpacing = 8 };
-        table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
-        foreach (var _ in view.Plans) table.ColumnDefinitions.Add(new ColumnDefinition());
-        table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        for (var i = 0; i < view.Plans.Count; i++)
-        {
-            var name = Line(view.Plans[i].Item.Name, 14, bold: true);
-            Grid.SetColumn(name, i + 1);
-            table.Children.Add(name);
-        }
-        var rows = view.Compare();
-        for (var r = 0; r < rows.Count; r++)
-        {
-            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var line = Line(rows[r].Line, 14);
-            Grid.SetRow(line, r + 1);
-            table.Children.Add(line);
-            for (var i = 0; i < rows[r].Has.Count; i++)
-            {
-                if (!rows[r].Has[i]) continue;
-                var tick = new FontIcon { Glyph = "", FontSize = 12, Style = Look("TafsOkIcon"), HorizontalAlignment = HorizontalAlignment.Left };
-                Grid.SetRow(tick, r + 1);
-                Grid.SetColumn(tick, i + 1);
-                table.Children.Add(tick);
-            }
-        }
-        CompareTable.Child = table;
     }
 
     /// <summary>The window came back to the front: the offering read again, so a plan bought on kiff.dev shows as the account's.</summary>

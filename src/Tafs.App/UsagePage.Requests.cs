@@ -120,7 +120,8 @@ public sealed partial class UsagePage
         // when it has something to show (plans is nothing for anyone else).
         if (!plans.Empty)
         {
-            var choose = new Button { Content = w.Get("usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Stretch };
+            // One row to the plans: Change plan when KIFF marks the account's plan, else Choose a plan.
+            var choose = new Button { Content = w.Get(plans.HasCurrent ? "usage.change_plan" : "usage.choose_plan"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetAutomationId(choose, "usage.choose-plan");
             choose.Click += (_, _) => PlansChosen?.Invoke();
             KiffPanels.Children.Add(choose);

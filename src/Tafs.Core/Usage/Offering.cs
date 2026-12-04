@@ -93,10 +93,13 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
         if (!item.Buy || item.Product is null) return OfferDraw.None;
         if (item.IsPack) return OfferDraw.Choose;
         if (BilledElsewhere) return OfferDraw.None;
-        var replaces = item.Change is not null || BilledBy is not null || Plans.Any(p => p.Current);
         // Only a store's own subscription can be changed in place; on kiff.dev (the desktop's one place to buy) it never can.
-        return replaces ? OfferDraw.None : OfferDraw.Choose;
+        return Replaces(item) ? OfferDraw.None : OfferDraw.Choose;
     }
+
+    /// <summary>A plan that would replace the account's plan: it names a change, KIFF says who bills the plan, or a plan is current.</summary>
+    public bool Replaces(OfferItem item) =>
+        !item.IsPack && (item.Change is not null || BilledBy is not null || Plans.Any(p => p.Current));
 
     public IReadOnlyList<OfferItem> Plans => Items.Where(i => !i.IsPack).ToList();
     public IReadOnlyList<OfferItem> Packs => Items.Where(i => i.IsPack).ToList();
@@ -152,27 +155,43 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
     }
 }
 
-/// <summary>A card in Choose a plan: its item, whether it's the highlighted one, and what its Buy sends when it has one.</summary>
-public sealed record PlanCard(OfferItem Item, bool Featured, BuyItem? Buy);
+/// <summary>
+/// Why a card has no Buy, drawn in the button's place (<c>vectors/plan-cards.json</c>'s <c>slot</c>): the account's plan
+/// ("Current plan"); another channel bills it, with KIFF's <c>billed_elsewhere</c>; the account holds a plan kiff.dev's
+/// checkout can't change, with KIFF's <c>cancel_first</c>; on sale, but KIFF sent no period for its price, so no price and no
+/// Buy; else not available here. The last two in the app's own line, "Not available here right now.".
+/// </summary>
+public enum NoBuy { None, Current, BilledElsewhere, CancelFirst, NotPriced, NotAvailable }
 
 /// <summary>
-/// Choose a plan as drawn from the offering, side by side on the desktop: the plans' cards (the featured one outlined, with the
-/// only filled button), the one line in place of the plans' buttons when some can't be bought here (KIFF's
-/// <c>cancel_first</c> or <c>billed_elsewhere</c>, whichever it sent, once), the renewal line under the buttons, then the
-/// packs with their title and line, and KIFF's <c>none</c> when it sent one. A Buy only where <see cref="Offering.Draw"/> says
-/// so: KIFF's <c>buy</c> and a product, not the current plan, and for a plan nothing that would change or sit beside the plan
-/// the account has; nothing is drawn from anything else. A failed read draws nothing, and so does one for someone who doesn't manage billing: only they
-/// see Choose a plan and its Buys, since only they can change the plan (<c>billing.manage</c>), on kiff.dev's upgrade page too.
+/// A card in Choose a plan: its item, what its Buy sends when it has one, and when it hasn't, why, with KIFF's line for it
+/// (<c>billed_elsewhere</c> or <c>cancel_first</c>), drawn on the card in the button's place, so no card is left blank.
 /// </summary>
-public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, string? Renews, string? PacksTitle, string? PacksSub,
+public sealed record PlanCard(OfferItem Item, BuyItem? Buy, NoBuy Why = NoBuy.None, string? WhyLine = null);
+
+/// <summary>
+/// Choose a plan as drawn from the offering, as the owner's single list on every app: one column of full-width cards, each
+/// with its name and who it's for, its price and KIFF's line after it, one filled Buy ("Get {plan} on kiff.dev") the same on
+/// every card that can be bought, and in its place on any other card why not (the current plan, or KIFF's line); then what the
+/// plan adds to the one before it (<see cref="Adds"/>). Once under the cards, KIFF's renewal line; then the packs with their
+/// title and line, and KIFF's <c>none</c> when it sent one. No badge, bar, price per 1,000 or comparison. A Buy only where
+/// <see cref="Offering.Draw"/> says so: KIFF's <c>buy</c> and a product, not the current plan, and for a plan nothing that would
+/// change or sit beside the plan the account has; nothing is drawn from anything else. A failed read draws nothing, and so does
+/// one for someone who doesn't manage billing: only they see Choose a plan and its Buys, since only they can change the plan
+/// (<c>billing.manage</c>), on kiff.dev's upgrade page too.
+/// </summary>
+public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? Renews, string? PacksTitle, string? PacksSub,
     IReadOnlyList<PlanCard> Packs, string? None)
 {
     /// <summary>KIFF's <c>words.per_month</c>, drawn after each plan's price; none when it sent none.</summary>
     public string? PerMonth { get; init; }
 
-    public static readonly PlansView Nothing = new([], null, null, null, null, [], null);
+    public static readonly PlansView Nothing = new([], null, null, null, [], null);
 
     public bool Empty => Plans.Count == 0 && Packs.Count == 0 && None is null;
+
+    /// <summary>Whether KIFF marks one of the plans as the account's: Plan & usage's row reads Change plan, else Choose a plan.</summary>
+    public bool HasCurrent => Plans.Any(p => p.Item.Current);
 
     /// <summary>
     /// Choose a plan from KIFF's offering, for whoever manages billing (the session's <c>billing.manage</c>); for anyone else,
@@ -181,15 +200,26 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
     public static PlansView Of(Offering? offering, bool managesBilling)
     {
         if (offering is null || !managesBilling) return Nothing;
-        var plans = offering.Plans;
-        // One featured plan at most: the first KIFF marks.
-        var featured = plans.FirstOrDefault(p => p.Featured)?.Id;
-        BuyItem? Buy(OfferItem i) => offering.Draw(i) == OfferDraw.Choose ? BuyItem.For(i) : null;
-        var cards = plans.Select(p => new PlanCard(p, p.Id == featured, Buy(p))).ToList();
-        var packs = offering.Packs.Select(p => new PlanCard(p, false, Buy(p))).ToList();
         var w = offering.Words;
+        PlanCard Card(OfferItem i) => offering.Draw(i) switch
+        {
+            // No price without its period: a plan on sale with no per_month has no Buy.
+            OfferDraw.Choose when !i.IsPack && w.PerMonth is null => new(i, null, NoBuy.NotPriced),
+            OfferDraw.Choose when BuyItem.For(i) is { } buy => new(i, buy),
+            // An id BuyItem won't send has no Buy, as if KIFF didn't sell it here.
+            OfferDraw.Choose => new(i, null, NoBuy.NotAvailable),
+            OfferDraw.Current => new(i, null, NoBuy.Current),
+            // The reason a plan can't be bought here, whatever KIFF's buy says, with KIFF's line for it: another channel bills
+            // the account's plan, or the account holds a plan kiff.dev's checkout can't change. Without KIFF's line, the
+            // app's own. A pack has no such reason.
+            _ when !i.IsPack && offering.BilledElsewhere && w.BilledElsewhere is { } line => new(i, null, NoBuy.BilledElsewhere, line),
+            _ when !i.IsPack && !offering.BilledElsewhere && offering.Replaces(i) && w.CancelFirst is { } line =>
+                new(i, null, NoBuy.CancelFirst, line),
+            _ => new(i, null, NoBuy.NotAvailable),
+        };
+        var cards = offering.Plans.Select(Card).ToList();
+        var packs = offering.Packs.Select(Card).ToList();
         return new(cards,
-            cards.Any(c => c.Buy is null) ? w.CancelFirst ?? w.BilledElsewhere : null,
             cards.Count > 0 ? w.Renews : null,
             packs.Count > 0 ? w.PacksTitle : null,
             packs.Count > 0 ? w.PacksSub : null,
@@ -200,12 +230,32 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
     }
 
     /// <summary>
-    /// Compare plans: every "What you get" line of the plans, once each in the order they first come, and for each plan whether
-    /// it has that line.
+    /// What a plan adds to the one before it, in KIFF's order: "Everything in {that plan}, plus:" and the lines of KIFF's
+    /// <c>included</c> the one before doesn't have, in this plan's order. The first plan has no plan before it, and lists all it
+    /// includes. Every line is KIFF's; none is made up here.
     /// </summary>
-    public IReadOnlyList<(string Line, IReadOnlyList<bool> Has)> Compare() =>
-        Plans.SelectMany(p => p.Item.Included).Distinct(StringComparer.Ordinal)
-            .Select(l => (l, (IReadOnlyList<bool>)Plans.Select(p => p.Item.Included.Contains(l, StringComparer.Ordinal)).ToList())).ToList();
+    public (OfferItem? Previous, IReadOnlyList<string> Lines) Adds(int index)
+    {
+        var item = Plans[index].Item;
+        if (index == 0) return (null, item.Included);
+        var before = Plans[index - 1].Item;
+        if (!Builds(item, before)) return (null, item.Included);
+        return (before, item.Included.Where(l => !before.Included.Contains(l, StringComparer.Ordinal)).ToList());
+    }
+
+    /// <summary>
+    /// Whether a plan builds on the one before it, so its card can say "Everything in {before}, plus:": every line KIFF gives
+    /// the plan before is this plan's too, but at most its credits line (the included line that starts with KIFF's own
+    /// <c>line</c> for it), which a larger plan replaces. Otherwise the card lists all the plan includes, with no heading.
+    /// </summary>
+    static bool Builds(OfferItem plan, OfferItem before)
+    {
+        // The plan before must have lines and a credits line of its own, even when nothing is missing: without one, there's no
+        // credits line it can replace, and no heading is drawn (the reference and iOS, plan-cards.json's `line: ""`).
+        if (before.Included.Count == 0 || before.Line is not { Length: > 0 } line) return false;
+        var missing = before.Included.Where(l => !plan.Included.Contains(l, StringComparer.Ordinal)).ToList();
+        return missing.Count <= 1 && missing.All(l => l.StartsWith(line, StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// A plan's line after its price: KIFF's <c>words.per_month</c> as it sent it ("a month, VAT included" or "a month", KIFF's
@@ -214,14 +264,8 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? NoBuy, str
     /// </summary>
     public string? PriceLine => PerMonth;
 
-    /// <summary>
-    /// The price per 1,000 credits, as KIFF wrote it: "€16.33 per 1,000 credits", with 1,000 written as the language writes
-    /// numbers; none when KIFF sent none.
-    /// </summary>
-    public static string? PerThousand(WordBook w, OfferPrice? price) =>
-        price?.PerThousand is { } p
-            ? w.Get("plans.per_thousand", ("price", p), ("thousand", 1000.ToString("N0", Locale.Culture(w.Language))))
-            : null;
+    /// <summary>A plan's price as KIFF wrote it, only with its period (<see cref="PriceLine"/>): never a price without it.</summary>
+    public string? PriceOf(OfferItem item) => PerMonth is null ? null : item.Price?.Text;
 
     /// <summary>
     /// What a Buy reads, on a plan's card and a pack's row alike: the word book's <c>billing.tier_on_web</c> ("Get {plan} on

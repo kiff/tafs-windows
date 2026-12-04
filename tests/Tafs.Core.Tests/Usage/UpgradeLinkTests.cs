@@ -55,7 +55,7 @@ public class UpgradeLinkTests
     {
         var offering = Offering.Read(JsonDocument.Parse("""
             {"items":[{"id":"solo","kind":"plan","name":"Solo","product":"kiff_solo_monthly","buy":true},{"id":"solo_plus","kind":"plan","name":"Solo Plus"},
-                      {"id":"credits-500","kind":"pack","name":"500","product":"kiff_credits_500","buy":true},{"id":"credits-1500","kind":"pack","name":"1500","buy":false}]}
+                      {"id":"credits-500","kind":"pack","name":"500","product":"kiff_credits_500","buy":true},{"id":"credits-1500","kind":"pack","name":"1500","buy":false}],"words":{"per_month":"a month"}}
             """).RootElement);
         var manager = PlansView.Of(offering, managesBilling: true);
         Assert.Equal(["""{"plan":"solo"}""", null], manager.Plans.Select(p => p.Buy is { } b ? Sent(b) : null));
