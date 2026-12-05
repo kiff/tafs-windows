@@ -6,4 +6,12 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <!-- CI's dead-code job (-p:DeadCodeReport=true): the rules in ci/dead-code.globalconfig, reported, never failing a build. -->
+  <PropertyGroup Condition="'$(DeadCodeReport)' == 'true'">
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(DeadCodeReport)' == 'true'">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)ci/dead-code.globalconfig" />
+  </ItemGroup>
 </Project>

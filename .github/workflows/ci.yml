@@ -183,6 +183,42 @@ jobs:
 
   # The TPM key's tests need Windows: they're skipped on Linux. Here they run, or say why they can't
   # (a runner with no TPM), whenever pairing or approvals change.
+  # Dead code, report-only (portfolio 3): the private members and fields nothing reads or calls (ci/dead-code.globalconfig),
+  # listed in the job's summary. It never fails a pull request; once the list is empty, blocking on it is a separate change.
+  dead-code:
+    needs: plan
+    # A Windows job, so only when the app's part runs (its paths changed), on a build-wide change, and nightly (docs/ci.md, "Budget").
+    if: contains(needs.plan.outputs.parts, '"app"') || contains(needs.plan.outputs.parts, '"all"')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/actions/setup
+      - name: Words and contracts at the pin
+        run: dotnet run --project tools/Tafs.Ci -- sync
+      - name: Report
+        run: |
+          : > dead-code.txt
+          for p in src/Tafs.Core "src/Tafs.App -p:Platform=x64" tests/Tafs.Core.Tests tools/Tafs.Ci; do
+            # shellcheck disable=SC2086 # the platform property is a second word on purpose
+            dotnet build $p -c Release -p:DeadCodeReport=true --no-incremental -v m 2>&1 \
+              | grep -E 'warning (IDE0051|IDE0052|CA1823)' | sed -E 's| \[[^]]*\]$||; s| \(https[^)]*\)||' >> dead-code.txt || true
+          done
+          # Paths from the repository's root, with forward slashes, once each.
+          ws=$(cygpath -m "$GITHUB_WORKSPACE")
+          tr '\\' / < dead-code.txt | sed "s|^$ws/||" | sort -u > dead-code-list.txt
+          n=$(grep -c . dead-code-list.txt || true)
+          {
+            echo "### Dead code: $n"
+            echo
+            if [ "$n" -eq 0 ]; then echo "Nothing unused."; else echo '```'; cat dead-code-list.txt; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat dead-code-list.txt
+          echo "Dead code: $n"
+
   windows-keys:
     needs: plan
     if: contains(needs.plan.outputs.parts, '"pairing"') || contains(needs.plan.outputs.parts, '"approvals"') || contains(needs.plan.outputs.parts, '"all"')

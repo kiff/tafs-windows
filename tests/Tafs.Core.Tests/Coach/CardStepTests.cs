@@ -14,7 +14,6 @@ namespace Tafs.Core.Tests.Coach;
 [Part("coach")]
 public class CardStepTests
 {
-    const string Mcp = "https://mcp.tafs.example/mcp";
 
     static JsonElement Setup(string file) => ContractFile.Answer(SharedFiles.Contract(file));
 
