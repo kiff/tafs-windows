@@ -408,6 +408,28 @@ public class HoldAllowTests
         Assert.Equal(("POST /v1/tafs/taf_1/holds/ce_9/allow", """{"round":true}"""), services.Sent[^2]);
     }
 
+    /// <summary>
+    /// "Allow this from now on" reads KIFF's draft as the approval sheet does: a raised Card that also opens a category KIFF
+    /// sent no words for is refused before anything is drawn or signed (AgentDraft.OpensUnworded), and drawn once KIFF words it.
+    /// </summary>
+    [Fact]
+    public async Task An_opening_KIFF_sent_no_words_for_is_refused_on_the_allow_path()
+    {
+        const string opening = "{\"action\":\"create_refund\",\"per_action_max\":[" + Raised + "],\"opens\":[{\"class\":\"irreversible\"}]}";
+        var services = new Services();
+        services.Responses["POST /v1/tafs/taf_1/holds/ce_9/allow"] = OfferJson();
+        services.Responses["GET /v1/me/agent-drafts/dr_9"] = Card(Grants(opening), Grants(Refund(Cap)));
+        var (read, why) = await services.ReadWhy(round: false);
+        Assert.Null(read);
+        Assert.Equal(En.Get("approval.card_words_missing"), why);
+
+        services.Responses["GET /v1/me/agent-drafts/dr_9"] = Card(
+            Grants(opening) + ",\"lines\":[\"Refunds up to €320 each\",\"Can also do what can't be undone\"]", Grants(Refund(Cap)));
+        (read, why) = await services.ReadWhy(round: false);
+        Assert.NotNull(read);
+        Assert.Null(why);
+    }
+
     /// <summary>The iPad's testADraftThatIsntWhatWasOfferedDoesNotMatch.</summary>
     [Fact]
     public async Task A_draft_that_isnt_what_was_offered_does_not_match()
