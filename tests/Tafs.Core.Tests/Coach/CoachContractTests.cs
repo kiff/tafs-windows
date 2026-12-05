@@ -32,6 +32,7 @@ public class CoachContractTests
         Assert.Null(CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":null}""").RootElement));
         Assert.Null(CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":{"id":"taf_1","kiff_agent":"  "}}""").RootElement));
         Assert.Null(CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":{"id":"taf_1"}}""").RootElement));
+        Assert.Equal("setup-acme", CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":{"id":"taf_1","kiff_agent":" setup-acme\n"}}""").RootElement));
     }
 
     /// <summary>Coach's id from /v1/setup, its newest chat from the list, then that conversation.</summary>

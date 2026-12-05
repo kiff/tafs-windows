@@ -73,7 +73,7 @@ public static class CoachStart
     /// </summary>
     public static string? AgentOf(JsonElement setup) =>
         Lenient.Field(setup, "setup") is { ValueKind: JsonValueKind.Object } s && Lenient.Text(s, "kiff_agent") is { } agent
-        && agent.Trim().Length > 0 ? agent : null;
+        && agent.Trim() is { Length: > 0 } trimmed ? trimmed : null;
 
     /// <summary>What Start confirms, as the iPad's Face ID prompt signs it: <c>tafs.setup.v1|{tenant}</c>.</summary>
     public static byte[] Message(string tenant) => System.Text.Encoding.UTF8.GetBytes($"tafs.setup.v1|{tenant}");

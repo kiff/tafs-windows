@@ -134,6 +134,8 @@ public sealed partial class MainWindow : Window
     Func<string, Task<CloudRead>>? cloudRead;
     /// <summary>Coach's agent in KIFF (<c>GET /v1/setup</c>'s <c>kiff_agent</c>), once a held install needed it; none until then.</summary>
     string? coachAgent;
+    /// <summary>When Coach's agent was last read, so it's read again at most once in 15 minutes.</summary>
+    DateTimeOffset? coachAgentReadAt;
     /// <summary>The same read with planque's proof, and the proof for a taf's Setup: the session's, none for a screenshot.</summary>
     Func<string, string?, Task<CloudRead>>? cloudReadWithProof;
     Func<Task<string?>>? setupProof;
@@ -719,13 +721,16 @@ public sealed partial class MainWindow : Window
         var holds = each.Holds;
         heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
-        // Coach's agent in KIFF (GET /v1/setup's kiff_agent), read once a version's install is held and it isn't known yet, as
-        // Android's: only Coach's install is answered from its card or by a live version. Unread, none is Coach's.
-        if (coachAgent is null && KiffHeld.NeedsCoachAgent(holds) && cloudRead is { } cloud)
+        // Coach's agent in KIFF (GET /v1/setup's kiff_agent), as Android's: read when a version's install is held under an
+        // agent that's neither Coach's as known nor a listed taf's (Coach started again included), at most once in 15 minutes,
+        // so a hold that stays never reads it each minute. Only Coach's install is answered from its card or by a live version.
+        if (KiffHeld.NeedsCoachAgent(holds, coachAgent, tafs.ContainsKey) && cloudRead is { } cloud
+            && (coachAgentReadAt is not { } readAt || DateTimeOffset.UtcNow - readAt >= TimeSpan.FromMinutes(15)))
         {
+            coachAgentReadAt = DateTimeOffset.UtcNow;
             var setup = (await cloud(Tafs.Core.Coach.CoachStart.SetupPath)).Answer;
             if (reading != sessions) return;
-            coachAgent = setup is { } s ? Tafs.Core.Coach.CoachStart.AgentOf(s) : null;
+            if (setup is { } s && Tafs.Core.Coach.CoachStart.AgentOf(s) is { } agent) coachAgent = agent;
         }
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
@@ -1379,7 +1384,7 @@ public sealed partial class MainWindow : Window
         managesCards = true;
         capabilitiesRead = null;
         meReadAt = null;
-        coachAgent = null;
+        (coachAgent, coachAgentReadAt) = (null, null);
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();
