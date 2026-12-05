@@ -378,6 +378,10 @@ public class HeldAnswerTests
             Assert.Empty(kiff.Calls);
         }
         Assert.True((await new Kiff().Answer_(new HeldAnswer.Refuse(), unread)).Taken);
+        // Read only in part too: refused with the card's own line, that it can't be read, never "install it from its card".
+        var partly = unread with { PartlyRead = true };
+        foreach (var grant in new HeldAnswer[] { new HeldAnswer.ApproveOnce(), new HeldAnswer.ExtraRoom() })
+            Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.held_unreadable")), await new Kiff().Answer_(grant, partly));
     }
 
     /// <summary>KIFF's install hold, read as the iPad's install(of:coach:): Coach's agent, version_install, a taf and n above 0.</summary>

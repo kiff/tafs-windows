@@ -244,8 +244,9 @@ public sealed partial class NeedsYouPage : Page
         }
         var refuseOnly = code is not null;
         if (refuseOnly) panel.Children.Add(Line(YourSteps.RefusalWords(w, code!) ?? "", 14, "TafsSoftText"));
-        // KIFF takes only this person's refusal: over a total, the lasting change is still theirs to make in Coach.
-        if (refuseOnly && a.MayAnswerHolds && a.CanAnswer(call) && !call.ApprovableOnce && a.MayImprove?.Invoke(call) == true)
+        // KIFF takes only this person's refusal: over a total, the lasting change is still theirs to make in Coach. Not on a
+        // call read only in part: it's off approving once because it can't be shown, not because it's over a total.
+        if (refuseOnly && a.MayAnswerHolds && a.CanAnswer(call) && !call.ApprovableOnce && !call.PartlyRead && a.MayImprove?.Invoke(call) == true)
             panel.Children.Add(ChangeLimit(w, call, call.KiffId is { } held && a.Sending.Contains(held)));
         var sending = call.KiffId is { } sent && a.Sending.Contains(sent);
         if (!a.MayAnswerHolds)
