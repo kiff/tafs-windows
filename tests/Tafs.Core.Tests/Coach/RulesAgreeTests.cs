@@ -11,8 +11,9 @@ namespace Tafs.Core.Tests.Coach;
 public class RulesAgreeTests
 {
     const string Options = """[{"label": "Agree", "value": "agree"}, {"label": "Change them", "value": "change"}]""";
-    const string Notice = """{"type": "notice", "id": "rules_list", "title": "Your rules", "text": "Refund up to €5 each, €20 a day. Anything over waits for you."}""";
-    const string Bare = """{"type": "notice", "id": "rules_list", "title": "Your rules"}""";
+    const string Rule = """{"tool": "refund", "over": "ask"}""";
+    const string Notice = $$"""{"type": "notice", "id": "rules_list", "title": "Your rules", "text": "Refunds up to €5 each go without asking.\nAnything over waits for you.", "rules": [{{Rule}}, {{Rule}}]}""";
+    const string Bare = $$"""{"type": "notice", "id": "rules_list", "title": "Your rules", "rules": [{{Rule}}]}""";
     const string Confirm = $$"""{"type": "confirm", "id": "rules", "title": "Use these rules?", "agrees": "rules_list", "options": {{Options}}}""";
 
     static ShownCard Shown(string component, string at = "03:24", string session = "s1") =>
@@ -25,8 +26,32 @@ public class RulesAgreeTests
     {
         Assert.Equal("rules_list", TheConfirm.Card.Agrees);
         Assert.True(TheConfirm.Card.OffersAgree);
+        Assert.Equal(2, Shown(Notice).Card.Rules);
         Assert.True(Shown(Notice).Card.ShowsRules);
         Assert.False(Shown(Bare).Card.ShowsRules);
+    }
+
+    /// <summary>The shared check at Agree (tafs cloud's, and every app's): a rules list of one at least, and a row for each.</summary>
+    [Theory]
+    [InlineData("Read your Outlook mail, and only read it:", 2, false)] // the owner's notice: a lead-in, its two rules' lines dropped
+    [InlineData("Read your Outlook mail:\nRead messages\nRead folders", 2, true)]
+    [InlineData("A line\r\n\r\nAnother", 2, true)] // empty rows don't count, Windows line breaks do
+    [InlineData("A line\n   \n", 2, false)]
+    [InlineData("Lines\nmore\nthan rules", 1, true)] // KIFF's disclosure line has no rule of its own
+    [InlineData("Words with no rules", 0, false)]
+    public void ShowsRulesOnlyWithARowForEachRule(string text, int rules, bool shows)
+    {
+        var list = string.Join(", ", Enumerable.Repeat(Rule, rules));
+        var card = Shown($$"""{"type": "notice", "id": "rules_list", "text": {{JsonSerializer.Serialize(text)}}, "rules": [{{list}}]}""").Card;
+        Assert.Equal(shows, card.ShowsRules);
+    }
+
+    [Fact]
+    public void ANoticeWithNoRulesListShowsNoRules()
+    {
+        Assert.Null(Shown("""{"type": "notice", "id": "rules_list", "text": "Refund up to €5 each."}""").Card.Rules);
+        Assert.False(Shown("""{"type": "notice", "id": "rules_list", "text": "Refund up to €5 each."}""").Card.ShowsRules);
+        Assert.False(Shown("""{"type": "notice", "id": "rules_list", "text": "Refund up to €5 each.", "rules": "two"}""").Card.ShowsRules);
     }
 
     [Fact]

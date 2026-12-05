@@ -52,12 +52,23 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>Whether a confirm offers <see cref="Agree"/>.</summary>
     public bool OffersAgree => Kind == "confirm" && (Options?.Any(o => o.Value == Agree) ?? false);
 
-    /// <summary>Whether a notice shows rules to agree to: its text has words. A title alone isn't rules.</summary>
-    public bool ShowsRules => Kind == "notice" && !string.IsNullOrWhiteSpace(Text);
+    /// <summary>A notice's rules (<c>rules</c>), counted: none when it carries no list (read leniently: a card of another kind may say otherwise).</summary>
+    public int? Rules { get; init; }
 
     /// <summary>
-    /// Whether a confirm may offer Agree, as Android's <c>agreedNoticeShown</c>, the Mac's and the iPhone's: only when the
-    /// notice it names is drawn in the same session at or before it, with its rules, so nothing is agreed to unseen. The
+    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a list of at least one rule,
+    /// and its text has a row for each (rows split at line breaks, empty ones left out). A title alone isn't rules, and a
+    /// lead-in with fewer rows than rules is a notice whose rules didn't come through.
+    /// </summary>
+    public bool ShowsRules => Kind == "notice" && Rules is >= 1 && Rows(Text) >= Rules;
+
+    static int Rows(string? text) =>
+        text is null ? 0 : text.Split('\n').Count(row => !string.IsNullOrWhiteSpace(row));
+
+    /// <summary>
+    /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is
+    /// drawn in the same session at or before it, with a row for each of its rules (<see cref="ShowsRules"/>), so nothing is
+    /// agreed to unseen. The
     /// notice is the newest card with that id there, the later one in the thread on a tie. A confirm that offers Agree and
     /// names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
     /// </summary>
@@ -207,6 +218,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Agrees = Lenient.Text(c, "agrees"),
+            Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
                 && line.Trim().Length > 0 ? line : null,
