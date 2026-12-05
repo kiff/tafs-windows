@@ -48,6 +48,45 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// drawn from that stop, read from the taf's dial, and carries no words of Coach's.
     /// </summary>
     public string? Trigger { get; init; }
+
+    /// <summary>A confirm's notice (<c>agrees</c>): the id of the rules notice its Agree agrees to.</summary>
+    public string? Agrees { get; init; }
+
+    /// <summary>The option by which the owner agrees to a rules notice, as tafs cloud sends it.</summary>
+    public const string Agree = "agree";
+
+    /// <summary>Whether a confirm offers <see cref="Agree"/>.</summary>
+    public bool OffersAgree => Kind == "confirm" && (Options?.Any(o => o.Value == Agree) ?? false);
+
+    /// <summary>A notice's rules (<c>rules</c>), counted: none when it carries no list (read leniently: a card of another kind may say otherwise).</summary>
+    public int? Rules { get; init; }
+
+    /// <summary>
+    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a rules list, and its text
+    /// has a row for each rule and one row at least (rows split at line breaks, empty ones left out). A title alone isn't
+    /// rules, and a lead-in with fewer rows than rules is a notice whose rules didn't come through. An empty list is a
+    /// taf with no tools, its words the row agreed to.
+    /// </summary>
+    public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
+
+    static int Rows(string? text) =>
+        text is null ? 0 : text.Split('\n').Count(row => !string.IsNullOrWhiteSpace(row));
+
+    /// <summary>
+    /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is
+    /// drawn in the same session at or before it, with a row for each of its rules (<see cref="ShowsRules"/>), so nothing is
+    /// agreed to unseen. The
+    /// notice is the newest card with that id there, the later one in the thread on a tie. A confirm that offers Agree and
+    /// names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
+    /// </summary>
+    public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
+    {
+        if (confirm.Card.Agrees is not { } id) return !confirm.Card.OffersAgree;
+        var notice = thread.Select((c, i) => (c, i))
+            .Where(x => x.c.Session == confirm.Session && x.c.Card.Id == id && x.c.FirstAt <= confirm.FirstAt)
+            .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault();
+        return notice is not null && notice.Card.ShowsRules;
+    }
 }
 
 /// <summary>
@@ -163,7 +202,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
     {
         if (c.ValueKind != JsonValueKind.Object || !Shape.Required(c, "type", Shape.Text) || !CoachCard.Kinds.Contains(c.GetProperty("type").GetString())
             || !Shape.Required(c, "id", Shape.Text)) return null;
-        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "trigger"])
+        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "trigger", "agrees"])
             if (!Shape.Optional(c, text, Shape.Text)) return null;
         if (!Shape.Optional(c, "steps", v => Shape.List(v, Step)) || !Shape.Optional(c, "options", v => Shape.List(v, Option))
             || !Shape.Optional(c, "questions", v => Shape.List(v, Question)) || !Shape.Optional(c, "taf", Taf)
@@ -186,6 +225,8 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
+            Agrees = Lenient.Text(c, "agrees"),
+            Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
                 && line.Trim().Length > 0 ? line : null,

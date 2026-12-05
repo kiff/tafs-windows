@@ -15,6 +15,9 @@
         <!-- Why the last answer to a step didn't go through, as the iPad's lastError, in red. -->
         <TextBlock x:Name="Error" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" Visibility="Collapsed" />
 
+        <!-- KIFF's held calls this app couldn't read, counted: none of them goes ahead without the person's approval. -->
+        <TextBlock x:Name="Unread" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
+
         <!-- Alerts offered while this account's are off here (the iPad's AlertsCard, as Windows has it): no "even with tafs
              closed", since an alert comes only while tafs runs. Turn on alerts is Account › Alerts' switch. -->
         <Border x:Name="AlertsCard" Visibility="Collapsed" Background="{ThemeResource TafsPanel}" BorderBrush="{ThemeResource TafsLine}"
