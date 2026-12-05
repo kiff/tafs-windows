@@ -21,7 +21,8 @@ public static class TaxIds
 
     static readonly Lazy<Table> Data = new(() =>
     {
-        using var file = typeof(TaxIds).Assembly.GetManifestResourceStream("tax-ids.json")!;
+        using var file = typeof(TaxIds).Assembly.GetManifestResourceStream("tax-ids.json")
+            ?? throw new InvalidOperationException("tax-ids.json isn't in the library: build with shared/ synced");
         using var json = JsonDocument.Parse(file);
         var countries = new Dictionary<string, (string?, Regex?)>(StringComparer.Ordinal);
         foreach (var c in json.RootElement.GetProperty("countries").EnumerateArray())
@@ -43,7 +44,8 @@ public static class TaxIds
             return null;
         if (!Data.Value.Countries.TryGetValue(country.ToUpperInvariant(), out var listed) || listed.Shape is null) return kept;
         var bare = new StringBuilder();
-        foreach (var ch in kept) if (!Data.Value.Separators.Contains(ch)) bare.Append(ch);
+        // The table's separators, and any space as tafs cloud leaves out (a no-break or narrow one pasted from a PDF).
+        foreach (var ch in kept) if (!Data.Value.Separators.Contains(ch) && !char.IsWhiteSpace(ch)) bare.Append(ch);
         return listed.Shape.IsMatch(bare.ToString().ToUpper(CultureInfo.InvariantCulture)) ? kept : null;
     }
 
