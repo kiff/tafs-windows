@@ -21,4 +21,11 @@
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.5.1]" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- A company's tax id by its invoice country: the one table every app reads (tafs's contracts/tax-ids.json). CI's own
+         tool builds this library before it syncs shared/, so it's carried only once synced; the app's build needs shared/
+         (NeedsTheWords), and the tests read the table, so neither ships or passes without it. -->
+    <EmbeddedResource Include="..\..\shared\contracts\tax-ids.json" LogicalName="tax-ids.json"
+                      Condition="Exists('..\..\shared\contracts\tax-ids.json')" />
+  </ItemGroup>
 </Project>
