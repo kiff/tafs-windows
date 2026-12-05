@@ -204,13 +204,16 @@ public sealed partial class TafPage : Page
             chatClock.Stop();
             // A run picked back up stops streaming here once the page is gone.
             resumeCancel?.Cancel();
+            // So does a result being read aloud.
+            ReadAloud.Stop();
         };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        // The last taf's stream picked back up ends here.
+        // The last taf's stream picked back up ends here, and its result being read aloud.
         resumeCancel?.Cancel();
+        ReadAloud.Stop();
         // Another taf: nothing of the last one's is pinned.
         Unpin();
         opening = e.Parameter as TafOpening;
@@ -296,7 +299,8 @@ public sealed partial class TafPage : Page
         if (thread?.WorkingRun is { } run && thread.Working is { } session) _ = ResumeAsync(run, session);
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
-        if ((thread?.Working is not null || sent.Count > 0)
+        // A run no chat started that works or waits has its result card still to come: read again for it too.
+        if ((thread?.Working is not null || sent.Count > 0 || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
             && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;
@@ -420,7 +424,8 @@ public sealed partial class TafPage : Page
     /// </summary>
     internal void CameBack()
     {
-        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0)) _ = LoadChatAsync();
+        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || (opening?.InTrial is null && TafResults.ToCome(chat?.Results ?? []))))
+            _ = LoadChatAsync();
     }
 
     /// <summary>
@@ -799,7 +804,8 @@ public sealed partial class TafPage : Page
         if (sent.Count > 0) items = [.. items, .. sent.Select(m => new Tafs.Core.Coach.ThreadItem(m, null))];
         // Before a trial's first message, what it is and what to try.
         if (items.Count == 0 && unsent.Count == 0 && opening?.InTrial is { } trial) AddTrialGuide(trial);
-        else if (items.Count == 0 && unsent.Count == 0)
+        // A chat that holds only result cards isn't empty.
+        else if (items.Count == 0 && unsent.Count == 0 && (opening?.InTrial is not null || (chat?.Results.Count ?? 0) == 0))
         {
             var empty = CoachPanel.Words(TafChat.Empty(w, opening?.Head.Name), 14, "TafsDimText", HorizontalAlignment.Center);
             empty.Margin = new Thickness(0, 30, 0, 30);
@@ -807,15 +813,32 @@ public sealed partial class TafPage : Page
         }
         // The taf's cards among its messages by time, as the iPad's chat items: its cards for Coach, and a run's loop card
         // ("Still reading"); not in a trial's chat.
-        var asks = new Queue<(DateTimeOffset At, Func<UIElement> View)>(opening?.InTrial is null
-            ? (chat?.AskCoach ?? []).Select(a => (a.At, (Func<UIElement>)(() => AskCoachCardView(a))))
-                .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l))))).OrderBy(c => c.Item1)
+        var asks = new Queue<(DateTimeOffset At, Func<UIElement> View, bool Dated)>(opening?.InTrial is null
+            ? (chat?.AskCoach ?? []).Select(a => (a.At, (Func<UIElement>)(() => AskCoachCardView(a)), false))
+                .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l)), false)))
+                // What a run no person's chat started found: its result card, at the run's start, in place by its id. A
+                // timetable's runs often fall on days with no message, so a card starts its day as a message does.
+                .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush)), true))).OrderBy(c => c.Item1)
             : []);
+        // A header where a day starts, in the account's zone: Today, Yesterday, or the date; once a day.
+        DateTime? shownDay = null;
+        void StartsDay(DateTimeOffset at)
+        {
+            var day = TimeZoneInfo.ConvertTime(at, ChatViews.Zone).Date;
+            if (day == shownDay) return;
+            ChatPane.Children.Add(ChatViews.DayHeader(w, at, Brush));
+            shownDay = day;
+        }
+        void Queued()
+        {
+            var card = asks.Dequeue();
+            if (card.Dated) StartsDay(card.At);
+            ChatPane.Children.Add(card.View());
+        }
         for (var i = 0; i < items.Count; i++)
         {
-            while (asks.Count > 0 && asks.Peek().At <= items[i].At) ChatPane.Children.Add(asks.Dequeue().View());
-            // A header where a day starts, in the account's zone: Today, Yesterday, or the date.
-            if (Tafs.Core.Coach.ChatTime.StartsDay(items, i, ChatViews.Zone)) ChatPane.Children.Add(ChatViews.DayHeader(w, items[i].At, Brush));
+            while (asks.Count > 0 && asks.Peek().At <= items[i].At) Queued();
+            StartsDay(items[i].At);
             var m = items[i].Message!;
             if (m is { From: Tafs.Core.Coach.ChatFrom.Owner, Kickoff: false })
             {
@@ -859,7 +882,7 @@ public sealed partial class TafPage : Page
             if (!m.Kickoff) lines.Children.Add(ChatViews.SentTime(w, m.At, own: false, Brush));
             ChatPane.Children.Add(lines);
         }
-        while (asks.Count > 0) ChatPane.Children.Add(asks.Dequeue().View());
+        while (asks.Count > 0) Queued();
         // Written while it works: what the run hasn't read, what waits for after, what a stopped run never read.
         AddSteering(Brush);
         // What tafs cloud didn't take, after the thread, where it was written.
@@ -916,6 +939,163 @@ public sealed partial class TafPage : Page
 
     /// <summary>Loop cards answered here, by id: they show as answered at once, until the thread's words for it come.</summary>
     readonly HashSet<string> loopTaken = [];
+
+    /// <summary>
+    /// A run's result card (work#337's card): where it came from and when, its kind and title, then its body by kind. Every
+    /// word may be a stranger's (an email's sender), so each is a plain <see cref="TextBlock"/>: nothing made clickable, no
+    /// markup drawn, nothing it names loaded. A done run with neither a result nor an answer draws nothing.
+    /// </summary>
+    UIElement ResultCardView(RunResult result, Func<string, Microsoft.UI.Xaml.Media.Brush> brush)
+    {
+        var w = App.Words;
+        if (TafResults.Lines(w, result, Tafs.Core.Coach.ChatTime.Time(result.At, ChatViews.Zone, w, ChatViews.TwentyFour)) is not { } lines)
+            return new StackPanel();
+        TextBlock Said(string text, double size, string style)
+        {
+            var t = Words(text, size, style);
+            t.IsTextSelectionEnabled = true;
+            return t;
+        }
+        var parts = new List<UIElement>();
+        if (lines.Head is { } head)
+        {
+            var h = Words(head, 12, "TafsDimText");
+            h.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            parts.Add(h);
+        }
+        if (lines.Title is { } title)
+        {
+            var t = Said(title, 15, "TafsInkText");
+            t.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            parts.Add(t);
+        }
+        switch (lines.Body)
+        {
+            case ResultBody.Note note:
+                parts.Add(Words(note.Words, 14, "TafsSoftText"));
+                break;
+            case ResultBody.Answer answer:
+                parts.Add(Said(answer.Text, 14, "TafsInkText"));
+                break;
+            case ResultBody.Summary summary:
+                if (summary.Text is { } text) parts.Add(Said(text, 14, "TafsInkText"));
+                if (summary.Fields.Count > 0)
+                {
+                    var g = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    for (var i = 0; i < summary.Fields.Count; i++)
+                    {
+                        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                        var label = Words(summary.Fields[i].Label, 13, "TafsDimText");
+                        Grid.SetRow(label, i);
+                        g.Children.Add(label);
+                        var value = Said(summary.Fields[i].Value, 14, "TafsInkText");
+                        Grid.SetRow(value, i);
+                        Grid.SetColumn(value, 1);
+                        g.Children.Add(value);
+                    }
+                    parts.Add(g);
+                }
+                break;
+            case ResultBody.List list:
+            {
+                var g = new Grid { ColumnSpacing = 12, RowSpacing = 6 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                for (var i = 0; i < list.Items.Count; i++)
+                {
+                    g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var n = Words((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), 13, "TafsDimText");
+                    n.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    Grid.SetRow(n, i);
+                    g.Children.Add(n);
+                    var item = Said(list.Items[i], 14, "TafsInkText");
+                    Grid.SetRow(item, i);
+                    Grid.SetColumn(item, 1);
+                    g.Children.Add(item);
+                }
+                parts.Add(g);
+                break;
+            }
+            // Its columns in full; a wide one scrolls sideways. Each cell on one line, a long one cut and whole in its tooltip.
+            case ResultBody.Table table:
+            {
+                var g = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+                for (var c = 0; c < table.Columns.Count; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (var r = 0; r <= table.Rows.Count; r++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var c = 0; c < table.Columns.Count; c++)
+                {
+                    var column = Words(table.Columns[c], 13, "TafsDimText");
+                    column.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    column.TextWrapping = TextWrapping.NoWrap;
+                    Grid.SetColumn(column, c);
+                    g.Children.Add(column);
+                }
+                for (var r = 0; r < table.Rows.Count; r++)
+                    for (var c = 0; c < table.Rows[r].Count; c++)
+                    {
+                        var cell = Said(table.Rows[r][c], 14, "TafsInkText");
+                        cell.TextWrapping = TextWrapping.NoWrap;
+                        cell.TextTrimming = TextTrimming.CharacterEllipsis;
+                        cell.MaxWidth = 320;
+                        ToolTipService.SetToolTip(cell, new TextBlock { Text = table.Rows[r][c], TextWrapping = TextWrapping.Wrap });
+                        Grid.SetRow(cell, r + 1);
+                        Grid.SetColumn(cell, c);
+                        g.Children.Add(cell);
+                    }
+                parts.Add(new ScrollViewer
+                {
+                    Content = g, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled,
+                });
+                break;
+            }
+            // Its file is in Files, for everyone on the account: Files opens on this taf, where it's opened, saved or shared.
+            case ResultBody.FileOf file:
+            {
+                parts.Add(Words(file.Short, 14, "TafsSoftText"));
+                var line = Said(file.Line, 13, "TafsInkText");
+                line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                parts.Add(line);
+                if (opening is { Files: { } files, CloudId: not null })
+                {
+                    var open = new Button { Content = w.Get("files.title"), Style = Look("TafsOutlineButton") };
+                    open.Click += (_, _) => files.Open();
+                    parts.Add(open);
+                }
+                break;
+            }
+        }
+        // ▶ reads it aloud in the app's language: the short line, then a list's items, never a table cell by cell nor a file.
+        // "Want more?" comes once it has been read, when the taf wrote more.
+        if (lines.ReadAloud is { } aloud && ReadAloud.Available)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var play = new Button { Content = new SymbolIcon(Symbol.Play), Style = Look("TafsOutlineButton") };
+            ToolTipService.SetToolTip(play, aloud.Words);
+            AutomationProperties.SetName(play, aloud.Words);
+            row.Children.Add(play);
+            Button? more = null;
+            if (lines.More is { } rest)
+            {
+                more = new Button { Content = rest.Words, Style = Look("TafsOutlineButton"), Visibility = Visibility.Collapsed };
+                more.Click += (_, _) => _ = ReadAloud.SayAsync([rest.Text], w.Language);
+                row.Children.Add(more);
+            }
+            play.Click += (_, _) =>
+            {
+                if (more is not null) more.Visibility = Visibility.Visible;
+                _ = ReadAloud.SayAsync(aloud.Lines, w.Language);
+            };
+            parts.Add(row);
+        }
+        var card = Panel([.. parts]);
+        AutomationProperties.SetName(card, lines.Label);
+        AutomationProperties.SetAutomationId(card, "chat." + lines.Id);
+        var from = new TextBlock { Text = lines.From, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = brush("TafsDim") };
+        return new StackPanel { Spacing = 6, Children = { from, card } };
+    }
 
     /// <summary>
     /// A run's loop card, as the iPad's <c>LoopCardView</c>: tafs cloud's words as sent, its title, its line, and its answers
