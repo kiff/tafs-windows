@@ -286,6 +286,8 @@ public sealed partial class MainWindow : Window
         CoachMode.DoorSigning = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } doorTaf ? DoorSigningFor(doorTaf) : null;
         // Coach's dial card offers Versions only to whoever installs there: manages the taf, on a PC that approves.
         CoachMode.CanInstall = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } knobTaf && InstallingFor(knobTaf) is not null;
+        // Coach's app-event card approves for a taf this person manages, on a PC that signs, as its Setup does.
+        CoachMode.EventApprover = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } eventTaf ? EventFor(eventTaf) : null;
         // The watch's days and times in the account's zone, as KIFF has it.
         CoachMode.AccountTimeZone = () => kiffAccount?.TimeZone;
         // A chat's days and times are the account's zone, as the phones'.

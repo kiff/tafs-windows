@@ -234,6 +234,16 @@ work, where the iPad's decoder fails the thread.
     knows, and hands it over again."; else "Setting up Rae…". The taf is found by its KIFF agent in Home's list.
   - **an improvement** (it names the taf it improves): "NEW VERSION · RAE", Coach's words and what changed, then "Version 3
     is made.", why it wasn't, or Preparing the new version… on a button that's off.
+- **A dial card and a door card** (`CoachPanel.Knob.cs`, `CoachPanel.Door.cs`) are drawn in the thread like the kinds above:
+  each kind the thread draws is in the panel's `Kinds`, and a kind left out of it is never drawn.
+- **An app-event card** (`CoachPanel.AppEvent.cs`, as Android's `AppEventCard`): once a version is live, Coach shows
+  `{type: "app_event", taf_id, version, trigger}` for each app event it still waits on. The card is drawn from the live
+  dial's stop named by `trigger` (`AppEventCard.Stop`), only while the dial's live version is the card's: the stop's label
+  as the eyebrow in amber, the taf's name, the stop's words. **Approve event** opens the same filters sheet as Setup
+  (`EventApprovalDialog`) and is the dial's own approval, for whoever manages the taf on a PC that signs; once it went
+  through, the card is answered `approved`. **Not now** answers it `declined`. Approved already, it says Listening, as
+  Setup does. With no version, another live version or no such stop, it says a newer dial replaced it and approves
+  nothing. Answered, one line: Approved or Declined.
 - **The plan** (as `SetupPlan`), pinned above the thread, never in it: "PLAN · 1 OF 4" and the step it's at with its mark
   (`StepMark`: a tick on the green, a cross on the red, a ring in the amber at work, a faint ring to do). A tap opens every
   step, the active one in bold, a skipped one struck through, those to come dimmed; another folds it. Narrator reads a

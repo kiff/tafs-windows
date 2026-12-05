@@ -21,7 +21,7 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     IReadOnlyList<CardChoice>? Options = null, IReadOnlyList<CardQuestion>? Questions = null, string? Waits = null,
     IReadOnlyList<PlanStep>? Steps = null, CardTaf? Taf = null, IReadOnlyList<string>? Tools = null, string? Yes = null)
 {
-    public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "drive", "door"];
+    public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "app_event", "drive", "door"];
 
     /// <summary>An approval's planque grant id, KIFF's draft id (the taf's Cards), and the vendor's host.</summary>
     public string? Grant { get; init; }
@@ -41,8 +41,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public string? TafId { get; init; }
     /// <summary>A door card's draft, read from tafs cloud by it: the card carries no words of Coach's.</summary>
     public string? DraftId { get; init; }
-    /// <summary>A dial card's version, the one Coach drafted for the taf (K4).</summary>
+    /// <summary>A dial card's version, the one Coach drafted for the taf (K4); an app-event card's, the live one it was shown for.</summary>
     public int? Version { get; init; }
+    /// <summary>
+    /// An app-event card's stop on the live dial (<c>trg_event_N</c>, as the dial's <c>waits_on_owner</c> names it): the card is
+    /// drawn from that stop, read from the taf's dial, and carries no words of Coach's.
+    /// </summary>
+    public string? Trigger { get; init; }
 }
 
 /// <summary>
@@ -158,7 +163,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
     {
         if (c.ValueKind != JsonValueKind.Object || !Shape.Required(c, "type", Shape.Text) || !CoachCard.Kinds.Contains(c.GetProperty("type").GetString())
             || !Shape.Required(c, "id", Shape.Text)) return null;
-        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id"])
+        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "trigger"])
             if (!Shape.Optional(c, text, Shape.Text)) return null;
         if (!Shape.Optional(c, "steps", v => Shape.List(v, Step)) || !Shape.Optional(c, "options", v => Shape.List(v, Option))
             || !Shape.Optional(c, "questions", v => Shape.List(v, Question)) || !Shape.Optional(c, "taf", Taf)
@@ -180,7 +185,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Lenient.Text(c, "yes"))
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
-            TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"),
+            TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
                 && line.Trim().Length > 0 ? line : null,
@@ -268,6 +273,7 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
                 : words.StartsWith("Already approved", StringComparison.Ordinal) ? "already approved" : "declined"),
             "sign_in" => stored ?? failed ?? (words == "Signed in" ? "signed in" : "not now"),
             "drive" => stored ?? (words.ToLowerInvariant().StartsWith("approved", StringComparison.Ordinal) ? "approved" : "declined"),
+            "app_event" => stored ?? words,
             _ => words,
         };
         return new CardReply(card.Kind, card.Id, text, words);
@@ -284,7 +290,7 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
         {
             "approval" => ["approved", "declined", "already approved"],
             "sign_in" => ["signed in", "not now", "declined"],
-            "drive" => ["approved", "declined"],
+            "drive" or "app_event" => ["approved", "declined"],
             _ => [],
         };
         return known.Contains(a) || (kind == "approval" && a.StartsWith("already approved", StringComparison.Ordinal)) ? a : null;
