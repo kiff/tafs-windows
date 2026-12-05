@@ -797,7 +797,8 @@ public sealed partial class CoachPanel : UserControl
             var again = new HyperlinkButton { Content = w.Get("common.try_again"), FontSize = 14, Padding = new Thickness(0),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MinHeight = 36 };
             AutomationProperties.SetAutomationId(again, "coach.confirm-rules-try-again");
-            again.Click += async (_, _) => { again.IsEnabled = false; await LoadThreadAsync(); };
+            // On again once the read is done: a read that draws nothing new leaves this card, and its Try again, as they were.
+            again.Click += async (_, _) => { again.IsEnabled = false; try { await LoadThreadAsync(); } finally { again.IsEnabled = true; } };
             box.Children.Add(again);
         }
         var row = new WrapRow { Spacing = 8 };
