@@ -296,7 +296,8 @@ public sealed partial class TafPage : Page
         if (thread?.WorkingRun is { } run && thread.Working is { } session) _ = ResumeAsync(run, session);
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
-        if ((thread?.Working is not null || sent.Count > 0)
+        // A run no chat started that works or waits has its result card still to come: read again for it too.
+        if ((thread?.Working is not null || sent.Count > 0 || TafResults.ToCome(chat?.Results ?? []))
             && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;
@@ -420,7 +421,8 @@ public sealed partial class TafPage : Page
     /// </summary>
     internal void CameBack()
     {
-        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0)) _ = LoadChatAsync();
+        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || TafResults.ToCome(chat?.Results ?? [])))
+            _ = LoadChatAsync();
     }
 
     /// <summary>
@@ -809,7 +811,9 @@ public sealed partial class TafPage : Page
         // ("Still reading"); not in a trial's chat.
         var asks = new Queue<(DateTimeOffset At, Func<UIElement> View)>(opening?.InTrial is null
             ? (chat?.AskCoach ?? []).Select(a => (a.At, (Func<UIElement>)(() => AskCoachCardView(a))))
-                .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l))))).OrderBy(c => c.Item1)
+                .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l)))))
+                // What a run no person's chat started found: its result card, at the run's start, in place by its id.
+                .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush))))).OrderBy(c => c.Item1)
             : []);
         for (var i = 0; i < items.Count; i++)
         {
@@ -921,6 +925,133 @@ public sealed partial class TafPage : Page
     /// A run's loop card, as the iPad's <c>LoopCardView</c>: tafs cloud's words as sent, its title, its line, and its answers
     /// (the first primary, Read on; then Stop here). Once answered, or tapped here, it says how and offers nothing more.
     /// </summary>
+    /// <summary>
+    /// A run's result card (work#337's card): where it came from and when, its kind and title, then its body by kind. Every
+    /// word may be a stranger's (an email's sender), so each is a plain <see cref="TextBlock"/>: nothing made clickable, no
+    /// markup drawn, nothing it names loaded. A done run with neither a result nor an answer draws nothing.
+    /// </summary>
+    UIElement ResultCardView(RunResult result, Func<string, Microsoft.UI.Xaml.Media.Brush> brush)
+    {
+        var w = App.Words;
+        if (TafResults.Lines(w, result, Tafs.Core.Coach.ChatTime.Time(result.At, ChatViews.Zone, w, ChatViews.TwentyFour)) is not { } lines)
+            return new StackPanel();
+        TextBlock Said(string text, double size, string style)
+        {
+            var t = Words(text, size, style);
+            t.IsTextSelectionEnabled = true;
+            return t;
+        }
+        var parts = new List<UIElement>();
+        if (lines.Head is { } head)
+        {
+            var h = Words(head, 12, "TafsDimText");
+            h.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            parts.Add(h);
+        }
+        if (lines.Title is { } title)
+        {
+            var t = Said(title, 15, "TafsInkText");
+            t.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            parts.Add(t);
+        }
+        switch (lines.Body)
+        {
+            case ResultBody.Note note:
+                parts.Add(Words(note.Words, 14, "TafsSoftText"));
+                break;
+            case ResultBody.Answer answer:
+                parts.Add(Said(answer.Text, 14, "TafsInkText"));
+                break;
+            case ResultBody.Summary summary:
+                if (summary.Text is { } text) parts.Add(Said(text, 14, "TafsInkText"));
+                if (summary.Fields.Count > 0)
+                {
+                    var g = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    for (var i = 0; i < summary.Fields.Count; i++)
+                    {
+                        g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                        var label = Words(summary.Fields[i].Label, 13, "TafsDimText");
+                        Grid.SetRow(label, i);
+                        g.Children.Add(label);
+                        var value = Said(summary.Fields[i].Value, 14, "TafsInkText");
+                        Grid.SetRow(value, i);
+                        Grid.SetColumn(value, 1);
+                        g.Children.Add(value);
+                    }
+                    parts.Add(g);
+                }
+                break;
+            case ResultBody.List list:
+            {
+                var g = new Grid { ColumnSpacing = 12, RowSpacing = 6 };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                for (var i = 0; i < list.Items.Count; i++)
+                {
+                    g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var n = Words((i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), 13, "TafsDimText");
+                    n.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    Grid.SetRow(n, i);
+                    g.Children.Add(n);
+                    var item = Said(list.Items[i], 14, "TafsInkText");
+                    Grid.SetRow(item, i);
+                    Grid.SetColumn(item, 1);
+                    g.Children.Add(item);
+                }
+                parts.Add(g);
+                break;
+            }
+            // Its columns in full; a wide one scrolls sideways. Each cell on one line, a long one cut and whole in its tooltip.
+            case ResultBody.Table table:
+            {
+                var g = new Grid { ColumnSpacing = 16, RowSpacing = 6 };
+                for (var c = 0; c < table.Columns.Count; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (var r = 0; r <= table.Rows.Count; r++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var c = 0; c < table.Columns.Count; c++)
+                {
+                    var column = Words(table.Columns[c], 13, "TafsDimText");
+                    column.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    column.TextWrapping = TextWrapping.NoWrap;
+                    Grid.SetColumn(column, c);
+                    g.Children.Add(column);
+                }
+                for (var r = 0; r < table.Rows.Count; r++)
+                    for (var c = 0; c < table.Rows[r].Count; c++)
+                    {
+                        var cell = Said(table.Rows[r][c], 14, "TafsInkText");
+                        cell.TextWrapping = TextWrapping.NoWrap;
+                        cell.TextTrimming = TextTrimming.CharacterEllipsis;
+                        cell.MaxWidth = 320;
+                        ToolTipService.SetToolTip(cell, new TextBlock { Text = table.Rows[r][c], TextWrapping = TextWrapping.Wrap });
+                        Grid.SetRow(cell, r + 1);
+                        Grid.SetColumn(cell, c);
+                        g.Children.Add(cell);
+                    }
+                parts.Add(new ScrollViewer
+                {
+                    Content = g, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled,
+                });
+                break;
+            }
+            case ResultBody.FileOf file:
+            {
+                parts.Add(Words(file.Short, 14, "TafsSoftText"));
+                var line = Said(file.Line, 13, "TafsInkText");
+                line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                parts.Add(line);
+                break;
+            }
+        }
+        var card = Panel([.. parts]);
+        AutomationProperties.SetName(card, lines.Label);
+        AutomationProperties.SetAutomationId(card, "chat." + lines.Id);
+        var from = new TextBlock { Text = lines.From, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = brush("TafsDim") };
+        return new StackPanel { Spacing = 6, Children = { from, card } };
+    }
+
     UIElement LoopCardView(Tafs.Core.Coach.LoopCard card)
     {
         var parts = new List<UIElement>();
