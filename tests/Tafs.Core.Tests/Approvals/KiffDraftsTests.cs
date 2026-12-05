@@ -141,6 +141,47 @@ public class KiffDraftsTests
         Assert.Equal("/v1/me/agent-drafts/d%2F1", KiffDrafts.Path("d/1"));
     }
 
+    /// <summary>
+    /// As the iPad's <c>cardsUnworded</c> and Android's <c>opensUnworded</c>: a Card that opens a category, is scoped to named
+    /// values or carries a purchase rule, sent without KIFF's lines, is refused before anything is drawn or signed. Windows' own
+    /// lines can't word an opening, so it would read as a Card that opens nothing.
+    /// </summary>
+    [Fact]
+    public void A_card_KIFF_sent_no_words_for_its_opening_is_refused()
+    {
+        static (AgentDraft? Draft, string? Why) ReadAs(string json) => KiffDrafts.Read(En, CloudRead.Of(JsonDocument.Parse(json).RootElement));
+        static string D(string cards, string status = "draft", string more = "") =>
+            $$"""{"id": "d", "agent_id": "a", "status": "{{status}}", "version": "v", "cards": [{{cards}}]{{more}}}""";
+        const string opens = """{"action": "SEND", "opens": [{"class": "irreversible"}]}""";
+        var missing = En.Get("approval.card_words_missing");
+
+        // Opens, a scope to named values, or a purchase rule, with no lines (or only blank or direction-only lines): refused.
+        foreach (var json in new[]
+        {
+            D($$"""{"grants": [{{opens}}]}"""),
+            D($$"""{"grants": [{{opens}}], "lines": ["  ", "\u200E"]}"""),
+            D("""{"grants": [{"action": "SEND", "resources": {"parameter": "to", "values": ["ana@shop.example"]}}]}"""),
+            D("""{"grants": [{"action": "BUY", "purchase": {"max": 5000}}]}"""),
+            // The terms in force it revises, and a Card it retires, count too.
+            D($$$"""{"grants": [{"action": "READ"}], "lines": ["Read"], "current": {"grants": [{{{opens}}}]}}"""),
+            D("""{"grants": [{"action": "READ"}], "lines": ["Read"]}""", more: $$$""", "retires": [{"id": "c_9", "current": {"grants": [{{{opens}}}]}}]"""),
+        })
+        {
+            var read = ReadAs(json);
+            Assert.Null(read.Draft);
+            Assert.Equal(missing, read.Why);
+        }
+
+        // With KIFF's lines it reads, and they're what's drawn.
+        var worded = ReadAs(D($$"""{"grants": [{{opens}}], "lines": ["Send email", "May do what can't be undone"]}"""));
+        Assert.Null(worded.Why);
+        Assert.Equal(["Send email", "May do what can't be undone"], worded.Draft!.CardLines(En)[0]);
+        // A plain Card needs none of KIFF's lines; a draft signed already is never refused after the fact; a null purchase is none.
+        Assert.NotNull(ReadAs(D("""{"grants": [{"action": "READ"}]}""")).Draft);
+        Assert.NotNull(ReadAs(D($$"""{"grants": [{{opens}}]}""", status: "confirmed")).Draft);
+        Assert.NotNull(ReadAs(D("""{"grants": [{"action": "READ", "purchase": null}]}""")).Draft);
+    }
+
     /// <summary>As the iPad's <c>setupDraftErrors</c>: a draft that isn't read says why, KIFF's reason or that it answered otherwise.</summary>
     [Fact]
     public void A_draft_not_read_says_why()

@@ -19,7 +19,15 @@ public sealed record DraftResources(string Parameter, IReadOnlyList<string>? Val
 /// </summary>
 public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyList<DraftCap>? PerActionMax = null,
     DraftResources? Resources = null, IReadOnlyList<string>? EntityStates = null, IReadOnlyList<string>? NextSteps = null,
-    IReadOnlyList<DraftOpening>? Opens = null);
+    IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false)
+{
+    /// <summary>
+    /// What only KIFF's own lines can word: an opening (K4: "May do what can't be undone"), a scope to named values ("only to:
+    /// …"), or a purchase rule. Windows' own lines name none of them, so a Card with one of these and no KIFF lines would read as
+    /// a Card that opens nothing, or may act on anything.
+    /// </summary>
+    public bool NeedsKiffWords => Opens is { Count: > 0 } || Resources is not null || HasPurchase;
+}
 
 /// <summary>
 /// What a grant opens (KIFF's K4 openings): a class (<c>money</c>, <c>delete</c>…), or a category, only for an argument's value.
@@ -96,6 +104,24 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// <summary>KIFF took the signature for it: confirmed, or confirmed and its key claimed since.</summary>
     public bool Signed => Status is "confirmed" or "claimed";
 
+    /// <summary>
+    /// A Card that opens a category, is scoped to named values, or carries a purchase rule (<see cref="DraftGrant.NeedsKiffWords"/>)
+    /// and comes without KIFF's own lines: a new Card's terms, the terms in force it revises, or a Card it retires. KIFF leaves a
+    /// Card's <c>lines</c> out when it can't word it, so this happens. <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>
+    /// refuses such a draft before anything is drawn or signed, as the iPad's <c>cardsUnworded</c> and Android's
+    /// <c>opensUnworded</c>. Blank or direction-only lines are no words.
+    /// </summary>
+    public bool OpensUnworded
+    {
+        get
+        {
+            static bool Unworded(DraftCard? c) => c is not null
+                && !(c.KiffLines ?? []).Any(l => !string.IsNullOrWhiteSpace(Tafs.Core.NeedsYou.KiffHeld.Visible(l)))
+                && (c.Grants ?? []).Any(g => g.NeedsKiffWords);
+            return (Cards ?? []).Any(c => Unworded(c) || Unworded(c.Current)) || (Retires ?? []).Any(r => Unworded(r.Current));
+        }
+    }
+
     /// <summary>Each Card's lines, read together: two grants that read alike, on one Card or two, each add their action.</summary>
     public IReadOnlyList<IReadOnlyList<string>> CardLines(WordBook w)
     {
@@ -160,8 +186,11 @@ public static class KiffDrafts
     /// <c>setupDraftErrors</c>: KIFF's own reason when it refused or wasn't reached, "KIFF didn't answer as expected" for an
     /// answer it can't read.
     /// </summary>
+    /// A draft whose opening, scope or purchase rule KIFF sent no words for is refused with "KIFF's words for this Card are
+    /// missing", unless it's signed already (<see cref="AgentDraft.OpensUnworded"/>).
     public static (AgentDraft? Draft, string? Why) Read(WordBook w, CloudRead read) =>
-        read.Answer is { } d && Read(d) is { } draft ? (draft, null)
+        read.Answer is { } d && Read(d) is { } draft
+            ? (!draft.Signed && draft.OpensUnworded ? (null, w.Get("approval.card_words_missing")) : (draft, null))
             : (null, read.Answer is null && read.Why is { } why ? why : w.Get("kiff.kiff_did_not_answer_expected"));
 
     /// <summary>A quantity that adds an amount up (<c>sum(amount_cents)</c>), not a count.</summary>
@@ -243,7 +272,8 @@ public static class KiffDrafts
                     Lenient.Text(x, "unit"), Lenient.Int(x, "scale"))),
                 Lenient.Field(g, "resources") is { ValueKind: JsonValueKind.Object } r ? new DraftResources(Lenient.Text(r, "parameter")!, Texts(r, "values")) : null,
                 Texts(g, "entity_states"), Texts(g, "next_steps"),
-                List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))))),
+                List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))),
+                Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) })),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
             T("on_exceed"), Texts(c, "lines"), T("revises"),
