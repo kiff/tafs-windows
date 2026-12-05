@@ -234,6 +234,19 @@ public static class TafResults
         results.Any(r => r.State is ResultState.Working or ResultState.Waiting);
 
     /// <summary>
+    /// What ▶ reads, in order, as the voice does (work#337): the short line; then a list's items one by one; never a table cell
+    /// by cell; for a file, that it's in the chat as a file, never the file. "Want more?" then reads <see cref="TafResult.More"/>.
+    /// Read as plain text and acted on by nothing.
+    /// </summary>
+    public static IReadOnlyList<string> Spoken(WordBook w, TafResult r)
+    {
+        var lines = new List<string> { r.Short };
+        if (r.File is not null) lines.Add(w.Get("result.in_chat_as_file"));
+        else if (r.Kind == ResultKind.List) lines.AddRange(r.Items!);
+        return lines;
+    }
+
+    /// <summary>
     /// The card's lines (work#337's card), in the person's language. None for a done run with neither a result nor an answer:
     /// nothing to show. <paramref name="time"/> is when the run started, as the chat writes a time.
     /// </summary>
@@ -288,7 +301,9 @@ public static class TafResults
             }
         }
         var label = string.Join(", ", new[] { from, head, title }.OfType<string>());
-        return new ResultLines(r.Id, from, head, title, body, label);
+        var aloud = r.Result is { } said ? (Spoken(w, said), w.Get("result.read_aloud")) : ((IReadOnlyList<string>, string)?)null;
+        var more = r.Result?.More is { } rest ? (rest, w.Get("result.want_more")) : ((string, string)?)null;
+        return new ResultLines(r.Id, from, head, title, body, label, aloud, more);
     }
 }
 
@@ -310,4 +325,7 @@ public abstract record ResultBody
 }
 
 /// <summary>A result's card: <c>result.&lt;run&gt;</c>, where it came from and when, its kind (none without a result, or for a kind this app doesn't know), its title, its body, and what a screen reader says for it.</summary>
-public sealed record ResultLines(string Id, string From, string? Head, string? Title, ResultBody Body, string Label);
+/// <param name="ReadAloud">What ▶ reads (<see cref="TafResults.Spoken"/>) and ▶'s words; none without a result.</param>
+/// <param name="More">What "Want more?" reads, and its words; none when the taf wrote no more.</param>
+public sealed record ResultLines(string Id, string From, string? Head, string? Title, ResultBody Body, string Label,
+    (IReadOnlyList<string> Lines, string Words)? ReadAloud = null, (string Text, string Words)? More = null);

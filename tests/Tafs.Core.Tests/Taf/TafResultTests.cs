@@ -131,6 +131,22 @@ public class TafResultTests
     }
 
     [Fact]
+    public void Read_aloud_says_the_short_line_then_a_list_s_items_and_never_a_file_or_a_cell()
+    {
+        TafResult Read(string json) => TafResults.Read(Parse(json))!;
+        var list = Read("""{"kind": "list", "title": "t", "spoken": {"short": "Three emails.", "more": "All answered."}, "body": {"items": ["Acme", "Lopez", "News"]}}""");
+        Assert.Equal(["Three emails.", "Acme", "Lopez", "News"], TafResults.Spoken(En, list));
+        Assert.Equal(["2 refunds."], TafResults.Spoken(En, Read("""{"kind": "table", "title": "t", "spoken": {"short": "2 refunds."}, "body": {"columns": ["a"], "rows": [["1"], ["2"]]}}""")));
+        Assert.Equal(["21 refunds.", "It's in the taf's chat as a file."], TafResults.Spoken(En,
+            Read("""{"kind": "file", "of": "table", "title": "t", "spoken": {"short": "21 refunds."}, "file": {"id": "fil_1", "name": "x.csv", "type": "text/csv", "size": 9}}""")));
+        var card = TafResults.Lines(En, TafResults.ReadItem(Item("done",
+            ""","result": {"kind": "list", "title": "t", "spoken": {"short": "Three emails.", "more": "All answered."}, "body": {"items": ["Acme"]}}"""))!, "17:02")!;
+        Assert.Equal("Read aloud", card.ReadAloud!.Value.Words);
+        Assert.Equal(("All answered.", "Want more?"), card.More);
+        Assert.Null(TafResults.Lines(En, TafResults.ReadItem(Item("working"))!, "17:02")!.ReadAloud);
+    }
+
+    [Fact]
     public void A_long_result_shows_its_short_line_and_its_file()
     {
         var l = TafResults.Lines(En, TafResults.ReadItem(Item("done",
