@@ -7,6 +7,11 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
   `ConnectAppsPage.ShowWays`), first, as on the iPad: the cloud browser and the person's Chrome, each with tafs cloud's
   title, its state on this account as a pill when sent, its line and its facts. A way this app doesn't know, or one
   without its title and line, is left out.
+  - **The cloud browser not offered** on this account (`available: false`): tafs cloud's `words.reason` under its facts,
+    where Connect would be.
+  - **No Chrome paired** (`paired: false`): the Chrome way offers **Pair a Chrome**, which opens Account › Chrome. It's offered
+    only where Account offers Chrome (planque lists the account's Chromes). When tafs cloud leaves `paired` out (it couldn't
+    read the pairing, or is a tafs cloud before it), nothing is offered on a guess.
 - **The saved sign-ins** (`saved_sign_ins`, the iPad's `SavedSignInRow`; `BrowserWays.SavedSignIns`,
   `ConnectAppsPage.ShowSavedSignIns`), under the ways: each site signed in to on a cloud browser connection, with its
   initials, its health line and who uses it in one line (amber when it needs the person soon, red when it stopped), Why?
@@ -65,7 +70,14 @@ Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
     newest search replaces the list.
   - **More apps** (`next_cursor`): the same search's next page from its catalog (`provider`, `cursor`), with a fresh signed
     grants read as the iPad's `loadMoreConnectApps` sends (planque takes each once; with it, the page's apps say which tafs
-    need them by their Cards too, and which connections were made under a taf that doesn't), added under the list, no app twice; "Loading…" meanwhile; "More apps couldn't be listed:" and why if it fails.
+    need them by their Cards too, and which connections were made under a taf that doesn't), added under the list; "Loading…" meanwhile; "More apps couldn't be listed:" and why if it fails.
+  - **One row per app** (tafs cloud's `app`, `route` and `routes`; `ConnectAppsScreen.Merged`, as the iPhone's
+    `ConnectApps.merged`): when planque lists two routes to one app (our own registered app and the managed sign-in), tafs
+    cloud sends one row, whose fields are the chosen route's, so Connect starts that route. A later page can bring an app
+    again, by another route: its row takes the earlier one's place, unless the earlier row is the person's own (connected,
+    signed in, or to sign in again) and the later one isn't, so a connection already made keeps its row. Either way the row
+    keeps every route both pages listed. The apps new to the list go under it. A row from a tafs cloud before it is keyed
+    by its `entry`.
   - **The logos,** 24 across beside the name, only from tafs cloud's own `/v1/logos/` with a 32-character hex key, fetched
     as images with no token.
   - `--home` with `--page connect-apps` reads `connect-apps.json` beside the Home file. tafs cloud has no contract for this
@@ -76,8 +88,9 @@ Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
 The iPad's `AppConnectionsView` and its model (`refreshConnections`, `connectionGroups`, `clearPlan`, `disconnect`).
 
 - **The account's connections** are read with the list: planque's grants, signed by this device as Setup's read is
-  (`Planque-Device-Signature`), never with KIFF's token. An app's are those whose `entry` is the app's, or the grant tafs
-  cloud names for it, and not ended (`disconnected`, `failed`).
+  (`Planque-Device-Signature`), never with KIFF's token. An app's are those whose `entry` is one of the app's routes', or a grant tafs
+  cloud names for it or for one of its routes, and not ended (`disconnected`, `failed`): a connection made through the
+  route not chosen is listed too, and can be ended.
 - **Which rows open them** (`AppConnections.Opens`, as Android's and the iPad's `opensConnections`): a
   connected app always does, and so does one this PC holds a connection to that isn't connected, such as a sign-in kept
   after its card was declined (planque's `listed`), so it can be ended. `connected` keeps its meaning. Such a row ends in a ›

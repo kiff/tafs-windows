@@ -41,6 +41,22 @@ public sealed record ConnectApp(string Entry)
     /// signed grants read): said on the connection, so it can be removed.
     /// </summary>
     public IReadOnlyList<MisplacedGrant> Misplaced { get; init; } = [];
+    /// <summary>
+    /// The app's key, one row per app (tafs' docs/api.md, "One row per app"): tafs cloud merges an app's routes into one row,
+    /// whose other fields are the chosen route's. None from a tafs cloud before it, and then the row is its entry.
+    /// </summary>
+    public string? App { get; init; }
+    /// <summary>The chosen route's entry, the one Connect starts (<c>route</c>).</summary>
+    public string? Route { get; init; }
+    /// <summary>Every route to the app, the chosen one first, each with its grant when it has one (<c>routes</c>).</summary>
+    public IReadOnlyList<AppRoute> Routes { get; init; } = [];
+
+    /// <summary>What makes a row one: the app's key, else its entry.</summary>
+    public string Key => App ?? Entry;
+    /// <summary>The entries of all its routes, its own first.</summary>
+    public IReadOnlyList<string> Entries => new[] { Entry }.Concat(Routes.Select(r => r.Entry)).Distinct().ToList();
+    /// <summary>Every route's grant, so a connection made through the route not chosen can still be ended.</summary>
+    public IReadOnlyList<string> Grants => new[] { Grant }.Concat(Routes.Select(r => r.Grant)).OfType<string>().Distinct().ToList();
 
     public string DisplayName => Name ?? Title;
     public bool Connected => State == "connected" || ConnectedFlag;
@@ -50,6 +66,13 @@ public sealed record ConnectApp(string Entry)
     /// <summary>Connected, signed in, or to sign in again: the person's own, under Yours.</summary>
     public bool Yours => Connected || NeedsReconnect || State == "signed_in";
 }
+
+/// <summary>
+/// One route to an app (<c>routes</c>): our own registered app (<c>own</c>) or the managed sign-in (<c>managed</c>), with its
+/// entry, how it connects, where it stands, its name and words, and its grant when it has one.
+/// </summary>
+public sealed record AppRoute(string Entry, string Kind, string How, string State, string Name, string? Subtitle, string? Words,
+    string? Grant, bool Login);
 
 /// <summary>A live connection of an app made under a taf that doesn't need it: the grant, and that taf by id and name.</summary>
 public sealed record MisplacedGrant(string Grant, string Taf, string Name);
@@ -127,6 +150,9 @@ public static class ConnectAppsScreen
                         Misplaced = a.TryGetProperty("misplaced", out var m) && m.ValueKind == JsonValueKind.Array
                             ? m.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "grant") is not null)
                                 .Select(x => new MisplacedGrant(Text(x, "grant")!, Text(x, "taf") ?? "", Text(x, "name") ?? "")).ToList() : [],
+                        App = Text(a, "app"),
+                        Route = Text(a, "route"),
+                        Routes = Routes(a),
                     });
         var byKey = root.TryGetProperty("by_key", out var k) && k.ValueKind == JsonValueKind.True;
         return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider"))
@@ -136,6 +162,15 @@ public static class ConnectAppsScreen
             SavedSignIns = Tafs.Core.Taf.BrowserWays.SavedSignIns(root),
         };
     }
+
+    /// <summary>An app's <c>routes</c>, read leniently: a route without its entry is left out, never the app.</summary>
+    static IReadOnlyList<AppRoute> Routes(JsonElement a) =>
+        a.TryGetProperty("routes", out var r) && r.ValueKind == JsonValueKind.Array
+            ? r.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "entry") is not null)
+                .Select(x => new AppRoute(Text(x, "entry")!, Text(x, "kind") ?? "", Text(x, "how") ?? "oauth", Text(x, "state") ?? "available",
+                    Text(x, "name") ?? "", Text(x, "subtitle"), Text(x, "words"), Text(x, "grant"),
+                    x.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.True)).ToList()
+            : [];
 
     /// <summary>tafs cloud's <c>removed_tafs</c>, read leniently: one without its agent is left out, never the list.</summary>
     static IReadOnlyList<RemovedTaf> Removed(JsonElement root)
@@ -181,19 +216,49 @@ public static class ConnectAppsScreen
     }
 
     /// <summary>
-    /// More apps, as the iPad's <c>loadMoreConnectApps</c>: the next page added under those shown, an app listed already not
-    /// again; Coach connects others if either page says so; the next page's cursor and catalog go on. The two ways, the
-    /// saved sign-ins and the removed tafs stay as the first page read them: a further page only adds apps.
+    /// More apps, as the iPad's <c>loadMoreConnectApps</c>: the next page's apps merged into those shown, one row per app
+    /// (<see cref="Merged"/>); Coach connects others if either page says so; the next page's cursor and catalog go on. The two
+    /// ways, the saved sign-ins and the removed tafs stay as the first page read them: a further page only adds apps.
     /// </summary>
-    public static ConnectAppsList More(ConnectAppsList shown, ConnectAppsList page)
+    public static ConnectAppsList More(ConnectAppsList shown, ConnectAppsList page) => page with
     {
-        var seen = shown.Apps.Select(a => a.Entry).ToHashSet();
-        return page with
+        Apps = Merged(shown.Apps, page.Apps), ByKey = shown.ByKey || page.ByKey,
+        Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, RemovedTafs = shown.RemovedTafs,
+    };
+
+    /// <summary>
+    /// A further page's apps added to those shown, as the iPhone's <c>ConnectApps.merged</c>: one row per app
+    /// (<see cref="ConnectApp.Key"/>), in the earlier row's place. A later page can list an app by another route only (planque
+    /// lists some direct entries on the first page alone), so a connection already made keeps its row: the earlier row stays
+    /// when it's the person's own and the later one isn't, else the later read takes the place. Either way the row keeps
+    /// every route both pages listed, so each connection is reachable. Apps new to the list go under it. A tafs cloud before
+    /// one row per app keys rows by entry, as before.
+    /// </summary>
+    public static IReadOnlyList<ConnectApp> Merged(IReadOnlyList<ConnectApp> shown, IReadOnlyList<ConnectApp> page)
+    {
+        var rows = shown.ToList();
+        foreach (var app in page)
         {
-            Apps = shown.Apps.Concat(page.Apps.Where(a => !seen.Contains(a.Entry))).ToList(), ByKey = shown.ByKey || page.ByKey,
-            Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, RemovedTafs = shown.RemovedTafs,
-        };
+            var at = rows.FindIndex(r => r.Key == app.Key);
+            if (at < 0)
+            {
+                rows.Add(app);
+                continue;
+            }
+            var earlier = rows[at];
+            var row = earlier.Yours && !app.Yours ? earlier : app;
+            var other = row.Entry == earlier.Entry && row.Grant == earlier.Grant ? app : earlier;
+            var routes = RoutesOf(row).ToList();
+            var seen = routes.Select(r => r.Entry).ToHashSet();
+            routes.AddRange(RoutesOf(other).Where(r => seen.Add(r.Entry)));
+            rows[at] = row with { Routes = routes };
+        }
+        return rows;
     }
+
+    /// <summary>A row's routes; from a tafs cloud that sent none, its own entry as its one route.</summary>
+    static IReadOnlyList<AppRoute> RoutesOf(ConnectApp app) =>
+        app.Routes.Count > 0 ? app.Routes : [new AppRoute(app.Entry, "", app.How, app.State, "", null, null, app.Grant, false)];
 
     /// <summary>
     /// A logo's address, as the iPad's <c>logoURL</c>: only tafs cloud's own <c>/v1/logos/</c> with a 32-character lowercase hex

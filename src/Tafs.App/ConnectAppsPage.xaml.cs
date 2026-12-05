@@ -99,6 +99,15 @@ public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, st
     /// open, else none. With none, Sign in again isn't offered.
     /// </summary>
     public Func<string, Task<string?>>? SignIn { get; init; }
+
+    /// <summary>
+    /// Whether Account offers Chrome: only once planque lists the account's Chromes (its switch decides, never the app). With
+    /// none, or false, the Chrome way's card offers no pairing.
+    /// </summary>
+    public Func<Task<bool>>? ChromesOffered { get; init; }
+
+    /// <summary>No Chrome paired (tafs cloud's <c>paired: false</c>): Account › Chrome, to pair one. Pairing is the person's own touch.</summary>
+    public Action? PairChrome { get; init; }
 }
 
 /// <summary>
@@ -154,7 +163,7 @@ public sealed partial class ConnectAppsPage : Page
         seen = forgotten;
         if (!same)
         {
-            (grants, grantsRead, query) = ([], false, "");
+            (grants, grantsRead, query, chromesOffered) = ([], false, "", false);
             Search.Text = "";
             Show(opening?.Sample);
         }
@@ -163,6 +172,20 @@ public sealed partial class ConnectAppsPage : Page
             SearchRow.Visibility = Visibility.Visible;
             _ = ReadAsync("");
         }
+        _ = ReadChromesOfferedAsync();
+    }
+
+    /// <summary>Whether Chromes are offered on this account, as Account reads it, for the Chrome way's "Pair a Chrome".</summary>
+    bool chromesOffered;
+
+    async Task ReadChromesOfferedAsync()
+    {
+        if (opening?.ChromesOffered is not { } offered || opening.PairChrome is null) return;
+        var mine = opening;
+        var on = await offered();
+        if (opening != mine || on == chromesOffered) return;
+        chromesOffered = on;
+        ShowWays(shown?.Ways ?? []);
     }
 
     /// <summary>
@@ -425,7 +448,8 @@ public sealed partial class ConnectAppsPage : Page
 
     /// <summary>
     /// The two ways (the iPad's <c>BrowserWayRow</c>): each with its title, its state on this account when tafs cloud has
-    /// one, its line, and its facts.
+    /// one, its line, and its facts. The cloud browser not offered on this account says tafs cloud's reason, where Connect
+    /// would be; with no Chrome paired, the Chrome way offers "Pair a Chrome" (Account › Chrome), only where Chromes are offered.
     /// </summary>
     void ShowWays(IReadOnlyList<Tafs.Core.Taf.BrowserWay> ways)
     {
@@ -445,6 +469,23 @@ public sealed partial class ConnectAppsPage : Page
             row.Children.Add(head);
             row.Children.Add(Text(way.Line, 13, "TafsSoft"));
             foreach (var fact in way.Facts) row.Children.Add(Text("· " + fact, 12, "TafsDim"));
+            if (way.NotOffered is { } reason)
+            {
+                var said = Text(reason, 13, "TafsSoft", semibold: true);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(said, "connect.way.reason." + way.Way);
+                row.Children.Add(said);
+            }
+            if (way.UnpairedChrome && chromesOffered && opening?.PairChrome is { } pair)
+            {
+                var button = new Button
+                {
+                    Content = App.Words.Get("chrome.pair"), Margin = new Thickness(0, 4, 0, 0),
+                    Style = (Style)Application.Current.Resources["TafsOutlineButton"],
+                };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "connect.way.pair_chrome");
+                button.Click += (_, _) => pair();
+                row.Children.Add(button);
+            }
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.way." + way.Way);
             Ways.Children.Add(row);
         }

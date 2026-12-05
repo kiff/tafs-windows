@@ -7,7 +7,26 @@ namespace Tafs.Core.Taf;
 /// One of the two ways a taf uses websites, as Connect apps lists them for the account (<c>ways</c>): the cloud browser or
 /// the owner's Chrome, with tafs cloud's title, line, its facts and its state on this account ("2 sign-ins saved"), or none.
 /// </summary>
-public sealed record BrowserWay(string Way, string Title, string Line, IReadOnlyList<string> Facts, string? Status);
+public sealed record BrowserWay(string Way, string Title, string Line, IReadOnlyList<string> Facts, string? Status)
+{
+    /// <summary>
+    /// <c>cloud</c>'s <c>available</c>: whether the cloud browser is offered on this account; none when tafs cloud didn't say.
+    /// </summary>
+    public bool? Available { get; init; }
+    /// <summary>
+    /// <c>chrome</c>'s <c>paired</c>: whether a Chrome is paired. None when tafs cloud couldn't read the pairing (no grants
+    /// proof), or is a tafs cloud before it: then no pairing is offered on a guess.
+    /// </summary>
+    public bool? Paired { get; init; }
+    /// <summary>Why a way isn't offered on this account, in the person's language (<c>words.reason</c>).</summary>
+    public string? Reason { get; init; }
+
+    /// <summary>The cloud browser isn't offered on this account: tafs cloud's reason, drawn where Connect would be.</summary>
+    public string? NotOffered => Way == "cloud" && Available == false ? Reason : null;
+
+    /// <summary>No Chrome is paired yet: the card leads to pairing one, in Account › Chrome.</summary>
+    public bool UnpairedChrome => Way == "chrome" && Paired == false;
+}
 
 /// <summary>The other way's button on a taf's setup: its words, and what it writes in Coach's box.</summary>
 public sealed record BrowsingSwitch(string Button, string Ask);
@@ -98,6 +117,14 @@ public static class BrowserWays
         var text = kept.ToString();
         return string.IsNullOrWhiteSpace(text) ? null : text;
     }
+
+    /// <summary>A true or false tafs cloud sent; none when it's missing or of another type.</summary>
+    static bool? Flag(JsonElement o, string name) => Lenient.Field(o, name)?.ValueKind switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null,
+    };
 
     static string? Text(JsonElement o, string name) => o.ValueKind == JsonValueKind.Object ? Shown(Lenient.Text(o, name)) : null;
 
@@ -217,7 +244,10 @@ public static class BrowserWays
         if (Text(w, "way") is not { } way || !Known(way)) return null;
         var words = Lenient.Field(w, "words") ?? default;
         if (Text(words, "title") is not { } title || Text(words, "line") is not { } line) return null;
-        return new BrowserWay(way, title, line, Texts(words, "facts"), Text(words, "status"));
+        return new BrowserWay(way, title, line, Texts(words, "facts"), Text(words, "status"))
+        {
+            Available = Flag(w, "available"), Paired = Flag(w, "paired"), Reason = Text(words, "reason"),
+        };
     }
 
     /// <summary>
