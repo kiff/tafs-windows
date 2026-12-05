@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     /// <summary>Needs you, its steps and unproven calls, and the hold asked for, as before the brief.</summary>
     void ShowNeedsYou()
     {
-        Pages.Navigate(typeof(NeedsYouPage), held);
+        Pages.Navigate(typeof(NeedsYouPage), new NeedsYouPage.Opened(held, heldUnread));
         if (Pages.Content is NeedsYouPage page)
         {
             page.ShowUnproven(unproven, mayAnswerHolds);

@@ -713,9 +713,9 @@ public sealed partial class MainWindow : Window
         }
         var answer = (await read(KiffHeld.Path)).Answer;
         // Each hold on its own: one this app can't read is left out and counted, never the list.
-        if (reading != sessions || answer is not { } json || KiffHeld.ReadEach(json) is not { } heldRead) return;
-        var holds = heldRead.Holds;
-        heldUnread = heldRead.Unread;
+        if (reading != sessions || answer is not { } json || KiffHeld.ReadEach(json) is not { } each) return;
+        var holds = each.Holds;
+        heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
@@ -1343,6 +1343,7 @@ public sealed partial class MainWindow : Window
         record = [];
         recordEvents = [];
         heldRead = false;
+        heldUnread = 0;
         answeredHere.Clear();
         if (Pages.Content is RecordPage page)
         {

@@ -179,12 +179,17 @@ public sealed partial class NeedsYouPage : Page
         Unloaded += (_, _) => clock.Stop();
     }
 
+    /// <summary>What Needs you opens with: KIFF's held calls as read, and how many it couldn't read.</summary>
+    internal sealed record Opened(IReadOnlyList<HeldCall> Calls, int Unread);
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         var w = App.Words;
         Heading.Text = NeedsYouScreen.Title(w);
         (EmptyLead.Text, EmptyHint.Text) = NeedsYouScreen.Empty(w);
-        Show(e.Parameter as IReadOnlyList<HeldCall> ?? []);
+        // The holds this app couldn't read come with the calls, so the first draw never says nothing waits while some do.
+        var opened = e.Parameter as Opened;
+        Show(opened?.Calls ?? [], opened?.Unread ?? 0);
     }
 
     /// <summary>
@@ -192,7 +197,7 @@ public sealed partial class NeedsYouPage : Page
     /// app couldn't read (<paramref name="unread"/>) are never silent: a line says how many, and that none goes ahead without
     /// the person's approval (<c>needs_you.held_unread</c>), as the iPad's.
     /// </summary>
-    internal void Show(IReadOnlyList<HeldCall> calls, int unread = 0)
+    internal void Show(IReadOnlyList<HeldCall> calls, int unread)
     {
         var w = App.Words;
         Unread.Text = unread > 0 ? w.Count("needs_you.held_unread", unread) : "";
