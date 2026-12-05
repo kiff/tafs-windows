@@ -477,7 +477,7 @@ public static class CoachChat
     /// <summary>
     /// A card's answer as tafs cloud takes it (<c>POST /v1/tafs/{id}/components/{card}/answer</c>), as the iPad's
     /// <c>answerCard</c> with <c>answerValue</c>: <c>{"answer": …, "session": …}</c>. For a questions card, its answers as
-    /// chosen; for an approval, its outcome; none for an answer the card doesn't take.
+    /// chosen; for an approval or an app event, its outcome; none for an answer the card doesn't take.
     /// </summary>
     public static (string Path, byte[] Body)? AnswerRequest(string coach, ShownCard card, string text)
     {
@@ -487,6 +487,8 @@ public static class CoachChat
             // A confirm's answer is its option's value, as answerValue's .text; an empty one isn't an answer.
             "confirm" => text.Length > 0 ? JsonValue.Create(text) : null,
             "approval" => ApprovalValue(text) is { } approval ? JsonValue.Create(approval) : null,
+            // An app event's: approved once the dial's approval went through, or declined (Not now).
+            "app_event" => text is AppEventCard.Approved or AppEventCard.Declined ? JsonValue.Create(text) : null,
             _ => null,
         };
         if (value is null) return null;
