@@ -60,6 +60,8 @@ public sealed class ChatFollow
     {
         if (thread is null) return $"none|{waiting}";
         var end = thread.Messages.Count > 0 ? thread.Messages[^1] : null;
-        return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}";
+        // A run's result card that changes (a new run's, or one that fills in) moves it too.
+        var results = string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}:{r.Result is not null}:{r.Answer?.Length}"));
+        return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}|{results}";
     }
 }
