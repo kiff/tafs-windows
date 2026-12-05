@@ -597,6 +597,8 @@ public sealed partial class MainWindow : Window
     {
         var w = App.Words;
         var reading = sessions;
+        // Rows answered before this read began are in its count; those answered while it's out may not be.
+        var countFrom = answeredSinceHome.ReadStarts();
         // Answered after another session began: it's the last session's, so it's dropped, as the iPad's accountGeneration.
         var homeRead = await read(HomeList.Path);
         if (reading != sessions) return;
@@ -628,6 +630,7 @@ public sealed partial class MainWindow : Window
         ShowKnocked();
         // Coach's chats waiting on the person, with Home's count of all that waits.
         homeNeedsYou = NeedsYouTotal.Read(answer);
+        answeredSinceHome.HomeRead(countFrom);
         ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         ReadSignInNeeds(answer);
@@ -905,6 +908,7 @@ public sealed partial class MainWindow : Window
             // Answered here: its Record line isn't "nothing sent" while KIFF's record catches up (the iPad's withDecisions).
             answeredHere.AddRange(held.Where(h => h.KiffId == id));
             ShowHeld(held.Where(h => h.KiffId != id).ToList());
+            Answered("held:" + id);
             // The paused run asked to go on now, as the iPad's continueHeld (kiff/tafs#206), by its taf's id in tafs cloud: a run
             // that had already ended says so on Needs you, in tafs cloud's words; one KIFF's alert already continued says nothing
             // (HeldContinue).
@@ -1056,6 +1060,7 @@ public sealed partial class MainWindow : Window
         stepRefusal = why is null ? null : (step.Handoff, why);
         if (outcome is StepAnswered.Answered or StepAnswered.Ended) answeredSteps.Add(step.Handoff);
         ShowSteps();
+        if (outcome is StepAnswered.Answered or StepAnswered.Ended) Answered("step:" + step.Handoff);
         // On a taf's page, its work read again, as the iPad's onTaf: the request's line comes back as tafs cloud now says it.
         if (outcome is StepAnswered.Answered or StepAnswered.Ended && Pages.Content is TafPage tafPage) tafPage.StepAnswered();
         // The lists read again, as the iPad's refresh once KIFF took the answer.
@@ -1349,6 +1354,7 @@ public sealed partial class MainWindow : Window
         }
         if (!sampleHeld) ShowHeld([]);
         unproven = [];
+        answeredSinceHome.Clear();
         mayAnswerHolds = true;
         ForgetOrder();
         // The gallery is the account's: its rows go, and Coach's list with them.

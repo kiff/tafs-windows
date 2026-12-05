@@ -75,6 +75,8 @@ public sealed partial class MainWindow
         }
         var ended = CoachWaitings.ReadSetAside(done).Ended.ToHashSet();
         coachWaiting = coachWaiting.Where(c => !ended.Contains(c.Session)).ToList();
+        // Gone from the list, so no longer left out of Home's count: left out as answered, until Home is read again.
+        foreach (var s in ended) answeredSinceHome.Answered("coach:" + s);
         // Its next message would go on in the ended chat: a new conversation instead, as the iPad's.
         CoachMode.Leave(ended);
         (Pages.Content as NeedsYouPage)?.ShowError(null);
