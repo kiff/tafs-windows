@@ -12,6 +12,13 @@
     <InternalsVisibleTo Include="Tafs.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The ISO 4217 digits table every app reads (tafs's vectors/currency-digits.json), carried inside the library once
+         shared/ is synced: CI's own tool builds this library before it syncs. The app's build needs shared/ (NeedsTheWords),
+         and the tests read the table, so neither ships or passes without it. -->
+    <EmbeddedResource Include="..\..\shared\vectors\currency-digits.json" LogicalName="currency-digits.json"
+                      Condition="Exists('..\..\shared\vectors\currency-digits.json')" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.5.1]" />
   </ItemGroup>
   <ItemGroup>
