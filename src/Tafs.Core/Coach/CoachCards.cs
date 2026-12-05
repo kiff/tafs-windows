@@ -43,6 +43,32 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public string? DraftId { get; init; }
     /// <summary>A dial card's version, the one Coach drafted for the taf (K4).</summary>
     public int? Version { get; init; }
+    /// <summary>A confirm's notice (<c>agrees</c>): the id of the rules notice its Agree agrees to.</summary>
+    public string? Agrees { get; init; }
+
+    /// <summary>The option by which the owner agrees to a rules notice, as tafs cloud sends it.</summary>
+    public const string Agree = "agree";
+
+    /// <summary>Whether a confirm offers <see cref="Agree"/>.</summary>
+    public bool OffersAgree => Kind == "confirm" && (Options?.Any(o => o.Value == Agree) ?? false);
+
+    /// <summary>Whether a notice shows rules to agree to: its text has words. A title alone isn't rules.</summary>
+    public bool ShowsRules => Kind == "notice" && !string.IsNullOrWhiteSpace(Text);
+
+    /// <summary>
+    /// Whether a confirm may offer Agree, as Android's <c>agreedNoticeShown</c>, the Mac's and the iPhone's: only when the
+    /// notice it names is drawn in the same session at or before it, with its rules, so nothing is agreed to unseen. The
+    /// notice is the newest card with that id there, the later one in the thread on a tie. A confirm that offers Agree and
+    /// names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
+    /// </summary>
+    public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
+    {
+        if (confirm.Card.Agrees is not { } id) return !confirm.Card.OffersAgree;
+        var notice = thread.Select((c, i) => (c, i))
+            .Where(x => x.c.Session == confirm.Session && x.c.Card.Id == id && x.c.FirstAt <= confirm.FirstAt)
+            .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault();
+        return notice is not null && notice.Card.ShowsRules;
+    }
 }
 
 /// <summary>
@@ -158,7 +184,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
     {
         if (c.ValueKind != JsonValueKind.Object || !Shape.Required(c, "type", Shape.Text) || !CoachCard.Kinds.Contains(c.GetProperty("type").GetString())
             || !Shape.Required(c, "id", Shape.Text)) return null;
-        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id"])
+        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "agrees"])
             if (!Shape.Optional(c, text, Shape.Text)) return null;
         if (!Shape.Optional(c, "steps", v => Shape.List(v, Step)) || !Shape.Optional(c, "options", v => Shape.List(v, Option))
             || !Shape.Optional(c, "questions", v => Shape.List(v, Question)) || !Shape.Optional(c, "taf", Taf)
@@ -180,7 +206,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Lenient.Text(c, "yes"))
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
-            TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"),
+            TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Agrees = Lenient.Text(c, "agrees"),
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
                 && line.Trim().Length > 0 ? line : null,
