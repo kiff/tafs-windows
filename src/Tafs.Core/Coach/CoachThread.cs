@@ -132,8 +132,12 @@ public sealed record ThreadItem(ChatMessage? Message, ShownCard? Card)
 /// <param name="Failed">The last run, when it ended without an answer: tafs cloud's words, and whether Try again is safe (<see cref="RunFailed"/>).</param>
 public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyList<CoachLine> Lines, string? Working,
     IReadOnlyList<ShownCard>? Cards = null, string? WorkingRun = null, Taf.Steering? Steering = null,
-    IReadOnlyList<AskCoachCard>? AskCoachCards = null, IReadOnlyList<LoopCard>? LoopCardList = null, RunFailed? Failed = null)
+    IReadOnlyList<AskCoachCard>? AskCoachCards = null, IReadOnlyList<LoopCard>? LoopCardList = null, RunFailed? Failed = null,
+    IReadOnlyList<Taf.RunResult>? ResultList = null)
 {
+    /// <summary>Each run's result card no person's chat started (<c>results</c>), oldest first, one per run; none from a thread without them.</summary>
+    public IReadOnlyList<Taf.RunResult> Results => ResultList ?? [];
+
     /// <summary>The loop cards a run waits on in this chat, in the thread's order; none from a thread without them.</summary>
     public IReadOnlyList<LoopCard> LoopCards => LoopCardList ?? [];
 
@@ -165,7 +169,8 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
         // A card the app can't read is left out, never the thread with it.
         var cards = ShownCard.Fold(Lenient.Array(answer, "components").Select(ShownCard.Read).OfType<ShownCard>());
         return new(messages, lines, Lenient.Text(Lenient.Field(answer, "working") ?? default, "session"), cards,
-            Taf.TafSteer.WorkingRun(answer), Taf.TafSteer.Read(answer), AskCoachRead(answer), LoopRead(answer), RunFailed.Read(answer));
+            Taf.TafSteer.WorkingRun(answer), Taf.TafSteer.Read(answer), AskCoachRead(answer), LoopRead(answer), RunFailed.Read(answer),
+            Taf.TafResults.ReadAll(answer));
     }
 
     /// <summary>
