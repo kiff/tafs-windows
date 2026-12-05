@@ -243,7 +243,10 @@ work, where the iPad's decoder fails the thread.
   (`EventApprovalDialog`) and is the dial's own approval, for whoever manages the taf on a PC that signs; once it went
   through, the card is answered `approved`. **Not now** answers it `declined`. Approved already, it says Listening, as
   Setup does. With no version, another live version or no such stop, it says a newer dial replaced it and approves
-  nothing. Answered, one line: Approved or Declined.
+  nothing. It never approves without naming whose event it is: until Home is read, a ring; a taf not on this PC's list
+  approves nothing, as a replaced one. Approve reads the dial again before the sheet opens, so the sheet shows the stop as
+  tafs cloud has it now and approves the live version; moved on since, the card draws that and no sheet opens. Answered,
+  one line: Approved or Declined.
 - **The plan** (as `SetupPlan`), pinned above the thread, never in it: "PLAN · 1 OF 4" and the step it's at with its mark
   (`StepMark`: a tick on the green, a cross on the red, a ring in the amber at work, a faint ring to do). A tap opens every
   step, the active one in bold, a skipped one struck through, those to come dimmed; another folds it. Narrator reads a

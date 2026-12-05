@@ -49,18 +49,21 @@ public sealed partial class CoachPanel
             lines.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
         else if (stop is null)
             lines.Children.Add(Words(w.Get("knob.replaced"), 14, "TafsDimText"));
+        // Never approved without naming whose event it is: while Home isn't read yet, the ring; once it is, a taf not on
+        // this PC's list approves nothing, as a replaced one.
+        else if (taf is null && Tafs?.Invoke() is not { Count: > 0 })
+            lines.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
+        else if (taf is null)
+            lines.Children.Add(Words(w.Get("knob.replaced"), 14, "TafsDimText"));
         else
         {
             var eyebrow = Words(stop.Label, 11, "TafsEyebrow");
             eyebrow.Foreground = Brush("TafsAmber");
             lines.Children.Add(eyebrow);
             // Which taf this wakes, by its own name: Coach names the taf by id, and the person sees whose event they approve.
-            if (taf is not null)
-            {
-                var name = Words(taf.Name, 16, "TafsInkText");
-                name.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-                lines.Children.Add(name);
-            }
+            var name = Words(taf.Name, 16, "TafsInkText");
+            name.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+            lines.Children.Add(name);
             if (stop.Words.Length > 0) lines.Children.Add(Words(stop.Words, 14, "TafsInkText"));
             // Approved already: as Setup says it.
             if (!KnobEvent.Asks(stop)) lines.Children.Add(Words(w.Get("setup.listening"), 13, "TafsOkText"));
@@ -70,7 +73,7 @@ public sealed partial class CoachPanel
                 var busy = approvingEvent is not null || (shown is not null && answered.Contains(shown.Ref));
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                 // Only for whoever manages the taf, on a PC that signs; anyone else reads why there's no Approve.
-                if (EventApprover?.Invoke(tafId) is { } approve && knob!.Version is { } live)
+                if (EventApprover?.Invoke(tafId) is { } approve && knob!.Version is not null)
                 {
                     var on = !busy && answer is not null;
                     var go = new Button
@@ -80,7 +83,7 @@ public sealed partial class CoachPanel
                     };
                     AutomationProperties.SetAutomationId(go, "coach.app_event.approve");
                     AutomationProperties.SetName(go, w.Get("knob.approve_event") + ", " + stop.Label);
-                    go.Click += (_, _) => _ = ApproveEventAsync(thread, c, tafId, stop, live, approve);
+                    go.Click += (_, _) => _ = ApproveEventAsync(thread, c, tafId, approve);
                     buttons.Children.Add(go);
                 }
                 else lines.Children.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
@@ -100,18 +103,30 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>
-    /// Approve: the filters sheet, then the dial's own approval; the dial as the try left it is kept for the card. Once it went
-    /// through, the card is answered approved, so Coach goes on.
+    /// Approve: the dial read again first, so the sheet shows the stop as tafs cloud has it now and approves the live version;
+    /// moved on since the card was drawn (a newer version live, the stop gone or approved), the card draws that instead and no
+    /// sheet opens. Then the filters sheet and the dial's own approval; the dial as the try left it is kept for the card. Once
+    /// it went through, the card is answered approved, so Coach goes on.
     /// </summary>
-    async Task ApproveEventAsync(CoachThread thread, CoachCard c, string taf, KnobItem stop, int version,
-        Func<int, KnobItem, Task<KnobEventResult>> approve)
+    async Task ApproveEventAsync(CoachThread thread, CoachCard c, string taf, Func<int, KnobItem, Task<KnobEventResult>> approve)
     {
+        if (Read is not { } readCloud) return;
         approvingEvent = c.Id;
+        notes.Remove(c.Id);
         Redraw();
         try
         {
+            var got = await readCloud(TafKnob.Path(taf));
+            if (got.Answer is not { } a || TafKnob.Read(a) is not { } fresh)
+            {
+                notes[c.Id] = App.Words.Get("common.could_not_read_why", ("what", App.Words.Get("setup.app_events")),
+                    ("why", got.Why ?? App.Words.Get("error.ours")));
+                return;
+            }
+            knobCards[taf] = fresh;
+            if (AppEventCard.Stop(fresh, c) is not { } stop || !KnobEvent.Asks(stop) || fresh.Version is not { } version) return;
             var outcome = await EventApprovalDialog.ShowAsync(XamlRoot, ActualTheme, stop, version, approve);
-            if (outcome.Knob is { } read) knobCards[taf] = read;
+            if (outcome.Knob is { } kept) knobCards[taf] = kept;
             approvingEvent = null;
             if (outcome.Approved) await AnswerAsync(thread, c.Id, AppEventCard.Approved);
         }
