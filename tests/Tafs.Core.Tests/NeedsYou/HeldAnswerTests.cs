@@ -147,6 +147,21 @@ public class HeldAnswerTests
         Assert.True(said.Taken);
     }
 
+    /// <summary>Extra room on Coach's held install is never given, live or not: it would change the Card on Coach's installs.</summary>
+    [Fact]
+    public async Task Coach_s_install_is_never_given_extra_room()
+    {
+        var install = Call() with { Install = new VersionInstall("taf_1", 3), ApprovableOnce = false };
+        var k = new Kiff();
+        Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.install_from_card")), await k.Answer_(new HeldAnswer.ExtraRoom(), install));
+        Assert.Empty(k.Calls);
+        var live = new Kiff();
+        var said = await HeldAnswers.AnswerAsync(En, install, new HeldAnswer.ExtraRoom(), "t_1", live.Mode, live.PasskeyId,
+            _ => Task.FromResult(StepConfirmed.Yes), _ => Task.FromResult(new JsonObject { ["credential_id"] = "Y3I" }), _ => Task.FromResult("MEU="),
+            (path, body) => Task.FromResult((200, "{}")), () => At, () => true, installed: true);
+        Assert.False(said.Taken);
+    }
+
     /// <summary>The taf Coach's hold names: by tafs cloud's id, else by its name ignoring case; none when no taf is either.</summary>
     [Fact]
     public void Coach_s_install_finds_its_taf_by_id_else_by_name()
@@ -160,6 +175,27 @@ public class HeldAnswerTests
         var twins = new[] { Taf("taf_1", "Refunds"), Taf("taf_3", "refunds") };
         Assert.Null(CoachInstalls.Find(new VersionInstall("Refunds", 1), twins));
         Assert.Equal("taf_3", CoachInstalls.Find(new VersionInstall("taf_3", 1), twins)?.Id);
+    }
+
+    /// <summary>
+    /// A version live from its page answers Coach's held install of that same version, as the iPad's and Android's fold-in:
+    /// matched on the taf's id and the version exactly, never a name, and only Coach's hold that KIFF can be answered on.
+    /// </summary>
+    [Fact]
+    public void A_version_live_from_its_page_finds_Coachs_held_install_of_it_only()
+    {
+        var coachs = Call() with { Install = new VersionInstall("taf_1", 2) };
+        var other = Call() with { KiffId = "exc_2", Install = new VersionInstall("taf_9", 2) };
+        var plain = Call() with { KiffId = "exc_3" };
+        HeldCall[] held = [plain, other, coachs];
+
+        Assert.Same(coachs, CoachInstalls.HeldFor(held, "taf_1", 2));
+        Assert.Same(other, CoachInstalls.HeldFor(held, "taf_9", 2));
+        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", 3));
+        Assert.Null(CoachInstalls.HeldFor(held, "TAF_1", 2));
+        Assert.Null(CoachInstalls.HeldFor(held, "Refunds", 2));
+        // Not KIFF's (a sample's): nothing to answer.
+        Assert.Null(CoachInstalls.HeldFor([coachs with { KiffId = null }], "taf_1", 2));
     }
 
     /// <summary>

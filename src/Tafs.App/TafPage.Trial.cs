@@ -259,6 +259,8 @@ public sealed partial class TafPage
         trialBusy = false;
         if (result.Done)
         {
+            // Live from its trial: Coach's held install of this version is answered too, as from Versions.
+            _ = mine?.AnswerHeldInstall?.Invoke(trial.Open.N);
             trial.Ended();
             return;
         }
