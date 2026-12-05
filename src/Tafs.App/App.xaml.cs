@@ -111,6 +111,8 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        // Windows' voices, asked in the background, so a result card's ▶ doesn't wait on them.
+        ReadAloud.Warm();
         var options = Environment.GetCommandLineArgs();
         string? Option(string name)
         {

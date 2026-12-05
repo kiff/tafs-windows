@@ -204,13 +204,16 @@ public sealed partial class TafPage : Page
             chatClock.Stop();
             // A run picked back up stops streaming here once the page is gone.
             resumeCancel?.Cancel();
+            // So does a result being read aloud.
+            ReadAloud.Stop();
         };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        // The last taf's stream picked back up ends here.
+        // The last taf's stream picked back up ends here, and its result being read aloud.
         resumeCancel?.Cancel();
+        ReadAloud.Stop();
         // Another taf: nothing of the last one's is pinned.
         Unpin();
         opening = e.Parameter as TafOpening;
@@ -1055,7 +1058,7 @@ public sealed partial class TafPage : Page
                 var line = Said(file.Line, 13, "TafsInkText");
                 line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 parts.Add(line);
-                if (opening?.Files is { } files)
+                if (opening is { Files: { } files, CloudId: not null })
                 {
                     var open = new Button { Content = w.Get("files.title"), Style = Look("TafsOutlineButton") };
                     open.Click += (_, _) => files.Open();
