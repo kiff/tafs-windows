@@ -75,6 +75,10 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
     for a version that's live.
   - **Never Extra room:** that would change the Card on Coach's installs. The card offers Install with Windows Hello even
     when KIFF says it can't be approved once, and `HeldAnswers.AnswerAsync` refuses Extra room on it.
+  - **Keyed on the action** (`HeldCall.IsInstall`): any held `version_install` is an install, whoever holds it and
+    whatever its arguments say. One whose taf or version doesn't read has nothing to install from here: the card says to
+    install it from the taf's card and offers no Approve once, Extra room or Allow this from now on (`HoldAllow.Allowable`), and `HeldAnswers.AnswerAsync` refuses both,
+    sending nothing. Refuse still goes. The read taf and version are only what installing and the fold-in match on.
 - **Change the limit in Coach mode** (the iPad's `changeLimit`), outlined: on a call over a total, after Extra room, and
   on one KIFF takes only this person's refusal for and approving once can't pass. Only for someone who may improve the
   call's taf in Coach (they manage it and may use Coach). Coach opens improving that taf: a lasting change is Coach's.

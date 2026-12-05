@@ -54,6 +54,13 @@ public sealed record HeldCall(
     /// </summary>
     public VersionInstall? Install { get; init; }
 
+    /// <summary>
+    /// A hold of a version to install, whatever its arguments say or whose agent holds it: KIFF's action <c>version_install</c>,
+    /// or Coach's install read whole (<see cref="Install"/>). Approving it is installing it (kiff/tafs#206), so it's never
+    /// approved once or given extra room as an ordinary call; arguments that don't read never make it one.
+    /// </summary>
+    public bool IsInstall => Install is not null || Action == "version_install";
+
     /// <summary>Whether it's a listed taf's: only those are in the sidebar's NEEDS YOU. Coach's and an unknown agent's aren't.</summary>
     public bool Listed { get; init; } = true;
 
