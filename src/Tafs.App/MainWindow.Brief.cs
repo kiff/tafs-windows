@@ -48,7 +48,11 @@ public sealed partial class MainWindow
     void ShowNeedsYou()
     {
         Pages.Navigate(typeof(NeedsYouPage), held);
-        if (Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, mayAnswerHolds);
+        if (Pages.Content is NeedsYouPage page)
+        {
+            page.ShowUnproven(unproven, mayAnswerHolds);
+            page.Show(held, heldUnread);
+        }
         ShowSteps();
         ShowCoachWaiting();
         ShowSignInNeeds();

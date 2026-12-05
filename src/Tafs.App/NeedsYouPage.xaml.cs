@@ -165,6 +165,7 @@ public sealed partial class NeedsYouPage : Page
 
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     IReadOnlyList<HeldCallView> views = [];
+    int heldUnread;
     IReadOnlyList<Unproven> unproven = [];
     IReadOnlyList<YourStep> steps = [];
 
@@ -186,10 +187,17 @@ public sealed partial class NeedsYouPage : Page
         Show(e.Parameter as IReadOnlyList<HeldCall> ?? []);
     }
 
-    /// <summary>The held calls, each on its card, or that nothing waits: drawn again with each read of KIFF's.</summary>
-    internal void Show(IReadOnlyList<HeldCall> calls)
+    /// <summary>
+    /// The held calls, each on its card, or that nothing waits: drawn again with each read of KIFF's. Those KIFF holds that this
+    /// app couldn't read (<paramref name="unread"/>) are never silent: a line says how many, and that none goes ahead without
+    /// the person's approval (<c>needs_you.held_unread</c>), as the iPad's.
+    /// </summary>
+    internal void Show(IReadOnlyList<HeldCall> calls, int unread = 0)
     {
         var w = App.Words;
+        Unread.Text = unread > 0 ? w.Count("needs_you.held_unread", unread) : "";
+        Unread.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
+        heldUnread = unread;
         var now = DateTimeOffset.UtcNow;
         views = calls.Select(c => ViewOf(w, c, now)).ToList();
         Calls.ItemsSource = views;
@@ -216,7 +224,8 @@ public sealed partial class NeedsYouPage : Page
     /// without <c>holds.answer</c>, who answers; when this PC can answer, Approve once with Windows Hello (or, over a Card total,
     /// its line and Extra room for someone who manages Cards), then the Card's next steps and Refuse, off while sending. A
     /// PC that doesn't approve keeps the gate (why, and Add this Windows PC) where Approve would be; one that can't answer
-    /// at all says to answer in KIFF, with its page. <c>self_review</c> leaves Refuse and the next steps only.
+    /// at all says to answer in KIFF, with its page. <c>self_review</c> leaves Refuse and the next steps only. A call read only
+    /// in part says so (<c>needs_you.held_unreadable</c>) and has Refuse only.
     /// </summary>
     static UIElement HeldAnswersView(WordBook w, HeldCall call)
     {
@@ -251,8 +260,10 @@ public sealed partial class NeedsYouPage : Page
             }
             return panel;
         }
+        // Read only in part (KiffHeld.PartlyRead): it says so, and Refuse is its only answer, with no next step either.
+        if (!refuseOnly && call.PartlyRead) panel.Children.Add(Line(w.Get("needs_you.held_unreadable"), 13, "TafsSoftText"));
         // A sealed fill: only the paired phone's release allows it, so no Approve once or Extra room here; Refuse stays.
-        if (!refuseOnly && call.NeedsRelease) panel.Children.Add(Line(w.Get("approval.security_key.on_phone"), 13, "TafsSoftText"));
+        else if (!refuseOnly && call.NeedsRelease) panel.Children.Add(Line(w.Get("approval.security_key.on_phone"), 13, "TafsSoftText"));
         else if (!refuseOnly)
         {
             if (call.ApprovableOnce) panel.Children.Add(Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending));
@@ -275,7 +286,7 @@ public sealed partial class NeedsYouPage : Page
         }
         // The other answers side by side at equal width across the card, Refuse last, as the iPad's.
         var answers = new List<Button>();
-        foreach (var step in call.NextSteps)
+        foreach (var step in call.PartlyRead ? Array.Empty<string>() : call.NextSteps)
         {
             var next = Button(step, "TafsOutlineButton", sending);
             next.Click += (_, _) => HeldAnswerChosen?.Invoke(call, new HeldAnswer.NextStep(step));
@@ -337,7 +348,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with no held call and no call to say about, as the iPad's.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = views.Count == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
+        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
