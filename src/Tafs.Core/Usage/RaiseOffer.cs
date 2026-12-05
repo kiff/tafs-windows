@@ -24,12 +24,13 @@ public sealed record RaiseOffer(string Words, long? FromCents, string? Currency)
     /// <summary>
     /// What Raise's sheet says before Windows Hello: tafs cloud's offer (the new limit) and the limit it's raised from ("The
     /// spend limit is €200 now."), the signed <c>from_cents</c> in the currency tafs cloud names, at that currency's own
-    /// decimals and in the app's language. None without both: nothing is raised then, never a guessed currency.
+    /// decimals and in the app's language. None without both, or in a code with no ISO digits: nothing is raised then, never a guessed currency.
     /// </summary>
     public (string Offer, string From)? Lines(WordBook w)
     {
         if (FromCents is not { } cents || Currency is not { } code) return null;
-        var amount = new KiffAmount(cents, code, Currencies.MinorDigits(code));
+        if (Currencies.MinorDigits(code) is not { } digits) return null;
+        var amount = new KiffAmount(cents, code, digits);
         return (Words, w.Get("usage.raise_limit.from", ("amount", amount.Figure(w))));
     }
 }
@@ -41,15 +42,18 @@ public static class Currencies
     public static bool IsCode(string? code) => code is { Length: 3 } && code.All(ch => ch is >= 'A' and <= 'Z');
 
     /// <summary>
-    /// A currency's minor-unit digits (ISO 4217): what its smallest unit is worth, for an amount sent in it. Two unless ISO says
-    /// otherwise. The same table as the other computers' apps.
+    /// A currency's minor-unit digits (ISO 4217), from the one table every app reads (tafs's <c>vectors/currency-digits.json</c>,
+    /// list one), never a platform's list. None for a code ISO gives no digits (metals, the SDR, testing and no-currency codes)
+    /// and for any code not on the list as written: no amount is drawn then, never one at a guessed 2.
     /// </summary>
-    public static int MinorDigits(string code) => code switch
+    public static int? MinorDigits(string code) => Digits.Value.TryGetValue(code, out var d) ? d : null;
+
+    static readonly Lazy<IReadOnlyDictionary<string, int>> Digits = new(() =>
     {
-        "BIF" or "CLP" or "DJF" or "GNF" or "ISK" or "JPY" or "KMF" or "KRW" or "PYG" or "RWF" or "UGX" or "UYI" or "VND" or "VUV"
-            or "XAF" or "XOF" or "XPF" => 0,
-        "BHD" or "IQD" or "JOD" or "KWD" or "LYD" or "OMR" or "TND" => 3,
-        "CLF" or "UYW" => 4,
-        _ => 2,
-    };
+        using var table = typeof(Currencies).Assembly.GetManifestResourceStream("currency-digits.json")
+            ?? throw new InvalidOperationException("currency-digits.json isn't in the library: build with shared/ synced");
+        using var json = System.Text.Json.JsonDocument.Parse(table);
+        return json.RootElement.GetProperty("digits").EnumerateObject()
+            .ToDictionary(p => p.Name, p => p.Value.GetInt32(), StringComparer.Ordinal);
+    });
 }
