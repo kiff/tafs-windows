@@ -1048,15 +1048,44 @@ public sealed partial class TafPage : Page
                 });
                 break;
             }
-            // Its file is in Files, for everyone on the account; Download from the card comes with reading it aloud.
+            // Its file is in Files, for everyone on the account: Files opens on this taf, where it's opened, saved or shared.
             case ResultBody.FileOf file:
             {
                 parts.Add(Words(file.Short, 14, "TafsSoftText"));
                 var line = Said(file.Line, 13, "TafsInkText");
                 line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 parts.Add(line);
+                if (opening?.Files is { } files)
+                {
+                    var open = new Button { Content = w.Get("files.title"), Style = Look("TafsOutlineButton") };
+                    open.Click += (_, _) => files.Open();
+                    parts.Add(open);
+                }
                 break;
             }
+        }
+        // ▶ reads it aloud in the app's language: the short line, then a list's items, never a table cell by cell nor a file.
+        // "Want more?" comes once it has been read, when the taf wrote more.
+        if (lines.ReadAloud is { } aloud && ReadAloud.Available)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var play = new Button { Content = new SymbolIcon(Symbol.Play), Style = Look("TafsOutlineButton") };
+            ToolTipService.SetToolTip(play, aloud.Words);
+            AutomationProperties.SetName(play, aloud.Words);
+            row.Children.Add(play);
+            Button? more = null;
+            if (lines.More is { } rest)
+            {
+                more = new Button { Content = rest.Words, Style = Look("TafsOutlineButton"), Visibility = Visibility.Collapsed };
+                more.Click += (_, _) => _ = ReadAloud.SayAsync([rest.Text], w.Language);
+                row.Children.Add(more);
+            }
+            play.Click += (_, _) =>
+            {
+                if (more is not null) more.Visibility = Visibility.Visible;
+                _ = ReadAloud.SayAsync(aloud.Lines, w.Language);
+            };
+            parts.Add(row);
         }
         var card = Panel([.. parts]);
         AutomationProperties.SetName(card, lines.Label);
