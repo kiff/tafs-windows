@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     int NeedsYouHidden() => coachWaiting.Count - CoachWaitingShown().Count + answeredSinceHome.Count;
 
     /// <summary>A row the server confirmed answered: it's left out of every count until a Home read that began after it lands.</summary>
-    void Answered(string key)
+    void CountAnswered(string key)
     {
         answeredSinceHome.Answered(key);
         ShowNeedsYouTotal();

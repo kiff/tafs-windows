@@ -908,7 +908,7 @@ public sealed partial class MainWindow : Window
             // Answered here: its Record line isn't "nothing sent" while KIFF's record catches up (the iPad's withDecisions).
             answeredHere.AddRange(held.Where(h => h.KiffId == id));
             ShowHeld(held.Where(h => h.KiffId != id).ToList());
-            Answered("held:" + id);
+            CountAnswered("held:" + id);
             // The paused run asked to go on now, as the iPad's continueHeld (kiff/tafs#206), by its taf's id in tafs cloud: a run
             // that had already ended says so on Needs you, in tafs cloud's words; one KIFF's alert already continued says nothing
             // (HeldContinue).
@@ -1060,7 +1060,7 @@ public sealed partial class MainWindow : Window
         stepRefusal = why is null ? null : (step.Handoff, why);
         if (outcome is StepAnswered.Answered or StepAnswered.Ended) answeredSteps.Add(step.Handoff);
         ShowSteps();
-        if (outcome is StepAnswered.Answered or StepAnswered.Ended) Answered("step:" + step.Handoff);
+        if (outcome is StepAnswered.Answered or StepAnswered.Ended) CountAnswered("step:" + step.Handoff);
         // On a taf's page, its work read again, as the iPad's onTaf: the request's line comes back as tafs cloud now says it.
         if (outcome is StepAnswered.Answered or StepAnswered.Ended && Pages.Content is TafPage tafPage) tafPage.StepAnswered();
         // The lists read again, as the iPad's refresh once KIFF took the answer.

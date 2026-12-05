@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         }
         signInNeeds = signInNeeds.Where(n => n.Id != need.Id).ToList();
         ShowSignInNeeds();
-        Answered("sign_in:" + need.Id);
+        CountAnswered("sign_in:" + need.Id);
         if (cloudRead is { } read) await ReadHomeAsync(read);
     }
 
