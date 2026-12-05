@@ -16,4 +16,13 @@ public static class CoachInstalls
         var named = tafs.Where(t => string.Equals(t.Name, ask.Taf, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
         return named.Count == 1 ? named[0] : null;
     }
+
+    /// <summary>
+    /// Coach's held install of version <paramref name="n"/> of this taf (tafs cloud's id), when one waits: so installing that
+    /// version from anywhere (Coach's dial card, the taf's Versions) answers it once the version is live, as installing it from
+    /// Needs you does, and it never stays in Needs you after the owner installed. Not one read only in part (Refuse only), not
+    /// another version's, and not another taf's.
+    /// </summary>
+    public static HeldCall? HeldFor(IReadOnlyList<HeldCall> held, string tafId, IReadOnlyList<HomeTaf> tafs, int n) =>
+        held.FirstOrDefault(h => h.Install is { } ask && ask.N == n && h.KiffId is not null && !h.PartlyRead && Find(ask, tafs)?.Id == tafId);
 }

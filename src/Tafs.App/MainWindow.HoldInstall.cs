@@ -69,4 +69,19 @@ public sealed partial class MainWindow
         };
         Pages.Navigate(typeof(TafPage), opening);
     }
+
+    /// <summary>
+    /// For a taf's page: Coach's held install of version n of this taf, if one waits (<see cref="CoachInstalls.HeldFor"/>), as
+    /// what approves it once n is live, its own approval, while it still waits. Installing from Coach's dial card or Versions
+    /// then answers the hold as Needs you's Install does, so it never stays there after the owner installed.
+    /// </summary>
+    Func<int, Func<Task>?> HeldInstallFor(string tafId) => n =>
+    {
+        if (home is null || CoachInstalls.HeldFor(held, tafId, home.Tafs, n) is not { } call) return null;
+        var reading = sessions;
+        return async () =>
+        {
+            if (reading == sessions && held.Any(h => h.KiffId == call.KiffId)) await AnswerHeldAsync(call, new HeldAnswer.ApproveOnce(), installed: true);
+        };
+    };
 }

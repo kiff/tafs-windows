@@ -95,6 +95,8 @@ public sealed partial class TafPage
         var mine = opening;
         // Each switch starts clean: an earlier one's stop (and its Retry) never shows for this one.
         (installing, installWhy, switchStopped) = (v.N, null, null);
+        // Coach's held install of this version, if one waits: installing it here answers it too, once it's live.
+        if (holdAfterLive?.N != v.N && mine?.HeldInstallOf?.Invoke(v.N) is { } answerHold) holdAfterLive = (v.N, answerHold);
         ShowVersionsAgain();
         try
         {

@@ -2385,6 +2385,8 @@ public sealed partial class MainWindow : Window
                 // A taf's card for Coach: Coach improving this taf, its words in the box, nothing sent, as the iPad's askCoachAbout.
                 // Its held calls beside its chat at a wide width, as the window holds them when it's drawn.
                 Held: () => held.Where(h => h.Taf == taf.Name).ToList(),
+                // Coach's held install of a version, answered by installing that version here, whichever button began it.
+                HeldInstallOf: HeldInstallFor(taf.Id),
                 // Your step on its requests, answered as on Needs you.
                 Steps: TafStepsFor(),
                 // Its files, first on its header's line, as the iPad's TafFilesEntry.
