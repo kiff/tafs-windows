@@ -34,9 +34,17 @@ public static class AppConnections
             : null;
     }
 
-    /// <summary>The app's live connections: by the entry planque names for each, or the grant tafs cloud named for the app.</summary>
-    public static IReadOnlyList<PlanqueGrant> Of(ConnectApp app, IReadOnlyList<PlanqueGrant> grants) =>
-        grants.Where(g => (g.Entry == app.Entry || (app.Grant is { } id && g.Id == id)) && g.Status is not ("disconnected" or "failed")).ToList();
+    /// <summary>
+    /// The app's live connections: by the entry planque names for each, or the grant tafs cloud named for the app. Every route
+    /// of the app's one row counts (its <c>routes</c>), so a connection made through the route not chosen is listed, and can
+    /// be ended.
+    /// </summary>
+    public static IReadOnlyList<PlanqueGrant> Of(ConnectApp app, IReadOnlyList<PlanqueGrant> grants)
+    {
+        var entries = app.Entries.ToHashSet();
+        var ids = app.Grants.ToHashSet();
+        return grants.Where(g => (g.Entry is { } e && entries.Contains(e) || ids.Contains(g.Id)) && g.Status is not ("disconnected" or "failed")).ToList();
+    }
 
     /// <summary>
     /// Whether an app's row opens its connections, as Android's and the iPad's <c>opensConnections</c>: a
