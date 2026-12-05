@@ -48,9 +48,6 @@ public static class TafResults
     const int TitleMax = 80, ShortMax = 280, MoreMax = 1_200, FieldsMax = 20, FieldLabel = 60, FieldValue = 1_000,
         ItemMax = 2_000, ColumnsMax = 30, ColumnMax = 60, CellMax = 2_000;
 
-    /// <summary>How often a chat reads its thread again while a run's result is still to come.</summary>
-    public static readonly TimeSpan ReadAgain = TimeSpan.FromSeconds(10);
-
     static readonly string[] FileTypes = ["text/csv", "text/plain", "text/markdown", "application/json"];
 
     /// <summary>
@@ -111,9 +108,9 @@ public static class TafResults
             var type = Words(f, "type");
             if (id.Length is < 1 or > 64 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') || name.Length == 0
                 || !FileTypes.Contains(type) || Lenient.Field(f, "size") is not { ValueKind: JsonValueKind.Number } size
-                || !size.TryGetDouble(out var bytes) || bytes < 0)
+                || !size.TryGetInt64(out var bytes) || bytes < 0)
                 return null;
-            return new TafResult(title, shortLine, moreOrNone, null, Of: of, File: new ResultFile(id, name, type, (long)bytes));
+            return new TafResult(title, shortLine, moreOrNone, null, Of: of, File: new ResultFile(id, name, type, bytes));
         }
         if (KindOf(kindText) is not { } kind) return new TafResult(title, shortLine, moreOrNone, null);
         var body = Lenient.Field(r, "body") ?? default;
@@ -306,7 +303,7 @@ public abstract record ResultBody
     public sealed record List(IReadOnlyList<string> Items) : ResultBody;
     /// <summary>A table's columns in full, then its rows.</summary>
     public sealed record Table(IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows) : ResultBody;
-    /// <summary>A long result: its short line, then its file to save ("Refunds, week 49.csv · 1 kB").</summary>
+    /// <summary>A long result: its short line, then its file, in Files ("Refunds, week 49.csv · 1 kB").</summary>
     public sealed record FileOf(string Short, ResultFile File, string Line) : ResultBody;
     /// <summary>A done or stopped run's plain answer, with no result kept; "…" after it when it was cut.</summary>
     public sealed record Answer(string Text) : ResultBody;

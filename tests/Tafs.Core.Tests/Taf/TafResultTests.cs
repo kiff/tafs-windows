@@ -66,6 +66,9 @@ public class TafResultTests
         Assert.Null(TafResults.Read(Parse("""{"kind": "table", "title": "t", "spoken": {"short": "s"}, "body": {"columns": ["a", "b"], "rows": [["1"]]}}""")));
         Assert.Null(TafResults.Read(Parse("""{"kind": "file", "of": "table", "title": "t", "spoken": {"short": "s"}, "file": {"id": "fil_1", "name": "x.html", "type": "text/html", "size": 1}}""")));
         Assert.Null(TafResults.Read(Parse("""{"kind": "list", "title": "t", "spoken": {"short": "s"}, "body": {"items": ["a"], "text": "b"}}""")));
+        // A file's size is a whole number of bytes: none past what a long holds, never a negative one.
+        Assert.Null(TafResults.Read(Parse("""{"kind": "file", "of": "list", "title": "t", "spoken": {"short": "s"}, "file": {"id": "fil_1", "name": "x.csv", "type": "text/csv", "size": 1e30}}""")));
+        Assert.Null(TafResults.Read(Parse("""{"kind": "file", "of": "list", "title": "t", "spoken": {"short": "s"}, "file": {"id": "fil_1", "name": "x.csv", "type": "text/csv", "size": -1}}""")));
     }
 
     [Fact]

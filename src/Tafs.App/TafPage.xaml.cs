@@ -297,7 +297,7 @@ public sealed partial class TafPage : Page
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
         // A run no chat started that works or waits has its result card still to come: read again for it too.
-        if ((thread?.Working is not null || sent.Count > 0 || TafResults.ToCome(chat?.Results ?? []))
+        if ((thread?.Working is not null || sent.Count > 0 || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
             && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;
@@ -421,7 +421,7 @@ public sealed partial class TafPage : Page
     /// </summary>
     internal void CameBack()
     {
-        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || TafResults.ToCome(chat?.Results ?? [])))
+        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || (opening?.InTrial is null && TafResults.ToCome(chat?.Results ?? []))))
             _ = LoadChatAsync();
     }
 
@@ -801,7 +801,8 @@ public sealed partial class TafPage : Page
         if (sent.Count > 0) items = [.. items, .. sent.Select(m => new Tafs.Core.Coach.ThreadItem(m, null))];
         // Before a trial's first message, what it is and what to try.
         if (items.Count == 0 && unsent.Count == 0 && opening?.InTrial is { } trial) AddTrialGuide(trial);
-        else if (items.Count == 0 && unsent.Count == 0)
+        // A chat that holds only result cards isn't empty.
+        else if (items.Count == 0 && unsent.Count == 0 && (opening?.InTrial is not null || (chat?.Results.Count ?? 0) == 0))
         {
             var empty = CoachPanel.Words(TafChat.Empty(w, opening?.Head.Name), 14, "TafsDimText", HorizontalAlignment.Center);
             empty.Margin = new Thickness(0, 30, 0, 30);
@@ -809,17 +810,32 @@ public sealed partial class TafPage : Page
         }
         // The taf's cards among its messages by time, as the iPad's chat items: its cards for Coach, and a run's loop card
         // ("Still reading"); not in a trial's chat.
-        var asks = new Queue<(DateTimeOffset At, Func<UIElement> View)>(opening?.InTrial is null
-            ? (chat?.AskCoach ?? []).Select(a => (a.At, (Func<UIElement>)(() => AskCoachCardView(a))))
-                .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l)))))
-                // What a run no person's chat started found: its result card, at the run's start, in place by its id.
-                .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush))))).OrderBy(c => c.Item1)
+        var asks = new Queue<(DateTimeOffset At, Func<UIElement> View, bool Dated)>(opening?.InTrial is null
+            ? (chat?.AskCoach ?? []).Select(a => (a.At, (Func<UIElement>)(() => AskCoachCardView(a)), false))
+                .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l)), false)))
+                // What a run no person's chat started found: its result card, at the run's start, in place by its id. A
+                // timetable's runs often fall on days with no message, so a card starts its day as a message does.
+                .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush)), true))).OrderBy(c => c.Item1)
             : []);
+        // A header where a day starts, in the account's zone: Today, Yesterday, or the date; once a day.
+        DateTime? shownDay = null;
+        void StartsDay(DateTimeOffset at)
+        {
+            var day = TimeZoneInfo.ConvertTime(at, ChatViews.Zone).Date;
+            if (day == shownDay) return;
+            ChatPane.Children.Add(ChatViews.DayHeader(w, at, Brush));
+            shownDay = day;
+        }
+        void Queued()
+        {
+            var card = asks.Dequeue();
+            if (card.Dated) StartsDay(card.At);
+            ChatPane.Children.Add(card.View());
+        }
         for (var i = 0; i < items.Count; i++)
         {
-            while (asks.Count > 0 && asks.Peek().At <= items[i].At) ChatPane.Children.Add(asks.Dequeue().View());
-            // A header where a day starts, in the account's zone: Today, Yesterday, or the date.
-            if (Tafs.Core.Coach.ChatTime.StartsDay(items, i, ChatViews.Zone)) ChatPane.Children.Add(ChatViews.DayHeader(w, items[i].At, Brush));
+            while (asks.Count > 0 && asks.Peek().At <= items[i].At) Queued();
+            StartsDay(items[i].At);
             var m = items[i].Message!;
             if (m is { From: Tafs.Core.Coach.ChatFrom.Owner, Kickoff: false })
             {
@@ -863,7 +879,7 @@ public sealed partial class TafPage : Page
             if (!m.Kickoff) lines.Children.Add(ChatViews.SentTime(w, m.At, own: false, Brush));
             ChatPane.Children.Add(lines);
         }
-        while (asks.Count > 0) ChatPane.Children.Add(asks.Dequeue().View());
+        while (asks.Count > 0) Queued();
         // Written while it works: what the run hasn't read, what waits for after, what a stopped run never read.
         AddSteering(Brush);
         // What tafs cloud didn't take, after the thread, where it was written.
@@ -921,10 +937,6 @@ public sealed partial class TafPage : Page
     /// <summary>Loop cards answered here, by id: they show as answered at once, until the thread's words for it come.</summary>
     readonly HashSet<string> loopTaken = [];
 
-    /// <summary>
-    /// A run's loop card, as the iPad's <c>LoopCardView</c>: tafs cloud's words as sent, its title, its line, and its answers
-    /// (the first primary, Read on; then Stop here). Once answered, or tapped here, it says how and offers nothing more.
-    /// </summary>
     /// <summary>
     /// A run's result card (work#337's card): where it came from and when, its kind and title, then its body by kind. Every
     /// word may be a stranger's (an email's sender), so each is a plain <see cref="TextBlock"/>: nothing made clickable, no
@@ -1036,6 +1048,7 @@ public sealed partial class TafPage : Page
                 });
                 break;
             }
+            // Its file is in Files, for everyone on the account; Download from the card comes with reading it aloud.
             case ResultBody.FileOf file:
             {
                 parts.Add(Words(file.Short, 14, "TafsSoftText"));
@@ -1052,6 +1065,10 @@ public sealed partial class TafPage : Page
         return new StackPanel { Spacing = 6, Children = { from, card } };
     }
 
+    /// <summary>
+    /// A run's loop card, as the iPad's <c>LoopCardView</c>: tafs cloud's words as sent, its title, its line, and its answers
+    /// (the first primary, Read on; then Stop here). Once answered, or tapped here, it says how and offers nothing more.
+    /// </summary>
     UIElement LoopCardView(Tafs.Core.Coach.LoopCard card)
     {
         var parts = new List<UIElement>();
