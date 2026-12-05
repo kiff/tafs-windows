@@ -39,6 +39,12 @@ public sealed record HeldCall(
     /// <summary>The held browser step's place on the card (<see cref="BrowserStep"/>); none for any other call.</summary>
     public BrowserStep? Browser { get; init; }
 
+    /// <summary>
+    /// Something the owner must see before saying yes was sent but can't be read here (<see cref="KiffHeld.PartlyRead"/>): the
+    /// card says so (<c>needs_you.held_unreadable</c>) and offers Refuse only, never Approve once, Extra room, a next step or Allow.
+    /// </summary>
+    public bool PartlyRead { get; init; }
+
     /// <summary>KIFF's action for the call (the iPad's <c>proposed.action</c>), when it came from KIFF.</summary>
     public string? Action { get; init; }
 
@@ -173,6 +179,8 @@ public static class NeedsYouScreen
     {
         var gate = !approves;
         return !mayAnswerHolds ? new(w.Get("needs_you.someone_answers"), false)
+            // Read only in part: nothing here approves it, so no gate; Refuse stays.
+            : call.PartlyRead ? new(w.Get("needs_you.held_unreadable"), false)
             // A sealed fill: the phone's release allows it, never this PC; no gate, since nothing here would approve it.
             : call.NeedsRelease ? new(w.Get("approval.security_key.on_phone"), false)
             : call.ApprovableOnce ? new(null, gate)

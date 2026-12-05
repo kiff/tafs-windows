@@ -152,6 +152,8 @@ public static class HeldAnswers
         // Coach's version goes live by installing it, never by approving its hold once, as the iPad's answer refuses it: the
         // hold is approved once the version is live (installed), as the iPad's useVersion(approving:).
         if (answer is HeldAnswer.ApproveOnce && call.Install is not null && !installed) return new(false, w.Get("needs_you.install_from_card"));
+        // Read only in part: Refuse only (never a next step either), from any caller, whatever the card shows.
+        if (answer is not HeldAnswer.Refuse && call.PartlyRead) return new(false, w.Get("needs_you.held_unreadable"));
         // Never an allowing answer without its release (docs/chrome.md): a sealed fill is the phone's, whatever the card shows.
         if (Grants(answer) && call.NeedsRelease) return new(false, w.Get("approval.security_key.on_phone"));
         // Only a session that approves with this PC's passkey grants: any other is refused here, whatever the card shows.
