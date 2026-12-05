@@ -30,7 +30,8 @@ public sealed record TafOpening(TafHead Head, CardBarLine? Card, Func<string, Ac
     Func<CardUnitException, Border?>? CardUnit = null, TafNextStep? Next = null,
     Func<IReadOnlyList<string>, string, Task<(int Left, string? Why, bool Stopped)>>? EndConnection = null,
     Func<IReadOnlyList<CardUnitException>>? CardUnitsListed = null,
-    Func<string, Task<(Tafs.Core.Kiff.PlanqueGrant? Grant, string? LastFailed)>>? ConnectionOf = null)
+    Func<string, Task<(Tafs.Core.Kiff.PlanqueGrant? Grant, string? LastFailed)>>? ConnectionOf = null,
+    Func<int, Task>? AnswerHeldInstall = null)
 {
     /// <summary>
     /// Coach, improving this taf (the iPad's <c>improveTaf</c>), for someone who may use Coach as KIFF says when it's drawn:

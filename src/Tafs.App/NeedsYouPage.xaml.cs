@@ -255,7 +255,8 @@ public sealed partial class NeedsYouPage : Page
         if (!refuseOnly && call.NeedsRelease) panel.Children.Add(Line(w.Get("approval.security_key.on_phone"), 13, "TafsSoftText"));
         else if (!refuseOnly)
         {
-            if (call.ApprovableOnce) panel.Children.Add(Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending));
+            // Coach's held install is installed, whatever KIFF says of approving it once: never Extra room on it.
+            if (call.ApprovableOnce || call.Install is not null) panel.Children.Add(Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending));
             else
             {
                 // Over a total the Card keeps across calls: approving once can't pass it; extra room can, for this call.
