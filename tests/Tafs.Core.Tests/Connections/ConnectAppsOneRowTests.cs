@@ -98,6 +98,38 @@ public class ConnectAppsOneRowTests
         Assert.True(merged[1].Connected);
     }
 
+    /// <summary>As the iPhone's: a direct connection the account holds keeps its row when a later page brings the app by its
+    /// managed route alone, not connected; a later read that is the person's own takes the place. The row keeps both routes.</summary>
+    [Fact]
+    public void The_persons_own_row_stays_and_keeps_both_pages_routes()
+    {
+        var direct = App("stripe", "stripe", state: "connected", routes: """{"entry":"stripe","kind":"own","state":"connected","grant":"g_direct"}""") with { Grant = "g_direct" };
+        var managedLater = App("connector:composio:stripe", "stripe", state: "connected",
+            routes: """{"entry":"connector:composio:stripe","kind":"managed","state":"connected","grant":"g_managed"}""") with { Grant = "g_managed" };
+        var offered = App("connector:composio:stripe", "stripe", routes: """{"entry":"connector:composio:stripe","kind":"managed"}""");
+
+        var taken = Assert.Single(ConnectAppsScreen.Merged([direct], [managedLater]));
+        Assert.Equal("connector:composio:stripe", taken.Entry);
+        Assert.Equal(["connector:composio:stripe", "stripe"], taken.Routes.Select(r => r.Entry));
+        Assert.Equal(["g_managed", "g_direct"], taken.Grants);
+
+        var kept = Assert.Single(ConnectAppsScreen.Merged([direct], [offered]));
+        Assert.Equal("stripe", kept.Entry);
+        Assert.True(kept.Connected);
+        Assert.Equal(["stripe", "connector:composio:stripe"], kept.Routes.Select(r => r.Entry));
+        // Its connection through either route is still listed under the one row.
+        Assert.Equal(["g1"], AppConnections.Of(kept, [G("g1", "connector:composio:stripe")]).Select(g => g.Id));
+    }
+
+    /// <summary>Rows sent without routes (a tafs cloud before them) still merge by entry, each keeping the other's as a route.</summary>
+    [Fact]
+    public void Rows_without_routes_merge_into_one_with_each_as_a_route()
+    {
+        var merged = Assert.Single(ConnectAppsScreen.Merged([App("gmail@1", "gmail", state: "connected") with { Grant = "g1" }], [App("connector:p:gmail", "gmail")]));
+        Assert.Equal("gmail@1", merged.Entry);
+        Assert.Equal([("gmail@1", "g1"), ("connector:p:gmail", (string?)null)], merged.Routes.Select(r => (r.Entry, r.Grant)));
+    }
+
     [Fact]
     public void Rows_from_a_tafs_cloud_before_one_row_are_kept_by_entry()
     {

@@ -216,11 +216,9 @@ public static class ConnectAppsScreen
     }
 
     /// <summary>
-    /// More apps, as the iPad's <c>loadMoreConnectApps</c> and Android's <c>mergedConnectApps</c>: one row per app (its
-    /// <see cref="ConnectApp.Key"/>). planque lists its reviewed routes on every page, so a later page can bring an app again:
-    /// its row takes the earlier one's place; apps new to the list go under those shown, each once. Coach connects others if
-    /// either page says so; the next page's cursor and catalog go on. The two ways, the saved sign-ins and the removed tafs
-    /// stay as the first page read them: a further page only adds apps.
+    /// More apps, as the iPad's <c>loadMoreConnectApps</c>: the next page's apps merged into those shown, one row per app
+    /// (<see cref="Merged"/>); Coach connects others if either page says so; the next page's cursor and catalog go on. The two
+    /// ways, the saved sign-ins and the removed tafs stay as the first page read them: a further page only adds apps.
     /// </summary>
     public static ConnectAppsList More(ConnectAppsList shown, ConnectAppsList page) => page with
     {
@@ -228,16 +226,39 @@ public static class ConnectAppsScreen
         Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, RemovedTafs = shown.RemovedTafs,
     };
 
-    /// <summary>The apps after a further page: each shown one in its place, the later page's row for it if it has one; then the new ones.</summary>
+    /// <summary>
+    /// A further page's apps added to those shown, as the iPhone's <c>ConnectApps.merged</c>: one row per app
+    /// (<see cref="ConnectApp.Key"/>), in the earlier row's place. A later page can list an app by another route only (planque
+    /// lists some direct entries on the first page alone), so a connection already made keeps its row: the earlier row stays
+    /// when it's the person's own and the later one isn't, else the later read takes the place. Either way the row keeps
+    /// every route both pages listed, so each connection is reachable. Apps new to the list go under it. A tafs cloud before
+    /// one row per app keys rows by entry, as before.
+    /// </summary>
     public static IReadOnlyList<ConnectApp> Merged(IReadOnlyList<ConnectApp> shown, IReadOnlyList<ConnectApp> page)
     {
-        var later = new Dictionary<string, ConnectApp>();
-        foreach (var a in page) later[a.Key] = a;
-        var seen = shown.Select(a => a.Key).ToHashSet();
-        var added = new HashSet<string>();
-        return shown.Select(a => later.GetValueOrDefault(a.Key, a))
-            .Concat(page.Where(a => !seen.Contains(a.Key) && added.Add(a.Key))).ToList();
+        var rows = shown.ToList();
+        foreach (var app in page)
+        {
+            var at = rows.FindIndex(r => r.Key == app.Key);
+            if (at < 0)
+            {
+                rows.Add(app);
+                continue;
+            }
+            var earlier = rows[at];
+            var row = earlier.Yours && !app.Yours ? earlier : app;
+            var other = row.Entry == earlier.Entry && row.Grant == earlier.Grant ? app : earlier;
+            var routes = RoutesOf(row).ToList();
+            var seen = routes.Select(r => r.Entry).ToHashSet();
+            routes.AddRange(RoutesOf(other).Where(r => seen.Add(r.Entry)));
+            rows[at] = row with { Routes = routes };
+        }
+        return rows;
     }
+
+    /// <summary>A row's routes; from a tafs cloud that sent none, its own entry as its one route.</summary>
+    static IReadOnlyList<AppRoute> RoutesOf(ConnectApp app) =>
+        app.Routes.Count > 0 ? app.Routes : [new AppRoute(app.Entry, "", app.How, app.State, "", null, null, app.Grant, false)];
 
     /// <summary>
     /// A logo's address, as the iPad's <c>logoURL</c>: only tafs cloud's own <c>/v1/logos/</c> with a 32-character lowercase hex

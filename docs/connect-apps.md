@@ -71,11 +71,13 @@ Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
   - **More apps** (`next_cursor`): the same search's next page from its catalog (`provider`, `cursor`), with a fresh signed
     grants read as the iPad's `loadMoreConnectApps` sends (planque takes each once; with it, the page's apps say which tafs
     need them by their Cards too, and which connections were made under a taf that doesn't), added under the list; "Loading…" meanwhile; "More apps couldn't be listed:" and why if it fails.
-  - **One row per app** (tafs cloud's `app`, `route` and `routes`; `ConnectAppsScreen.Merged`, as Android's
-    `mergedConnectApps`): when planque lists two routes to one app (our own registered app and the managed sign-in), tafs
-    cloud sends one row, whose fields are the chosen route's, so Connect starts that route. planque lists its routes on
-    every page, so a later page can bring an app again: its row takes the earlier one's place, and the apps new to the list
-    go under it, each once. A row from a tafs cloud before it is kept by its `entry`.
+  - **One row per app** (tafs cloud's `app`, `route` and `routes`; `ConnectAppsScreen.Merged`, as the iPhone's
+    `ConnectApps.merged`): when planque lists two routes to one app (our own registered app and the managed sign-in), tafs
+    cloud sends one row, whose fields are the chosen route's, so Connect starts that route. A later page can bring an app
+    again, by another route: its row takes the earlier one's place, unless the earlier row is the person's own (connected,
+    signed in, or to sign in again) and the later one isn't, so a connection already made keeps its row. Either way the row
+    keeps every route both pages listed. The apps new to the list go under it. A row from a tafs cloud before it is keyed
+    by its `entry`.
   - **The logos,** 24 across beside the name, only from tafs cloud's own `/v1/logos/` with a 32-character hex key, fetched
     as images with no token.
   - `--home` with `--page connect-apps` reads `connect-apps.json` beside the Home file. tafs cloud has no contract for this
