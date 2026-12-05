@@ -147,6 +147,21 @@ public class HeldAnswerTests
         Assert.True(said.Taken);
     }
 
+    /// <summary>Extra room on Coach's held install is never given, live or not: it would change the Card on Coach's installs.</summary>
+    [Fact]
+    public async Task Coach_s_install_is_never_given_extra_room()
+    {
+        var install = Call() with { Install = new VersionInstall("taf_1", 3), ApprovableOnce = false };
+        var k = new Kiff();
+        Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.install_from_card")), await k.Answer_(new HeldAnswer.ExtraRoom(), install));
+        Assert.Empty(k.Calls);
+        var live = new Kiff();
+        var said = await HeldAnswers.AnswerAsync(En, install, new HeldAnswer.ExtraRoom(), "t_1", live.Mode, live.PasskeyId,
+            _ => Task.FromResult(StepConfirmed.Yes), _ => Task.FromResult(new JsonObject { ["credential_id"] = "Y3I" }), _ => Task.FromResult("MEU="),
+            (path, body) => Task.FromResult((200, "{}")), () => At, () => true, installed: true);
+        Assert.False(said.Taken);
+    }
+
     /// <summary>The taf Coach's hold names: by tafs cloud's id, else by its name ignoring case; none when no taf is either.</summary>
     [Fact]
     public void Coach_s_install_finds_its_taf_by_id_else_by_name()
@@ -163,22 +178,27 @@ public class HeldAnswerTests
     }
 
     /// <summary>
-    /// Installing a version from anywhere finds Coach's held install of that taf and version, so it's answered and never stays in
-    /// Needs you; another version's, another taf's, or one read only in part isn't touched. Matched on the taf's id only: a hold
-    /// that names the taf by its name is never approved this way, even when that name is this taf's on Home.
+    /// A version live from its page answers Coach's held install of that same version, as the iPad's and Android's fold-in:
+    /// matched on the taf's id and the version exactly, never a name, and only Coach's hold that KIFF can be answered on and
+    /// read whole: one read only in part is Refuse only.
     /// </summary>
     [Fact]
-    public void Installing_a_version_finds_Coach_s_held_install_of_that_version_only()
+    public void A_version_live_from_its_page_finds_Coachs_held_install_of_it_only()
     {
-        HeldCall Install(string id, string taf, int n, bool partly = false) => Call(id) with { Install = new VersionInstall(taf, n), PartlyRead = partly };
-        var held = new[] { Call("ce_0"), Install("ce_1", "taf_1", 2), Install("ce_2", "Support", 4), Install("ce_3", "taf_1", 5, partly: true) };
-        Assert.Equal("ce_1", CoachInstalls.HeldFor(held, "taf_1", 2)?.KiffId);
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_2", 4)); // named by a name, not the id: refused, left to Needs you
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", 3)); // another version: untouched
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_2", 2)); // another taf's
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", 5)); // read only in part: Refuse only
-        Assert.Null(CoachInstalls.HeldFor(held, "TAF_1", 2)); // the id exactly, not ignoring case
-        Assert.Null(CoachInstalls.HeldFor([Install("ce_4", "taf_1", 2) with { KiffId = null }], "taf_1", 2)); // nothing to answer at KIFF
+        var coachs = Call() with { Install = new VersionInstall("taf_1", 2) };
+        var other = Call() with { KiffId = "exc_2", Install = new VersionInstall("taf_9", 2) };
+        var plain = Call() with { KiffId = "exc_3" };
+        HeldCall[] held = [plain, other, coachs];
+
+        Assert.Same(coachs, CoachInstalls.HeldFor(held, "taf_1", 2));
+        Assert.Same(other, CoachInstalls.HeldFor(held, "taf_9", 2));
+        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", 3));
+        Assert.Null(CoachInstalls.HeldFor(held, "TAF_1", 2));
+        Assert.Null(CoachInstalls.HeldFor(held, "Refunds", 2));
+        // Not KIFF's (a sample's): nothing to answer.
+        Assert.Null(CoachInstalls.HeldFor([coachs with { KiffId = null }], "taf_1", 2));
+        // Read only in part: Refuse only, never answered by an install.
+        Assert.Null(CoachInstalls.HeldFor([coachs with { PartlyRead = true }], "taf_1", 2));
     }
 
     /// <summary>

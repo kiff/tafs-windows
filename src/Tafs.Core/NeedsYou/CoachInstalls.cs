@@ -18,14 +18,12 @@ public static class CoachInstalls
     }
 
     /// <summary>
-    /// Coach's held install of version <paramref name="n"/> of this taf, when one waits: so installing that version from
-    /// anywhere (Coach's dial card, the taf's Versions) answers it once the version is live, as installing it from Needs you
-    /// does, and it never stays in Needs you after the owner installed. Matched on tafs cloud's id exactly, never through
-    /// <see cref="Find"/>'s name: this answers a hold the owner never looked at, so a name that resolves to another taf here
-    /// than at tafs cloud must not approve it (Needs you's own Install, which the owner taps, keeps <see cref="Find"/>). Not
-    /// one read only in part (Refuse only), not another version's, and not another taf's.
+    /// Coach's held install of version <paramref name="n"/> of a taf (tafs cloud's id), if KIFF holds one, as the iPad's
+    /// <c>heldCoachInstall</c> and Android's tafs#2867: once that version is live from anywhere (Versions, the dial's card, a
+    /// trial), it's answered, so it never waits in Needs you for a version that's live. Matched on KIFF's own record of the
+    /// held call only: the taf's id and the version, both exactly, never a name; only a hold of Coach's (<see
+    /// cref="HeldCall.Install"/>) that KIFF can be answered on, and never one read only in part (Refuse only).
     /// </summary>
-    public static HeldCall? HeldFor(IReadOnlyList<HeldCall> held, string tafId, int n) =>
-        held.FirstOrDefault(h => h.Install is { } ask && ask.N == n && h.KiffId is not null && !h.PartlyRead
-            && string.Equals(ask.Taf, tafId, StringComparison.Ordinal));
+    public static HeldCall? HeldFor(IEnumerable<HeldCall> held, string taf, int n) =>
+        held.FirstOrDefault(h => h.KiffId is not null && !h.PartlyRead && h.Install is { } i && string.Equals(i.Taf, taf, StringComparison.Ordinal) && i.N == n);
 }

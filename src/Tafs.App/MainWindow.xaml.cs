@@ -2385,8 +2385,6 @@ public sealed partial class MainWindow : Window
                 // A taf's card for Coach: Coach improving this taf, its words in the box, nothing sent, as the iPad's askCoachAbout.
                 // Its held calls beside its chat at a wide width, as the window holds them when it's drawn.
                 Held: () => held.Where(h => h.Taf == taf.Name).ToList(),
-                // Coach's held install of a version, answered by installing that version here, whichever button began it.
-                HeldInstallOf: HeldInstallFor(taf.Id),
                 // Your step on its requests, answered as on Needs you.
                 Steps: TafStepsFor(),
                 // Its files, first on its header's line, as the iPad's TafFilesEntry.
@@ -2404,7 +2402,9 @@ public sealed partial class MainWindow : Window
                 // Stop is for whoever manages the taf (cards.manage), as KIFF says, once read.
                 Manages: taf.Agent is { } agent && manage?.GetValueOrDefault(agent) == true,
                 // Try it and Install this version on its versions, and Make it live, for whoever manages it on a PC whose passkey signs.
-                Trying: TryingFor(taf), Installing: InstallingFor(taf))
+                Trying: TryingFor(taf), Installing: InstallingFor(taf),
+                // A version live from its page: Coach's held install of it answered, with its own approval.
+                AnswerHeldInstall: n => AnswerHeldInstallAsync(taf.Id, n))
             {
                 // A browser connection's Sign in again on Setup: planque's live view, as from Connect apps.
                 SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),

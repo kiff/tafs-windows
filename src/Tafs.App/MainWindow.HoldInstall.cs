@@ -71,17 +71,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// For a taf's page: Coach's held install of version n of this taf, if one waits (<see cref="CoachInstalls.HeldFor"/>), as
-    /// what approves it once n is live, its own approval, while it still waits. Installing from Coach's dial card or Versions
-    /// then answers the hold as Needs you's Install does, so it never stays there after the owner installed.
+    /// A version of a taf (tafs cloud's id) live from its page, not from Needs you: Coach's held install of that same version,
+    /// if KIFF holds one, is approved once as installed, with its own approval (<see cref="AnswerHeldAsync"/>), as the iPad's
+    /// and Android's fold-in. Matched on the taf's id and the version exactly (<see cref="CoachInstalls.HeldFor"/>).
     /// </summary>
-    Func<int, Func<Task>?> HeldInstallFor(string tafId) => n =>
+    async Task AnswerHeldInstallAsync(string taf, int n)
     {
-        if (home is null || CoachInstalls.HeldFor(held, tafId, n) is not { } call) return null;
-        var reading = sessions;
-        return async () =>
-        {
-            if (reading == sessions && held.Any(h => h.KiffId == call.KiffId)) await AnswerHeldAsync(call, new HeldAnswer.ApproveOnce(), installed: true);
-        };
-    };
+        if (CoachInstalls.HeldFor(held, taf, n) is { } call) await AnswerHeldAsync(call, new HeldAnswer.ApproveOnce(), installed: true);
+    }
 }
