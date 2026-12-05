@@ -128,7 +128,7 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
             if (!invoice.TryGetProperty("address", out var ia) || !IsAddress(ia)) return "invoice";
             if (invoice.TryGetProperty("vat_number", out var v))
             {
-                if (!IsVatNumber(v)) return "vat_number";
+                if (v.ValueKind != JsonValueKind.String || TaxIds.Of(v.GetString(), ia.GetProperty("country").GetString()!) is null) return "vat_number";
                 vat = true;
             }
         }
@@ -194,10 +194,6 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
     /// <summary>A phone number as shops and carriers take it: <c>+</c>, then 8 to 15 digits (E.164).</summary>
     public static bool IsPhone(JsonElement v) =>
         v.ValueKind == JsonValueKind.String && Regex.IsMatch(v.GetString()!, @"\A\+[1-9][0-9]{7,14}\z");
-
-    /// <summary>A VAT number's format only (two capital letters, then 2 to 13 letters or digits; CHE and 9 digits for Switzerland).</summary>
-    public static bool IsVatNumber(JsonElement v) =>
-        v.ValueKind == JsonValueKind.String && Regex.IsMatch(v.GetString()!, @"\A(CHE[0-9]{9}(MWST|TVA|IVA)?|[A-Z]{2}[A-Z0-9]{2,13})\z");
 
     static int CodePoints(string x)
     {

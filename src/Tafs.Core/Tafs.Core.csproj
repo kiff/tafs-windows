@@ -14,4 +14,8 @@
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.5.1]" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- A company's tax id by its invoice country: the one table every app reads (tafs's contracts/tax-ids.json). -->
+    <EmbeddedResource Include="..\..\shared\contracts\tax-ids.json" LogicalName="tax-ids.json" />
+  </ItemGroup>
 </Project>
