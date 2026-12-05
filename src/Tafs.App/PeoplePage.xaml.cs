@@ -26,7 +26,6 @@ public sealed record PeopleOpening(Func<string, Task<CloudRead>>? Read, Func<str
 public sealed partial class PeoplePage : Page
 {
     PeopleOpening? opening;
-    IReadOnlyList<PeopleGroup> shownGroups = [];
     IReadOnlyList<Person> shownPeople = [];
     bool changing;
     readonly DispatcherTimer again = new() { Interval = TimeSpan.FromSeconds(20) };
@@ -109,7 +108,7 @@ public sealed partial class PeoplePage : Page
     void Show(IReadOnlyList<PeopleGroup> groups, IReadOnlyList<Person> people)
     {
         var w = App.Words;
-        (shownGroups, shownPeople) = (groups, people);
+        shownPeople = people;
         Person? Find(string subject) => people.FirstOrDefault(x => x.Subject == subject);
         var managesPeople = opening is { Change: not null, ManagesPeople: true };
         Groups.Children.Clear();
