@@ -44,6 +44,9 @@ public sealed record KiffHold(
     public BrowserStep? Browser { get; init; }
 }
 
+/// <summary>KIFF's held calls as read: the holds that read, and how many of a shape this app doesn't read were left out.</summary>
+public sealed record HeldRead(IReadOnlyList<KiffHold> Holds, int Unread);
+
 /// <summary>
 /// KIFF's held calls, read and worded as the iPad's <c>KIFFClient.heldCalls</c> and <c>KIFFMapping.held</c>: the reason
 /// in KIFF's own words when it sends them, else the Card's, with amounts written as the app writes money; what the call
@@ -58,23 +61,29 @@ public static class KiffHeld
     static readonly HashSet<string> KiffOwnArguments = ["kiff_operation_id", "kiff_about", "kiff_reason"];
 
     /// <summary>
-    /// <c>{"exceptions": […]}</c>, as the iPad's synthesized decoder reads <c>CardException</c>: a hold missing what it needs
-    /// (its id, subject, action, entity, status, breaches or time), or any field of the wrong kind where it's there and not
-    /// null, fails the read. Only the taf's words (the iPad's <c>LenientItem</c>) and the arguments (<c>ArgumentText</c>, which
-    /// never fails) are read leniently.
+    /// <c>{"exceptions": […]}</c>, each hold read on its own (the iPad's <c>heldRead</c>), as its synthesized decoder reads
+    /// <c>CardException</c>: a hold missing what it needs (its id, subject, action, entity, status, breaches or time), or with
+    /// any field of the wrong kind where it's there and not null, is left out and counted, and every other hold reads, in
+    /// KIFF's order. So one hold of a shape this app doesn't read never takes the others with it. Only the taf's words (the
+    /// iPad's <c>LenientItem</c>) and the arguments (<c>ArgumentText</c>, which never fails) are read leniently within a
+    /// hold. None only when the answer isn't KIFF's list, so it's never taken for "nothing held".
     /// </summary>
-    public static IReadOnlyList<KiffHold>? Read(JsonElement answer)
+    public static HeldRead? ReadEach(JsonElement answer)
     {
         if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("exceptions", out var list) || list.ValueKind != JsonValueKind.Array)
             return null;
         var holds = new List<KiffHold>();
+        var unread = 0;
         foreach (var e in list.EnumerateArray())
         {
-            if (Hold(e) is not { } hold) return null;
-            holds.Add(hold);
+            if (Hold(e) is { } hold) holds.Add(hold);
+            else unread++;
         }
-        return holds;
+        return new HeldRead(holds, unread);
     }
+
+    /// <summary>The holds that read (<see cref="ReadEach"/>), or none when the answer isn't KIFF's list.</summary>
+    public static IReadOnlyList<KiffHold>? Read(JsonElement answer) => ReadEach(answer)?.Holds;
 
     /// <summary>One hold, as <c>GET /v1/me/card-exceptions/{id}</c> answers it, or none when it doesn't decode.</summary>
     public static KiffHold? Hold(JsonElement e)

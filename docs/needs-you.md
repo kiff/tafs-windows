@@ -241,12 +241,16 @@ card's buttons come with the passkey's wiring; this is what they send.
 **From KIFF** (`KiffHeld`), as the iPad's `KIFFClient.heldCalls` and `KIFFMapping.held`, with each read of Home's list:
 at sign-in, when Coach asks for Home, and with **F5** on Needs you, the Windows form of the iPad's pull-to-refresh. It's
 `GET /v1/me/card-exceptions?status=held`, a plain read as the session, as the iPad's.
-- **Decoded as the iPad's synthesized `CardException` decoder:** a hold missing its id, subject, action, entity, status,
-  breaches or time fails the read, and so does any field of the wrong kind where it's there and not null (a decimal
-  parameter, a unit without its scale, a next step that isn't text, a string limit, `"kind": 1`, a time that isn't ISO
-  8601 with an offset or Z). Needs you then stays as it was. Only the taf's words (left out when they aren't text, never
-  the hold) and the arguments (written as text whatever they are) are read leniently. A Card unit's hold
-  (`kind: card_unit`) is left to its own panel.
+- **Each hold decoded on its own, as the iPad's synthesized `CardException` decoder** (`heldRead`, `KiffHeld.ReadEach`): a
+  hold missing its id, subject, action, entity, status, breaches or time is left out and counted, and so is one with any
+  field of the wrong kind where it's there and not null (a decimal parameter, a unit without its scale, a next step that
+  isn't text, a string limit, `"kind": 1`, a time that isn't ISO 8601 with an offset or Z). Every other hold shows, in
+  KIFF's order. The count goes to the app's trace (`Trace.WriteLine`), as a number only, never the hold's content. A hold
+  left out is never drawn, so nothing offers to approve it; it still waits in KIFF. A line on Needs you saying a call
+  couldn't be shown comes with the words every app shares; until then it isn't said here. Only an answer that isn't
+  KIFF's list fails the read, and Needs you then stays as it was. Within a hold, only the taf's words (left out when they
+  aren't text, never the hold) and the arguments (written as text whatever they are) are read leniently. A Card unit's
+  hold (`kind: card_unit`) is left to its own panel.
 - **Under its holder,** as the iPad's `holderName ?? aTaf`: the taf by its agent in KIFF, from Home's list, with its
   avatar in its colour; Coach for Setup's agent; else "A taf", with no avatar. Only a taf's calls are listed in the
   sidebar's NEEDS YOU (the iPad's `HomeSplitView`); all are on Needs you and in its count.

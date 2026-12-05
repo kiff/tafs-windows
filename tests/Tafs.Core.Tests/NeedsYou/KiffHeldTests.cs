@@ -170,13 +170,43 @@ public class KiffHeldTests
             new[] { "rate", "share", "amount", "weight", "on", "list" }.Select(k => KiffHeld.ArgumentText(args.GetProperty(k))));
     }
 
-    /// <summary>A hold missing what it needs fails the read, as the iPad's strict decode; an empty list is nothing waiting.</summary>
+    /// <summary>
+    /// A hold missing what it needs is left out and counted, never the list; an answer that isn't KIFF's list fails the read;
+    /// an empty list is nothing waiting.
+    /// </summary>
     [Fact]
-    public void A_hold_missing_what_it_needs_fails_the_read()
+    public void A_hold_missing_what_it_needs_is_left_out_and_counted()
     {
-        Assert.Null(KiffHeld.Read(JsonDocument.Parse("""{"exceptions":[{"id":"ce_1","subject":"s","action":"a","entity_id":"e","status":"held","created_at":"2026-10-19T19:00:00Z"}]}""").RootElement));
+        var one = KiffHeld.ReadEach(JsonDocument.Parse("""{"exceptions":[{"id":"ce_1","subject":"s","action":"a","entity_id":"e","status":"held","created_at":"2026-10-19T19:00:00Z"}]}""").RootElement)!;
+        Assert.Empty(one.Holds);
+        Assert.Equal(1, one.Unread);
         Assert.Null(KiffHeld.Read(JsonDocument.Parse("""{"held":[]}""").RootElement));
+        Assert.Null(KiffHeld.Read(JsonDocument.Parse("""{"exceptions":{}}""").RootElement));
         Assert.Empty(KiffHeld.Read(JsonDocument.Parse("""{"exceptions":[]}""").RootElement)!);
+    }
+
+    /// <summary>
+    /// The iPad's testOneHeldCallThatDoesntReadLeavesTheOthersInNeedsYou: a daily-count hold and an each-call hold with its
+    /// approval window read beside a hold whose limit has the wrong type, one with no id, and an entry that isn't a hold at
+    /// all. Only the two that read show, in KIFF's order, and the other three are counted.
+    /// </summary>
+    [Fact]
+    public void One_held_call_that_doesnt_read_leaves_the_others_in_needs_you()
+    {
+        const string daily = """{"id":"exc_day","subject":"rae","action":"send_email","entity_id":"e1","status":"held","breaches":[{"outcome":"limit_reached","quantity":"count","limit":20,"used":20,"draw":1,"window":"calendar_day"}],"created_at":"2026-12-05T09:00:00Z","expires_at":null}""";
+        const string each = """{"id":"exc_each","subject":"rae","action":"send_email","entity_id":"e1","status":"held","breaches":[{"outcome":"limit_reached","quantity":"count","limit":0}],"created_at":"2026-12-05T09:05:00Z","expires_at":"2026-12-05T09:20:00Z","arguments":{"to":"tomas@example.com"}}""";
+        var wrong = daily.Replace("\"exc_day\"", "\"exc_bad\"").Replace("\"limit\":20", "\"limit\":\"twenty\"");
+        var noId = each.Replace("\"id\":\"exc_each\",", "");
+        var read = KiffHeld.ReadEach(JsonDocument.Parse($"{{\"exceptions\":[{daily},{wrong},{each},{noId},\"x\"]}}").RootElement)!;
+        Assert.Equal(["exc_day", "exc_each"], read.Holds.Select(h => h.Id));
+        Assert.Equal(3, read.Unread);
+        Assert.Equal("20 calls " + CardWindow.Of(En, "calendar_day").Label + ": this would be the 21st", KiffHeld.Reason(En, read.Holds[0]));
+        Assert.Equal("Each call asks you first", KiffHeld.Reason(En, read.Holds[1]));
+        Assert.Equal(DateTimeOffset.Parse("2026-12-05T09:20:00Z"), read.Holds[1].ExpiresAt);
+        Assert.Equal(["to: tomas@example.com"], KiffHeld.Details(read.Holds[1]));
+        var none = KiffHeld.ReadEach(JsonDocument.Parse($"{{\"exceptions\":[{wrong},{noId}]}}").RootElement)!;
+        Assert.Empty(none.Holds);
+        Assert.Equal(2, none.Unread);
     }
 
     /// <summary>

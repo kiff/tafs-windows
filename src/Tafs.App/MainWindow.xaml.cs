@@ -710,7 +710,11 @@ public sealed partial class MainWindow : Window
             (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
         }
         var answer = (await read(KiffHeld.Path)).Answer;
-        if (reading != sessions || answer is not { } json || KiffHeld.Read(json) is not { } holds) return;
+        if (reading != sessions || answer is not { } json || KiffHeld.ReadEach(json) is not { } heldList) return;
+        // Each hold is read on its own: one this app can't read is left out and counted (no content), never the others.
+        if (heldList.Unread > 0)
+            System.Diagnostics.Trace.WriteLine($"KIFF's held calls: {heldList.Unread} of a shape this app doesn't read were left out of Needs you");
+        var holds = heldList.Holds;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
