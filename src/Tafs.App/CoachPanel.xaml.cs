@@ -563,7 +563,7 @@ public sealed partial class CoachPanel : UserControl
                 if (shown.Card.Kind == "questions") ThreadItems.Children.Add(QuestionsCard(thread, shown));
                 else if (shown.Card.Kind == "notice") ThreadItems.Children.Add(Notice(shown.Card));
                 else if (shown.Card.Kind == "result") ThreadItems.Children.Add(Result(thread, shown));
-                else if (shown.Card.Kind == "confirm") ThreadItems.Children.Add(Confirm(thread, shown.Card));
+                else if (shown.Card.Kind == "confirm") ThreadItems.Children.Add(Confirm(thread, shown));
                 else if (shown.Card.Kind == "approval") ThreadItems.Children.Add(Approval(thread, shown.Card));
                 else if (shown.Card.Kind == "sign_in") ThreadItems.Children.Add(SignIn(thread, shown.Card));
                 else if (shown.Card.Kind == "door") ThreadItems.Children.Add(DoorCard(shown.Card));
@@ -770,10 +770,14 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// A confirm, as the iPad's <c>SetupComponentView.confirm</c>: Coach's question at 15 and its options as capsules at 14,
     /// each answering the card with its value; while it's sent, faded and off. Answered, one line: "Live or test? · Test
-    /// mode". Off for someone who may not answer Coach, as Send answers is.
+    /// mode". Off for someone who may not answer Coach, as Send answers is. One that agrees to rules this PC didn't draw above
+    /// it (<see cref="CoachCard.AgreedNoticeShown"/>) offers no Agree, so nothing is agreed to unseen: it says the rules didn't
+    /// come through, offers Try again (the thread is read again, so Agree shows once the notice is there) and keeps its other
+    /// answers ("Change them"), which agree to nothing. As on Android, the Mac and the iPhone.
     /// </summary>
-    StackPanel Confirm(CoachThread thread, CoachCard c)
+    StackPanel Confirm(CoachThread thread, ShownCard shown)
     {
+        var c = shown.Card;
         var w = App.Words;
         var box = new StackPanel { Spacing = 8 };
         if (thread.AnswerTo(c.Id) is { } reply)
@@ -784,8 +788,21 @@ public sealed partial class CoachPanel : UserControl
         }
         box.Children.Add(Words(c.Text ?? "", 15, "TafsInkText"));
         var busy = answered.Contains(thread.CardRef(c.Id));
+        var unseen = c.OffersAgree && !CoachCard.AgreedNoticeShown(shown, thread.Shown);
+        if (unseen)
+        {
+            var line = Words(w.Get("coach.rules_not_shown"), 14, "TafsAmberText");
+            AutomationProperties.SetAutomationId(line, "coach.confirm-no-rules");
+            box.Children.Add(line);
+            var again = new HyperlinkButton { Content = w.Get("common.try_again"), FontSize = 14, Padding = new Thickness(0),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MinHeight = 36 };
+            AutomationProperties.SetAutomationId(again, "coach.confirm-rules-try-again");
+            // On again once the read is done: a read that draws nothing new leaves this card, and its Try again, as they were.
+            again.Click += async (_, _) => { again.IsEnabled = false; try { await LoadThreadAsync(); } finally { again.IsEnabled = true; } };
+            box.Children.Add(again);
+        }
         var row = new WrapRow { Spacing = 8 };
-        foreach (var option in c.Options ?? [])
+        foreach (var option in (c.Options ?? []).Where(o => !unseen || o.Value != CoachCard.Agree))
         {
             var choice = new Button { Content = option.Label, Style = (Style)Application.Current.Resources["TafsBox"], FontSize = 14, Foreground = Brush("TafsInk"),
                 Background = Brush("TafsPanel"), BorderBrush = Faint("TafsInk", 0.18), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), MinHeight = 36,

@@ -27,6 +27,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The held calls Needs you shows: KIFF's, read with each refresh of Home's list, or the iPad's samples.</summary>
     IReadOnlyList<HeldCall> held;
+    /// <summary>KIFF's held calls this app couldn't read, left out of Needs you and counted there (<c>needs_you.held_unread</c>).</summary>
+    int heldUnread;
     /// <summary>Whether KIFF's holds were read this session: until then, a held Record line is taken to still wait.</summary>
     bool heldRead;
     /// <summary>Holds answered on this PC this session: their Record lines aren't "no longer waiting" while KIFF catches up.</summary>
@@ -710,7 +712,10 @@ public sealed partial class MainWindow : Window
             (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
         }
         var answer = (await read(KiffHeld.Path)).Answer;
-        if (reading != sessions || answer is not { } json || KiffHeld.Read(json) is not { } holds) return;
+        // Each hold on its own: one this app can't read is left out and counted, never the list.
+        if (reading != sessions || answer is not { } json || KiffHeld.ReadEach(json) is not { } each) return;
+        var holds = each.Holds;
+        heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
@@ -1120,7 +1125,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.Answering = HeldAnsweringNow();
         AddHeldCalls(w);
         if (needsYouRow is { } row) ShowCount(row, w, NeedsYouTitle);
-        if (Pages.Content is NeedsYouPage page) page.Show(held);
+        if (Pages.Content is NeedsYouPage page) page.Show(held, heldUnread);
         ShowRequestedHold();
         if (Pages.Content is OverviewPage overview) overview.ShowHeld(held, NeedsYouRest());
         if (Pages.Content is TafPage tafPage) tafPage.ShowHeldBeside();
@@ -1338,6 +1343,7 @@ public sealed partial class MainWindow : Window
         record = [];
         recordEvents = [];
         heldRead = false;
+        heldUnread = 0;
         answeredHere.Clear();
         if (Pages.Content is RecordPage page)
         {

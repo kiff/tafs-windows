@@ -179,7 +179,8 @@ public class HeldAnswerTests
 
     /// <summary>
     /// A version live from its page answers Coach's held install of that same version, as the iPad's and Android's fold-in:
-    /// matched on the taf's id and the version exactly, never a name, and only Coach's hold that KIFF can be answered on.
+    /// matched on the taf's id and the version exactly, never a name, and only Coach's hold that KIFF can be answered on and
+    /// read whole: one read only in part is Refuse only.
     /// </summary>
     [Fact]
     public void A_version_live_from_its_page_finds_Coachs_held_install_of_it_only()
@@ -196,6 +197,8 @@ public class HeldAnswerTests
         Assert.Null(CoachInstalls.HeldFor(held, "Refunds", 2));
         // Not KIFF's (a sample's): nothing to answer.
         Assert.Null(CoachInstalls.HeldFor([coachs with { KiffId = null }], "taf_1", 2));
+        // Read only in part: Refuse only, never answered by an install.
+        Assert.Null(CoachInstalls.HeldFor([coachs with { PartlyRead = true }], "taf_1", 2));
     }
 
     /// <summary>
@@ -356,6 +359,29 @@ public class HeldAnswerTests
         Assert.Empty(kiff.Calls);
         // Refusing it is still an answer.
         Assert.True((await new Kiff().Answer_(new HeldAnswer.Refuse(), install)).Taken);
+    }
+
+    /// <summary>
+    /// KIFF's version_install whose taf or version doesn't read, or that another agent holds, is still an install: never
+    /// approved once or given extra room, nothing sent. The refusal keys on the action; the read arguments only match it.
+    /// </summary>
+    [Fact]
+    public async Task A_version_install_is_never_an_ordinary_grant_whatever_its_arguments()
+    {
+        var unread = Call() with { Action = "version_install" };
+        Assert.True(unread.IsInstall);
+        Assert.False((Call() with { Action = "create_refund" }).IsInstall);
+        foreach (var grant in new HeldAnswer[] { new HeldAnswer.ApproveOnce(), new HeldAnswer.ExtraRoom() })
+        {
+            var kiff = new Kiff();
+            Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.install_from_card")), await kiff.Answer_(grant, unread));
+            Assert.Empty(kiff.Calls);
+        }
+        Assert.True((await new Kiff().Answer_(new HeldAnswer.Refuse(), unread)).Taken);
+        // Read only in part too: refused with the card's own line, that it can't be read, never "install it from its card".
+        var partly = unread with { PartlyRead = true };
+        foreach (var grant in new HeldAnswer[] { new HeldAnswer.ApproveOnce(), new HeldAnswer.ExtraRoom() })
+            Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.held_unreadable")), await new Kiff().Answer_(grant, partly));
     }
 
     /// <summary>KIFF's install hold, read as the iPad's install(of:coach:): Coach's agent, version_install, a taf and n above 0.</summary>

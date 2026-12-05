@@ -39,6 +39,12 @@ public sealed record HeldCall(
     /// <summary>The held browser step's place on the card (<see cref="BrowserStep"/>); none for any other call.</summary>
     public BrowserStep? Browser { get; init; }
 
+    /// <summary>
+    /// Something the owner must see before saying yes was sent but can't be read here (<see cref="KiffHeld.PartlyRead"/>): the
+    /// card says so (<c>needs_you.held_unreadable</c>) and offers Refuse only, never Approve once, Extra room, a next step or Allow.
+    /// </summary>
+    public bool PartlyRead { get; init; }
+
     /// <summary>KIFF's action for the call (the iPad's <c>proposed.action</c>), when it came from KIFF.</summary>
     public string? Action { get; init; }
 
@@ -53,6 +59,13 @@ public sealed record HeldCall(
     /// installed from its card. None for any other held call.
     /// </summary>
     public VersionInstall? Install { get; init; }
+
+    /// <summary>
+    /// A hold of a version to install, whatever its arguments say or whose agent holds it: KIFF's action <c>version_install</c>,
+    /// or Coach's install read whole (<see cref="Install"/>). Approving it is installing it (kiff/tafs#206), so it's never
+    /// approved once or given extra room as an ordinary call; arguments that don't read never make it one.
+    /// </summary>
+    public bool IsInstall => Install is not null || Action == "version_install";
 
     /// <summary>Whether it's a listed taf's: only those are in the sidebar's NEEDS YOU. Coach's and an unknown agent's aren't.</summary>
     public bool Listed { get; init; } = true;
@@ -173,6 +186,8 @@ public static class NeedsYouScreen
     {
         var gate = !approves;
         return !mayAnswerHolds ? new(w.Get("needs_you.someone_answers"), false)
+            // Read only in part: nothing here approves it, so no gate; Refuse stays.
+            : call.PartlyRead ? new(w.Get("needs_you.held_unreadable"), false)
             // A sealed fill: the phone's release allows it, never this PC; no gate, since nothing here would approve it.
             : call.NeedsRelease ? new(w.Get("approval.security_key.on_phone"), false)
             : call.ApprovableOnce ? new(null, gate)

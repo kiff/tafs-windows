@@ -34,7 +34,6 @@ public class KiffHeldStrictTests
     [InlineData(""","breaches":[],"expires_at":"2026-10-19T19:10:00" """)]
     [InlineData(""","breaches":[],"expires_at":"10/19/2026" """)]
     [InlineData(""","breaches":[],"last_at":"yesterday" """)]
-    [InlineData(""","breaches":[],"arguments":[1]""")]
     [InlineData(""","breaches":{}""")]
     public void A_field_of_the_wrong_kind_fails_the_read(string rest) => Assert.Null(Hold(rest));
 
