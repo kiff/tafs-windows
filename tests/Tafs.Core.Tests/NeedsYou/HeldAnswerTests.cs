@@ -164,21 +164,21 @@ public class HeldAnswerTests
 
     /// <summary>
     /// Installing a version from anywhere finds Coach's held install of that taf and version, so it's answered and never stays in
-    /// Needs you; another version's, another taf's, or one read only in part isn't touched.
+    /// Needs you; another version's, another taf's, or one read only in part isn't touched. Matched on the taf's id only: a hold
+    /// that names the taf by its name is never approved this way, even when that name is this taf's on Home.
     /// </summary>
     [Fact]
     public void Installing_a_version_finds_Coach_s_held_install_of_that_version_only()
     {
-        HomeTaf Taf(string id, string name) => new(id, name, 0, "working", "", null, [], 0, null, null);
-        var tafs = new[] { Taf("taf_1", "Refunds"), Taf("taf_2", "Support") };
         HeldCall Install(string id, string taf, int n, bool partly = false) => Call(id) with { Install = new VersionInstall(taf, n), PartlyRead = partly };
         var held = new[] { Call("ce_0"), Install("ce_1", "taf_1", 2), Install("ce_2", "Support", 4), Install("ce_3", "taf_1", 5, partly: true) };
-        Assert.Equal("ce_1", CoachInstalls.HeldFor(held, "taf_1", tafs, 2)?.KiffId);
-        Assert.Equal("ce_2", CoachInstalls.HeldFor(held, "taf_2", tafs, 4)?.KiffId); // named by the taf's name
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", tafs, 3)); // another version: untouched
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_2", tafs, 2)); // another taf's
-        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", tafs, 5)); // read only in part: Refuse only
-        Assert.Null(CoachInstalls.HeldFor([Install("ce_4", "taf_1", 2) with { KiffId = null }], "taf_1", tafs, 2)); // nothing to answer at KIFF
+        Assert.Equal("ce_1", CoachInstalls.HeldFor(held, "taf_1", 2)?.KiffId);
+        Assert.Null(CoachInstalls.HeldFor(held, "taf_2", 4)); // named by a name, not the id: refused, left to Needs you
+        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", 3)); // another version: untouched
+        Assert.Null(CoachInstalls.HeldFor(held, "taf_2", 2)); // another taf's
+        Assert.Null(CoachInstalls.HeldFor(held, "taf_1", 5)); // read only in part: Refuse only
+        Assert.Null(CoachInstalls.HeldFor(held, "TAF_1", 2)); // the id exactly, not ignoring case
+        Assert.Null(CoachInstalls.HeldFor([Install("ce_4", "taf_1", 2) with { KiffId = null }], "taf_1", 2)); // nothing to answer at KIFF
     }
 
     /// <summary>

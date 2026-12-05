@@ -77,7 +77,7 @@ public sealed partial class MainWindow
     /// </summary>
     Func<int, Func<Task>?> HeldInstallFor(string tafId) => n =>
     {
-        if (home is null || CoachInstalls.HeldFor(held, tafId, home.Tafs, n) is not { } call) return null;
+        if (home is null || CoachInstalls.HeldFor(held, tafId, n) is not { } call) return null;
         var reading = sessions;
         return async () =>
         {
