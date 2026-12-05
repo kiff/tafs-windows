@@ -91,6 +91,15 @@ they only need the portable core; jobs that need Windows (the app build, the TPM
 separate job that runs only when its paths change. NuGet packages are cached: every run restores,
 only main saves.
 
+## Dead code, reported
+
+The `dead-code` job lists the private members and fields nothing reads or calls (IDE0051, IDE0052 and CA1823, set in
+`ci/dead-code.globalconfig`) in the core, the app, the tests and `Tafs.Ci`, in its summary. It's report-only: it never
+fails a pull request, and a normal build doesn't run these rules. It runs where the app's job does (the app's paths, a
+build-wide change, and nightly), since the app builds only on Windows. Locally, for the projects that build on any
+system: `dotnet build tests/Tafs.Core.Tests -c Release -p:DeadCodeReport=true -v m`. Once the list stays empty, making it
+fail a pull request is its own change.
+
 ## The team's download, and the MSIX
 
 Both run on Windows (`docs/install.md`):
