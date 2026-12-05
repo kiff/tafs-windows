@@ -56,11 +56,12 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public int? Rules { get; init; }
 
     /// <summary>
-    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a list of at least one rule,
-    /// and its text has a row for each (rows split at line breaks, empty ones left out). A title alone isn't rules, and a
-    /// lead-in with fewer rows than rules is a notice whose rules didn't come through.
+    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a rules list, and its text
+    /// has a row for each rule and one row at least (rows split at line breaks, empty ones left out). A title alone isn't
+    /// rules, and a lead-in with fewer rows than rules is a notice whose rules didn't come through. An empty list is a
+    /// taf with no tools, its words the row agreed to.
     /// </summary>
-    public bool ShowsRules => Kind == "notice" && Rules is >= 1 && Rows(Text) >= Rules;
+    public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
 
     static int Rows(string? text) =>
         text is null ? 0 : text.Split('\n').Count(row => !string.IsNullOrWhiteSpace(row));

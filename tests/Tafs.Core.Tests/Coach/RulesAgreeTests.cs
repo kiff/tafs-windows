@@ -31,14 +31,15 @@ public class RulesAgreeTests
         Assert.False(Shown(Bare).Card.ShowsRules);
     }
 
-    /// <summary>The shared check at Agree (tafs cloud's, and every app's): a rules list of one at least, and a row for each.</summary>
+    /// <summary>The shared check at Agree (tafs cloud's, and every app's): a rules list, a row for each rule, and a row at least.</summary>
     [Theory]
     [InlineData("Read your Outlook mail, and only read it:", 2, false)] // the owner's notice: a lead-in, its two rules' lines dropped
     [InlineData("Read your Outlook mail:\nRead messages\nRead folders", 2, true)]
     [InlineData("A line\r\n\r\nAnother", 2, true)] // empty rows don't count, Windows line breaks do
     [InlineData("A line\n   \n", 2, false)]
     [InlineData("Lines\nmore\nthan rules", 1, true)] // KIFF's disclosure line has no rule of its own
-    [InlineData("Words with no rules", 0, false)]
+    [InlineData("It only answers from its door.", 0, true)] // rules: [] is a taf with no tools: its words are what's agreed
+    [InlineData("  ", 0, false)]
     public void ShowsRulesOnlyWithARowForEachRule(string text, int rules, bool shows)
     {
         var list = string.Join(", ", Enumerable.Repeat(Rule, rules));
