@@ -36,6 +36,8 @@ public class TaxIdsTests
         Assert.Equal("12.ABC.345/01DE-35", TaxIds.Of("12.ABC.345/01DE-35", "BR"));
         // Pasted from a PDF, with no-break and narrow spaces, as tafs cloud takes it.
         Assert.Equal("FR\u202F40\u00A0303\u202F265\u202F045", TaxIds.Of("FR\u202F40\u00A0303\u202F265\u202F045", "FR"));
+        // Only the table's separators: an em space isn't one, as tafs cloud reads it.
+        Assert.Null(TaxIds.Of("FR\u200340303265045", "FR"));
         // Greece writes its VAT id with EL; a Swiss UID on an Estonian address isn't Estonia's.
         Assert.NotNull(TaxIds.Of("EL123456789", "GR"));
         Assert.Null(TaxIds.Of("CHE123456789", "EE"));

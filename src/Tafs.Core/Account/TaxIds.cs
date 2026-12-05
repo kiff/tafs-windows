@@ -44,8 +44,9 @@ public static class TaxIds
             return null;
         if (!Data.Value.Countries.TryGetValue(country.ToUpperInvariant(), out var listed) || listed.Shape is null) return kept;
         var bare = new StringBuilder();
-        // The table's separators, and any space as tafs cloud leaves out (a no-break or narrow one pasted from a PDF).
-        foreach (var ch in kept) if (!Data.Value.Separators.Contains(ch) && !char.IsWhiteSpace(ch)) bare.Append(ch);
+        // The table's separators only (a space, a no-break or narrow one pasted from a PDF, a dot, a dash, a slash), as tafs
+        // cloud leaves out: any other space is part of the id, and the shape refuses it.
+        foreach (var ch in kept) if (!Data.Value.Separators.Contains(ch)) bare.Append(ch);
         return listed.Shape.IsMatch(bare.ToString().ToUpper(CultureInfo.InvariantCulture)) ? kept : null;
     }
 
