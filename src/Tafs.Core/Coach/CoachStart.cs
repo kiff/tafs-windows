@@ -66,6 +66,15 @@ public static class CoachStart
     /// <summary>Setup's agent in KIFF, as the iPad's <c>AppModel.setupAgent</c>.</summary>
     public const string SetupAgent = "setup";
 
+    /// <summary>
+    /// Coach's agent in KIFF as tafs cloud names it in <c>GET /v1/setup</c> (<c>setup.kiff_agent</c>: the agent Setup's key
+    /// is bound to, the Mac's <c>Coach.kiffAgent</c>, the iPhone's <c>setupTaf.kiffAgent</c>), which KIFF's held calls name
+    /// as their <c>subject</c> when they're Coach's. None before Coach is started, or when it names none or a blank one.
+    /// </summary>
+    public static string? AgentOf(JsonElement setup) =>
+        Lenient.Field(setup, "setup") is { ValueKind: JsonValueKind.Object } s && Lenient.Text(s, "kiff_agent") is { } agent
+        && agent.Trim().Length > 0 ? agent : null;
+
     /// <summary>What Start confirms, as the iPad's Face ID prompt signs it: <c>tafs.setup.v1|{tenant}</c>.</summary>
     public static byte[] Message(string tenant) => System.Text.Encoding.UTF8.GetBytes($"tafs.setup.v1|{tenant}");
 

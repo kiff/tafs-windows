@@ -20,6 +20,20 @@ public class CoachContractTests
 
     static async Task<CoachThread> Thread() => (await CoachChat.LoadAsync(En, Contract)).Thread!;
 
+    /// <summary>
+    /// Coach's agent in KIFF from the same /v1/setup (<c>kiff_agent</c>), what KIFF's held calls name when they're Coach's:
+    /// none before Coach is started, or when it names none or a blank one.
+    /// </summary>
+    [Fact]
+    public void Coach_s_agent_in_KIFF_is_the_setup_reads_kiff_agent()
+    {
+        var answer = ContractFile.Answer(SharedFiles.Contract("setup-coach.json"));
+        Assert.Equal("setup-acme", CoachStart.AgentOf(answer));
+        Assert.Null(CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":null}""").RootElement));
+        Assert.Null(CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":{"id":"taf_1","kiff_agent":"  "}}""").RootElement));
+        Assert.Null(CoachStart.AgentOf(System.Text.Json.JsonDocument.Parse("""{"setup":{"id":"taf_1"}}""").RootElement));
+    }
+
     /// <summary>Coach's id from /v1/setup, its newest chat from the list, then that conversation.</summary>
     [Fact]
     public async Task Coach_s_newest_conversation_reads_from_the_contracts()

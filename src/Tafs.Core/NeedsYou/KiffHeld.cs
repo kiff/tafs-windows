@@ -505,11 +505,14 @@ public static class KiffHeld
     /// doesn't say), its next steps, what it's on, and the taf's own words.
     /// </summary>
     /// <summary>
-    /// Coach's hold of a version to install, as the iPad's <c>KIFFMapping.install(of:coach:)</c>: Coach's own agent, the action
-    /// <c>version_install</c>, a <c>taf</c> argument and a version <c>n</c> above 0. Anything else is an ordinary held call.
+    /// Coach's hold of a version to install, as the iPad's <c>KIFFMapping.install(of:coach:)</c>: held for
+    /// <paramref name="coach"/>, Coach's agent in KIFF as tafs cloud names it (<see cref="CoachStart.AgentOf"/>), the
+    /// action <c>version_install</c>, a <c>taf</c> argument and a version <c>n</c> above 0. With no Coach agent read, none, as
+    /// the Mac's and iPhone's: never Coach's on a guess. Anything else is an ordinary held call (and a <c>version_install</c>
+    /// is still never approved once, by its action: <see cref="HeldCall.IsInstall"/>).
     /// </summary>
-    public static VersionInstall? InstallOf(KiffHold e) =>
-        e.Subject == SetupAgent && e.Action == "version_install" && e.Arguments is { } args
+    public static VersionInstall? InstallOf(KiffHold e, string? coach) =>
+        !string.IsNullOrWhiteSpace(coach) && e.Subject == coach && e.Action == "version_install" && e.Arguments is { } args
         && args.TryGetValue("taf", out var taf) && taf.Length > 0
         && args.TryGetValue("n", out var n) && int.TryParse(n, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0
             ? new VersionInstall(taf, number) : null;
@@ -523,7 +526,7 @@ public static class KiffHeld
         e.TryGetProperty("browser", out var b) && b.ValueKind != JsonValueKind.Null
         && (b.ValueKind != JsonValueKind.Object || new[] { "sealed_fill", "fill" }.Any(k => b.TryGetProperty(k, out var f) && f.ValueKind != JsonValueKind.Null));
 
-    public static HeldCall ToHeldCall(WordBook w, KiffHold e, string taf, int tafColor)
+    public static HeldCall ToHeldCall(WordBook w, KiffHold e, string taf, int tafColor, string? coach = null)
     {
         var name = Says(e.Action, e.Title);
         var summary = e.Arguments is null ? $"{name} {e.EntityId}" : name;
@@ -532,7 +535,7 @@ public static class KiffHeld
         {
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
             PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
-            Install = InstallOf(e), NeedsRelease = e.NeedsRelease, Browser = e.Browser,
+            Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser,
         };
     }
 
@@ -545,10 +548,20 @@ public static class KiffHeld
     /// iPad's <c>holderName(…) ?? aTaf</c>: the taf on Home's list by its agent in KIFF, with its avatar; Coach for Setup's
     /// agent; else "A taf", with no avatar. Only a taf's calls are listed in the sidebar (the iPad's HomeSplitView).
     /// </summary>
-    public static IReadOnlyList<HeldCall> Calls(WordBook w, IReadOnlyList<KiffHold> holds, Func<string, (string Name, int Colour)?> taf) =>
+    public static IReadOnlyList<HeldCall> Calls(WordBook w, IReadOnlyList<KiffHold> holds, Func<string, (string Name, int Colour)?> taf,
+        string? coach = null) =>
         holds.Where(h => h.Kind != "card_unit").Select(h => taf(h.Subject) is { } t
-            ? ToHeldCall(w, h, t.Name, t.Colour)
-            : ToHeldCall(w, h, w.Get(h.Subject == SetupAgent ? "coach.title" : "needs_you.a_taf"), 0) with { Listed = false, Avatar = h.Subject == SetupAgent }).ToList();
+            ? ToHeldCall(w, h, t.Name, t.Colour, coach)
+            : ToHeldCall(w, h, w.Get(IsCoach(h.Subject, coach) ? "coach.title" : "needs_you.a_taf"), 0, coach) with { Listed = false, Avatar = IsCoach(h.Subject, coach) }).ToList();
+
+    /// <summary>Whether a hold is Coach's to name: Setup's agent, or Coach's agent as tafs cloud names it, when read.</summary>
+    static bool IsCoach(string subject, string? coach) => subject == SetupAgent || (!string.IsNullOrWhiteSpace(coach) && subject == coach);
+
+    /// <summary>
+    /// Whether Coach's agent is needed to read these holds: one asks to install a version, which only Coach's may be answered
+    /// from (<see cref="InstallOf"/>). Otherwise it isn't read.
+    /// </summary>
+    public static bool NeedsCoachAgent(IEnumerable<KiffHold> holds) => holds.Any(h => h.Action == "version_install");
 
     /// <summary>Coach's agent in KIFF (the iPad's <c>setupAgent</c>).</summary>
     public const string SetupAgent = "setup";

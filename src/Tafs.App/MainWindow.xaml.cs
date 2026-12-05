@@ -132,6 +132,8 @@ public sealed partial class MainWindow : Window
     HomeAnswer? home;
     /// <summary>How this window reads tafs cloud (as the session, or the contracts for a screenshot); none until Home is read.</summary>
     Func<string, Task<CloudRead>>? cloudRead;
+    /// <summary>Coach's agent in KIFF (<c>GET /v1/setup</c>'s <c>kiff_agent</c>), once a held install needed it; none until then.</summary>
+    string? coachAgent;
     /// <summary>The same read with planque's proof, and the proof for a taf's Setup: the session's, none for a screenshot.</summary>
     Func<string, string?, Task<CloudRead>>? cloudReadWithProof;
     Func<Task<string?>>? setupProof;
@@ -717,7 +719,15 @@ public sealed partial class MainWindow : Window
         var holds = each.Holds;
         heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
-        var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
+        // Coach's agent in KIFF (GET /v1/setup's kiff_agent), read once a version's install is held and it isn't known yet, as
+        // Android's: only Coach's install is answered from its card or by a live version. Unread, none is Coach's.
+        if (coachAgent is null && KiffHeld.NeedsCoachAgent(holds) && cloudRead is { } cloud)
+        {
+            var setup = (await cloud(Tafs.Core.Coach.CoachStart.SetupPath)).Answer;
+            if (reading != sessions) return;
+            coachAgent = setup is { } s ? Tafs.Core.Coach.CoachStart.AgentOf(s) : null;
+        }
+        var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
         ShowHeld(calls);
@@ -1369,6 +1379,7 @@ public sealed partial class MainWindow : Window
         managesCards = true;
         capabilitiesRead = null;
         meReadAt = null;
+        coachAgent = null;
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();

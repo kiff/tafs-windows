@@ -384,21 +384,33 @@ public class HeldAnswerTests
             Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.held_unreadable")), await new Kiff().Answer_(grant, partly));
     }
 
-    /// <summary>KIFF's install hold, read as the iPad's install(of:coach:): Coach's agent, version_install, a taf and n above 0.</summary>
+    /// <summary>
+    /// KIFF's install hold, read as the iPad's install(of:coach:): held for Coach's agent as tafs cloud names it
+    /// (<c>setup-acme</c> at the pin), version_install, a taf and n above 0. Another agent's, Setup's bare draft name when
+    /// tafs cloud names Coach otherwise, or any with no Coach agent read is an ordinary held call.
+    /// </summary>
     [Theory]
-    [InlineData("setup", "version_install", "taf_refunds", "3", true)]
-    [InlineData("refunds-1", "version_install", "taf_refunds", "3", false)]
-    [InlineData("setup", "create_refund", "taf_refunds", "3", false)]
-    [InlineData("setup", "version_install", "", "3", false)]
-    [InlineData("setup", "version_install", "taf_refunds", "0", false)]
-    [InlineData("setup", "version_install", "taf_refunds", "x", false)]
-    public void An_install_hold_is_Coach_s_version_install(string subject, string action, string taf, string n, bool install)
+    [InlineData("setup-acme", "setup-acme", "version_install", "taf_refunds", "3", true)]
+    [InlineData("setup", "setup", "version_install", "taf_refunds", "3", true)]
+    [InlineData("setup-acme", "refunds-1", "version_install", "taf_refunds", "3", false)]
+    [InlineData("setup-acme", "setup", "version_install", "taf_refunds", "3", false)]
+    [InlineData(null, "setup-acme", "version_install", "taf_refunds", "3", false)]
+    [InlineData(null, "setup", "version_install", "taf_refunds", "3", false)]
+    [InlineData(" ", " ", "version_install", "taf_refunds", "3", false)]
+    [InlineData("setup-acme", "setup-acme", "create_refund", "taf_refunds", "3", false)]
+    [InlineData("setup-acme", "setup-acme", "version_install", "", "3", false)]
+    [InlineData("setup-acme", "setup-acme", "version_install", "taf_refunds", "0", false)]
+    [InlineData("setup-acme", "setup-acme", "version_install", "taf_refunds", "x", false)]
+    public void An_install_hold_is_Coach_s_version_install(string? coach, string subject, string action, string taf, string n, bool install)
     {
         var hold = KiffHeld.Read(JsonDocument.Parse($$"""
             {"exceptions":[{"id":"ce_1","subject":"{{subject}}","action":"{{action}}","entity_id":"e","status":"held","breaches":[],
               "arguments":{"taf":"{{taf}}","n":"{{n}}"},"created_at":"2026-11-15T21:00:00Z","expires_at":"2026-11-15T21:10:00Z"}]}
             """).RootElement)![0];
-        Assert.Equal(install, KiffHeld.InstallOf(hold) is not null);
+        Assert.Equal(install, KiffHeld.InstallOf(hold, coach) is not null);
+        Assert.Equal(install, KiffHeld.Calls(En, [hold], _ => null, coach)[0].Install is not null);
+        // Its agent is read only when a version's install is held.
+        Assert.Equal(action == "version_install", KiffHeld.NeedsCoachAgent([hold]));
     }
 
     /// <summary>
