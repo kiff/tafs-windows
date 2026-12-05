@@ -272,7 +272,9 @@ public sealed partial class NeedsYouPage : Page
         else if (!refuseOnly)
         {
             // Coach's held install is installed, whatever KIFF says of approving it once: never Extra room on it.
-            if (call.ApprovableOnce || call.Install is not null) panel.Children.Add(Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending));
+            // An install whose taf or version doesn't read: nothing to install from here, and never an ordinary Approve once.
+            if (call.IsInstall && call.Install is null) panel.Children.Add(Line(w.Get("needs_you.install_from_card"), 13, "TafsSoftText"));
+            else if (call.ApprovableOnce || call.Install is not null) panel.Children.Add(Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending));
             else
             {
                 // Over a total the Card keeps across calls: approving once can't pass it; extra room can, for this call.

@@ -361,6 +361,25 @@ public class HeldAnswerTests
         Assert.True((await new Kiff().Answer_(new HeldAnswer.Refuse(), install)).Taken);
     }
 
+    /// <summary>
+    /// KIFF's version_install whose taf or version doesn't read, or that another agent holds, is still an install: never
+    /// approved once or given extra room, nothing sent. The refusal keys on the action; the read arguments only match it.
+    /// </summary>
+    [Fact]
+    public async Task A_version_install_is_never_an_ordinary_grant_whatever_its_arguments()
+    {
+        var unread = Call() with { Action = "version_install" };
+        Assert.True(unread.IsInstall);
+        Assert.False((Call() with { Action = "create_refund" }).IsInstall);
+        foreach (var grant in new HeldAnswer[] { new HeldAnswer.ApproveOnce(), new HeldAnswer.ExtraRoom() })
+        {
+            var kiff = new Kiff();
+            Assert.Equal(new HeldAnswers.Answered(false, En.Get("needs_you.install_from_card")), await kiff.Answer_(grant, unread));
+            Assert.Empty(kiff.Calls);
+        }
+        Assert.True((await new Kiff().Answer_(new HeldAnswer.Refuse(), unread)).Taken);
+    }
+
     /// <summary>KIFF's install hold, read as the iPad's install(of:coach:): Coach's agent, version_install, a taf and n above 0.</summary>
     [Theory]
     [InlineData("setup", "version_install", "taf_refunds", "3", true)]

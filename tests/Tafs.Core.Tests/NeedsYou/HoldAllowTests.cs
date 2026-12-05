@@ -82,6 +82,8 @@ public class HoldAllowTests
         Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded"], kiffId: null)), "not KIFF's");
         // A sealed fill whose breach a Card change could lift: no Allow, since only the phone's release allows a fill.
         Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded"]) with { NeedsRelease = true }), "a sealed fill");
+        // A version to install, whatever its arguments: no Allow, since approving it is installing it.
+        Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded"]) with { Action = "version_install" }), "an install");
     }
 
     /// <summary>
