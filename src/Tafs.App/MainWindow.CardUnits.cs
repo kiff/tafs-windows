@@ -113,7 +113,6 @@ public sealed partial class MainWindow
         if (said.Done) dismissedCardUnits.Add(ask.Id);
         else if (said.Why is { } why) cardUnitWhy[ask.Id] = why;
         ShowCardUnits();
-        if (said.Done) CountAnswered("card_unit:" + ask.Id);
         if (said.Done && cloudRead is { } read) await ReadHomeAsync(read);
     }
 }
