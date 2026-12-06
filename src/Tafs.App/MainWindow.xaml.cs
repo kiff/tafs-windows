@@ -548,6 +548,14 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
+            // A door's mail threads on the Activity, from door-cases.json beside the Home file, as whoever manages the taf; taf-case
+            // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
+            if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)
+                OpenBeside(typeof(TafPage), OpenTaf(w, cased.Id, TafTab.Activity) with
+                {
+                    Manages = true, CaseOn = page == "taf-case" ? "c-9YSA1C_y5N-sTHfXp4-xw8" : null,
+                    DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
+                });
             // Connect apps from connect-apps.json beside the Home contract, as tafs cloud's list.
             // With planque-grants.json beside it, the account's connections too, ended with nothing confirmed.
             if (page is "connect-apps" or "connect-connections")
@@ -2027,6 +2035,7 @@ public sealed partial class MainWindow : Window
                 : path == ReadyList.Path ? "ready.json"
                 : path.StartsWith("/v1/calendar?", StringComparison.Ordinal) ? "calendar.json"
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
+                : path.EndsWith("/cases", StringComparison.Ordinal) ? "door-cases.json" : path.Contains("/cases/", StringComparison.Ordinal) ? "door-case.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
                 : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/runs") ? "taf-runs.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
                 : path.StartsWith("/v1/usage/credits/tafs/", StringComparison.Ordinal) ? "taf-credits.json"

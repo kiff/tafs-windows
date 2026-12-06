@@ -29,8 +29,9 @@ public sealed partial class TafPage
         if (answer.Answer is { } a && TafDoors.Read(a) is { } d) (doors, doorsWhy) = (d, null);
         else if (doors is null) doorsWhy = App.Words.Get("door.not_read");
         if (tab == TafTab.Setup && setupScreen is SetupScreen.StartsWhen or SetupScreen.Door) ShowSetup();
-        // Its knocks on Activity too.
+        // Its knocks on Activity too, and its mail threads above them (TafPage.Cases.cs).
         ShowWork();
+        await LoadCasesAsync();
     }
 
     /// <summary>A change to a door, one at a time; the door it answers with replaces the one shown, else the doors are read again.</summary>
@@ -399,12 +400,18 @@ public sealed partial class TafPage
     /// <summary>Do it: what the person tells the taf to do about a knock; their words are the instruction, the message only information.</summary>
     async Task DoItAsync(Knock knock)
     {
+        if (await AskDoItAsync(knock.Who) is { } say) await AnswerKnockAsync(knock, "do", say);
+    }
+
+    /// <summary>What the person tells the taf to do about a message from <paramref name="who"/>, a knock's or a thread's; none on Cancel.</summary>
+    async Task<string?> AskDoItAsync(string who)
+    {
         var w = App.Words;
         var taf = opening?.Head.Name ?? "";
         var say = new TextBox { Text = w.Get("door.do_it.default"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110 };
         AutomationProperties.SetName(say, w.Get("door.what_do"));
         var body = new StackPanel { Spacing = 10 };
-        body.Children.Add(Words(w.Get("door.do_it.intro", ("who", knock.Who), ("taf", taf)), 14, "TafsSoftText"));
+        body.Children.Add(Words(w.Get("door.do_it.intro", ("who", who), ("taf", taf)), 14, "TafsSoftText"));
         body.Children.Add(say);
         var ask = new ContentDialog
         {
@@ -412,7 +419,6 @@ public sealed partial class TafPage
             PrimaryButtonText = w.Get("door.send_to", ("taf", taf)), CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Primary,
         };
         say.TextChanged += (_, _) => ask.IsPrimaryButtonEnabled = say.Text.Trim().Length > 0;
-        if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
-        await AnswerKnockAsync(knock, "do", say.Text);
+        return await ask.ShowAsync() == ContentDialogResult.Primary ? say.Text : null;
     }
 }

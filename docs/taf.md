@@ -462,6 +462,30 @@ the taf from outside the app, the answer going back the same way. For whoever ma
   Ignore (`POST …/doors/knocks/{knock}`). A day's line says how many were dropped, with OK. Too many at once is said in
   the app's words.
 
+**Its mail threads** (`DoorCases`, `TafPage.Cases.cs`; tafs cloud's case route, kiff/tafs docs/doors.md "Cases"): a door's
+messages kept as threads, one case each, for whoever manages the taf, read once after the doors (`GET /v1/tafs/{id}/cases`).
+While tafs cloud keeps no cases, the list is empty and nothing shows.
+- **On Activity, above the knocks:** each thread in tafs cloud's order, who wrote and the subject, amber while it waits on the
+  owner. tafs cloud leaves out of the knocks whatever a case covers, so nothing shows twice and the app sorts nothing out.
+  A list that can't be read keeps the last one and says it wasn't read: a covered knock would otherwise vanish unsaid.
+- **A thread** opens in their place, with Back (`GET …/cases/{case}`): each message as mail, its text plain and selectable,
+  nothing in it a link, attachments only named; the taf's own one-line reason under its label, only when tafs cloud marks it
+  as the taf's (`by: "taf"`); the draft that would go, amber-edged.
+- **Buttons come only from the case's `actions`**, in their order and words, and only the ones this build knows (Send, Edit,
+  Reply myself, Close, Archive, Keep, Undo, Pair, Do it); the app decides nothing from the status or the reason
+  (`POST …/cases/{case}/actions`, then everything is read again; one refused because the case moved on shows where it is now).
+  - **Send and Reply myself are signed** with this PC's passkey behind one Windows Hello, under tafs cloud's prompt words,
+    over the exact bytes sent (`KIFF-Passkey-Assertion`, as a door's signed changes). Send of the draft as drawn carries
+    only `text_sha256`, the hash this PC made of the text it showed; Edit opens it in a box and Send then carries the edit
+    and its hash; Reply myself, the owner's own words and their hash. A draft whose hash isn't tafs cloud's is never signed:
+    the case is read again. An action marked signed, or one this build always signs, is never sent unsigned, nor drawn
+    without tafs cloud's prompt.
+  - **A PC that can't sign** (no passkey here) draws none of them, nor Edit, and says "This device can't approve. Approve on
+    another device signed in to your account."
+  - **Do it** asks what to tell the taf, as a knock's, and sends it as `say`; the rest go unsigned as they are.
+- `--page taf-cases` or `taf-case` with `--home` opens the Activity with the threads from `door-cases.json` beside it, or Ben's
+  thread open (`door-case.json`) on a PC that signs.
+
 **Remove for good** (`TafRemoval`, ported from the iPad's `removeTaf` and `removalWords`): "Remove for good" (Narrator: "Remove Rae"),
 outlined in red, last on Setup as the iPad's (a revoked taf too), for whoever manages the taf as KIFF says, on a PC that signs with its passkey, as Resume (a removal
 is the approval key's act, never the device key's); a revoked taf can still be removed.
