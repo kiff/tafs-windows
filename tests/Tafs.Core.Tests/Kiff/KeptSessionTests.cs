@@ -41,6 +41,26 @@ public class KeptSessionTests
     static KeptSession Session(string token, ApprovalMode mode, string key, string host = "api.kiff.dev") =>
         KeptSession.Of(new Uri("https://" + host), token, "t1", "s1", "dev_1", mode, TimeSpan.FromDays(90), Now, key);
 
+    /// <summary>
+    /// Sign out ends the session, never the device: this PC's device key stays, so the next sign-in is the same device to
+    /// KIFF. A pairing's own key goes (KIFF never takes it again), and so does any key when KIFF refused the session or the
+    /// account was deleted.
+    /// </summary>
+    [Fact]
+    public void Sign_out_keeps_this_PC_s_device_key_and_nothing_else_does()
+    {
+        var signedIn = Session("token", ApprovalMode.View, "tafs device key");
+        var paired = Session("token", ApprovalMode.Passkey, "tafs paired device key 0123abcd");
+
+        Assert.False(KeptSessions.KeyGoes(signedIn, SessionEnd.SignedOut));
+        Assert.True(KeptSessions.KeyGoes(paired, SessionEnd.SignedOut));
+        foreach (var why in new[] { SessionEnd.Refused, SessionEnd.AccountDeleted })
+        {
+            Assert.True(KeptSessions.KeyGoes(signedIn, why));
+            Assert.True(KeptSessions.KeyGoes(paired, why));
+        }
+    }
+
     [Theory]
     [InlineData("view", ApprovalMode.View)]
     [InlineData("key", ApprovalMode.Key)]

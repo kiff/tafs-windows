@@ -349,7 +349,7 @@ public sealed partial class AccountPage : Page
                 if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
                 try
                 {
-                    await App.Sessions.SignOutAsync();
+                    await App.Sessions.SignOutAsync(Tafs.Core.Kiff.SessionEnd.SignedOut);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -672,7 +672,7 @@ public sealed partial class AccountPage : Page
         if (done == Deleted.Yes)
         {
             // KIFF deleted the account and its sessions: forget this one here, as a sign-out does, whatever the logout answers.
-            try { await App.Sessions.SignOutAsync(); }
+            try { await App.Sessions.SignOutAsync(Tafs.Core.Kiff.SessionEnd.AccountDeleted); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             SignedOut?.Invoke();
             return;
