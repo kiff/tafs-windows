@@ -487,7 +487,7 @@ While tafs cloud keeps no cases, the list is empty and nothing shows.
   - **Connect an app** (`connect_app`, on a writer the taf couldn't answer for want of an app) opens Connect apps and is never
     posted: tafs cloud answers it with 400, as it does Edit. It's drawn only for whoever manages the taf's Cards, as on the
     other apps; without that it isn't drawn and the rest of the case's buttons still are.
-- `--page taf-cases` or `taf-case` with `--home` opens the Activity with the threads from `door-cases.json` beside it, or Ben's
+- `--page taf-cases` or `taf-case` with `--home` opens the Activity with the threads from `cases-list.json` beside it, or Ben's
   thread open (`door-case.json`) on a PC that signs.
 
 **Remove for good** (`TafRemoval`, ported from the iPad's `removeTaf` and `removalWords`): "Remove for good" (Narrator: "Remove Rae"),
