@@ -52,7 +52,6 @@ public interface ISessionStore
     void Delete();
 }
 
-/// <summary>Keeping, reading and replacing the session.</summary>
 /// <summary>Why this PC forgets its session.</summary>
 public enum SessionEnd
 {
@@ -64,6 +63,7 @@ public enum SessionEnd
     AccountDeleted,
 }
 
+/// <summary>Keeping, reading and replacing the session.</summary>
 public static class KeptSessions
 {
     /// <summary>
