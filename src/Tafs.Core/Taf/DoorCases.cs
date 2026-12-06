@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Taf;
 
@@ -31,7 +32,10 @@ public sealed record CaseReason(string By, string Label, string Text);
 public sealed record CaseDraft(string To, string? Name, string Subject, string Text, string TextSha256);
 
 /// <summary>The taf's proposal: a held draft (<c>draft</c>), what it needs from the owner (<c>needs_you</c>), or nothing to answer (<c>archive</c>).</summary>
-public sealed record CaseProposal(string Kind, CaseReason? Reason, CaseDraft? Draft);
+/// <param name="Concerns">Why tafs cloud held the reply, in the person's language, one line each (kiff/tafs
+/// <c>contracts/door-case-concerns.json</c>): none when it was held only because the door holds every reply.</param>
+/// <param name="ConcernsUnread">tafs cloud gave reasons this app couldn't read (not a list of lines, or an entry that isn't one).</param>
+public sealed record CaseProposal(string Kind, CaseReason? Reason, CaseDraft? Draft, IReadOnlyList<string>? Concerns = null, bool ConcernsUnread = false);
 
 /// <summary>
 /// A button tafs cloud offers now: its id and its label in the person's language. <paramref name="Signed"/> marks one the route takes a
@@ -129,8 +133,30 @@ public static class DoorCases
             && Lenient.Text(d, "text") is { } text && Lenient.Text(d, "text_sha256") is { } sha
             ? new CaseDraft(to, Lenient.Text(d, "name"), Lenient.Text(d, "subject") ?? "", text, sha)
             : null;
-        return new(kind, reason, draft);
+        var (concerns, unread) = Concerns(p);
+        return new(kind, reason, draft, concerns, unread);
     }
+
+    /// <summary>
+    /// A held reply's reasons, read leniently as the iPad's <c>ConcernList</c>: each line with no direction mark or line break, blank
+    /// ones left out; anything but a list of lines, or an entry that isn't a line with words, marks them unread. None given is none.
+    /// </summary>
+    static (IReadOnlyList<string> Lines, bool Unread) Concerns(JsonElement p)
+    {
+        if (Lenient.Field(p, "concerns") is not { } c || c.ValueKind == JsonValueKind.Null) return ([], false);
+        if (c.ValueKind != JsonValueKind.Array) return ([], true);
+        var raw = c.EnumerateArray().ToList();
+        var lines = raw.Where(e => e.ValueKind == JsonValueKind.String)
+            .Select(e => Tafs.Core.NeedsYou.KiffHeld.Visible(e.GetString()!).Trim()).Where(l => l.Length > 0).ToList();
+        return (lines, lines.Count < raw.Count);
+    }
+
+    /// <summary>
+    /// What a thread draws above its draft and Send: why tafs cloud held the reply, its lines as served, and, when some couldn't be
+    /// read, that it was held for a reason this app couldn't read. So Send is never drawn without them.
+    /// </summary>
+    public static IReadOnlyList<string> ConcernsShown(WordBook w, CaseProposal? p) =>
+        p is null ? [] : [.. p.Concerns ?? [], .. p.ConcernsUnread ? [w.Get("door.held_reason_unread")] : Array.Empty<string>()];
 
     /// <summary>
     /// The buttons one case draws: tafs cloud's, in its order, each this build can take and with a label; a signed one only on a PC that

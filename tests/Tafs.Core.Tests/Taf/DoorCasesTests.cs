@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Contracts;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Taf;
 
@@ -10,6 +12,7 @@ namespace Tafs.Core.Tests.Taf;
 [Part("record")]
 public class DoorCasesTests
 {
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
     static CaseView Pinned() => DoorCases.ReadCase(ContractFile.Answer(SharedFiles.Contract("door-case.json")))!;
 
     static CaseAction A(string id, bool signed = false, string? prompt = null) => new(id, id.ToUpperInvariant(), signed, prompt);
@@ -114,6 +117,44 @@ public class DoorCasesTests
         Assert.Equal(["connect_app", "close"], Ids(cant));
         Assert.True(cant.SignsElsewhere);
         Assert.Equal(["send", "edit", "reply_myself", "close"], Ids(DoorCases.Drawn(cara.Actions, canSign: true)));
+    }
+
+    /// <summary>
+    /// Why tafs cloud held a draft, as kiff/tafs contracts/door-case-concerns.json serves it in French and English: each line drawn as
+    /// served, above the draft and Send, whenever Send is drawn.
+    /// </summary>
+    [Fact]
+    public void A_held_draft_s_concerns_are_drawn_above_send_in_each_language()
+    {
+        var served = ContractFile.Answer(SharedFiles.Contract("door-case-concerns.json"));
+        foreach (var lang in new[] { "fr", "en" })
+        {
+            var c = JsonNode.Parse(served.GetProperty(lang).GetRawText())!.AsObject();
+            (c["id"], c["door"], c["from"], c["status"]) = ("c1", "door_1", "ben@partner.example", "waiting_on_you");
+            var view = DoorCases.ReadCase(JsonDocument.Parse(c.ToJsonString()).RootElement)!;
+            var concerns = served.GetProperty(lang).GetProperty("proposal").GetProperty("concerns").EnumerateArray().Select(x => x.GetString()!).ToList();
+            Assert.NotEmpty(concerns);
+            Assert.Equal(concerns, view.Proposal!.Concerns);
+            Assert.False(view.Proposal.ConcernsUnread);
+            Assert.Equal(concerns, DoorCases.ConcernsShown(WordBook.Load(SharedFiles.Strings, lang), view.Proposal));
+            Assert.Contains("send", Ids(DoorCases.Drawn(view.Actions, canSign: true)));
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"kind": "draft"}""", new string[0], false)]
+    [InlineData("""{"kind": "draft", "concerns": null}""", new string[0], false)]
+    [InlineData("""{"kind": "draft", "concerns": []}""", new string[0], false)]
+    [InlineData("""{"kind": "draft", "concerns": "it names google drive"}""", new string[0], true)]
+    [InlineData("""{"kind": "draft", "concerns": ["it names \u202Egoogle drive", 5, "  "]}""", new[] { "it names google drive" }, true)]
+    [InlineData("""{"kind": "draft", "concerns": ["it links\na site"]}""", new[] { "it links a site" }, false)]
+    public void Concerns_read_leniently_and_one_that_can_t_be_read_is_said(string proposal, string[] lines, bool unread)
+    {
+        var c = DoorCases.ReadCase(JsonDocument.Parse($$"""{"id": "c1", "door": "d", "from": "f", "status": "waiting_on_you", "proposal": {{proposal}}}""").RootElement)!;
+        Assert.Equal(lines, c.Proposal!.Concerns);
+        Assert.Equal(unread, c.Proposal.ConcernsUnread);
+        var shown = DoorCases.ConcernsShown(En, c.Proposal);
+        Assert.Equal(unread ? [.. lines, En.Get("door.held_reason_unread")] : lines, shown);
     }
 
     [Fact]

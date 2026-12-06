@@ -193,6 +193,14 @@ public sealed partial class TafPage
             label.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             inside.Add(Card(false, label, Words(reason.Text, 14, "TafsInkText")));
         }
+        // Why tafs cloud held the reply, in its words, before the text and Send: one click would send what they name.
+        foreach (var concern in DoorCases.ConcernsShown(w, c.Proposal))
+        {
+            var line = Words(concern, 13, "TafsAmberWords");
+            line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            AutomationProperties.SetAutomationId(line, "activity.case-concern");
+            inside.Add(line);
+        }
         var draft = c.Proposal?.Draft;
         if (draft is not null) inside.Add(DraftCard(draft));
         if (caseWhy is { } why) inside.Add(Words(why, 13, "TafsNoText"));
