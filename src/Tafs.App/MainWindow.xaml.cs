@@ -548,7 +548,7 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
-            // A door's mail threads on the Activity, from door-cases.json beside the Home file, as whoever manages the taf; taf-case
+            // A door's mail threads on the Activity, from cases-list.json beside the Home file, as whoever manages the taf; taf-case
             // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
             if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)
                 OpenBeside(typeof(TafPage), OpenTaf(w, cased.Id, TafTab.Activity) with
@@ -2023,8 +2023,9 @@ public sealed partial class MainWindow : Window
     {
         // A taf's whole thread, when there's a stand-in for it; Coach's is read by its conversation's session.
         var tafThread = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-conversation.json");
-        // A taf's mail threads: none, unless a list is beside the Home file (the taf-cases screenshots).
-        if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "door-cases.json")))
+        // A taf's mail threads: none, unless a list is beside the Home file (the taf-cases screenshots). Not tafs cloud's pinned
+        // door-cases.json, which sits beside home.json in shared/contracts for every screen read from there.
+        if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "cases-list.json")))
             return CloudRead.Of(System.Text.Json.JsonDocument.Parse("""{"cases":[]}""").RootElement);
         var file = path == HomeList.Path ? homeFile
             : path.EndsWith("/conversation", StringComparison.Ordinal) && File.Exists(tafThread) ? tafThread
@@ -2042,7 +2043,7 @@ public sealed partial class MainWindow : Window
                 : path == ReadyList.Path ? "ready.json"
                 : path.StartsWith("/v1/calendar?", StringComparison.Ordinal) ? "calendar.json"
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
-                : path.EndsWith("/cases", StringComparison.Ordinal) ? "door-cases.json" : path.Contains("/cases/", StringComparison.Ordinal) ? "door-case.json"
+                : path.EndsWith("/cases", StringComparison.Ordinal) ? "cases-list.json" : path.Contains("/cases/", StringComparison.Ordinal) ? "door-case.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
                 : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/runs") ? "taf-runs.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
                 : path.StartsWith("/v1/usage/credits/tafs/", StringComparison.Ordinal) ? "taf-credits.json"
