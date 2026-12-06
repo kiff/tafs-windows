@@ -257,19 +257,26 @@ public static partial class Markdown
     }
 
     /// <summary>
-    /// Where a link goes, when its words don't say it: its host (a mail link's address); none when the words are that host, the
-    /// address itself, or the address without its scheme.
+    /// Where a link goes, when its words don't say it: the part of its host someone registered, written as the iPad's
+    /// <c>ChatLinks.linked</c> writes its note (<c>paypal.com.evil.example</c> is noted <c>evil.example</c>), with a label in
+    /// punycode only when it mixes scripts (<see cref="Coach.PageLinks.Host"/>); a mail link's address whole. None when the
+    /// words are that host, the address itself, or the address without its scheme. Windows notes any other words, where the
+    /// iPad notes only words that name another site.
     /// </summary>
     public static string? LinkNote(string label, string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
-        var host = u.Scheme == "mailto" ? u.UserInfo + "@" + u.Host : u.IdnHost;
+        var mail = u.Scheme == "mailto";
+        var host = mail ? u.UserInfo + "@" + u.Host : u.IdnHost;
+        var shown = mail ? null : Coach.PageLinks.Host(u);
         var said = label.Trim().TrimEnd('/');
         var plain = u.AbsoluteUri.TrimEnd('/');
         var bare = plain.Contains("://", StringComparison.Ordinal) ? plain[(plain.IndexOf("://", StringComparison.Ordinal) + 3)..] : plain.Replace("mailto:", "");
-        return string.Equals(said, host, StringComparison.OrdinalIgnoreCase) || string.Equals(said, plain, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(said, bare, StringComparison.OrdinalIgnoreCase) || string.Equals(said, "www." + host, StringComparison.OrdinalIgnoreCase)
-            || string.Equals("www." + said, host, StringComparison.OrdinalIgnoreCase) ? null : host;
+        bool Is(string? h) => h is not null && (string.Equals(said, h, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(said, "www." + h, StringComparison.OrdinalIgnoreCase) || string.Equals("www." + said, h, StringComparison.OrdinalIgnoreCase));
+        if (Is(host) || Is(shown) || string.Equals(said, plain, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(said, bare, StringComparison.OrdinalIgnoreCase)) return null;
+        return mail ? host : Coach.PageLinks.Registrable(shown ?? host.ToLowerInvariant());
     }
 
     /// <summary>Neighbouring runs with the same marks become one, so a line is drawn in as few runs as it needs.</summary>

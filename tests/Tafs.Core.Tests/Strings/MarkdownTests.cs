@@ -113,6 +113,15 @@ public class MarkdownTests
     [InlineData("[shop.test/o/1](https://shop.test/o/1)", "shop.test/o/1")]
     [InlineData("[write to us](mailto:help@kiff.dev)", "write to us (help@kiff.dev)")]
     [InlineData("[an old page](http://shop.test)", "an old page")]
+    [InlineData("[log in](https://paypal.com.evil.example/login)", "log in (evil.example)")]
+    [InlineData("[your order](https://track.shop.co.uk/o/1)", "your order (shop.co.uk)")]
+    [InlineData("[the page](https://someone.github.io/x)", "the page (someone.github.io)")]
+    [InlineData("[the box](https://10.0.0.1/)", "the box (10.0.0.1)")]
+    [InlineData("[Shop](https://WWW.Shop.Example/)", "Shop (shop.example)")]
+    [InlineData("[docs.kiff.dev](https://docs.kiff.dev/a)", "docs.kiff.dev")]
+    [InlineData("[the shop](https://b\u00fccher.de/x)", "the shop (b\u00fccher.de)")]
+    [InlineData("[b\u00fccher.de](https://b\u00fccher.de/)", "b\u00fccher.de")]
+    [InlineData("[the shop](https://shop.p\u0430ypal.example/)", "the shop (xn--pypal-4ve.example)")]
     public void A_link_shows_where_it_goes_when_its_words_don_t(string source, string shown)
     {
         var spans = Markdown.Inline(source);

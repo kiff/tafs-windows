@@ -415,6 +415,12 @@ before a shared host such as github.io kept; a label mixing scripts in punycode)
 never its words, whole and isolated left to right (U+2066 … U+2069), so a right-to-left sentence can't reorder it. Closed,
 nothing opens; the final open checks the address again.
 
+A written link whose words aren't its own host or address (`Markdown.LinkNote`) shows where it goes after them, dimmed and not
+a link: the registrable domain, written as the iPad's `ChatLinks.linked` writes its note, with a label mixing scripts in
+punycode (`PageLinks.Host`), so `[log in](https://paypal.com.evil.example)` reads "log in (evil.example)". A mail link shows
+its address whole. Windows is stricter about when: it notes any words that aren't the host or the address, where the iPad
+notes only words that name another site, and shows words naming the same site as the readable address.
+
 A bare `https://…` address in an answer is a link too (`Markdown.BareAt`, the iPad's `ChatLinks.bare`): up to a space, an
 angle bracket, a quote, a backtick or a bracket, without the sentence's own punctuation after it, and not inside inline code.
 It's shown readable (`PageLinks.Readable`, the iPad's `ChatLinks.shown`): the host first, without "www.", the path
