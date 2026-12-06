@@ -85,11 +85,11 @@ public sealed partial class TafPage
     void KnocksPanels(Tafs.Core.Words.WordBook w)
     {
         if (opening?.Manages != true) return;
-        // A door's mail threads first, as tafs cloud lists them; an open thread in the knocks' place. tafs cloud leaves out of the
-        // knocks whatever a case covers, so nothing shows twice and the app sorts nothing out itself.
+        // A door's mail threads first, as tafs cloud lists them; an open thread in the knocks' place. tafs cloud marks a knock a
+        // case covers with that case, and a knock on a thread drawn here is left to it, so nothing shows twice.
         CasePanels(w);
         if (caseOpen is not null || doors is null) return;
-        var (waiting, paired) = doors.ActivityKnocks;
+        var (waiting, paired) = DrawnDoors(doors).ActivityKnocks;
         if (waiting.Count > 0)
         {
             var eyebrow = new TextBlock { Text = w.Get("door.knocks_waiting"), Style = Look("TafsEyebrow") };

@@ -98,7 +98,7 @@ public sealed partial class TafPage
         panel.Add(add);
         if (doors is null && doorsWhy is null) panel.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
         if (doorsWhy is { } why && setupScreen == SetupScreen.StartsWhen) panel.Add(Words(why, 13, "TafsNoText"));
-        foreach (var knock in doors?.OpenKnocks.Where(k => !k.IsLine) ?? []) panel.Add(KnockCard(knock));
+        foreach (var knock in (doors is null ? null : DrawnDoors(doors))?.OpenKnocks.Where(k => !k.IsLine) ?? []) panel.Add(KnockCard(knock));
         panel.Add(Words(w.Get("door.footer", ("taf", opening.Head.Name)), 12, "TafsDimText"));
         SetupPane.Children.Add(Panel([.. panel]));
     }
@@ -288,7 +288,7 @@ public sealed partial class TafPage
         SetupPane.Children.Add(Panel([.. keys]));
 
         // Strangers' knocks wait on the person; a paired sender's message, kept from its knock, waits for Do it or Ignore.
-        var knocks = doors.OpenKnocks.Where(k => k.Door == door.Id).ToList();
+        var knocks = DrawnDoors(doors).OpenKnocks.Where(k => k.Door == door.Id).ToList();
         if (knocks.Count > 0)
         {
             var panel = new List<UIElement> { Eyebrow("door.knocks_waiting") };

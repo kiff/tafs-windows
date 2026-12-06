@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Tafs.Core.Contracts;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -61,6 +63,37 @@ public class TafDoorsTests
         Assert.Equal(["k1"], waiting.Select(k => k.Id));
         Assert.Equal(["k4"], kept.Select(k => k.Id));
         Assert.Equal((0, 0), ((d with { Knocks = [] }).ActivityKnocks.Waiting.Count, (d with { Knocks = [] }).ActivityKnocks.Paired.Count));
+    }
+
+    /// <summary>
+    /// A knock a case covers, as tafs cloud marks it (contracts/doors-covered.json): left to its thread once this app drew that
+    /// case, shown otherwise, and waiting until the threads are first asked for.
+    /// </summary>
+    [Fact]
+    public void A_knock_on_a_drawn_case_is_left_to_its_thread()
+    {
+        var covered = ContractFile.Answer(SharedFiles.Contract("doors-covered.json"));
+        var marked = Lenient.Array(covered, "knocks").Single();
+        var drawn = Lenient.Array(covered, "cases").Select(c => c.GetString()!).ToList();
+        var on = Lenient.Text(marked, "case")!;
+        Assert.Contains(on, drawn);
+
+        // The contract's knock, with what a knock always has besides: read with its case.
+        var knock = JsonNode.Parse(marked.GetRawText())!.AsObject();
+        foreach (var (k, v) in new Dictionary<string, string> { ["id"] = "k9", ["door"] = "door_1", ["app"] = "email", ["at"] = "2026-12-06T14:00:00Z", ["state"] = "open" })
+            knock[k] = v;
+        var d = TafDoors.Read(JsonDocument.Parse(JsonSerializer.Serialize(new { knocks = new object[] { knock } })).RootElement)!;
+        Assert.Equal(on, Assert.Single(d.Knocks).Case);
+
+        var own = TafDoors.Read(JsonDocument.Parse(Doors).RootElement)!;
+        Assert.Null(own.Knocks[0].Case);
+        var other = own.Knocks[0] with { Id = "k10", Case = "c-not-drawn-here" };
+        var all = own with { Knocks = [.. own.Knocks, d.Knocks[0], other] };
+
+        Assert.Equal(["k1", "k10"], all.Beside(drawn).ActivityKnocks.Waiting.Select(k => k.Id));
+        Assert.Equal(["k1", "k9", "k10"], all.Beside([]).ActivityKnocks.Waiting.Select(k => k.Id));
+        Assert.Equal(["k1"], all.Beside(null).ActivityKnocks.Waiting.Select(k => k.Id));
+        Assert.Equal(own.Knocks, own.Beside(drawn).Knocks);
     }
 
     [Fact]

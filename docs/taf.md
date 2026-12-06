@@ -466,12 +466,16 @@ the taf from outside the app, the answer going back the same way. For whoever ma
 messages kept as threads, one case each, for whoever manages the taf, read once after the doors (`GET /v1/tafs/{id}/cases`).
 While tafs cloud keeps no cases, the list is empty and nothing shows.
 - **On Activity, above the knocks:** each thread in tafs cloud's order, who wrote and the subject, amber while it waits on the
-  owner. tafs cloud leaves out of the knocks whatever a case covers, so nothing shows twice and the app sorts nothing out.
+  owner. tafs cloud marks a knock a case covers with that case (`case`, kiff/tafs `contracts/doors-covered.json`); one on a
+  thread drawn here is left out of the knocks, on Activity and on the doors' screens, and any other is shown, so nothing
+  shows twice and nothing waiting goes unseen. Until the threads are first asked for, a marked knock waits for them.
   A list that can't be read, or holds one case that doesn't read, keeps the last one and says it wasn't read: a covered
   knock, or a case waiting on the owner, would otherwise vanish unsaid.
 - **A thread** opens in their place, with Back (`GET …/cases/{case}`): each message as mail, its text plain and selectable,
   nothing in it a link, attachments only named; the taf's own one-line reason under its label, only when tafs cloud marks it
-  as the taf's (`by: "taf"`); the draft that would go, amber-edged.
+  as the taf's (`by: "taf"`); why tafs cloud held the draft (the proposal's `concerns`, kiff/tafs
+  `contracts/door-case-concerns.json`), each line amber as served, and "Held for a reason this app couldn't read" when one
+  can't be read, so Send is never drawn without them; the draft that would go, amber-edged.
 - **Buttons come only from the case's `actions`**, in their order and words, and only the ones this build knows (Send, Edit,
   Reply myself, Close, Archive, Keep, Undo, Pair, Do it, Connect an app); the app decides nothing from the status or the reason
   (`POST …/cases/{case}/actions`, then everything is read again; one refused because the case moved on shows where it is now).
