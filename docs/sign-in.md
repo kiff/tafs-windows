@@ -101,8 +101,8 @@ Continue opens KIFF's sign-in in the person's browser, as tafs-linux does (kiff/
 
 "You're connected" and the three cards after it are the first-run welcome, and tafs cloud keeps whether this person has seen it (kiff/tafs `docs/api.md`, `GET /v1/me/welcome`, `contracts/welcome.json`). So it shows right after a person's first sign-in, on this PC or any other device, and never again, whoever else signs in here.
 
-- **Asked first:** as soon as either way of signing in has kept the session, before the session's other reads, so the welcome never waits behind them. The sign-in screen stays until it answers.
-- **Shown only on `show: true`.** An older tafs cloud (404), a read that failed or timed out, or an answer without `show` draws none, and the window opens on the app: missing it once is better than showing it again. An answer that comes after a sign-out or another sign-in is dropped.
+- **Asked first:** as soon as either way of signing in has kept the session, before the session's other reads, so the welcome never waits behind them. The sign-in screen stays until it answers, for at most 4 seconds (`Welcome.Wait`): later than that, no welcome, and the app opens.
+- **Shown only on `show: true`.** An older tafs cloud (404), a read that failed or timed out, or an answer without `show` draws none, and the window opens on the app: missing it once is better than showing it again. An answer that comes after a sign-out or another sign-in is dropped (`Welcome.Decide`).
 - **Let's go** sends `POST /v1/me/welcome`, then the three cards follow. A `POST` that fails only means the welcome may show once more.
 - Never over the sample, and `--page connected` still shows the celebration for screenshots.
 

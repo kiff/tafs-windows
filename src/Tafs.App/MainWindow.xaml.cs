@@ -617,14 +617,15 @@ public sealed partial class MainWindow : Window
         UseSession(kept);
         if (asked is null) return;
         var taken = sessions;
-        bool shows;
-        // A read that timed out draws no welcome, as one that failed.
-        try { shows = Tafs.Core.SignIn.Welcome.Shows(await asked); }
-        catch (TaskCanceledException) { shows = false; }
-        // Answered after another session began, or a sign-out: it's not this session's welcome any more.
-        if (taken != sessions) return;
-        if (shows) ShowGate(typeof(ConnectedPage));
-        else HideGate();
+        // At most Welcome.Wait on the sign-in screen; a read that timed out or came later draws none.
+        CloudRead? read = null;
+        try { if (await Task.WhenAny(asked, Task.Delay(Tafs.Core.SignIn.Welcome.Wait)) == asked) read = await asked; }
+        catch (TaskCanceledException) { }
+        switch (Tafs.Core.SignIn.Welcome.Decide(read, sameSession: taken == sessions))
+        {
+            case Tafs.Core.SignIn.Welcome.Next.Celebrate: ShowGate(typeof(ConnectedPage)); break;
+            case Tafs.Core.SignIn.Welcome.Next.App: HideGate(); break;
+        }
     }
 
     /// <summary>

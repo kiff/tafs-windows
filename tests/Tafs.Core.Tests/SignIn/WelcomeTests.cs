@@ -39,4 +39,20 @@ public class WelcomeTests
         Assert.True(Welcome.Shows(Read("""{"welcome":{"show":true,"later":1}}""")));
         Assert.Equal("{}", System.Text.Encoding.UTF8.GetString(Welcome.SeenBody));
     }
+
+    [Fact]
+    public void After_the_read_the_celebration_the_app_or_nothing_for_a_later_session()
+    {
+        var shows = Read("""{"welcome":{"show":true}}""");
+        var seen = Read("""{"welcome":{"show":false,"seen_at":"2026-12-06T21:00:00.000Z"}}""");
+        Assert.Equal(Welcome.Next.Celebrate, Welcome.Decide(shows, sameSession: true));
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(seen, sameSession: true));
+        // Past Welcome.Wait, or timed out: no read, so the app opens rather than the sign-in screen staying up.
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(null, sameSession: true));
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(new CloudRead(null, "unreached"), sameSession: true));
+        // Answered after a sign-out or another sign-in: the window is left as that session has it, even on show: true.
+        Assert.Equal(Welcome.Next.Nothing, Welcome.Decide(shows, sameSession: false));
+        Assert.Equal(Welcome.Next.Nothing, Welcome.Decide(null, sameSession: false));
+        Assert.InRange(Welcome.Wait, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5));
+    }
 }

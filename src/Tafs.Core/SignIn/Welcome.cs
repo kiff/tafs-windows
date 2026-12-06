@@ -14,6 +14,24 @@ public static class Welcome
     /// <summary>tafs cloud's route: <c>GET</c> asks, <c>POST</c> records Let's go.</summary>
     public const string Path = "/v1/me/welcome";
 
+    /// <summary>
+    /// How long the sign-in screen waits for the answer after a sign-in that already worked: past it, no welcome, and the
+    /// app opens, so a slow tafs cloud never holds the person on a screen that's done.
+    /// </summary>
+    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// What the window does once the read is over: the celebration only when tafs cloud said <c>show</c> (<see cref="Shows"/>)
+    /// in time (<paramref name="read"/> is none past <see cref="Wait"/>, or when it timed out) and the session it was asked
+    /// for is still the one signed in. An answer after a sign-out or another sign-in is dropped, and the window is left as
+    /// that later session has it.
+    /// </summary>
+    public static Next Decide(CloudRead? read, bool sameSession) =>
+        !sameSession ? Next.Nothing : read is not null && Shows(read) ? Next.Celebrate : Next.App;
+
+    /// <summary>After the read: the celebration, the app, or nothing (a later session's window).</summary>
+    public enum Next { Celebrate, App, Nothing }
+
     /// <summary>What <c>POST</c> sends: nothing more than that it was seen.</summary>
     public static byte[] SeenBody => Encoding.UTF8.GetBytes("{}");
 
