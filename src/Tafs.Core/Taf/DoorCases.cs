@@ -14,8 +14,11 @@ public sealed record CaseRow(string Id, string Door, string App, string From, st
     public bool WaitsOnYou => Status == "waiting_on_you";
 }
 
-/// <summary>One message on a thread: in from the writer, or out (the taf's reply, or the owner's own). Its text, plain, as kept.</summary>
-public sealed record CaseMessage(string Dir, string From, string? Name, string? Text, IReadOnlyList<string> AttachmentNames)
+/// <summary>
+/// One message on a thread: in from the writer, or out (the taf's reply, or the owner's own). Its text, plain, as kept; how many
+/// attachments it had (never opened), and their names when tafs cloud kept them.
+/// </summary>
+public sealed record CaseMessage(string Dir, string From, string? Name, string? Text, IReadOnlyList<string> AttachmentNames, int Attachments = 0)
 {
     public bool Incoming => Dir == "in";
     public string Who => DoorCases.WhoOf(Name, From);
@@ -95,7 +98,8 @@ public static class DoorCases
         if (Row(c) is not { } row) return null;
         var messages = Lenient.Array(c, "messages").Where(m => m.ValueKind == JsonValueKind.Object && Lenient.Text(m, "dir") is not null)
             .Select(m => new CaseMessage(Lenient.Text(m, "dir")!, Lenient.Text(m, "from") ?? "", Lenient.Text(m, "name"), Lenient.Text(m, "text"),
-                Lenient.Array(m, "attachment_names").Where(n => n.ValueKind == JsonValueKind.String).Select(n => n.GetString()!).ToList()))
+                Lenient.Array(m, "attachment_names").Where(n => n.ValueKind == JsonValueKind.String).Select(n => n.GetString()!).ToList(),
+                Math.Max(0, Lenient.Int(m, "attachments") ?? 0)))
             .ToList();
         var actions = Lenient.Array(c, "actions").Where(x => x.ValueKind == JsonValueKind.Object && Lenient.Text(x, "id") is not null && Lenient.Text(x, "label") is not null)
             .Select(x => new CaseAction(Lenient.Text(x, "id")!, Lenient.Text(x, "label")!, Lenient.Bool(x, "signed"), Lenient.Text(x, "prompt")))
@@ -138,7 +142,13 @@ public static class DoorCases
     public static string TextSha256(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     /// <summary>Whether the draft this PC drew is the one tafs cloud hashed: if not, nothing is signed, and the case is read again.</summary>
-    public static bool DrawnAsServed(CaseDraft d) => TextSha256(d.Text) == d.TextSha256;
+    public static bool DrawnAsServed(CaseDraft d) => string.Equals(TextSha256(d.Text), d.TextSha256.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The owner's words as typed in a Windows text box, whose line breaks are a bare CR: with LF breaks, as tafs cloud's drafts
+    /// and mail carry them, so a draft opened in Edit and left alone is the draft, and its hash tafs cloud's.
+    /// </summary>
+    public static string Typed(string box) => box.Replace("\r\n", "\n").Replace('\r', '\n');
 
     /// <summary>
     /// An action's body, the exact bytes sent (and, for a signed one, signed): <c>{action}</c>, with <c>text</c> and its <c>text_sha256</c>

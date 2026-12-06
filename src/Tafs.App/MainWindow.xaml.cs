@@ -2019,6 +2019,9 @@ public sealed partial class MainWindow : Window
     {
         // A taf's whole thread, when there's a stand-in for it; Coach's is read by its conversation's session.
         var tafThread = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-conversation.json");
+        // A taf's mail threads: none, unless a list is beside the Home file (the taf-cases screenshots).
+        if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "door-cases.json")))
+            return CloudRead.Of(System.Text.Json.JsonDocument.Parse("""{"cases":[]}""").RootElement);
         var file = path == HomeList.Path ? homeFile
             : path.EndsWith("/conversation", StringComparison.Ordinal) && File.Exists(tafThread) ? tafThread
             : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!,

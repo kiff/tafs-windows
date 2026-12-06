@@ -24,6 +24,9 @@ public sealed partial class TafPage
     string? caseEditing;
     bool caseBusy;
     bool caseOnShown;
+    /// <summary>Edit's box, kept while it's open so a redraw keeps its focus and caret; and Send, off while the edit is blank.</summary>
+    TextBox? caseEditBox;
+    Button? caseSend;
 
     /// <summary>The cases, read once after the doors, for whoever manages the taf; a failed read keeps the last list.</summary>
     async Task LoadCasesAsync()
@@ -32,6 +35,8 @@ public sealed partial class TafPage
         var answer = await read(DoorCases.ListPath(id));
         if (opening != mine) return;
         if (answer.Answer is { } a && DoorCases.ReadList(a) is { } list) (cases, casesWhy) = (list, null);
+        // A tafs cloud without the case route keeps no cases: nothing to say.
+        else if (answer.Status == 404) (cases, casesWhy) = ([], null);
         else casesWhy = App.Words.Get("door.not_read");
         ShowWork();
         // A thread opened as the page opens (a screenshot of it), once.
@@ -181,6 +186,7 @@ public sealed partial class TafPage
         var draft = c.Proposal?.Draft;
         if (draft is not null) inside.Add(DraftCard(draft));
         if (caseWhy is { } why) inside.Add(Words(why, 13, "TafsNoText"));
+        caseSend = null;
         var drawn = DoorCases.Drawn(c.Actions, canSign: opening?.DoorSigning is not null);
         if (drawn.SignsElsewhere) inside.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsDimText"));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -212,6 +218,8 @@ public sealed partial class TafPage
             (a.MaxLines, a.TextTrimming) = (1, TextTrimming.CharacterEllipsis);
             parts.Add(a);
         }
+        // How many it had, never opened, as a knock says it.
+        if (m.Attachments > 0) parts.Add(Words(App.Words.Count("door.knock.attachments", m.Attachments), 12, "TafsDimText"));
         return Card(!m.Incoming, [.. parts]);
     }
 
@@ -222,13 +230,30 @@ public sealed partial class TafPage
         if (!string.IsNullOrWhiteSpace(draft.Subject)) parts.Add(Words(draft.Subject, 13, "TafsSoftText"));
         if (caseEditing is { } editing)
         {
-            var box = new TextBox { Text = editing, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110, IsEnabled = !caseBusy };
-            AutomationProperties.SetName(box, draft.Subject);
-            box.TextChanged += (_, _) => caseEditing = box.Text;
+            // The same box across redraws (a read finishing while the owner types), its focus given back.
+            var box = caseEditBox;
+            var focused = box is not null && box.FocusState != FocusState.Unfocused;
+            if (box is null)
+            {
+                box = new TextBox { Text = editing, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110 };
+                AutomationProperties.SetName(box, draft.Subject);
+                box.TextChanged += (_, _) =>
+                {
+                    if (caseEditBox != box) return;
+                    // Its bare CR breaks as LF: a draft left alone is the draft.
+                    caseEditing = DoorCases.Typed(box.Text);
+                    if (caseSend is { } send) send.IsEnabled = !caseBusy && !string.IsNullOrWhiteSpace(caseEditing);
+                };
+                caseEditBox = box;
+            }
+            if (box.Parent is Microsoft.UI.Xaml.Controls.Panel old) old.Children.Remove(box);
+            box.IsEnabled = !caseBusy;
             parts.Add(box);
+            if (focused) DispatcherQueue.TryEnqueue(() => box.Focus(FocusState.Programmatic));
         }
         else
         {
+            caseEditBox = null;
             var t = Words(draft.Text, 14, "TafsInkText");
             t.IsTextSelectionEnabled = true;
             parts.Add(t);
@@ -253,6 +278,11 @@ public sealed partial class TafPage
             Style = Look(action.Id == "send" ? "TafsPrimary" : "TafsOutlineButton"), IsEnabled = !caseBusy,
         };
         AutomationProperties.SetAutomationId(b, "case." + action.Id);
+        if (action.Id == "send")
+        {
+            caseSend = b;
+            if (caseEditing is { } typed && string.IsNullOrWhiteSpace(typed)) b.IsEnabled = false;
+        }
         b.Click += (_, _) =>
         {
             switch (action.Id)
@@ -261,14 +291,10 @@ public sealed partial class TafPage
                     // Only the hash this PC made of the text it drew, or of the owner's edit: if tafs cloud's differs, nothing is signed.
                     if (caseEditing is { } edit && string.IsNullOrWhiteSpace(edit)) return;
                     if (DoorCases.SendBody(draft!, caseEditing) is { } sendBody) _ = ActOnCaseAsync(c, action, sendBody);
-                    else
-                    {
-                        caseWhy = w.Get("door.not_read");
-                        _ = ReadCaseAsync(c.Id, fresh: false);
-                    }
+                    else _ = DraftMovedAsync(c.Id);
                     break;
                 case "edit":
-                    caseEditing = caseEditing is null ? draft!.Text : null;
+                    (caseEditBox, caseEditing) = (null, caseEditing is null ? draft!.Text : null);
                     ShowWork();
                     break;
                 case "reply_myself":
@@ -285,6 +311,21 @@ public sealed partial class TafPage
         return b;
     }
 
+    /// <summary>
+    /// The draft this PC drew isn't the one tafs cloud hashed: nothing is signed, and the case is read again, its new draft shown.
+    /// Only a draft that still doesn't match says so.
+    /// </summary>
+    async Task DraftMovedAsync(string caseId)
+    {
+        if (caseBusy) return;
+        caseBusy = true;
+        ShowWork();
+        await ReadCaseAsync(caseId, fresh: true);
+        caseBusy = false;
+        if (caseOpen?.Proposal?.Draft is { } d && !DoorCases.DrawnAsServed(d)) caseWhy = App.Words.Get("error.ours");
+        ShowWork();
+    }
+
     /// <summary>Reply myself: the owner's own words, then Windows Hello under tafs cloud's prompt.</summary>
     async Task ReplyMyselfAsync(CaseView c, CaseAction action)
     {
@@ -299,7 +340,7 @@ public sealed partial class TafPage
         };
         own.TextChanged += (_, _) => ask.IsPrimaryButtonEnabled = own.Text.Trim().Length > 0;
         if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
-        if (DoorCases.ReplyMyselfBody(own.Text) is { } body) await ActOnCaseAsync(c, action, body);
+        if (DoorCases.ReplyMyselfBody(DoorCases.Typed(own.Text)) is { } body) await ActOnCaseAsync(c, action, body);
     }
 
     /// <summary>Do it on a thread: what the owner tells the taf to do, as a knock's Do it; their words are the instruction.</summary>

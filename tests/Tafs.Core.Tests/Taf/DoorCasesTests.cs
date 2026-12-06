@@ -124,4 +124,30 @@ public class DoorCasesTests
         Assert.Null(DoorCases.ReadList(JsonDocument.Parse("[]").RootElement));
         Assert.Null(DoorCases.ReadCase(JsonDocument.Parse("{}").RootElement));
     }
+
+    [Fact]
+    public void A_message_says_its_attachments_count_and_names_as_served()
+    {
+        Assert.Equal(0, Pinned().Messages[0].Attachments);
+        var c = DoorCases.ReadCase(JsonDocument.Parse("""
+            {"case": {"id": "c1", "door": "email", "from": "ana@x.example", "status": "waiting_on_you", "messages": [
+              {"dir": "in", "from": "ana@x.example", "text": "See attached", "attachments": 2, "attachment_names": ["a.pdf", 7]},
+              {"dir": "in", "from": "ana@x.example", "attachments": -1}]}}
+            """).RootElement)!;
+        Assert.Equal(2, c.Messages[0].Attachments);
+        Assert.Equal(["a.pdf"], c.Messages[0].AttachmentNames);
+        Assert.Equal(0, c.Messages[1].Attachments);
+    }
+
+    [Fact]
+    public void A_draft_left_alone_in_a_windows_box_is_the_draft()
+    {
+        var draft = new CaseDraft("ben@partner.example", "Ben", "Order 4471", "Hi Ben,\nRefunded.", DoorCases.TextSha256("Hi Ben,\nRefunded."));
+        // A WinUI TextBox gives the text back with bare CR breaks.
+        Assert.Equal(draft.Text, DoorCases.Typed("Hi Ben,\rRefunded."));
+        Assert.Equal("a\nb\nc", DoorCases.Typed("a\r\nb\rc"));
+        Assert.Equal(DoorCases.SendBody(draft, null), DoorCases.SendBody(draft, DoorCases.Typed("Hi Ben,\rRefunded.")));
+        // tafs cloud's hash in capitals, or with a space, is still its hash.
+        Assert.True(DoorCases.DrawnAsServed(draft with { TextSha256 = " " + draft.TextSha256.ToUpperInvariant() }));
+    }
 }
