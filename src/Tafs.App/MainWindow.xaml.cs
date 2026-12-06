@@ -359,24 +359,24 @@ public sealed partial class MainWindow : Window
         {
             ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
             Nav.SelectedItem = BrandItem;
-            if (App.Sessions.Kept() is { } kept) UseSession(kept);
-            Celebrate();
+            Celebrate(App.Sessions.Kept());
         };
         // Paired with a key in the TPM: this PC approves, with its own passkey or the account's.
         PairingPage.Paired += session =>
         {
             ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
-            if (App.Sessions.Kept() is { } kept) UseSession(kept);
-            Celebrate();
+            Celebrate(App.Sessions.Kept());
         };
-        // Let's go: the app, on its Overview.
+        // Let's go: the app, on its Overview. tafs cloud records that this person saw the welcome, so no later sign-in, here or
+        // on another device, shows it again; a POST that fails only means it may show once more.
         ConnectedPage.Done += () =>
         {
             HideGate();
             Nav.SelectedItem = BrandItem;
-            // Then the three cards on how tafs works, the first time on this PC (the iPad's `celebrated()`).
-            if (screenshot is null && OnboardingCards.ShowAfterSignIn())
-                _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme, afterSignIn: true);
+            if (screenshot is not null) return;
+            if (App.Sessions.Kept() is { } kept) _ = CloudSendAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path, Tafs.Core.SignIn.Welcome.SeenBody);
+            // Then the three cards on how tafs works, the rest of the same welcome (the iPad's `celebrated()`).
+            _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme);
         };
         this.screenshot = screenshot;
 
@@ -598,10 +598,33 @@ public sealed partial class MainWindow : Window
         Gate.Content = null;
     }
 
-    /// <summary>Either way of signing in ends on the celebration, as the iPad's <c>justConnected</c>; never over the sample.</summary>
-    void Celebrate()
+    /// <summary>
+    /// Either way of signing in: the session taken, then the celebration, as the iPad's <c>justConnected</c>, only when tafs
+    /// cloud says this person hasn't seen the welcome (<see cref="Tafs.Core.SignIn.Welcome"/>); never over the sample. Its read is sent first,
+    /// before the session's other reads, so the welcome never waits behind them. Without it, the app, on its Overview.
+    /// </summary>
+    async void Celebrate(KeptSession? kept)
     {
-        if (Tafs.Core.SignIn.SignedOut.AfterSignIn(sample) == Tafs.Core.SignIn.Opening.Connected) ShowGate(typeof(ConnectedPage));
+        // No session kept (the keyring refused): the app, as before, with no welcome to ask about.
+        if (kept is null)
+        {
+            HideGate();
+            return;
+        }
+        var asked = Tafs.Core.SignIn.SignedOut.AfterSignIn(sample) == Tafs.Core.SignIn.Opening.Connected
+            ? CloudReadAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path)
+            : null;
+        UseSession(kept);
+        if (asked is null) return;
+        var taken = sessions;
+        bool shows;
+        // A read that timed out draws no welcome, as one that failed.
+        try { shows = Tafs.Core.SignIn.Welcome.Shows(await asked); }
+        catch (TaskCanceledException) { shows = false; }
+        // Answered after another session began, or a sign-out: it's not this session's welcome any more.
+        if (taken != sessions) return;
+        if (shows) ShowGate(typeof(ConnectedPage));
+        else HideGate();
     }
 
     /// <summary>

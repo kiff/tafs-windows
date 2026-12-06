@@ -97,9 +97,18 @@ Continue opens KIFF's sign-in in the person's browser, as tafs-linux does (kiff/
 4. **While it waits:** the KIFF half says "Waiting for your browser…" (`needs_you.waiting_for_browser`) with **Open the browser again** (`connect.open_browser_again`: the same attempt's page, for a browser that opened it out of sight, such as Chrome's profile picker behind tafs) and **Cancel** (`common.cancel`: the attempt is dropped, its link back never used, and the welcome is as it was, so Show the code is free again). An expired attempt's page links back with no `state` this attempt knows, so that link is dropped as any other, and Cancel is the way out.
 5. **How it ends otherwise:** declined on KIFF's page, nothing is said; `unsupported_client`, KIFF's words or "isn't on yet"; `terms_outdated`, unticked and the code kept 50 of its 60 seconds for the new tick; anything else, "Signing in didn't work.", the tick kept.
 
+## The welcome, once per person (`Welcome`)
+
+"You're connected" and the three cards after it are the first-run welcome, and tafs cloud keeps whether this person has seen it (kiff/tafs `docs/api.md`, `GET /v1/me/welcome`, `contracts/welcome.json`). So it shows right after a person's first sign-in, on this PC or any other device, and never again, whoever else signs in here.
+
+- **Asked first:** as soon as either way of signing in has kept the session, before the session's other reads, so the welcome never waits behind them. The sign-in screen stays until it answers.
+- **Shown only on `show: true`.** An older tafs cloud (404), a read that failed or timed out, or an answer without `show` draws none, and the window opens on the app: missing it once is better than showing it again. An answer that comes after a sign-out or another sign-in is dropped.
+- **Let's go** sends `POST /v1/me/welcome`, then the three cards follow. A `POST` that fails only means the welcome may show once more.
+- Never over the sample, and `--page connected` still shows the celebration for screenshots.
+
 ## The three cards (`OnboardingCards`)
 
-After the celebration's Let's go, once on this PC (`%LOCALAPPDATA%\tafs\cards-seen`): what a taf is (the sample's taf rows), a Card (the Card tab's own face, `TafPage.CardFace`), and staying in control (Needs you's held call, shown, not live). Skip from any card, Next, then Get started; the last card's lead is `onboarding.control_lead_desktop`. **Account › How tafs works** reopens each card, and Legal lists the four pages, KIFF's and tafs's, each titled as its page is. `--page cards-1`, `cards-2` and `cards-3` show them for screenshots.
+After the celebration's Let's go, as part of the welcome above: what a taf is (the sample's taf rows), a Card (the Card tab's own face, `TafPage.CardFace`), and staying in control (Needs you's held call, shown, not live). Skip from any card, Next, then Get started; the last card's lead is `onboarding.control_lead_desktop`. **Account › How tafs works** reopens each card, and Legal lists the four pages, KIFF's and tafs's, each titled as its page is. `--page cards-1`, `cards-2` and `cards-3` show them for screenshots.
 
 ## The link back, after an update
 

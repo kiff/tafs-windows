@@ -8,45 +8,18 @@ namespace Tafs.App;
 
 /// <summary>
 /// The three cards on how tafs works (kiff/tafs <c>docs/onboarding.md</c>, the iPad's <c>OnboardingCards</c>): after the
-/// celebration, once on this PC, and again from How tafs works. Each draws the app's own pieces with the sample's words, so
-/// the person knows them a minute later: Home's taf rows, a Card's face, and Needs you's held call. Skip from any card;
-/// Next, then Get started on the last.
+/// celebration's Let's go, once per person (tafs cloud's welcome), and again from How tafs works. Each draws the app's own
+/// pieces with the sample's words, so the person knows them a minute later: Home's taf rows, a Card's face, and Needs
+/// you's held call. Skip from any card; Next, then Get started on the last.
 /// </summary>
 static class OnboardingCards
 {
-    /// <summary>Where this PC keeps that the cards were seen: after Skip or Get started they don't follow sign-in again.</summary>
-    static readonly string SeenFile =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs", "cards-seen");
-
-    /// <summary>Whether the cards follow this celebration: once on this PC.</summary>
-    public static bool ShowAfterSignIn()
-    {
-        try { return Onboarding.ShowsCards(seen: File.Exists(SeenFile)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
-    }
-
-    static void MarkSeen()
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(SeenFile)!);
-            File.WriteAllText(SeenFile, "");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    /// <summary>The cards over the window, from <paramref name="start"/>. After sign-in, finishing them marks them seen.</summary>
-    public static async Task ShowAsync(XamlRoot root, ElementTheme theme, Onboarding.Card start = Onboarding.Card.Tafs, bool afterSignIn = false)
+    /// <summary>The cards over the window, from <paramref name="start"/>. Escape is Skip, as on the iPad and Linux.</summary>
+    public static async Task ShowAsync(XamlRoot root, ElementTheme theme, Onboarding.Card start = Onboarding.Card.Tafs)
     {
         shown = theme;
         var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = theme };
-        dialog.Content = View(start, () =>
-        {
-            if (afterSignIn) MarkSeen();
-            dialog.Hide();
-        });
-        // Escape is Skip, as on the iPad and Linux.
-        dialog.Closing += (_, _) => { if (afterSignIn) MarkSeen(); };
+        dialog.Content = View(start, () => dialog.Hide());
         await dialog.ShowAsync();
     }
 

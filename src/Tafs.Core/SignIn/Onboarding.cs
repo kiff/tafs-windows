@@ -6,7 +6,7 @@ namespace Tafs.Core.SignIn;
 /// <summary>
 /// The first run (kiff/tafs <c>docs/onboarding.md</c>, the iPad's <c>Onboarding</c>, tafs-linux's <c>onboarding</c>): the
 /// welcome with one tick for both Terms, the privacy links and the age line; KIFF's sign-in in the browser; and the
-/// three cards on how tafs works, once on this PC.
+/// three cards on how tafs works, once per person (<see cref="Welcome"/>).
 /// </summary>
 public static class Onboarding
 {
@@ -32,9 +32,6 @@ public static class Onboarding
     /// </summary>
     public static bool TickedBefore(string? kept, string? current) =>
         !string.IsNullOrWhiteSpace(kept) && !string.IsNullOrWhiteSpace(current) && string.Equals(kept.Trim(), current.Trim(), StringComparison.Ordinal);
-
-    /// <summary>Whether the three cards follow the celebration: once on this PC, until Get started or Skip.</summary>
-    public static bool ShowsCards(bool seen) => !seen;
 
     /// <summary>
     /// The first Home's lines (the iPad's <c>Onboarding.firstHomeLines</c>), for someone who may use Coach with no taf and no

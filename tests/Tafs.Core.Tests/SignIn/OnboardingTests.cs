@@ -50,14 +50,12 @@ public class OnboardingTests
     }
 
     [Fact]
-    public void Continue_waits_on_the_tick_and_the_cards_show_once()
+    public void Continue_waits_on_the_tick()
     {
         var tick = new ConsentTick();
         Assert.False(tick.CanContinue);
         Assert.True(tick.Toggled().CanContinue);
         Assert.False(tick.Toggled().Toggled().CanContinue);
-        Assert.True(Onboarding.ShowsCards(seen: false));
-        Assert.False(Onboarding.ShowsCards(seen: true));
     }
 }
 
