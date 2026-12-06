@@ -35,6 +35,26 @@ public class ChatTimeTests
         Assert.Equal("Today", ChatTime.Day(new DateTimeOffset(2026, 11, 17, 23, 30, 0, TimeSpan.Zero), Now, Paris, En));
     }
 
+    [Fact]
+    public void Yesterday_holds_across_a_year_s_end_and_a_later_day_is_never_Today()
+    {
+        var newYear = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);
+        // The day before the first of January is Yesterday, never a date with last year's number.
+        Assert.Equal("Yesterday", ChatTime.Day(newYear.AddDays(-1), newYear, Paris, En));
+        Assert.Equal("Tue, Dec 30, 2025", ChatTime.Day(newYear.AddDays(-2), newYear, Paris, En));
+        // A message stamped after now (this PC's clock behind the server's) is its date, never Today or Yesterday.
+        Assert.Equal("Thu, Nov 19", ChatTime.Day(Now.AddDays(1), Now, Paris, En));
+    }
+
+    [Fact]
+    public void A_12_hour_clock_reads_midnight_and_noon_as_12()
+    {
+        var midnight = new DateTimeOffset(2026, 11, 18, 0, 5, 0, TimeSpan.Zero);
+        Assert.Equal("12:05 AM", ChatTime.Time(midnight, TimeZoneInfo.Utc, En, twentyFour: false));
+        Assert.Equal("12:05 PM", ChatTime.Time(midnight.AddHours(12), TimeZoneInfo.Utc, En, twentyFour: false));
+        Assert.Equal("00:05", ChatTime.Time(midnight, TimeZoneInfo.Utc, En, twentyFour: true));
+    }
+
     [Theory]
     [InlineData("en-US", "ddd, MMM d")]
     [InlineData("fr-FR", "ddd d MMM")]
