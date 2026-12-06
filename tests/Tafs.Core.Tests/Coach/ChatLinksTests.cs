@@ -200,4 +200,16 @@ public class ChatLinksTests
         Assert.Equal("otto.de/a b?…", PageLinks.Readable(new Uri("https://www.otto.de/a%20b?x=1")));
         Assert.Equal("shop.example/a%ZZ", PageLinks.Readable(new Uri("https://shop.example/a%ZZ")));
     }
+
+    [Fact]
+    public void A_bare_address_counts_characters_as_the_iPad_does()
+    {
+        // e and a combining accent are one character: the cap counts 64 of them, never cuts one in two.
+        var accents = PageLinks.Readable(new Uri("https://shop.example/" + string.Concat(Enumerable.Repeat("e%CC%81", 70))));
+        Assert.Equal(PageLinks.Cap, new System.Globalization.StringInfo(accents).LengthInTextElements);
+        Assert.EndsWith("e\u0301\u2026", accents);
+        // A character with a hidden code point in it (a joined emoji's joiner) is left out whole, as the iPad's filter.
+        Assert.Equal("shop.example/ab", PageLinks.Readable(new Uri("https://shop.example/a%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9b")));
+        Assert.Equal("shop.example/a\U0001F600b", PageLinks.Readable(new Uri("https://shop.example/a%F0%9F%98%80b")));
+    }
 }

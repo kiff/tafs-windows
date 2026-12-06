@@ -1,3 +1,4 @@
+using Tafs.Core.Coach;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Strings;
@@ -166,6 +167,24 @@ public class MarkdownTests
         var s = Markdown.Inline("[https://kiff.dev](https://evil.example)");
         Assert.Equal("https://kiff.dev (evil.example)", Text(s));
         Assert.All(s.Where(x => !x.Note), x => Assert.Equal("https://evil.example/", x.Link));
+    }
+
+    [Fact]
+    public void A_bare_address_with_a_user_names_the_real_host_and_never_opens()
+    {
+        var s = Markdown.Inline("see https://kiff.dev@evil.example/ now");
+        Assert.Equal("see evil.example now", Text(s));
+        var link = Assert.Single(s, x => x.Link is not null).Link!;
+        Assert.Equal(LinkRefusal.NotSecure, PageLinks.Refusal(new Uri(link)));
+        Assert.Equal(LinkStep.Blocked, PageLinks.Step(new Uri(link), LinkFrom.Answer));
+    }
+
+    [Fact]
+    public void A_bare_address_starts_at_its_scheme_even_mid_word_as_the_iPad_s_pattern()
+    {
+        var s = Markdown.Inline("xhttps://shop.example/a");
+        Assert.Equal("xshop.example/a", Text(s));
+        Assert.Equal("https://shop.example/a", Assert.Single(s, x => x.Link is not null).Link);
     }
 
     [Fact]

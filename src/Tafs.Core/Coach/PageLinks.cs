@@ -205,19 +205,24 @@ public static class PageLinks
     /// <summary>
     /// A bare address as the chat shows it, as the iPad's <c>ChatLinks.shown</c>: the host first (<see cref="Host"/>), the path
     /// percent-decoded without its last slash, the query as "?…", no direction mark, control, format or line-breaking
-    /// character, and at most <see cref="Cap"/> characters, cut with "…". What opens is the address itself, never these words.
+    /// character, and at most <see cref="Cap"/> characters as a reader counts them, cut with "…". What opens is the address itself, never these words.
     /// </summary>
     public static string Readable(Uri address)
     {
         var path = Decoded(address.AbsolutePath) ?? address.AbsolutePath;
         if (path.EndsWith('/')) path = path[..^1];
         var shown = (Host(address) ?? address.AbsoluteUri) + path + (address.Query.Length > 0 ? "?\u2026" : "");
-        shown = string.Concat(Locale.WithoutDirection(shown).EnumerateRunes()
-            .Where(r => Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Control or UnicodeCategory.Format
-                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
-            .Select(r => r.ToString()));
-        var runes = shown.EnumerateRunes().ToList();
-        return runes.Count > Cap ? string.Concat(runes.Take(Cap - 1).Select(r => r.ToString())) + "\u2026" : shown;
+        // Counted and kept as the iPad's characters (grapheme clusters): one with a hidden code point in it is left out whole.
+        var kept = new List<string>();
+        var each = StringInfo.GetTextElementEnumerator(Locale.WithoutDirection(shown));
+        while (each.MoveNext())
+        {
+            var character = each.GetTextElement();
+            if (!character.EnumerateRunes().Any(r => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
+                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+                kept.Add(character);
+        }
+        return kept.Count > Cap ? string.Concat(kept.Take(Cap - 1)) + "\u2026" : string.Concat(kept);
     }
 
     /// <summary>
