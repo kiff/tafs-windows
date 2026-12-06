@@ -11,13 +11,15 @@ namespace Tafs.App;
 /// messages as plain text, the taf's own reason under its label, the draft that would go, and only the buttons tafs cloud offers
 /// now that this build knows. Send and Reply myself are signed with this PC's passkey behind Windows Hello, under tafs cloud's
 /// prompt words, over the exact bytes sent; the others go unsigned. A PC that can't sign says they're approved on another device.
-/// After any action, everything is read again. A failed read keeps the last list and says so: what a case covers is left out of
-/// the knocks, so it would otherwise vanish with nothing said.
+/// After any action, everything is read again. A failed read keeps the last list and says so: a knock a drawn case covers is left
+/// out of the knocks (tafs cloud marks it with its case), so it would otherwise vanish with nothing said.
 /// </summary>
 public sealed partial class TafPage
 {
     IReadOnlyList<CaseRow> cases = [];
     string? casesWhy;
+    /// <summary>Whether the cases were asked for yet, read or not: until then a knock a case covers waits (<see cref="TafDoors.Beside"/>).</summary>
+    bool casesAsked;
     CaseView? caseOpen;
     string? caseWhy;
     /// <summary>The owner's edit of the draft while Edit is open, else none.</summary>
@@ -27,6 +29,9 @@ public sealed partial class TafPage
     /// <summary>Edit's box, kept while it's open so a redraw keeps its focus and caret; and Send, off while the edit is blank.</summary>
     TextBox? caseEditBox;
     Button? caseSend;
+
+    /// <summary>The doors beside the threads drawn: a knock whose case is one of them is left to it, any other shown.</summary>
+    TafDoors DrawnDoors(TafDoors d) => d.Beside(casesAsked ? cases.Select(c => c.Id) : null);
 
     /// <summary>The cases, read once after the doors, for whoever manages the taf; a failed read keeps the last list.</summary>
     async Task LoadCasesAsync()
@@ -38,6 +43,9 @@ public sealed partial class TafPage
         // A tafs cloud without the case route keeps no cases: nothing to say.
         else if (answer.Status == 404) (cases, casesWhy) = ([], null);
         else casesWhy = App.Words.Get("door.not_read");
+        casesAsked = true;
+        // A knock a drawn case covers is on its thread only, on Activity and on the doors' own screens.
+        if (tab == TafTab.Setup && setupScreen is SetupScreen.StartsWhen or SetupScreen.Door) ShowSetup();
         ShowWork();
         // A thread opened as the page opens (a screenshot of it), once.
         if (mine.CaseOn is { } on && !caseOnShown)

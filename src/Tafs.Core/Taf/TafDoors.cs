@@ -35,8 +35,9 @@ public sealed record DoorApp(string Id, string Label, string Kind, string Proof,
 /// Someone without a key wrote (the iPad's <c>Knock</c>): the person decides, Do it, Pair or Ignore. A line (<see cref="Rest"/>)
 /// isn't a message: it says the door had its day's messages, and how many more were dropped.
 /// </summary>
+/// <param name="Case">The mail thread that covers it, while tafs cloud keeps them (contracts/doors-covered.json); none otherwise.</param>
 public sealed record Knock(string Id, string Door, string App, string From, string? Name, string Proof, string? Subject, string Text,
-    int Attachments, DateTimeOffset At, string State, string? Rest, int Dropped, bool Paired)
+    int Attachments, DateTimeOffset At, string State, string? Rest, int Dropped, bool Paired, string? Case = null)
 {
     public bool IsLine => Rest is not null;
     /// <summary>Who wrote, as the person reads it: "Mara (mara@customer.example)".</summary>
@@ -81,6 +82,19 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
 
     /// <summary>The knocks still waiting on the person.</summary>
     public IEnumerable<Knock> OpenKnocks => Knocks.Where(k => k.State == "open");
+
+    /// <summary>
+    /// The doors as drawn beside the mail threads this app drew (docs/doors.md, "One place for each item"): a knock whose
+    /// <c>case</c> names one of them is left to its thread, and any other stays, one marked with a case this app didn't draw
+    /// included, so nothing waiting goes unseen. Before the threads are first asked for (none given), a marked knock waits for
+    /// them, so it doesn't show for a moment and then go.
+    /// </summary>
+    public TafDoors Beside(IEnumerable<string>? drawnCases)
+    {
+        if (drawnCases is null) return this with { Knocks = Knocks.Where(k => k.Case is null).ToList() };
+        var drawn = drawnCases.ToHashSet(StringComparer.Ordinal);
+        return drawn.Count == 0 ? this : this with { Knocks = Knocks.Where(k => k.Case is not { } c || !drawn.Contains(c)).ToList() };
+    }
 
     /// <summary>
     /// What waits at the taf's doors on its Activity, as the iPad's <c>TafKnocksPanel</c>: strangers' knocks, then a paired
@@ -144,7 +158,7 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
             || Lenient.Text(k, "app") is not { } app || Lenient.Text(k, "from") is not { } from || Lenient.At(k, "at") is not { } at) return null;
         return new(id, door, app, from, Lenient.Text(k, "name"), Lenient.Text(k, "proof") ?? "none", Lenient.Text(k, "subject"),
             Lenient.Text(k, "text") ?? "", Lenient.Int(k, "attachments") ?? 0, at, Lenient.Text(k, "state") ?? "open", Lenient.Text(k, "rest"),
-            Lenient.Int(k, "dropped") ?? 0, Lenient.Bool(k, "paired"));
+            Lenient.Int(k, "dropped") ?? 0, Lenient.Bool(k, "paired"), Lenient.Text(k, "case"));
     }
 
     /// <summary>Where a door stands, in tafs cloud's words, else the app's: Open, Resting or Closed.</summary>
