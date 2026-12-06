@@ -21,8 +21,9 @@ static class MarkdownView
 
     /// <summary>
     /// The message's blocks, each its own line of text, a code block or a table. A link's click is
-    /// <see cref="Tafs.Core.Coach.PageLinks.Step"/>'s, by where the answer is (<paramref name="from"/>): a clean https link opens,
-    /// or asks first from a page turn or an answer still being written; any other link says it won't open.
+    /// <see cref="Tafs.Core.Coach.PageLinks.Step"/>'s, by where the answer is (<paramref name="from"/>): a clean https link in
+    /// Coach's answer opens, or asks first from a page turn or an answer still being written; every one in a taf's answer asks;
+    /// any other link, or one to tafs itself, says it won't open.
     /// </summary>
     public static StackPanel Build(string markdown, double size, Func<string, Brush> brush, LinkFrom from = LinkFrom.Answer)
     {
@@ -120,15 +121,15 @@ static class MarkdownView
 
     /// <summary>
     /// A link that doesn't open at once, as the phones' <c>PageLinkGuard</c>: one that never opens says "This link won't open" and
-    /// where it goes, with Cancel alone; one from a page turn or an answer still being written asks "Open this link?", where it
-    /// really goes (the whole address, left to right), then Open or Cancel. Closed, nothing opens.
+    /// where it goes, with Cancel alone; any other asks "Open this link?". Each names the site it really goes to on its own line
+    /// first, then the whole address, left to right (<see cref="PageLinks.Message"/>); Open opens it. Closed, nothing opens.
     /// </summary>
     static async Task ConfirmAsync(XamlRoot? root, Uri address, LinkFrom from)
     {
         if (root is null) return;
         var w = App.Words;
         var blocked = PageLinks.Step(address, from) == LinkStep.Blocked;
-        var body = new TextBlock { Text = blocked ? PageLinks.BlockedBody(w, address) : PageLinks.Body(w, address, from), TextWrapping = TextWrapping.Wrap,
+        var body = new TextBlock { Text = PageLinks.Message(w, address, from), TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true, MaxWidth = 460 };
         var dialog = new ContentDialog
         {
@@ -137,7 +138,7 @@ static class MarkdownView
         };
         if (!blocked && PageLinks.Open(w, address) is { } open) dialog.PrimaryButtonText = open;
         AutomationProperties.SetAutomationId(dialog, "chat.link-confirm");
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary && PageLinks.Opens(address))
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && PageLinks.Refusal(address) is null)
             await Windows.System.Launcher.LaunchUriAsync(address);
     }
 }

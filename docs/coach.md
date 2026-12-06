@@ -393,19 +393,27 @@ recipes (the gallery's, `GET /v1/recipes/gallery`) by category, each category's 
 what leads it (the problem it ends, else its title) over its line. A click puts the job's words in the box, to edit and
 send; it never sends. Not while improving a taf, which has its own lines. Read with the gallery; gone at sign-out.
 
-**A chat link opens only as a clean https page** (`PageLinks`, `MarkdownView`), as the phones' `PageLinkGuard`, in Coach's chat
-and a taf's:
-- **Any link that isn't clean `https`** (http, mailto, or an address with a space, a control or a format character, as
-  written or percent-decoded), in any answer: "This link won't open" and "tafs opens only secure web pages from a chat. This
-  link goes to: {address}" (`chat.link_blocked_*`), with Cancel alone.
-- **A clean https link in an answer from a page Coach read** (tafs cloud's `page_turn: true`): "Open this link?" and "It came
-  from a page Coach read. It goes to: {address}" (`chat.link_confirm_*`), then Open or Cancel.
-- **The same in an answer still being written** (`TafPage.Steady`), which can't be told from a page turn's yet: "This answer
-  is still being written. This link goes to: {address}" (`chat.link_confirm_body_live`).
-- **Any other clean https link** opens in the browser at once, its address shown on hover.
+**A chat link opens only as a clean https page** (`PageLinks`, `MarkdownView`), as the iPad's `PageLinks`, `ChatLinks` and
+`PageLinkGuard` (kiff/tafs docs/chat.md, "Links in an answer"), in Coach's chat and a taf's:
+- **Any link that isn't clean `https`** (http, mailto, an address with a space, a control or a format character, as written
+  or percent-decoded, an escape that doesn't decode, a user or password in it, or a host that hides a default-ignorable code
+  point), in any answer: "This link won't open" and "tafs opens only secure web pages from a chat. This link goes to:
+  {address}" (`chat.link_blocked_body`), with Cancel alone. A percent-encoded plain space in a path or query is clean.
+- **A link to tafs itself** (the `tafs` scheme, or a host that is kiff.dev, tafs cloud's, its stream's or planque's, or under
+  one, compared as a browser resolves it, as written and as parsed: escapes decoded, fullwidth letters folded, ignorable
+  code points dropped, other full stops read as dots): the same title, with "A link in a chat never opens tafs itself. This link goes to: {address}"
+  (`chat.link_blocked_self_body`).
+- **A clean https link in a taf's answer** always asks, "Open this link?" then Open or Cancel: from a page the taf read, "It
+  came from a page this taf read" (`chat.link_confirm_body_taf`); else "This link opens in your browser"
+  (`chat.link_confirm_body_plain`), the answer still being written included.
+- **In Coach's answer,** a clean link from a page Coach read (tafs cloud's `page_turn: true`) asks with "It came from a page
+  Coach read" (`chat.link_confirm_body`); one in an answer still being written, which can't be told from a page turn's yet,
+  asks with `chat.link_confirm_body_live`; any other opens in the browser at once, its address shown on hover.
 
-The address shown is the link's real one, never its words, whole and isolated left to right (U+2066 … U+2069), so a
-right-to-left sentence can't reorder it. Closed, nothing opens.
+The question and the refusal put the site the link really goes to on its own line first (the registrable domain, a label
+before a shared host such as github.io kept; a label mixing scripts in punycode), then the address: the link's real one,
+never its words, whole and isolated left to right (U+2066 … U+2069), so a right-to-left sentence can't reorder it. Closed,
+nothing opens; the final open checks the address again.
 
 **Not yet:**
 - **See version 3,** which opens the taf's Versions on the iPad: Versions aren't ported, so the made line shows instead,
