@@ -43,6 +43,9 @@ public sealed record KiffHold(
     /// <summary>The held browser step it is, when it's one (<see cref="BrowserStep"/>).</summary>
     public BrowserStep? Browser { get; init; }
 
+    /// <summary>The held mail send as it will leave, when KIFF names it whole (<see cref="HeldMail.Of"/>).</summary>
+    public HeldMail? Mail { get; init; }
+
     /// <summary>
     /// Something the owner must see before saying yes was sent but can't be read here (<see cref="KiffHeld.PartlyRead"/>): the
     /// call is listed with Refuse only (<c>needs_you.held_unreadable</c>), never approved, given extra room or allowed.
@@ -117,7 +120,7 @@ public static class KiffHeld
         bool Unread(string name, Func<JsonElement, bool> reads) => Sent(name, out var v) && !reads(v);
         var argumentsSent = Sent("arguments", out var arguments);
         return Unread("summary", Shape.Text) || Unread("amount", Amount) || Unread("amount_text", Shape.Text)
-            || Unread("details", v => Shape.List(v, Shape.Text)) || Unread("mail", Mail)
+            || Unread("details", v => Shape.List(v, Shape.Text)) || Unread("mail", MailReads)
             || Unread("arguments_unavailable", Shape.Bool) || Sent("arguments_unavailable", out var u) && u.ValueKind == JsonValueKind.True
             || argumentsSent && arguments.ValueKind != JsonValueKind.Object
             || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent;
@@ -133,7 +136,7 @@ public static class KiffHeld
     /// empty, Cc and Bcc as lists of text, From and Subject as text, the body, the format as text, each file with its name and
     /// the file it sends (and a size that's a count, as a number or digits), and the three flags.
     /// </summary>
-    static bool Mail(JsonElement v)
+    internal static bool MailReads(JsonElement v)
     {
         static bool Shown(JsonElement t) => t.ValueKind == JsonValueKind.String && TafWords(t.GetString(), int.MaxValue) is { Length: > 0 };
         static bool Size(JsonElement t) =>
@@ -174,7 +177,7 @@ public static class KiffHeld
         {
             Title = S("title"), Arguments = arguments, ArgumentValues = argumentValues, ProposalId = S("proposal_id"), ReasonText = S("reason_text"),
             CanApproveOnce = Flag(e, "can_approve_once"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
-            NeedsRelease = Fill(e), Browser = BrowserOf(e), PartlyRead = PartlyRead(e),
+            NeedsRelease = Fill(e), Browser = BrowserOf(e), Mail = HeldMail.Of(e), PartlyRead = PartlyRead(e),
         };
     }
 
@@ -535,7 +538,7 @@ public static class KiffHeld
         {
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
             PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
-            Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser,
+            Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail,
         };
     }
 
