@@ -257,8 +257,9 @@ public static partial class Markdown
     }
 
     /// <summary>
-    /// Where a link goes, when its words don't say it: its host (a mail link's address); none when the words are that host, the
-    /// address itself, or the address without its scheme.
+    /// Where a link goes, when its words don't say it: the part of its host someone registered, as the iPad's
+    /// <c>ChatLinks.linked</c> notes it (<c>paypal.com.evil.example</c> is noted <c>evil.example</c>), in punycode; a mail
+    /// link's address whole. None when the words are that host, the address itself, or the address without its scheme.
     /// </summary>
     public static string? LinkNote(string label, string url)
     {
@@ -267,9 +268,10 @@ public static partial class Markdown
         var said = label.Trim().TrimEnd('/');
         var plain = u.AbsoluteUri.TrimEnd('/');
         var bare = plain.Contains("://", StringComparison.Ordinal) ? plain[(plain.IndexOf("://", StringComparison.Ordinal) + 3)..] : plain.Replace("mailto:", "");
-        return string.Equals(said, host, StringComparison.OrdinalIgnoreCase) || string.Equals(said, plain, StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(said, host, StringComparison.OrdinalIgnoreCase) || string.Equals(said, plain, StringComparison.OrdinalIgnoreCase)
             || string.Equals(said, bare, StringComparison.OrdinalIgnoreCase) || string.Equals(said, "www." + host, StringComparison.OrdinalIgnoreCase)
-            || string.Equals("www." + said, host, StringComparison.OrdinalIgnoreCase) ? null : host;
+            || string.Equals("www." + said, host, StringComparison.OrdinalIgnoreCase)) return null;
+        return u.Scheme == "mailto" ? host : Coach.PageLinks.Registrable(host.ToLowerInvariant());
     }
 
     /// <summary>Neighbouring runs with the same marks become one, so a line is drawn in as few runs as it needs.</summary>
