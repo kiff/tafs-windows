@@ -98,7 +98,8 @@ only main saves.
 The `dead-code` job lists the private members and fields nothing reads or calls (IDE0051, IDE0052 and CA1823, set in
 `ci/dead-code.globalconfig`) in the core, the app, the tests and `Tafs.Ci`, in its summary. It's report-only: it never
 fails a pull request, and a normal build doesn't run these rules. It runs where the app's job does (the app's paths, a
-build-wide change, and nightly), since the app builds only on Windows. Locally, for the projects that build on any
+build-wide change, and nightly), since the app builds only on Windows. A project that doesn't build is said as not
+checked, by name, never counted as nothing unused. Locally, for the projects that build on any
 system: `dotnet build tests/Tafs.Core.Tests -c Release -p:DeadCodeReport=true -v m`. Once the list stays empty, making it
 fail a pull request is its own change.
 

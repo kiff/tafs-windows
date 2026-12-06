@@ -183,8 +183,6 @@ jobs:
           path: screenshots/
           if-no-files-found: ignore
 
-  # The TPM key's tests need Windows: they're skipped on Linux. Here they run, or say why they can't
-  # (a runner with no TPM), whenever pairing or approvals change.
   # Dead code, report-only (portfolio 3): the private members and fields nothing reads or calls (ci/dead-code.globalconfig),
   # listed in the job's summary. It never fails a pull request; once the list is empty, blocking on it is a separate change.
   dead-code:
@@ -204,10 +202,15 @@ jobs:
       - name: Report
         run: |
           : > dead-code.txt
+          failed=()
           for p in src/Tafs.Core "src/Tafs.App -p:Platform=x64" tests/Tafs.Core.Tests tools/Tafs.Ci; do
+            # The build's own status, kept apart from grep finding nothing: a project that stops building is
+            # said as not checked, never counted as nothing unused.
             # shellcheck disable=SC2086 # the platform property is a second word on purpose
-            dotnet build $p -c Release -p:DeadCodeReport=true --no-incremental -v m 2>&1 \
-              | grep -E 'warning (IDE0051|IDE0052|CA1823)' | sed -E 's| \[[^]]*\]$||; s| \(https[^)]*\)||' >> dead-code.txt || true
+            if ! dotnet build $p -c Release -p:DeadCodeReport=true --no-incremental -v m > build.log 2>&1; then
+              failed+=("${p%% *}")
+            fi
+            grep -E 'warning (IDE0051|IDE0052|CA1823)' build.log | sed -E 's| \[[^]]*\]$||; s| \(https[^)]*\)||' >> dead-code.txt || true
           done
           # Paths from the repository's root, with forward slashes, once each.
           ws=$(cygpath -m "$GITHUB_WORKSPACE")
@@ -216,11 +219,15 @@ jobs:
           {
             echo "### Dead code: $n"
             echo
-            if [ "$n" -eq 0 ]; then echo "Nothing unused."; else echo '```'; cat dead-code-list.txt; echo '```'; fi
+            if [ "${#failed[@]}" -gt 0 ]; then echo "Not checked, the build failed for: ${failed[*]}"; echo; fi
+            if [ "$n" -eq 0 ] && [ "${#failed[@]}" -eq 0 ]; then echo "Nothing unused."; elif [ "$n" -gt 0 ]; then echo '```'; cat dead-code-list.txt; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
           cat dead-code-list.txt
           echo "Dead code: $n"
+          if [ "${#failed[@]}" -gt 0 ]; then echo "Not checked, the build failed for: ${failed[*]}"; fi
 
+  # The TPM key's tests need Windows: they're skipped on Linux. Here they run, or say why they can't
+  # (a runner with no TPM), whenever pairing or approvals change.
   windows-keys:
     needs: plan
     if: contains(needs.plan.outputs.parts, '"pairing"') || contains(needs.plan.outputs.parts, '"approvals"') || contains(needs.plan.outputs.parts, '"all"')
