@@ -100,6 +100,55 @@ public sealed class HeldCallView : INotifyPropertyChanged
         return box;
     }
 
+    /// <summary>
+    /// A held mail send as it will leave, as the iPad's <c>HeldMailView</c> (kiff/tafs docs/approvals.md, the held mail card): To,
+    /// and Cc, Bcc and From when sent, the subject, KIFF's flags as lines, the body with its breaks as plain text (HTML shown as
+    /// written, never rendered), and each file as the taf's own label with the file it actually sends under it. Every line is
+    /// KIFF's as sent, selectable, never a link. None for any other call.
+    /// </summary>
+    public UIElement? MailBlock => mailBlock ??= Call.Mail is { } mail ? HeldMailBlock(words, mail) : null;
+    UIElement? mailBlock;
+    public Visibility MailShown => Call.Mail is null ? Visibility.Collapsed : Visibility.Visible;
+
+    static UIElement HeldMailBlock(WordBook w, HeldMail mail)
+    {
+        static TextBlock Line(string text, double size, string brush, bool semibold = false) => new()
+        {
+            Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush), IsTextSelectionEnabled = true,
+            FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+        };
+        var block = new StackPanel { Spacing = 8 };
+        foreach (var (label, value, id) in mail.Fields(w))
+        {
+            var field = new StackPanel { Spacing = 1 };
+            field.Children.Add(Line(label, 11, "TafsSoft", semibold: true));
+            field.Children.Add(Line(value, 14, "TafsInk"));
+            AutomationProperties.SetAutomationId(field, "held.mail." + id);
+            block.Children.Add(field);
+        }
+        foreach (var flag in mail.Flags(w)) block.Children.Add(Line(flag, 12, "TafsSoft"));
+        // The body as it goes, the disclosure line included: plain text, never a link or markup.
+        var body = new Border
+        {
+            Child = Line(mail.Body, 14, "TafsInk"), Padding = new Thickness(10), CornerRadius = new CornerRadius(10),
+            Background = ChatViews.Themed("TafsSoftWash"),
+        };
+        AutomationProperties.SetAutomationId(body, "held.mail.body");
+        block.Children.Add(body);
+        // Each file: the taf's own label, then the file it sends, whole. Never drawn as a checked file.
+        foreach (var file in mail.Attachments)
+        {
+            var (label, sends) = HeldMail.FileLines(w, file);
+            var lines = new StackPanel { Spacing = 2 };
+            lines.Children.Add(Line(label, 13, "TafsInk"));
+            lines.Children.Add(Line(sends, 12, "TafsSoft"));
+            AutomationProperties.SetAutomationId(lines, "held.mail.file");
+            block.Children.Add(lines);
+        }
+        AutomationProperties.SetAutomationId(block, "held.mail");
+        return block;
+    }
+
     /// <summary>A taf's and Coach's calls have an avatar; an unknown agent's has none.</summary>
     public Visibility AvatarShown { get; }
 

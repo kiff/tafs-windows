@@ -38,6 +38,14 @@ Top to bottom, as on the iPad:
 - **What it asks**, and the taf's context under it.
 - **Why it was held**, in the amber pill: KIFF's rule, such as "Over €5,000 each" or "Schema
   migrations: always asks you".
+- **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
+  arguments; the iPad's `HeldMailView`, `HeldMail` and `HeldCallView.MailBlock` here): To, and Cc, Bcc and From when sent;
+  the subject on one line; KIFF's flags as lines (replies in the thread, saves a draft, adds the signature); the body with
+  its breaks, the disclosure line included, as plain text (HTML shown as written, never rendered); and each file as the
+  taf's own label ("Attached by the taf: agenda.pdf") with the file it actually sends under it, whole, and its size in the
+  person's language ("File it sends: … · 2 kB"), never as a checked file. Every line is selectable and never a link. A
+  `mail` that doesn't read whole (no To, a field of the wrong shape, a file with no name or no `s3key`) is none, and the
+  call is read only in part: Refuse only, as below.
 - **The taf's own words**, when it sent some, under "The taf says", drawn as they are. They never
   stand in for KIFF's amount, rule or action above: they may come from a customer's text.
 - **"Nothing is sent until you approve."**, then the answers. Once it lapses, the line says KIFF

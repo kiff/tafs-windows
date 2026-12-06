@@ -40,6 +40,12 @@ public sealed record HeldCall(
     public BrowserStep? Browser { get; init; }
 
     /// <summary>
+    /// A held mail send as it will leave (<see cref="HeldMail"/>), drawn under KIFF's reason: none for any other call, or one KIFF
+    /// couldn't name whole, which is then read only in part (<see cref="PartlyRead"/>).
+    /// </summary>
+    public HeldMail? Mail { get; init; }
+
+    /// <summary>
     /// Something the owner must see before saying yes was sent but can't be read here (<see cref="KiffHeld.PartlyRead"/>): the
     /// card says so (<c>needs_you.held_unreadable</c>) and offers Refuse only, never Approve once, Extra room, a next step or Allow.
     /// </summary>

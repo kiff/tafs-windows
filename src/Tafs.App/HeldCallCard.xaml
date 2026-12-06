@@ -33,6 +33,9 @@
           <TextBlock Text="{x:Bind Lines.Reason}" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource TafsAmberText}" />
         </Border>
 
+        <!-- A held mail send as it will leave, as the iPad's HeldMailView: drawn in code (HeldCallView.MailBlock). -->
+        <ContentPresenter Content="{x:Bind MailBlock}" Visibility="{x:Bind MailShown}" />
+
         <!-- The taf's own words, under their own heading, drawn as they are: never in place of KIFF's. -->
         <Border Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafSays)}" CornerRadius="10" Padding="10"
                 Background="{ThemeResource TafsSoftWash}">
