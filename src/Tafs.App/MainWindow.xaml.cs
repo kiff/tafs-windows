@@ -935,6 +935,9 @@ public sealed partial class MainWindow : Window
             // Answered here: its Record line isn't "nothing sent" while KIFF's record catches up (the iPad's withDecisions).
             answeredHere.AddRange(held.Where(h => h.KiffId == id));
             ShowHeld(held.Where(h => h.KiffId != id).ToList());
+            // Home read again at once, so every count that included the call drops with it within a round trip, not after
+            // the run's "go on" below: the count stays tafs cloud's, and the app never subtracts from it.
+            var reread = cloudRead is { } read ? ReadHomeAsync(read) : Task.CompletedTask;
             // The paused run asked to go on now, as the iPad's continueHeld (kiff/tafs#206), by its taf's id in tafs cloud: a run
             // that had already ended says so on Needs you, in tafs cloud's words; one KIFF's alert already continued says nothing
             // (HeldContinue).
@@ -948,7 +951,7 @@ public sealed partial class MainWindow : Window
                     ShowSteps();
                 }
             }
-            if (cloudRead is { } read) await ReadHomeAsync(read);
+            await reread;
             return;
         }
         needsYouError = answered.Why;
@@ -1088,8 +1091,9 @@ public sealed partial class MainWindow : Window
         ShowSteps();
         // On a taf's page, its work read again, as the iPad's onTaf: the request's line comes back as tafs cloud now says it.
         if (outcome is StepAnswered.Answered or StepAnswered.Ended && Pages.Content is TafPage tafPage) tafPage.StepAnswered();
-        // The lists read again, as the iPad's refresh once KIFF took the answer.
-        if (outcome == StepAnswered.Answered && cloudRead is { } read) await ReadHomeAsync(read);
+        // The lists read again, as the iPad's refresh once KIFF took the answer, and for a step that ended meanwhile too:
+        // it leaves the list, so Home's count follows it at once.
+        if (outcome is StepAnswered.Answered or StepAnswered.Ended && cloudRead is { } read) await ReadHomeAsync(read);
     }
 
     /// <summary>
