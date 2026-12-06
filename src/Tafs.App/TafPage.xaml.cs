@@ -1527,7 +1527,7 @@ public sealed partial class TafPage : Page
                     StrokeStartLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round, StrokeEndLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
                 });
             }
-            var name = new TextBlock { Text = app.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2,
+            var name = new TextBlock { Text = app.Name, TextReadingOrder = App.ReadingOrder(app.Name), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2,
                 TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Style = Look("TafsInkText") };
             var words = new TextBlock { Text = app.ActionWords, FontSize = 11, MaxLines = 2, TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center, Style = Look("TafsSoftText") };

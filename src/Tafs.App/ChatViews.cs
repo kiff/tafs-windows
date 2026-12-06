@@ -203,7 +203,7 @@ static class ChatViews
             // An image's mark, else a document's, as the iPad's FileIcon by media type.
             row.Children.Add(new FontIcon { Glyph = file.MediaType.StartsWith("image/", StringComparison.Ordinal) ? "\uEB9F" : "\uE8A5", FontSize = 16,
                 Foreground = brush("TafsSoft") });
-            row.Children.Add(new TextBlock { Text = file.Name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Medium, MaxLines = 1,
+            row.Children.Add(new TextBlock { Text = file.Name, TextReadingOrder = App.ReadingOrder(file.Name), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Medium, MaxLines = 1,
                 TextTrimming = TextTrimming.CharacterEllipsis, Foreground = brush("TafsInk"), VerticalAlignment = VerticalAlignment.Center });
             var chip = new Border
             {

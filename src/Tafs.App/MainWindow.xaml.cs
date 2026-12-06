@@ -2142,7 +2142,7 @@ public sealed partial class MainWindow : Window
             var nameLine = new Grid { ColumnSpacing = 6 };
             nameLine.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             nameLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            nameLine.Children.Add(new TextBlock { Text = taf.Taf, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            nameLine.Children.Add(new TextBlock { Text = taf.Taf, TextReadingOrder = App.ReadingOrder(taf.Taf), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             // An open trial's row: its badge at the top right, in amber, as the iPad's (the trial's label, else "Trial").
             if (TrialBadge(taf.Key) is { } badge)
             {
