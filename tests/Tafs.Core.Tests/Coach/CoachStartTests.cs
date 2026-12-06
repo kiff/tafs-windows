@@ -21,7 +21,6 @@ namespace Tafs.Core.Tests.Coach;
 public class CoachStartTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
-    static readonly DateTimeOffset At = new(2026, 11, 15, 18, 0, 0, TimeSpan.Zero);
 
     static KeptSession Session(ApprovalMode mode, string? passkey = null) =>
         new KeptSession("api.kiff.dev", "token", "t_01", "s1", "dev_pc01", mode, DateTimeOffset.MaxValue, "k") { PasskeyId = passkey };
