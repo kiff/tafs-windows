@@ -92,7 +92,7 @@ static class StepCard
 
     static TextBlock Line(string text, double size, string style, bool semibold = false) => new()
     {
-        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style),
+        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style),
         FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
     };
 

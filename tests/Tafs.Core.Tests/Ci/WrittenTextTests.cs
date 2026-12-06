@@ -45,4 +45,38 @@ public class WrittenTextTests
         var box = code[code.IndexOf("box = new TextBox", StringComparison.Ordinal)..];
         Assert.Contains("TextReadingOrder = TextReadingOrder.DetectFromContent", box[..box.IndexOf("};", StringComparison.Ordinal)]);
     }
+
+    static readonly Regex Helper = new(@"TextBlock (Words|Line)\(string text[^)]*\)");
+
+    /// <summary>
+    /// Every one of the app's line helpers (<c>Words</c>, <c>Line</c>) lays its line out with <c>App.ReadingOrder</c>, or is
+    /// built on one that does: in a right-to-left layout only a line with a right-to-left letter takes the layout's direction,
+    /// so a taf's English name drawn alone keeps its "?" at its end, as on Linux.
+    /// </summary>
+    [Fact]
+    public void Every_line_helper_takes_its_direction_from_the_line()
+    {
+        var helpers = 0;
+        foreach (var path in Directory.GetFiles(Path.Combine(RepoFiles.Root, "src", "Tafs.App"), "*.cs"))
+        {
+            var code = File.ReadAllText(path);
+            foreach (Match m in Helper.Matches(code))
+            {
+                helpers++;
+                var body = code[m.Index..code.IndexOf(';', m.Index)];
+                Assert.True(body.Contains("App.ReadingOrder(text)") || Regex.IsMatch(body, @"=\s*(Words|Line)\(text,"),
+                    $"{Path.GetFileName(path)}: {m.Value} lays its line out without App.ReadingOrder");
+            }
+        }
+        Assert.True(helpers >= 20, $"only {helpers} line helpers found");
+    }
+
+    /// <summary>A taf's name drawn on its own (the taf's header, the list, Needs you, Halt) reads in its own direction.</summary>
+    [Theory]
+    [InlineData("TafPage.xaml.cs", "NameText.TextReadingOrder = App.ReadingOrder(head.Name);")]
+    [InlineData("HaltPage.xaml.cs", "TafName.TextReadingOrder = App.ReadingOrder(TafName.Text);")]
+    [InlineData("MainWindow.Order.cs", "Text = taf.Name, TextReadingOrder = App.ReadingOrder(taf.Name),")]
+    [InlineData("NeedsYouPage.xaml.cs", "Text = taf.Name, TextReadingOrder = App.ReadingOrder(taf.Name),")]
+    public void A_taf_s_name_reads_in_its_own_direction(string file, string line) =>
+        Assert.Contains(line, File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)));
 }

@@ -223,6 +223,7 @@ public sealed partial class TafPage : Page
         Avatar.Background = colour;
         Initial.Text = head.Initial;
         NameText.Text = head.Name;
+        NameText.TextReadingOrder = App.ReadingOrder(head.Name);
         ShowShare();
         // Its live version in the head, for whoever manages it, read now.
         ShowVersionLine();
@@ -2090,7 +2091,7 @@ public sealed partial class TafPage : Page
     TextBlock Eyebrow(string key) => new() { Text = Sidebar.Eyebrow(App.Words, key), Style = Look("TafsEyebrow") };
 
     static TextBlock Words(string text, double size, string style) =>
-        new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+        new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 
     /// <summary>
     /// What a person wrote or will send (a sender, a mail's subject and body, a held draft), in its own direction

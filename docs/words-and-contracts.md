@@ -31,8 +31,12 @@ Run `dotnet run --project tools/Tafs.Ci -- sync` first: they land in `shared/`, 
     `TextInfo.IsRightToLeft`, as the iPad reads `Locale.Language.characterDirection`. A language added later, or one in
     another script (`uz-Arab`), needs nothing changed; a tag that isn't one reads left to right. Every shipped language
     keeps its direction (`LocaleTests.Every_shipped_language_keeps_its_direction`).
-  - **A line's paragraph** takes the layout's direction: a TextBlock's reading order follows its `FlowDirection`, so the
-    app's own "taf …" lines and tafs cloud's "1 taf …" read right to left whatever their first letter.
+  - **A line's paragraph** takes the layout's direction when it has a right-to-left letter in it
+    (`Locale.TakesLayoutDirection`, bidi class R or AL): each line helper (`Words`, `Line`) lays its line out with
+    `App.ReadingOrder`, so the app's own "taf …" lines and tafs cloud's "1 taf …" read right to left whatever their
+    first letter. A line with no right-to-left letter reads as written (`DetectFromContent`): a taf's English name,
+    "Who's in?", keeps its "?" at its end, in the taf's header, the list, Needs you and Halt too. That's the Linux app's
+    `in_layout` and tafs cloud's Apple alerts' rule (`WrittenTextTests.Every_line_helper_takes_its_direction_from_the_line`).
   - **What a person wrote or will send** reads in its own direction (`TextReadingOrder.DetectFromContent`), so it shows
     as it will go: a knock's body, a case's sender, subject, messages and attachment names, a held draft and its edit
     box (`TafPage.Written`), and the held mail above Approve once (each field's value, the body, a file's label). The field

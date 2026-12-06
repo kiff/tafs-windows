@@ -232,7 +232,7 @@ public sealed partial class GalleryPage : Page
 
     TextBlock Words(string text, double size, string brush, bool semibold = false) => new()
     {
-        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Look(brush),
+        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Look(brush),
         FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
     };
 
