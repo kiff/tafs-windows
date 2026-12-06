@@ -59,7 +59,7 @@ sealed class SessionStore : ISessionStore
 
     /// <summary>
     /// Signs this PC out: the session ends at KIFF (bearer only), and the kept session goes. Its TPM key goes as
-    /// <see cref="KeptSessions.KeyGoes"/> says: a chosen Sign out keeps this PC's device key. Offline, the session ends with
+    /// <see cref="KeptSessions.KeyGoes"/> says: this PC's device key stays unless the account was deleted. Offline, the session ends with
     /// its 90 days or from Devices on the phone; this PC forgets it either way.
     /// </summary>
     public async Task SignOutAsync(SessionEnd why)
