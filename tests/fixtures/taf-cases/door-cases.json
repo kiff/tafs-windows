@@ -1,10 +1,10 @@
 {
-  "about": "A stand-in for tafs cloud's GET /v1/tafs/{id}/cases (kiff/tafs docs/doors.md, \"Cases\"), for the Activity's mail-thread screenshots: Ben's thread waiting on the owner (its own view is the pinned contracts/door-case.json), then two the taf handled, in tafs cloud's order.",
+  "about": "A stand-in for tafs cloud's GET /v1/tafs/{id}/cases (kiff/tafs docs/doors.md, \"Cases\"), for the Activity's mail-thread screenshots: Ben's thread waiting on the owner (its own view is the pinned contracts/door-case.json), then one the taf handled and one closed, in tafs cloud's order.",
   "answer": {
     "cases": [
       { "id": "c-9YSA1C_y5N-sTHfXp4-xw8", "door": "email", "app": "email", "label": "Email", "from": "ben@partner.example", "name": "Ben", "subject": "Order 4471", "status": "waiting_on_you", "at": "2026-10-24T09:00:00.000Z" },
       { "id": "c-Qm3rT8vLkP2nW6yZ1aB4cD", "door": "email", "app": "email", "label": "Email", "from": "ana@shop.example", "name": "Ana", "subject": "Delivery address", "status": "handled", "at": "2026-10-23T16:20:00.000Z" },
-      { "id": "c-Xe7uH0jFs9GdK5oR3tY8wQ", "door": "email", "app": "email", "label": "Email", "from": "orders@supplier.example", "subject": "Invoice 0912", "status": "archived", "at": "2026-10-22T08:05:00.000Z" }
+      { "id": "c-Xe7uH0jFs9GdK5oR3tY8wQ", "door": "email", "app": "email", "label": "Email", "from": "orders@supplier.example", "subject": "Invoice 0912", "status": "closed", "at": "2026-10-22T08:05:00.000Z" }
     ]
   }
 }

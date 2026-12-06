@@ -69,7 +69,8 @@ public class DoorCasesTests
         Assert.Equal(["send", "edit"], Ids(DoorCases.Drawn([A("send", prompt: "Send this reply to Ben"), A("edit")], canSign: true)));
         var noPrompt = DoorCases.Drawn([A("send"), A("edit"), A("reply_myself", signed: true, prompt: " ")], canSign: true);
         Assert.Empty(noPrompt.Buttons);
-        Assert.True(noPrompt.SignsElsewhere);
+        // Another device wouldn't sign it either: nothing said to go there.
+        Assert.False(noPrompt.SignsElsewhere);
     }
 
     [Fact]
@@ -117,9 +118,13 @@ public class DoorCasesTests
         Assert.Equal("/v1/tafs/taf%20a/cases", DoorCases.ListPath("taf a"));
         Assert.Equal("/v1/tafs/t1/cases/c1/actions", DoorCases.ActionPath("t1", "c1"));
         var list = DoorCases.ReadList(JsonDocument.Parse("""
-            {"cases": [{"id": "c1", "door": "email", "from": "ana@x.example", "name": " Ana ", "status": "handled"}, {"id": "broken"}]}
+            {"cases": [{"id": "c1", "door": "email", "from": "ana@x.example", "name": " Ana ", "status": "handled"}]}
             """).RootElement)!;
         Assert.Equal(("c1", "Ana", false), (list.Single().Id, list.Single().Who, list.Single().WaitsOnYou));
+        // One case that doesn't read fails the whole list: the last stays, said not read, never a case waiting on the owner dropped.
+        Assert.Null(DoorCases.ReadList(JsonDocument.Parse("""
+            {"cases": [{"id": "c1", "door": "email", "from": "ana@x.example", "status": "handled"}, {"id": "broken", "status": "waiting_on_you"}]}
+            """).RootElement));
         Assert.Empty(DoorCases.ReadList(JsonDocument.Parse("{}").RootElement)!);
         Assert.Null(DoorCases.ReadList(JsonDocument.Parse("[]").RootElement));
         Assert.Null(DoorCases.ReadCase(JsonDocument.Parse("{}").RootElement));

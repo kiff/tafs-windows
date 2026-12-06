@@ -467,7 +467,8 @@ messages kept as threads, one case each, for whoever manages the taf, read once 
 While tafs cloud keeps no cases, the list is empty and nothing shows.
 - **On Activity, above the knocks:** each thread in tafs cloud's order, who wrote and the subject, amber while it waits on the
   owner. tafs cloud leaves out of the knocks whatever a case covers, so nothing shows twice and the app sorts nothing out.
-  A list that can't be read keeps the last one and says it wasn't read: a covered knock would otherwise vanish unsaid.
+  A list that can't be read, or holds one case that doesn't read, keeps the last one and says it wasn't read: a covered
+  knock, or a case waiting on the owner, would otherwise vanish unsaid.
 - **A thread** opens in their place, with Back (`GET …/cases/{case}`): each message as mail, its text plain and selectable,
   nothing in it a link, attachments only named; the taf's own one-line reason under its label, only when tafs cloud marks it
   as the taf's (`by: "taf"`); the draft that would go, amber-edged.

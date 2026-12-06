@@ -70,8 +70,8 @@ public sealed partial class TafPage
         if (caseBusy) return;
         caseBusy = true;
         ShowWork();
-        await ReadCaseAsync(caseId, fresh: true);
-        caseBusy = false;
+        try { await ReadCaseAsync(caseId, fresh: true); }
+        finally { caseBusy = false; }
         ShowWork();
     }
 
@@ -104,8 +104,9 @@ public sealed partial class TafPage
         }
         caseBusy = true;
         ShowWork();
-        var sent = await send();
-        caseBusy = false;
+        CloudRead? sent;
+        try { sent = await send(); }
+        finally { caseBusy = false; }
         if (opening != mine) return;
         if (sent is null)
         {
@@ -320,8 +321,8 @@ public sealed partial class TafPage
         if (caseBusy) return;
         caseBusy = true;
         ShowWork();
-        await ReadCaseAsync(caseId, fresh: true);
-        caseBusy = false;
+        try { await ReadCaseAsync(caseId, fresh: true); }
+        finally { caseBusy = false; }
         if (caseOpen?.Proposal?.Draft is { } d && !DoorCases.DrawnAsServed(d)) caseWhy = App.Words.Get("error.ours");
         ShowWork();
     }

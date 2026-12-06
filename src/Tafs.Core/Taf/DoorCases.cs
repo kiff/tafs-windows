@@ -76,11 +76,16 @@ public static class DoorCases
 
     internal static string WhoOf(string? name, string from) => name?.Trim() is { Length: > 0 } n ? n : from;
 
-    /// <summary>The list, as served (<c>{cases: [...]}</c>); a case it can't read is left out. None for an answer that isn't an object.</summary>
+    /// <summary>
+    /// The list, as served (<c>{cases: [...]}</c>), read whole: none when any case in it doesn't read, so the last list stays and
+    /// says it wasn't read, rather than a case waiting on the owner gone with no sign (its mail shows nowhere else). None too for
+    /// an answer that isn't an object.
+    /// </summary>
     public static IReadOnlyList<CaseRow>? ReadList(JsonElement a)
     {
         if (a.ValueKind != JsonValueKind.Object) return null;
-        return Lenient.Array(a, "cases").Select(Row).OfType<CaseRow>().ToList();
+        var rows = Lenient.Array(a, "cases").Select(Row).ToList();
+        return rows.Any(r => r is null) ? null : rows.OfType<CaseRow>().ToList();
     }
 
     static CaseRow? Row(JsonElement c)
@@ -123,7 +128,8 @@ public static class DoorCases
     /// <summary>
     /// The buttons one case draws: tafs cloud's, in its order, each this build can take and with a label; a signed one only on a PC that
     /// signs and with tafs cloud's prompt words (nothing is signed under words of the app's own); and Edit only beside Send, since Edit
-    /// only leads to Send.
+    /// only leads to Send. Approving on another device is said only on a PC that can't sign: on one that can, a signed action with no
+    /// prompt is tafs cloud's to fix, and another device wouldn't sign it either.
     /// </summary>
     public static CaseButtons Drawn(IReadOnlyList<CaseAction> actions, bool canSign)
     {
@@ -131,7 +137,7 @@ public static class DoorCases
         bool Signable(CaseAction a) => canSign && !string.IsNullOrWhiteSpace(a.Prompt);
         var shown = known.Where(a => !a.Signs || Signable(a)).ToList();
         var hasSend = shown.Any(a => a.Id == "send");
-        return new(shown.Where(a => a.Id != "edit" || hasSend).ToList(), known.Any(a => a.Signs && !Signable(a)));
+        return new(shown.Where(a => a.Id != "edit" || hasSend).ToList(), !canSign && known.Any(a => a.Signs));
     }
 
     /// <summary>The reason to show: only one tafs cloud marks as the taf's, with both its label and its text.</summary>
