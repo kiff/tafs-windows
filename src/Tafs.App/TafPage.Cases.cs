@@ -188,7 +188,7 @@ public sealed partial class TafPage
         if (draft is not null) inside.Add(DraftCard(draft));
         if (caseWhy is { } why) inside.Add(Words(why, 13, "TafsNoText"));
         caseSend = null;
-        var drawn = DoorCases.Drawn(c.Actions, canSign: opening?.DoorSigning is not null);
+        var drawn = DoorCases.Drawn(c.Actions, canSign: opening?.DoorSigning is not null, opensConnectApps: opening?.OpenConnectApps is not null);
         if (drawn.SignsElsewhere) inside.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsDimText"));
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         foreach (var action in drawn.Buttons)
@@ -268,7 +268,8 @@ public sealed partial class TafPage
 
     /// <summary>
     /// One of tafs cloud's buttons, in its words: Send the draft as drawn or the owner's edit, Edit (and Cancel while editing), Reply
-    /// myself, Do it with what the owner says, or one that's sent as it is. None for Send or Edit with no draft to send.
+    /// myself, Do it with what the owner says, Connect an app (opens Connect apps, never posted), or one that's sent as it is. None for
+    /// Send or Edit with no draft to send.
     /// </summary>
     Button? CaseButton(Tafs.Core.Words.WordBook w, CaseView c, CaseDraft? draft, CaseAction action)
     {
@@ -304,7 +305,11 @@ public sealed partial class TafPage
                 case "do_it":
                     _ = CaseDoItAsync(c, action);
                     break;
+                case "connect_app":
+                    opening?.OpenConnectApps?.Invoke();
+                    break;
                 default:
+                    if (DoorCases.AppOnly.Contains(action.Id)) break;
                     _ = ActOnCaseAsync(c, action, DoorCases.Body(action.Id));
                     break;
             }

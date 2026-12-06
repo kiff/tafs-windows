@@ -473,7 +473,7 @@ While tafs cloud keeps no cases, the list is empty and nothing shows.
   nothing in it a link, attachments only named; the taf's own one-line reason under its label, only when tafs cloud marks it
   as the taf's (`by: "taf"`); the draft that would go, amber-edged.
 - **Buttons come only from the case's `actions`**, in their order and words, and only the ones this build knows (Send, Edit,
-  Reply myself, Close, Archive, Keep, Undo, Pair, Do it); the app decides nothing from the status or the reason
+  Reply myself, Close, Archive, Keep, Undo, Pair, Do it, Connect an app); the app decides nothing from the status or the reason
   (`POST …/cases/{case}/actions`, then everything is read again; one refused because the case moved on shows where it is now).
   - **Send and Reply myself are signed** with this PC's passkey behind one Windows Hello, under tafs cloud's prompt words,
     over the exact bytes sent (`KIFF-Passkey-Assertion`, as a door's signed changes). Send of the draft as drawn carries
@@ -484,6 +484,9 @@ While tafs cloud keeps no cases, the list is empty and nothing shows.
   - **A PC that can't sign** (no passkey here) draws none of them, nor Edit, and says "This device can't approve. Approve on
     another device signed in to your account."
   - **Do it** asks what to tell the taf, as a knock's, and sends it as `say`; the rest go unsigned as they are.
+  - **Connect an app** (`connect_app`, on a writer the taf couldn't answer for want of an app) opens Connect apps and is never
+    posted: tafs cloud answers it with 400, as it does Edit. It's drawn only for whoever manages the taf's Cards, as on the
+    other apps; without that it isn't drawn and the rest of the case's buttons still are.
 - `--page taf-cases` or `taf-case` with `--home` opens the Activity with the threads from `door-cases.json` beside it, or Ben's
   thread open (`door-case.json`) on a PC that signs.
 

@@ -63,7 +63,14 @@ public sealed record CaseButtons(IReadOnlyList<CaseAction> Buttons, bool SignsEl
 public static class DoorCases
 {
     /// <summary>The actions this build can take. Anything else tafs cloud offers later isn't drawn, never guessed at.</summary>
-    public static readonly IReadOnlySet<string> Known = new HashSet<string>(["send", "edit", "reply_myself", "close", "archive", "keep", "undo", "pair", "do_it"]);
+    public static readonly IReadOnlySet<string> Known = new HashSet<string>(["send", "edit", "reply_myself", "close", "archive", "keep", "undo", "pair", "do_it", "connect_app"]);
+
+    /// <summary>
+    /// The actions that stay in the app and are never posted: Edit opens the draft's editor (the edit goes with Send), and
+    /// Connect an app (<c>connect_app</c>, for a writer the taf couldn't answer with no app) opens Connect apps. tafs cloud answers
+    /// either with 400.
+    /// </summary>
+    public static readonly IReadOnlySet<string> AppOnly = new HashSet<string>(["edit", "connect_app"]);
 
     /// <summary>The actions signed and bound to the text's hash: an outside mail goes.</summary>
     public static readonly IReadOnlySet<string> SignedActions = new HashSet<string>(["send", "reply_myself"]);
@@ -129,11 +136,12 @@ public static class DoorCases
     /// The buttons one case draws: tafs cloud's, in its order, each this build can take and with a label; a signed one only on a PC that
     /// signs and with tafs cloud's prompt words (nothing is signed under words of the app's own); and Edit only beside Send, since Edit
     /// only leads to Send. Approving on another device is said only on a PC that can't sign: on one that can, a signed action with no
-    /// prompt is tafs cloud's to fix, and another device wouldn't sign it either.
+    /// prompt is tafs cloud's to fix, and another device wouldn't sign it either. Connect an app only where this page can open Connect
+    /// apps (<paramref name="opensConnectApps"/>: for whoever manages the taf's Cards, as the other apps).
     /// </summary>
-    public static CaseButtons Drawn(IReadOnlyList<CaseAction> actions, bool canSign)
+    public static CaseButtons Drawn(IReadOnlyList<CaseAction> actions, bool canSign, bool opensConnectApps = false)
     {
-        var known = actions.Where(a => Known.Contains(a.Id) && !string.IsNullOrWhiteSpace(a.Label)).ToList();
+        var known = actions.Where(a => Known.Contains(a.Id) && !string.IsNullOrWhiteSpace(a.Label) && (a.Id != "connect_app" || opensConnectApps)).ToList();
         bool Signable(CaseAction a) => canSign && !string.IsNullOrWhiteSpace(a.Prompt);
         var shown = known.Where(a => !a.Signs || Signable(a)).ToList();
         var hasSend = shown.Any(a => a.Id == "send");

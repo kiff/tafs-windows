@@ -82,6 +82,18 @@ public class DoorCasesTests
     }
 
     [Fact]
+    public void Connect_an_app_is_drawn_first_only_where_the_page_opens_connect_apps_and_never_posted()
+    {
+        // A writer the taf couldn't answer with no app: tafs cloud's order, Connect an app first.
+        CaseAction[] cantDo = [A("connect_app"), A("send", signed: true, prompt: "Send this reply to Cara"), A("edit"), A("reply_myself", signed: true, prompt: "Send this reply to Cara"), A("close")];
+        Assert.Equal(["connect_app", "send", "edit", "reply_myself", "close"], Ids(DoorCases.Drawn(cantDo, canSign: true, opensConnectApps: true)));
+        Assert.Equal(["send", "edit", "reply_myself", "close"], Ids(DoorCases.Drawn(cantDo, canSign: true)));
+        Assert.Equal(["connect_app", "close"], Ids(DoorCases.Drawn(cantDo, canSign: false, opensConnectApps: true)));
+        Assert.True(DoorCases.AppOnly.SetEquals(["edit", "connect_app"]));
+        Assert.DoesNotContain("connect_app", DoorCases.SignedActions);
+    }
+
+    [Fact]
     public void The_reason_shows_only_as_the_taf_s_with_its_label()
     {
         CaseProposal P(string by, string label, string text) => new("draft", new CaseReason(by, label, text), null);

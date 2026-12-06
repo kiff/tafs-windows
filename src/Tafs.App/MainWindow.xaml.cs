@@ -2433,6 +2433,10 @@ public sealed partial class MainWindow : Window
                     CoachMode.Write(words, newConversation: false);
                 },
                 OpenUsage: () => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.Usage),
+                // A case's Connect an app opens Connect apps, for whoever manages the taf's Cards, as the other apps.
+                OpenConnectApps: taf.Agent is { } owned && manage?.GetValueOrDefault(owned) == true
+                    ? () => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.ConnectApps)
+                    : null,
                 // Stop is for whoever manages the taf (cards.manage), as KIFF says, once read.
                 Manages: taf.Agent is { } agent && manage?.GetValueOrDefault(agent) == true,
                 // Try it and Install this version on its versions, and Make it live, for whoever manages it on a PC whose passkey signs.
