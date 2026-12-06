@@ -125,6 +125,7 @@ public static partial class Markdown
     /// <summary>
     /// Bold (<c>**</c>, <c>__</c>), italic (<c>*</c>, <c>_</c> not inside a word), inline code and links (https, http and mailto
     /// only; any other address is its text), as the iPad's inline-only Markdown; <c>\</c> escapes a mark. Unclosed marks are text.
+    /// A bare <c>https://</c> address is a link too, shown readable.
     /// </summary>
     public static IReadOnlyList<MarkdownSpan> Inline(string text)
     {
@@ -193,10 +194,34 @@ public static partial class Markdown
                     continue;
                 }
             }
+            // A bare https address, outside a link, is a link too, its words the address shown readable (the iPad's
+            // ChatLinks.bare), so the same question guards it as a written link.
+            if ((c == 'h' || c == 'H') && link is null && BareAt(text, i) is { } bare)
+            {
+                Flush();
+                spans.Add(new(Coach.PageLinks.Readable(bare.Url), bold, italic, Link: bare.Url.AbsoluteUri));
+                i = bare.End;
+                continue;
+            }
             buffer.Append(c);
             i++;
         }
         Flush();
+    }
+
+    /// <summary>
+    /// A bare <c>https://</c> address starting at <paramref name="i"/>, as the iPad's <c>ChatLinks.bare</c>: up to a space, an
+    /// angle bracket, a quote, a backtick or a bracket, without the sentence's own punctuation after it. None where it isn't one,
+    /// or doesn't parse.
+    /// </summary>
+    static (Uri Url, int End)? BareAt(string text, int i)
+    {
+        if (!text.AsSpan(i).StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
+        var end = i + "https://".Length;
+        while (end < text.Length && !char.IsWhiteSpace(text[end]) && "<>\"'`[]()".IndexOf(text[end]) < 0) end++;
+        while (end > i && ".,;:!?'\"".IndexOf(text[end - 1]) >= 0) end--;
+        if (end <= i + "https://".Length) return null;
+        return Uri.TryCreate(text[i..end], UriKind.Absolute, out var u) ? (u, end) : null;
     }
 
     static int FindSingle(string text, char mark, int from)

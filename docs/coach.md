@@ -415,6 +415,13 @@ before a shared host such as github.io kept; a label mixing scripts in punycode)
 never its words, whole and isolated left to right (U+2066 … U+2069), so a right-to-left sentence can't reorder it. Closed,
 nothing opens; the final open checks the address again.
 
+A bare `https://…` address in an answer is a link too (`Markdown.BareAt`, the iPad's `ChatLinks.bare`): up to a space, an
+angle bracket, a quote, a backtick or a bracket, without the sentence's own punctuation after it, and not inside inline code.
+It's shown readable (`PageLinks.Readable`, the iPad's `ChatLinks.shown`): the host first, without "www.", the path
+percent-decoded without its last slash, a query as "?…", no direction mark or hidden character, at most 64 characters.
+Those are display words only: what the question names and what opens is the address as written, through the same steps as
+any link.
+
 **Not yet:**
 - **See version 3,** which opens the taf's Versions on the iPad: Versions aren't ported, so the made line shows instead,
   as the iPad does when it can't find the taf.
