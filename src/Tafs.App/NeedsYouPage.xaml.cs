@@ -104,7 +104,9 @@ public sealed class HeldCallView : INotifyPropertyChanged
     /// A held mail send as it will leave, as the iPad's <c>HeldMailView</c> (kiff/tafs docs/approvals.md, the held mail card): To,
     /// and Cc, Bcc and From when sent, the subject, KIFF's flags as lines, the body with its breaks as plain text (HTML shown as
     /// written, never rendered), and each file as the taf's own label with the file it actually sends under it. Every line is
-    /// KIFF's as sent, selectable, never a link. None for any other call.
+    /// KIFF's as sent, selectable, never a link. What goes out (each field's value, the body, a file's label) reads in its own
+    /// direction (<c>DetectFromContent</c>), as it will leave; the field names and the flags are the app's words, in the layout's.
+    /// None for any other call.
     /// </summary>
     public UIElement? MailBlock => mailBlock ??= Call.Mail is { } mail ? HeldMailBlock(words, mail) : null;
     UIElement? mailBlock;
@@ -117,12 +119,18 @@ public sealed class HeldCallView : INotifyPropertyChanged
             Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush), IsTextSelectionEnabled = true,
             FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
         };
+        static TextBlock Sent(string text, double size, string brush)
+        {
+            var t = Line(text, size, brush);
+            t.TextReadingOrder = TextReadingOrder.DetectFromContent;
+            return t;
+        }
         var block = new StackPanel { Spacing = 8 };
         foreach (var (label, value, id) in mail.Fields(w))
         {
             var field = new StackPanel { Spacing = 1 };
             field.Children.Add(Line(label, 11, "TafsSoft", semibold: true));
-            field.Children.Add(Line(value, 14, "TafsInk"));
+            field.Children.Add(Sent(value, 14, "TafsInk"));
             AutomationProperties.SetAutomationId(field, "held.mail." + id);
             block.Children.Add(field);
         }
@@ -130,7 +138,7 @@ public sealed class HeldCallView : INotifyPropertyChanged
         // The body as it goes, the disclosure line included: plain text, never a link or markup.
         var body = new Border
         {
-            Child = Line(mail.Body, 14, "TafsInk"), Padding = new Thickness(10), CornerRadius = new CornerRadius(10),
+            Child = Sent(mail.Body, 14, "TafsInk"), Padding = new Thickness(10), CornerRadius = new CornerRadius(10),
             Background = ChatViews.Themed("TafsSoftWash"),
         };
         AutomationProperties.SetAutomationId(body, "held.mail.body");
@@ -140,7 +148,7 @@ public sealed class HeldCallView : INotifyPropertyChanged
         {
             var (label, sends) = HeldMail.FileLines(w, file);
             var lines = new StackPanel { Spacing = 2 };
-            lines.Children.Add(Line(label, 13, "TafsInk"));
+            lines.Children.Add(Sent(label, 13, "TafsInk"));
             lines.Children.Add(Line(sends, 12, "TafsSoft"));
             AutomationProperties.SetAutomationId(lines, "held.mail.file");
             block.Children.Add(lines);

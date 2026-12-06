@@ -360,7 +360,7 @@ public sealed partial class TafPage
         {
             if (knock.Text.Length > 0)
             {
-                var text = Words(knock.Text, 14, "TafsSoftText");
+                var text = Written(knock.Text, 14, "TafsSoftText");
                 text.IsTextSelectionEnabled = true;
                 text.MaxLines = 8;
                 card.Children.Add(text);

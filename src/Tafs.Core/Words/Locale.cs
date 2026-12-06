@@ -38,8 +38,23 @@ public static class Locale
     /// </summary>
     public static bool JoinedScript(string language) => language.Split('-')[0] is "ar" or "ur";
 
-    /// <summary>Whether a language reads right to left: Arabic, Hebrew and Urdu among tafs's.</summary>
-    public static bool RightToLeft(string language) => language.Split('-')[0] is "ar" or "he" or "ur";
+    /// <summary>
+    /// Whether a language reads right to left, from CLDR's data for it (<c>TextInfo.IsRightToLeft</c>), as the iPad reads
+    /// <c>Locale.Language.characterDirection</c>: a language added later, or one written in another script (<c>uz-Arab</c>),
+    /// needs no list changed here. A tag that isn't one reads left to right. Of tafs's, Arabic, Hebrew and Urdu.
+    /// </summary>
+    public static bool RightToLeft(string language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return false;
+        try
+        {
+            return CultureInfo.GetCultureInfo(language.Replace('_', '-')).TextInfo.IsRightToLeft;
+        }
+        catch (CultureNotFoundException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// A value set apart inside a line (U+2068 … U+2069), so a name or number in another direction keeps its own: the iPad's

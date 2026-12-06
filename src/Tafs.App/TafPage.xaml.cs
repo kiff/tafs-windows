@@ -2093,6 +2093,18 @@ public sealed partial class TafPage : Page
         new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 
     /// <summary>
+    /// What a person wrote or will send (a sender, a mail's subject and body, a held draft), in its own direction
+    /// (<c>DetectFromContent</c>) rather than the layout's: under Arabic, an English draft keeps its full stop where it was
+    /// written, as the iPad's <c>Text</c> draws it, so a draft reads as it would go.
+    /// </summary>
+    static TextBlock Written(string text, double size, string style)
+    {
+        var t = Words(text, size, style);
+        t.TextReadingOrder = TextReadingOrder.DetectFromContent;
+        return t;
+    }
+
+    /// <summary>
     /// How the taf uses websites, all in tafs cloud's words (the iPad's <c>BrowsingPanel</c>): its way's title and line,
     /// Coach's reason; then, on a route a site refused, that line and those sites in the button's place, or else the
     /// other way's button for whoever manages it, which writes its ask in Coach's box.

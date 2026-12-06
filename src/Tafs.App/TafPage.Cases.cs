@@ -150,12 +150,12 @@ public sealed partial class TafPage
     Button CaseRowButton(CaseRow row)
     {
         var inside = new StackPanel { Spacing = 2 };
-        var who = Words(row.Who, 14, "TafsInkText");
+        var who = Written(row.Who, 14, "TafsInkText");
         (who.FontWeight, who.MaxLines, who.TextTrimming) = (Microsoft.UI.Text.FontWeights.SemiBold, 1, TextTrimming.CharacterEllipsis);
         inside.Children.Add(who);
         if (row.Subject is { } subject && !string.IsNullOrWhiteSpace(subject))
         {
-            var s = Words(subject, 13, "TafsSoftText");
+            var s = Written(subject, 13, "TafsSoftText");
             (s.MaxLines, s.TextTrimming) = (1, TextTrimming.CharacterEllipsis);
             inside.Children.Add(s);
         }
@@ -182,10 +182,10 @@ public sealed partial class TafPage
         var back = new Button { Content = w.Get("common.back"), Style = Look("TafsQuietButton") };
         back.Click += (_, _) => CloseCase();
         inside.Add(back);
-        var who = Words(c.Who, 16, "TafsInkText");
+        var who = Written(c.Who, 16, "TafsInkText");
         who.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         inside.Add(who);
-        if (c.Subject is { } subject && !string.IsNullOrWhiteSpace(subject)) inside.Add(Words(subject, 14, "TafsSoftText"));
+        if (c.Subject is { } subject && !string.IsNullOrWhiteSpace(subject)) inside.Add(Written(subject, 14, "TafsSoftText"));
         foreach (var m in c.Messages) inside.Add(CaseMessageCard(m));
         if (DoorCases.ReasonShown(c.Proposal) is { } reason)
         {
@@ -221,18 +221,18 @@ public sealed partial class TafPage
     /// <summary>A message: who, its text as kept (selectable, nothing in it a link), its attachments' names.</summary>
     Border CaseMessageCard(CaseMessage m)
     {
-        var who = Words(m.Who, 13, m.Incoming ? "TafsInkText" : "TafsSoftText");
+        var who = Written(m.Who, 13, m.Incoming ? "TafsInkText" : "TafsSoftText");
         (who.FontWeight, who.MaxLines, who.TextTrimming) = (Microsoft.UI.Text.FontWeights.SemiBold, 1, TextTrimming.CharacterEllipsis);
         var parts = new List<UIElement> { who };
         if (m.Text is { } text && !string.IsNullOrWhiteSpace(text))
         {
-            var t = Words(text, 14, "TafsInkText");
+            var t = Written(text, 14, "TafsInkText");
             t.IsTextSelectionEnabled = true;
             parts.Add(t);
         }
         foreach (var name in m.AttachmentNames)
         {
-            var a = Words(name, 12, "TafsDimText");
+            var a = Written(name, 12, "TafsDimText");
             (a.MaxLines, a.TextTrimming) = (1, TextTrimming.CharacterEllipsis);
             parts.Add(a);
         }
@@ -245,7 +245,7 @@ public sealed partial class TafPage
     Border DraftCard(CaseDraft draft)
     {
         var parts = new List<UIElement>();
-        if (!string.IsNullOrWhiteSpace(draft.Subject)) parts.Add(Words(draft.Subject, 13, "TafsSoftText"));
+        if (!string.IsNullOrWhiteSpace(draft.Subject)) parts.Add(Written(draft.Subject, 13, "TafsSoftText"));
         if (caseEditing is { } editing)
         {
             // The same box across redraws (a read finishing while the owner types), its focus given back.
@@ -253,7 +253,8 @@ public sealed partial class TafPage
             var focused = box is not null && box.FocusState != FocusState.Unfocused;
             if (box is null)
             {
-                box = new TextBox { Text = editing, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110 };
+                box = new TextBox { Text = editing, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 110,
+                    TextReadingOrder = TextReadingOrder.DetectFromContent };
                 AutomationProperties.SetName(box, draft.Subject);
                 box.TextChanged += (_, _) =>
                 {
@@ -272,7 +273,7 @@ public sealed partial class TafPage
         else
         {
             caseEditBox = null;
-            var t = Words(draft.Text, 14, "TafsInkText");
+            var t = Written(draft.Text, 14, "TafsInkText");
             t.IsTextSelectionEnabled = true;
             parts.Add(t);
         }
