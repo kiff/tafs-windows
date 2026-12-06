@@ -199,6 +199,27 @@ public static class PageLinks
     /// </summary>
     public static string Shown(Uri address) => "\u2066" + address.AbsoluteUri + "\u2069";
 
+    /// <summary>The most characters a bare address shows in the chat (the iPad's <c>ChatLinks.cap</c>).</summary>
+    public const int Cap = 64;
+
+    /// <summary>
+    /// A bare address as the chat shows it, as the iPad's <c>ChatLinks.shown</c>: the host first (<see cref="Host"/>), the path
+    /// percent-decoded without its last slash, the query as "?…", no direction mark, control, format or line-breaking
+    /// character, and at most <see cref="Cap"/> characters, cut with "…". What opens is the address itself, never these words.
+    /// </summary>
+    public static string Readable(Uri address)
+    {
+        var path = Decoded(address.AbsolutePath) ?? address.AbsolutePath;
+        if (path.EndsWith('/')) path = path[..^1];
+        var shown = (Host(address) ?? address.AbsoluteUri) + path + (address.Query.Length > 0 ? "?\u2026" : "");
+        shown = string.Concat(Locale.WithoutDirection(shown).EnumerateRunes()
+            .Where(r => Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Control or UnicodeCategory.Format
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator))
+            .Select(r => r.ToString()));
+        var runes = shown.EnumerateRunes().ToList();
+        return runes.Count > Cap ? string.Concat(runes.Take(Cap - 1).Select(r => r.ToString())) + "\u2026" : shown;
+    }
+
     /// <summary>
     /// The host as the question shows it, as the iPad's <c>ChatLinks.host</c>: lowercased, a label that mixes scripts in
     /// punycode, no "www.". None for an address with no host.

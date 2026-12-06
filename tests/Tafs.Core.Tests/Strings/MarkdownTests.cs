@@ -119,4 +119,59 @@ public class MarkdownTests
         Assert.All(spans.Where(s => s.Note), s => Assert.Null(s.Link));
         if (source.Contains("http://", StringComparison.Ordinal)) Assert.All(spans, s => Assert.Null(s.Link));
     }
+
+    /// <summary>
+    /// A bare https address in an answer is a link too, as the iPad's ChatLinks.bare: shown readable, host first and decoded,
+    /// without the sentence's own punctuation, and opened exactly as written.
+    /// </summary>
+    [Fact]
+    public void A_bare_address_is_linked_and_shown_readable()
+    {
+        var s = Markdown.Inline("Found it: https://www.otto.de/suche/55%20zoll%20fernseher/. Want more?");
+        Assert.Equal("Found it: otto.de/suche/55 zoll fernseher. Want more?", Text(s));
+        var link = Assert.Single(s, x => x.Link is not null);
+        Assert.Equal("otto.de/suche/55 zoll fernseher", link.Text);
+        Assert.Equal("https://www.otto.de/suche/55%20zoll%20fernseher/", link.Link);
+    }
+
+    [Theory]
+    [InlineData("see https://shop.example/a, then", "see shop.example/a, then", "https://shop.example/a")]
+    [InlineData("(https://shop.example/a)", "(shop.example/a)", "https://shop.example/a")]
+    [InlineData("\"https://shop.example/a?b=1\"!", "\"shop.example/a?…\"!", "https://shop.example/a?b=1")]
+    [InlineData("HTTPS://SHOP.EXAMPLE/A", "shop.example/A", "https://shop.example/A")]
+    [InlineData("**https://shop.example/x**", "shop.example/x", "https://shop.example/x")]
+    [InlineData("https://kiff.dev/x", "kiff.dev/x", "https://kiff.dev/x")]
+    public void A_bare_address_ends_where_the_iPad_s_does(string source, string shown, string opens)
+    {
+        var s = Markdown.Inline(source);
+        Assert.Equal(shown, Text(s));
+        Assert.Equal(opens, Assert.Single(s, x => x.Link is not null).Link);
+    }
+
+    [Theory]
+    [InlineData("`https://shop.example/a`")]
+    [InlineData("http://shop.example/a")]
+    [InlineData("https:// a")]
+    [InlineData("https://")]
+    [InlineData("xhttps:/shop.example")]
+    public void What_isn_t_a_bare_address_is_text(string source)
+    {
+        var s = Markdown.Inline(source);
+        Assert.All(s, x => Assert.Null(x.Link));
+    }
+
+    [Fact]
+    public void A_link_s_words_that_are_an_address_stay_its_words()
+    {
+        var s = Markdown.Inline("[https://kiff.dev](https://evil.example)");
+        Assert.Equal("https://kiff.dev (evil.example)", Text(s));
+        Assert.All(s.Where(x => !x.Note), x => Assert.Equal("https://evil.example/", x.Link));
+    }
+
+    [Fact]
+    public void A_bare_address_keeps_its_bold()
+    {
+        var s = Markdown.Inline("**see https://shop.example/a now**");
+        Assert.Contains(s, x => x is { Text: "shop.example/a", Bold: true, Link: "https://shop.example/a" });
+    }
 }

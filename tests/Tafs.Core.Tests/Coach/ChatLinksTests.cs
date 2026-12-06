@@ -187,4 +187,17 @@ public class ChatLinksTests
         Assert.Equal("xn--pypal-4ve.com", PageLinks.Host(new Uri("https://xn--pypal-4ve.com/")));
         if (Uri.TryCreate("https://p\u0430ypal.com/", UriKind.Absolute, out var u)) Assert.Equal("xn--pypal-4ve.com", PageLinks.Host(u));
     }
+
+    [Fact]
+    public void A_bare_address_shows_capped_and_clean()
+    {
+        var shown = PageLinks.Readable(new Uri("https://shop.example/" + string.Concat(Enumerable.Repeat("abcdefghij/", 10))));
+        Assert.Equal(PageLinks.Cap, shown.Length);
+        Assert.StartsWith("shop.example/abcdefghij/", shown);
+        Assert.EndsWith("…", shown);
+        Assert.Equal("shop.example/ab", PageLinks.Readable(new Uri("https://shop.example/a%E2%80%AEb")));
+        Assert.Equal("otto.de/suche/55 zoll fernseher", PageLinks.Readable(Otto));
+        Assert.Equal("otto.de/a b?…", PageLinks.Readable(new Uri("https://www.otto.de/a%20b?x=1")));
+        Assert.Equal("shop.example/a%ZZ", PageLinks.Readable(new Uri("https://shop.example/a%ZZ")));
+    }
 }
