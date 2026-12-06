@@ -88,7 +88,8 @@ public sealed partial class TafPage
     /// </summary>
     async Task ActOnCaseAsync(CaseView c, CaseAction action, byte[] body)
     {
-        if (caseBusy || opening is not { CloudId: { } id } mine) return;
+        // Edit and Connect an app are the app's own: tafs cloud answers 400 to either, so neither is ever posted.
+        if (caseBusy || DoorCases.AppOnly.Contains(action.Id) || opening is not { CloudId: { } id } mine) return;
         var path = DoorCases.ActionPath(id, c.Id);
         Func<Task<CloudRead?>> send;
         if (action.Signs)
@@ -309,7 +310,6 @@ public sealed partial class TafPage
                     opening?.OpenConnectApps?.Invoke();
                     break;
                 default:
-                    if (DoorCases.AppOnly.Contains(action.Id)) break;
                     _ = ActOnCaseAsync(c, action, DoorCases.Body(action.Id));
                     break;
             }

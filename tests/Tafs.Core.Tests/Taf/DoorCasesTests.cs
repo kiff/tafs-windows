@@ -27,7 +27,7 @@ public class DoorCasesTests
         Assert.Equal(new CaseReason("taf", "Note from Refunds", "Ben was charged twice for order 4471."), DoorCases.ReasonShown(c.Proposal));
         Assert.True(DoorCases.DrawnAsServed(c.Proposal!.Draft!));
         Assert.Equal(["send", "edit", "reply_myself", "close"], c.Actions.Select(a => a.Id));
-        Assert.True(c.Actions.Where(a => a.Id is "send" or "reply_myself").All(a => a.Signed && a.Prompt == "Send this reply to Ben"));
+        Assert.True(c.Actions.Where(a => a.Id is "send" or "reply_myself").All(a => a.Signed && a.Prompt == "Send this reply to Ben (ben@partner.example)"));
     }
 
     [Fact]
@@ -91,6 +91,29 @@ public class DoorCasesTests
         Assert.Equal(["connect_app", "close"], Ids(DoorCases.Drawn(cantDo, canSign: false, opensConnectApps: true)));
         Assert.True(DoorCases.AppOnly.SetEquals(["edit", "connect_app"]));
         Assert.DoesNotContain("connect_app", DoorCases.SignedActions);
+    }
+
+    [Fact]
+    public void A_doors_cases_list_and_cases_read_as_served_with_connect_an_app()
+    {
+        var served = ContractFile.Answer(SharedFiles.Contract("door-cases.json"));
+        // The list's rows aren't cases (proposal a kind, messages a count): each still reads as a row.
+        var rows = DoorCases.ReadList(served.GetProperty("list"))!;
+        Assert.Equal([("Cara", "waiting_on_you", true), ("Ben", "closed", false)], rows.Select(r => (r.Who, r.Status, r.WaitsOnYou)));
+        var cases = served.GetProperty("cases").EnumerateArray().Select(c => DoorCases.ReadCase(c)!).ToList();
+        // Ben's, archived: the owner's reply has no message id and still reads, outgoing, after Ben's.
+        var ben = cases.Single(c => c.Who == "Ben");
+        Assert.Equal([true, false], ben.Messages.Select(m => m.Incoming));
+        Assert.Equal("Refunded the duplicate $180 on order 4471.", ben.Messages[1].Text);
+        Assert.Equal(["undo"], Ids(DoorCases.Drawn(ben.Actions, canSign: true, opensConnectApps: true)));
+        // Cara's, the taf couldn't answer with no app: Connect an app first, beside the draft it signs.
+        var cara = cases.Single(c => c.Who == "Cara");
+        Assert.True(DoorCases.DrawnAsServed(cara.Proposal!.Draft!));
+        Assert.Equal(["connect_app", "send", "edit", "reply_myself", "close"], Ids(DoorCases.Drawn(cara.Actions, canSign: true, opensConnectApps: true)));
+        var cant = DoorCases.Drawn(cara.Actions, canSign: false, opensConnectApps: true);
+        Assert.Equal(["connect_app", "close"], Ids(cant));
+        Assert.True(cant.SignsElsewhere);
+        Assert.Equal(["send", "edit", "reply_myself", "close"], Ids(DoorCases.Drawn(cara.Actions, canSign: true)));
     }
 
     [Fact]
