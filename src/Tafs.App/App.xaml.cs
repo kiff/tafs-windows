@@ -66,6 +66,15 @@ public partial class App : Application
     internal static FlowDirection Direction { get; private set; } = FlowDirection.LeftToRight;
 
     /// <summary>
+    /// How a line of the app's is laid out: in <see cref="Direction"/> when it takes the layout's direction
+    /// (<see cref="Locale.TakesLayoutDirection"/>, a right-to-left layout and a right-to-left letter in the line), otherwise in
+    /// its own (<c>DetectFromContent</c>). So under Arabic a taf's English name, "Who's in?", keeps its "?" at its end, as on
+    /// Linux and in tafs cloud's Apple alerts, and an Arabic line that starts with "taf" still reads right to left.
+    /// </summary>
+    internal static TextReadingOrder ReadingOrder(string? text) =>
+        Locale.TakesLayoutDirection(text ?? "", Direction == FlowDirection.RightToLeft) ? TextReadingOrder.UseFlowDirection : TextReadingOrder.DetectFromContent;
+
+    /// <summary>
     /// Right to left for Arabic and Hebrew. The window's root takes <see cref="Direction"/> (MainWindow); dialogs, flyouts and
     /// tooltips open in a popup layer that doesn't inherit it, so each takes it from an implicit style based on WinUI's own.
     /// </summary>

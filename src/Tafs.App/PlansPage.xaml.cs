@@ -226,7 +226,7 @@ public sealed partial class PlansPage : Page
 
     static TextBlock Line(string text, double size, bool bold = false, bool soft = false) => new()
     {
-        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(soft ? "TafsSoftText" : "TafsInkText"),
+        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(soft ? "TafsSoftText" : "TafsInkText"),
         FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
     };
 }

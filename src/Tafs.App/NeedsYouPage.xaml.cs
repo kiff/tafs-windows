@@ -65,7 +65,7 @@ public sealed class HeldCallView : INotifyPropertyChanged
     {
         static TextBlock Line(string text, double size, string brush, bool semibold = false) => new()
         {
-            Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush),
+            Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush),
             FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
         };
         var block = new StackPanel { Spacing = 8 };
@@ -116,7 +116,7 @@ public sealed class HeldCallView : INotifyPropertyChanged
     {
         static TextBlock Line(string text, double size, string brush, bool semibold = false) => new()
         {
-            Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush), IsTextSelectionEnabled = true,
+            Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush), IsTextSelectionEnabled = true,
             FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
         };
         static TextBlock Sent(string text, double size, string brush)
@@ -568,7 +568,7 @@ public sealed partial class NeedsYouPage : Page
 
     static TextBlock Words(string text, double size, string brush, bool semibold = false) => new()
     {
-        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush),
+        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed(brush),
         FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
     };
 
@@ -640,7 +640,7 @@ public sealed partial class NeedsYouPage : Page
             AutomationProperties.SetAccessibilityView(avatar, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             row.Children.Add(avatar);
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            words.Children.Add(new TextBlock { Text = taf.Name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsInk") });
+            words.Children.Add(new TextBlock { Text = taf.Name, TextReadingOrder = App.ReadingOrder(taf.Name), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsInk") });
             words.Children.Add(new TextBlock { Text = line, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsSoft") });
             Grid.SetColumn(words, 1);
             row.Children.Add(words);
@@ -743,7 +743,7 @@ public sealed partial class NeedsYouPage : Page
 
     static TextBlock Line(string text, double size, string style, bool semibold = false) => new()
     {
-        Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources[style],
+        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources[style],
         FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
     };
     /// <summary>Brings a hold's card into view, once it's laid out: the one a notification named.</summary>

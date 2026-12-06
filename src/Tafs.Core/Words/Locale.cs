@@ -57,6 +57,31 @@ public static class Locale
     }
 
     /// <summary>
+    /// Whether a line is laid out in the layout's direction rather than its own: only in a right-to-left layout, and only a
+    /// line with a right-to-left letter in it, as the Linux app's <c>in_layout</c> and tafs cloud's Apple alerts decide. So an
+    /// Arabic line that starts with "taf" or "Coach" reads right to left, and a line with no right-to-left letter (a taf's
+    /// English name, "Who's in?") reads as written, its "?" at its end.
+    /// </summary>
+    public static bool TakesLayoutDirection(string text, bool rightToLeftLayout) => rightToLeftLayout && HasRightToLeftLetter(text);
+
+    /// <summary>
+    /// Whether the text has a letter that reads right to left (bidi class R or AL): a letter in the Hebrew, Arabic, Syriac,
+    /// Thaana, N'Ko and later blocks of U+0590–U+08FF, the presentation forms (U+FB1D–U+FDFF, U+FE70–U+FEFF), or the
+    /// right-to-left planes' blocks (U+10800–U+10FFF, U+1E800–U+1EFFF). Digits, marks and punctuation don't count.
+    /// </summary>
+    public static bool HasRightToLeftLetter(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var c = rune.Value;
+            var inBlock = c is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFF)
+                or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF);
+            if (inBlock && System.Text.Rune.IsLetter(rune)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// A value set apart inside a line (U+2068 … U+2069), so a name or number in another direction keeps its own: the iPad's
     /// <c>Words.isolated</c>. Direction marks inside the value are taken out first (<see cref="WithoutDirection"/>), so a
     /// value can't close the isolate early or turn the rest of the line.

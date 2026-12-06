@@ -79,6 +79,41 @@ public class LocaleTests
     public void Every_shipped_language_keeps_its_direction(string language) =>
         Assert.Equal(language is "ar" or "he" or "ur", Locale.RightToLeft(language));
 
+    /// <summary>
+    /// A right-to-left letter is one of bidi class R or AL. Digits (Arabic-Indic too), marks, punctuation and direction marks
+    /// aren't letters, so a line of them alone doesn't take the layout's direction. Written with escapes: no literal
+    /// right-to-left text in source.
+    /// </summary>
+    [Theory]
+    [InlineData("taf \u0648\u0627\u062d\u062f \u064a\u0639\u0645\u0644.", true)] // Arabic, after a Latin "taf"
+    [InlineData("\u05e4\u05e8\u05d8\u05d9\u05dd", true)] // Hebrew
+    [InlineData("\u062a\u0641\u0635\u06cc\u0644", true)] // Urdu
+    [InlineData("\u0710\u0712", true)] // Syriac
+    [InlineData("\ufb1d\ufe8d", true)] // presentation forms
+    [InlineData("\U00010800", true)] // Cypriot, outside the BMP
+    [InlineData("Who's in?", false)]
+    [InlineData("1 taf", false)]
+    [InlineData("\u0661\u0662\u0663 \u06f4", false)] // Arabic-Indic and extended digits
+    [InlineData("\u064b\u0670", false)] // Arabic marks
+    [InlineData("\u060c\u061f\u05be", false)] // Arabic comma and question mark, Hebrew maqaf
+    [InlineData("\u200f\u2067\u2069", false)] // direction marks and isolates
+    [InlineData("", false)]
+    public void A_right_to_left_letter_is_bidi_s_R_or_AL(string text, bool has) =>
+        Assert.Equal(has, Locale.HasRightToLeftLetter(text));
+
+    /// <summary>
+    /// Only a line with a right-to-left letter takes a right-to-left layout's direction; any other line reads as written, so a
+    /// taf's English name keeps its "?" at its end. In a left-to-right layout every line reads as written.
+    /// </summary>
+    [Theory]
+    [InlineData("taf \u0648\u0627\u062d\u062f", true, true)]
+    [InlineData("Who's in?", true, false)]
+    [InlineData("12:30", true, false)]
+    [InlineData("taf \u0648\u0627\u062d\u062f", false, false)]
+    [InlineData("Who's in?", false, false)]
+    public void A_line_takes_the_layout_s_direction_only_with_a_right_to_left_letter(string text, bool rightToLeftLayout, bool takes) =>
+        Assert.Equal(takes, Locale.TakesLayoutDirection(text, rightToLeftLayout));
+
     /// <summary>Arabic's and Urdu's letters join, so their monospaced text is drawn in the plain face; Hebrew's don't.</summary>
     [Theory]
     [InlineData("ar", true)]
