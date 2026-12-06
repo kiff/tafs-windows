@@ -114,7 +114,8 @@ public sealed partial class DevicesPage : Page
             var row = new Grid { MinHeight = 60, ColumnSpacing = 12 };
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var name = new TextBlock { Text = Devices.Name(w, device), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
+            var shown = Devices.Name(w, device);
+            var name = new TextBlock { Text = shown, TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
             var used = new TextBlock { Text = Devices.LastUsed(w, device.LastUsed, now), FontSize = 13, Style = Look("TafsDimText") };
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name, used } };
             row.Children.Add(words);
@@ -159,7 +160,8 @@ public sealed partial class DevicesPage : Page
             var row = new Grid { MinHeight = 52, ColumnSpacing = 12 };
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var name = new TextBlock { Text = Passkeys.Name(w, passkey), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
+            var shown = Passkeys.Name(w, passkey);
+            var name = new TextBlock { Text = shown, TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name } };
             if (!passkey.Removable) words.Children.Add(new TextBlock { Text = w.Get("settings.devices.passkey_with_computer"), FontSize = 13, Style = Look("TafsDimText") });
             row.Children.Add(words);

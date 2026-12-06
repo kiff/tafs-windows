@@ -267,7 +267,8 @@ public sealed partial class CalendarPage : Page
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
         line.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = RecordLineView.Colour(slot.Color), VerticalAlignment = VerticalAlignment.Center });
-        line.Children.Add(new TextBlock { Text = compact ? slot.Name : $"{slot.First} · {slot.Name}", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        var said = compact ? slot.Name : $"{slot.First} · {slot.Name}";
+        line.Children.Add(new TextBlock { Text = said, TextReadingOrder = App.ReadingOrder(said), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["TafsInkText"] });
         if (slot.Count > 1) line.Children.Add(new TextBlock { Text = "×" + slot.Count.ToString(CultureInfo.InvariantCulture), FontSize = 11,
             Style = (Style)Application.Current.Resources["TafsSoftText"] });
@@ -322,7 +323,7 @@ public sealed partial class CalendarPage : Page
         Grid.SetColumn(dot, 1);
         row.Children.Add(dot);
         var words = new StackPanel { Spacing = 2 };
-        words.Children.Add(new TextBlock { Text = e.Name, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
+        words.Children.Add(new TextBlock { Text = e.Name, TextReadingOrder = App.ReadingOrder(e.Name), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis,
             Style = (Style)Application.Current.Resources["TafsInkText"] });
         if (e.Words.Length > 0) words.Children.Add(new TextBlock { Text = e.Words, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
             Style = (Style)Application.Current.Resources["TafsDimText"] });

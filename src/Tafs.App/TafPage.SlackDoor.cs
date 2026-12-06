@@ -74,7 +74,8 @@ public sealed partial class TafPage
                     // A private channel with its lock, a public one with its #.
                     var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
                     line.Children.Add(new FontIcon { Glyph = c.Private ? "" : "", FontSize = 14 });
-                    line.Children.Add(new TextBlock { Text = c.Name.Length == 0 ? c.Id : "#" + c.Name });
+                    var channelName = c.Name.Length == 0 ? c.Id : "#" + c.Name;
+                    line.Children.Add(new TextBlock { Text = channelName, TextReadingOrder = App.ReadingOrder(channelName) });
                     var row = new Button
                     {
                         Content = line, Style = Look("TafsQuietButton"), HorizontalAlignment = HorizontalAlignment.Stretch,

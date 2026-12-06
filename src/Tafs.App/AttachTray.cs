@@ -227,7 +227,7 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
             row.Children.Add(new FontIcon { Glyph = FilePrep.IsImage(f.Name) ? "" : "", FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
                 Foreground = ChatViews.ThemeBrush(theme, "TafsSoft") });
             var words = new StackPanel { Spacing = 1, MaxWidth = 220 };
-            words.Children.Add(new TextBlock { Text = f.Name, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis,
+            words.Children.Add(new TextBlock { Text = f.Name, TextReadingOrder = App.ReadingOrder(f.Name), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Medium, TextTrimming = TextTrimming.CharacterEllipsis,
                 Foreground = ChatViews.ThemeBrush(theme, "TafsInk") });
             words.Children.Add(new TextBlock
             {

@@ -63,7 +63,10 @@ public sealed partial class BuyingPage : Page
     static TextBox Field(string key)
     {
         var w = App.Words;
-        var box = new TextBox { Header = w.Get(key), HorizontalAlignment = HorizontalAlignment.Stretch };
+        // What a person types reads in its own direction, as a held draft's box does: an English name or address keeps its
+        // full stop where it was typed under Arabic.
+        var box = new TextBox { Header = w.Get(key), HorizontalAlignment = HorizontalAlignment.Stretch,
+            TextReadingOrder = TextReadingOrder.DetectFromContent };
         AutomationProperties.SetName(box, w.Get(key));
         return box;
     }
