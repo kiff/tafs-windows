@@ -27,6 +27,16 @@ Run `dotnet run --project tools/Tafs.Ci -- sync` first: they land in `shared/`, 
 - **Right to left** (`Locale.RightToLeft`): the window mirrors (`FlowDirection`), dialogs and flyouts too, every chevron and back arrow points the reading way (a FontIcon with `MirroredWhenRightToLeft`, held by `MirroredChevronsTests`), and
   each value in a line is set apart (U+2068…U+2069), as the iPad's `Words.isolated`. Spaced capitals drop the
   monospaced face and spacing in Japanese, Korean, Chinese and Arabic.
+  - **Which languages** are right to left comes from CLDR, not a list: `Locale.RightToLeft` reads the culture's
+    `TextInfo.IsRightToLeft`, as the iPad reads `Locale.Language.characterDirection`. A language added later, or one in
+    another script (`uz-Arab`), needs nothing changed; a tag that isn't one reads left to right. Every shipped language
+    keeps its direction (`LocaleTests.Every_shipped_language_keeps_its_direction`).
+  - **A line's paragraph** takes the layout's direction: a TextBlock's reading order follows its `FlowDirection`, so the
+    app's own "taf …" lines and tafs cloud's "1 taf …" read right to left whatever their first letter.
+  - **What a person wrote or will send** reads in its own direction (`TextReadingOrder.DetectFromContent`), so it shows
+    as it will go: a knock's body, a case's sender, subject, messages and attachment names, a held draft and its edit
+    box (`TafPage.Written`), and the held mail above Approve once (each field's value, the body, a file's label). The field
+    names and flags stay in the layout's (`WrittenTextTests`).
 - **Legal pages** open in kiff.dev's language under KIFF's code (`SignInScreen.LegalCode`: zh-Hant is `zh`,
   sr-Latn `sr`, pt-BR its own `pt-br`), else in English, and the row says so.
 - The possessive rule exists in English and German only. Other languages keep the name and word the

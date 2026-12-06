@@ -43,9 +43,41 @@ public class LocaleTests
     [InlineData("ar", true)]
     [InlineData("he", true)]
     [InlineData("ur", true)]
+    [InlineData("ar-EG", true)]
+    [InlineData("he_IL", true)]
     [InlineData("fr", false)]
     [InlineData("ja", false)]
+    [InlineData("zh-Hant", false)]
+    [InlineData("sr-Latn", false)]
     public void Arabic_Hebrew_and_Urdu_read_right_to_left(string language, bool rtl) => Assert.Equal(rtl, Locale.RightToLeft(language));
+
+    /// <summary>
+    /// The direction is CLDR's, not a list: languages tafs doesn't ship yet read right to left, a script wins over the language's
+    /// usual one, and a tag that isn't one reads left to right.
+    /// </summary>
+    [Theory]
+    [InlineData("fa", true)]
+    [InlineData("ps", true)]
+    [InlineData("sd", true)]
+    [InlineData("ckb", true)]
+    [InlineData("yi", true)]
+    [InlineData("ug", true)]
+    [InlineData("uz-Arab", true)]
+    [InlineData("pa-Arab", true)]
+    [InlineData("uz", false)]
+    [InlineData("pa", false)]
+    [InlineData("az-Latn", false)]
+    [InlineData("", false)]
+    [InlineData("not a tag", false)]
+    public void The_direction_is_CLDR_s(string language, bool rtl) => Assert.Equal(rtl, Locale.RightToLeft(language));
+
+    public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
+
+    /// <summary>Every shipped language keeps its direction: Arabic, Hebrew and Urdu right to left, every other left to right.</summary>
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void Every_shipped_language_keeps_its_direction(string language) =>
+        Assert.Equal(language is "ar" or "he" or "ur", Locale.RightToLeft(language));
 
     /// <summary>Arabic's and Urdu's letters join, so their monospaced text is drawn in the plain face; Hebrew's don't.</summary>
     [Theory]
