@@ -399,9 +399,9 @@ send; it never sends. Not while improving a taf, which has its own lines. Read w
   or percent-decoded, an escape that doesn't decode, a user or password in it, or a host that hides a default-ignorable code
   point), in any answer: "This link won't open" and "tafs opens only secure web pages from a chat. This link goes to:
   {address}" (`chat.link_blocked_body`), with Cancel alone. A percent-encoded plain space in a path or query is clean.
-- **A link to tafs itself** (the `tafs` scheme, or a host that is kiff.dev, tafs cloud's or planque's, or under one, compared
-  as a browser resolves it: escapes decoded, fullwidth letters folded, ignorable code points dropped, other full stops read
-  as dots): the same title, with "A link in a chat never opens tafs itself. This link goes to: {address}"
+- **A link to tafs itself** (the `tafs` scheme, or a host that is kiff.dev, tafs cloud's, its stream's or planque's, or under
+  one, compared as a browser resolves it, as written and as parsed: escapes decoded, fullwidth letters folded, ignorable
+  code points dropped, other full stops read as dots): the same title, with "A link in a chat never opens tafs itself. This link goes to: {address}"
   (`chat.link_blocked_self_body`).
 - **A clean https link in a taf's answer** always asks, "Open this link?" then Open or Cancel: from a page the taf read, "It
   came from a page this taf read" (`chat.link_confirm_body_taf`); else "This link opens in your browser"

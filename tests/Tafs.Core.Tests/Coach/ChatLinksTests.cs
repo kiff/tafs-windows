@@ -83,6 +83,9 @@ public class ChatLinksTests
     [InlineData("https://planque.kiff.dev/signed-in")]
     [InlineData("https://KIFF.DEV./x")]
     [InlineData("https://cloud.tafs.kiff.dev/tafs")]
+    [InlineData("https://ghjfunc5ppretjo22bl5izlnya0zrocm.lambda-url.eu-west-1.on.aws")]
+    [InlineData("https://ghjfunc5ppretjo22bl5izlnya0zrocm.lambda-url.eu-west-1.on.aws/v1/stream?x=1")]
+    [InlineData("https://GHJFUNC5PPRETJO22BL5IZLNYA0ZROCM.lambda-url.eu-west-1.on.aws./x")]
     [InlineData("https://planque.kiff.dev../x")]
     [InlineData("https://%6B%69%66%66.dev/")]
     [InlineData("https://planque%2Ekiff%2Edev/approve")]
@@ -97,6 +100,32 @@ public class ChatLinksTests
         if (!Uri.TryCreate(address, UriKind.Absolute, out var u)) return;
         Assert.Equal(LinkRefusal.Own, PageLinks.Refusal(u));
         Assert.Equal(LinkStep.Blocked, PageLinks.Step(u, LinkFrom.Answer));
+    }
+
+    [Fact]
+    public void Tafs_cloud_s_stream_host_is_one_of_tafs_own()
+    {
+        Assert.Contains(Tafs.Core.Kiff.KeptSessions.TafsCloudStream.Host, PageLinks.OwnDomains);
+        Assert.Null(PageLinks.Refusal(new Uri("https://other.lambda-url.eu-west-1.on.aws/")));
+    }
+
+    [Fact]
+    public void An_address_whose_host_isn_t_written_after_a_double_slash_never_opens()
+    {
+        // .NET reads a backslash as a slash, so the host it parses is kiff.dev while the text has no "://".
+        var own = new Uri("https:\\\\kiff.dev/x");
+        Assert.Equal("kiff.dev", own.Host);
+        Assert.Equal(LinkRefusal.Own, PageLinks.Refusal(own));
+        var shop = new Uri("https:\\\\shop.example/x");
+        Assert.Equal(LinkRefusal.NotSecure, PageLinks.Refusal(shop));
+    }
+
+    [Fact]
+    public void A_character_outside_the_bmp_stays_whole_in_the_site_shown()
+    {
+        var u = new Uri("https://\U0001F600.example/");
+        Assert.DoesNotContain('\uFFFD', PageLinks.Host(u) ?? "");
+        Assert.DoesNotContain('\uFFFD', PageLinks.Message(En, u, LinkFrom.TafAnswer));
     }
 
     [Fact]

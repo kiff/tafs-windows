@@ -6,7 +6,8 @@ namespace Tafs.Core.Coach;
 
 /// <summary>
 /// Where a chat link is: in Coach's answer, from a page turn, or still being written; or in a taf's answer, from a page turn or
-/// not. A taf's links may come from any page it read, so every one asks.
+/// not. A taf's links may come from any page it read, so every one asks. <see cref="StillWriting"/> is for Coach's answer
+/// drawn as it streams, as the iPad's: Windows reads Coach's answer again once it's written, so nothing passes it yet.
 /// </summary>
 public enum LinkFrom { Answer, PageTurn, StillWriting, TafAnswer, TafPageTurn }
 
@@ -34,12 +35,12 @@ public static class PageLinks
 {
     /// <summary>
     /// tafs' own scheme and its services' domains, subdomains included: KIFF's (the app's sign-in, approvals and API), tafs
-    /// cloud's and planque's. A link to one opens tafs itself, or acts on the owner's account in a browser (a sign-in or
+    /// cloud's (its stream's too) and planque's, as the iPad's <c>ChatLinks.ownDomains</c>. A link to one opens tafs itself, or acts on the owner's account in a browser (a sign-in or
     /// approval link), so a page can't hand one over.
     /// </summary>
     public static readonly IReadOnlySet<string> OwnSchemes = new HashSet<string>(["tafs"]);
     public static readonly IReadOnlyList<string> OwnDomains =
-        new[] { "kiff.dev", Kiff.KeptSessions.TafsCloud.Host, Kiff.PlanqueProof.Api.Host }.Select(h => h.ToLowerInvariant()).Distinct().ToList();
+        new[] { "kiff.dev", Kiff.KeptSessions.TafsCloud.Host, Kiff.KeptSessions.TafsCloudStream.Host, Kiff.PlanqueProof.Api.Host }.Select(h => h.ToLowerInvariant()).Distinct().ToList();
 
     /// <summary>Hosts under which anyone can publish their own site, so the site is the label before them.</summary>
     static readonly HashSet<string> SharedSuffixes =
@@ -73,13 +74,14 @@ public static class PageLinks
     /// anywhere decoded. A percent-encoded plain space in the path or query is fine: it's how a search address writes its
     /// words. An escape that doesn't decode (an invalid UTF-8 byte, a cut-off sequence) isn't clean: what can't be read never
     /// opens. Plain <c>http</c> goes unencrypted; another scheme (<c>tel:</c>, <c>javascript:</c>, an app's) opens something
-    /// other than a page.
+    /// other than a page. An address whose host can't be read as written (no <c>://</c>) isn't clean either: what's compared
+    /// must be what opens.
     /// </summary>
     public static bool Opens(Uri address)
     {
         if (!address.IsAbsoluteUri || address.Scheme != Uri.UriSchemeHttps || address.Host.Length == 0) return false;
         var written = address.OriginalString;
-        if (Decoded(RawHost(written) ?? "") is not { } host || Decoded(written) is not { } decoded) return false;
+        if (RawHost(written) is not { Length: > 0 } raw || Decoded(raw) is not { } host || Decoded(written) is not { } decoded) return false;
         return !Hides(written, spaces: true) && !Hides(host, spaces: true) && !Hides(decoded, spaces: false);
     }
 
@@ -115,13 +117,17 @@ public static class PageLinks
         }
     }
 
-    /// <summary>tafs' own scheme, or a host that's one of its domains or under one, compared as a browser resolves it (<see cref="Comparable"/>).</summary>
+    /// <summary>
+    /// tafs' own scheme, or a host that's one of its domains or under one, compared as a browser resolves it
+    /// (<see cref="Comparable"/>): the host as written, and the host as parsed, in Unicode and in punycode, so a caller that
+    /// hands over an address written another way still finds tafs' own.
+    /// </summary>
     public static bool IsOwn(Uri address)
     {
         if (address.IsAbsoluteUri && OwnSchemes.Contains(address.Scheme.ToLowerInvariant())) return true;
-        if (RawHost(address.OriginalString) is not { Length: > 0 } raw) return false;
-        var host = Comparable(raw);
-        return OwnDomains.Any(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal));
+        bool Own(string? raw) => raw is { Length: > 0 } && Comparable(raw) is var host
+            && OwnDomains.Any(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal));
+        return Own(RawHost(address.OriginalString)) || address.IsAbsoluteUri && (Own(address.Host) || Own(address.IdnHost));
     }
 
     /// <summary>
@@ -161,13 +167,22 @@ public static class PageLinks
         return colon >= 0 && host[(colon + 1)..].All(char.IsAsciiDigit) ? host[..colon] : host;
     }
 
-    /// <summary>One percent-decoding, as Foundation's <c>removingPercentEncoding</c>: none for an escape that isn't one or bytes that aren't UTF-8.</summary>
+    /// <summary>
+    /// One percent-decoding, as Foundation's <c>removingPercentEncoding</c>: none for an escape that isn't one or bytes that
+    /// aren't UTF-8. The text between escapes is encoded a run at a time, so a character outside the BMP stays whole.
+    /// </summary>
     static string? Decoded(string text)
     {
         var bytes = new List<byte>(text.Length);
         for (var i = 0; i < text.Length; i++)
         {
-            if (text[i] != '%') { bytes.AddRange(Encoding.UTF8.GetBytes(text[i].ToString())); continue; }
+            if (text[i] != '%')
+            {
+                var run = text.IndexOf('%', i) is var next and >= 0 ? next - i : text.Length - i;
+                bytes.AddRange(Encoding.UTF8.GetBytes(text.Substring(i, run)));
+                i += run - 1;
+                continue;
+            }
             if (i + 2 >= text.Length || !byte.TryParse(text.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var b)) return null;
             bytes.Add(b);
             i += 2;
