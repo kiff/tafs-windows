@@ -34,7 +34,7 @@ public enum StepAnswered
 {
     /// <summary>KIFF took it: the step leaves the list and Home is read again.</summary>
     Answered,
-    /// <summary>Answered meanwhile or ended: the step leaves the list, saying so.</summary>
+    /// <summary>Answered meanwhile or ended: the step leaves the list, saying so, and Home is read again.</summary>
     Ended,
     /// <summary>Not answered, with why: the step stays.</summary>
     NotAnswered,

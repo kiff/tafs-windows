@@ -1091,8 +1091,9 @@ public sealed partial class MainWindow : Window
         ShowSteps();
         // On a taf's page, its work read again, as the iPad's onTaf: the request's line comes back as tafs cloud now says it.
         if (outcome is StepAnswered.Answered or StepAnswered.Ended && Pages.Content is TafPage tafPage) tafPage.StepAnswered();
-        // The lists read again, as the iPad's refresh once KIFF took the answer.
-        if (outcome == StepAnswered.Answered && cloudRead is { } read) await ReadHomeAsync(read);
+        // The lists read again, as the iPad's refresh once KIFF took the answer, and for a step that ended meanwhile too:
+        // it leaves the list, so Home's count follows it at once.
+        if (outcome is StepAnswered.Answered or StepAnswered.Ended && cloudRead is { } read) await ReadHomeAsync(read);
     }
 
     /// <summary>
