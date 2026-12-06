@@ -58,10 +58,11 @@ sealed class SessionStore : ISessionStore
     }
 
     /// <summary>
-    /// Signs this PC out: the session ends at KIFF (bearer only), and the kept session and its TPM key go. Offline, the
-    /// session ends with its 90 days or from Devices on the phone; this PC forgets it either way.
+    /// Signs this PC out: the session ends at KIFF (bearer only), and the kept session goes. Its TPM key goes as
+    /// <see cref="KeptSessions.KeyGoes"/> says: this PC's device key stays unless the account was deleted. Offline, the session ends with
+    /// its 90 days or from Devices on the phone; this PC forgets it either way.
     /// </summary>
-    public async Task SignOutAsync()
+    public async Task SignOutAsync(SessionEnd why)
     {
         if (Kept() is not { } kept) return;
         try
@@ -72,8 +73,8 @@ sealed class SessionStore : ISessionStore
         }
         finally
         {
-            // The key goes whatever the store did, so a refused Delete() never leaves sign-out half done.
-            try { TpmKey.Delete(kept.KeyName); } catch (CryptographicException) { }
+            // A key that goes, goes whatever the store did, so a refused Delete() never leaves sign-out half done.
+            if (KeptSessions.KeyGoes(kept, why)) try { TpmKey.Delete(kept.KeyName); } catch (CryptographicException) { }
         }
     }
 

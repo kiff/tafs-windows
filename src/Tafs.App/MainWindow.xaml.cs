@@ -1319,7 +1319,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     async Task SessionRefusedAsync()
     {
-        try { await App.Sessions.SignOutAsync(); }
+        try { await App.Sessions.SignOutAsync(SessionEnd.Refused); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         ViewOnly.IsOpen = false;
         requestedHold = null;

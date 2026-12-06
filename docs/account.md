@@ -78,8 +78,10 @@ The sections, in the iPad's order:
 - **Account actions:**
   - over the sample: Sign in with KIFF, and Clear the sample in red, which starts the app again without it;
   - signed in: **Sign out**, in red, asked first ("Sign out of KIFF?", with what it does to this Windows PC). Signing out
-    ends the session at KIFF (`POST /v1/auth/device/logout`), forgets the kept session, and removes its key from the TPM,
-    whatever the store did (in a `finally`). Then everything read as that session goes, as the iPad's `forgetSession`
+    ends the session at KIFF (`POST /v1/auth/device/logout`) and forgets the kept session. It ends the session, never the
+    device: this PC's device key stays in the TPM, as the phones and the Mac keep theirs, so signing in again here is the
+    same device to KIFF, never a new one. A pairing's own key goes, whatever the store did (in a `finally`), since KIFF never
+    takes a key that's already a device's again (`KeptSessions.KeyGoes`). Then everything read as that session goes, as the iPad's `forgetSession`
     (`MainWindow.ForgetSession`, the same reset a new sign-in runs first): Home's list on the Overview and under Your
     tafs, the pages' reads and Setup's proof, this device's id, the Record's lines and its KIFF read, and Coach's
     thread, answers, sending, and the grants and drafts its approvals read. A read the

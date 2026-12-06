@@ -52,9 +52,31 @@ public interface ISessionStore
     void Delete();
 }
 
+/// <summary>Why this PC forgets its session.</summary>
+public enum SessionEnd
+{
+    /// <summary>The person chose Sign out.</summary>
+    SignedOut,
+    /// <summary>KIFF no longer accepts the session (a 401: revoked, expired, or its device removed).</summary>
+    Refused,
+    /// <summary>The account was deleted.</summary>
+    AccountDeleted,
+}
+
 /// <summary>Keeping, reading and replacing the session.</summary>
 public static class KeptSessions
 {
+    /// <summary>
+    /// Whether the session's TPM key goes with it. This PC's device key (<see cref="TpmKey.DeviceKeyName"/>) stays when
+    /// the person signs out and when KIFF refuses the session, as the phones and the Mac keep theirs: KIFF finds a signing-in
+    /// key among the person's live devices only, so after an expired session it's the same device again, and after the
+    /// device was removed it's a new one. Sign-out ends the session, never the device. A pairing's own key goes, since KIFF
+    /// refuses to pair a key a live device holds (the contract's §5.9) and sign-out leaves the device live: the next pairing
+    /// makes a new key anyway. Deleting the account clears every key.
+    /// </summary>
+    public static bool KeyGoes(KeptSession kept, SessionEnd why) =>
+        why == SessionEnd.AccountDeleted || kept.KeyName != TpmKey.DeviceKeyName;
+
     /// <summary>The path a session signs itself out with (bearer only, as the phones do).</summary>
     public const string LogoutPath = "/v1/auth/device/logout";
 

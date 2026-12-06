@@ -25,7 +25,9 @@ closing the window would sign the PC out while its device stayed at KIFF.
   the old session ends with its 90 days, or from Devices on the phone. The same key's session again isn't signed out.
 - **One KIFF no longer accepts:** a `401` on Home's read (revoked, expired, or a session left by an older build) means the
   kept session is dead. It goes as Sign out's does: KIFF is told, and the store and its TPM key are cleared, with a store
-  that refuses left as it is. Then the window signs in again. It never shows an error with Try again, which could never
+  that refuses left as it is. This PC's device key stays, as on Sign out: KIFF finds a signing-in key among the person's
+  live devices only, so after an expired session it's the same device again, and after the device was removed it's a
+  new one. A pairing's own key goes. Deleting the account clears every key (`KeptSessions.KeyGoes`, [Account](account.md)). Then the window signs in again. It never shows an error with Try again, which could never
   help it.
 - **Screenshots** never read or write it.
 
@@ -33,6 +35,7 @@ closing the window would sign the PC out while its device stayed at KIFF.
 - the modes;
 - a relaunch reading the session;
 - a replacement and what it signs out;
+- which key a sign-out keeps;
 - a store that refuses;
 - the exact host;
 - the expiry;
