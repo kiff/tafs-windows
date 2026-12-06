@@ -27,6 +27,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The held calls Needs you shows: KIFF's, read with each refresh of Home's list, or the iPad's samples.</summary>
     IReadOnlyList<HeldCall> held;
+    /// <summary>KIFF's held calls this app couldn't read, left out of Needs you and counted there (<c>needs_you.held_unread</c>).</summary>
+    int heldUnread;
     /// <summary>Whether KIFF's holds were read this session: until then, a held Record line is taken to still wait.</summary>
     bool heldRead;
     /// <summary>Holds answered on this PC this session: their Record lines aren't "no longer waiting" while KIFF catches up.</summary>
@@ -130,6 +132,10 @@ public sealed partial class MainWindow : Window
     HomeAnswer? home;
     /// <summary>How this window reads tafs cloud (as the session, or the contracts for a screenshot); none until Home is read.</summary>
     Func<string, Task<CloudRead>>? cloudRead;
+    /// <summary>Coach's agent in KIFF (<c>GET /v1/setup</c>'s <c>kiff_agent</c>), once a held install needed it; none until then.</summary>
+    string? coachAgent;
+    /// <summary>When Coach's agent was last read, so it's read again at most once in 15 minutes.</summary>
+    DateTimeOffset? coachAgentReadAt;
     /// <summary>The same read with planque's proof, and the proof for a taf's Setup: the session's, none for a screenshot.</summary>
     Func<string, string?, Task<CloudRead>>? cloudReadWithProof;
     Func<Task<string?>>? setupProof;
@@ -286,6 +292,8 @@ public sealed partial class MainWindow : Window
         CoachMode.DoorSigning = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } doorTaf ? DoorSigningFor(doorTaf) : null;
         // Coach's dial card offers Versions only to whoever installs there: manages the taf, on a PC that approves.
         CoachMode.CanInstall = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } knobTaf && InstallingFor(knobTaf) is not null;
+        // Coach's app-event card approves for a taf this person manages, on a PC that signs, as its Setup does.
+        CoachMode.EventApprover = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } eventTaf ? EventFor(eventTaf) : null;
         // The watch's days and times in the account's zone, as KIFF has it.
         CoachMode.AccountTimeZone = () => kiffAccount?.TimeZone;
         // A chat's days and times are the account's zone, as the phones'.
@@ -540,6 +548,14 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
+            // A door's mail threads on the Activity, from door-cases.json beside the Home file, as whoever manages the taf; taf-case
+            // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
+            if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)
+                OpenBeside(typeof(TafPage), OpenTaf(w, cased.Id, TafTab.Activity) with
+                {
+                    Manages = true, CaseOn = page == "taf-case" ? "c-9YSA1C_y5N-sTHfXp4-xw8" : null,
+                    DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
+                });
             // Connect apps from connect-apps.json beside the Home contract, as tafs cloud's list.
             // With planque-grants.json beside it, the account's connections too, ended with nothing confirmed.
             if (page is "connect-apps" or "connect-connections")
@@ -710,9 +726,23 @@ public sealed partial class MainWindow : Window
             (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
         }
         var answer = (await read(KiffHeld.Path)).Answer;
-        if (reading != sessions || answer is not { } json || KiffHeld.Read(json) is not { } holds) return;
+        // Each hold on its own: one this app can't read is left out and counted, never the list.
+        if (reading != sessions || answer is not { } json || KiffHeld.ReadEach(json) is not { } each) return;
+        var holds = each.Holds;
+        heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
-        var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
+        // Coach's agent in KIFF (GET /v1/setup's kiff_agent), as Android's: read when a version's install is held under an
+        // agent that's neither Coach's as known nor a listed taf's (Coach started again included), at most once in 15 minutes,
+        // so a hold that stays never reads it each minute. Only Coach's install is answered from its card or by a live version.
+        if (KiffHeld.NeedsCoachAgent(holds, coachAgent, tafs.ContainsKey) && cloudRead is { } cloud
+            && (coachAgentReadAt is not { } readAt || DateTimeOffset.UtcNow - readAt >= TimeSpan.FromMinutes(15)))
+        {
+            coachAgentReadAt = DateTimeOffset.UtcNow;
+            var setup = (await cloud(Tafs.Core.Coach.CoachStart.SetupPath)).Answer;
+            if (reading != sessions) return;
+            if (setup is { } s && Tafs.Core.Coach.CoachStart.AgentOf(s) is { } agent) coachAgent = agent;
+        }
+        var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
         ShowHeld(calls);
@@ -1120,7 +1150,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.Answering = HeldAnsweringNow();
         AddHeldCalls(w);
         if (needsYouRow is { } row) ShowCount(row, w, NeedsYouTitle);
-        if (Pages.Content is NeedsYouPage page) page.Show(held);
+        if (Pages.Content is NeedsYouPage page) page.Show(held, heldUnread);
         ShowRequestedHold();
         if (Pages.Content is OverviewPage overview) overview.ShowHeld(held, NeedsYouRest());
         if (Pages.Content is TafPage tafPage) tafPage.ShowHeldBeside();
@@ -1338,6 +1368,7 @@ public sealed partial class MainWindow : Window
         record = [];
         recordEvents = [];
         heldRead = false;
+        heldUnread = 0;
         answeredHere.Clear();
         if (Pages.Content is RecordPage page)
         {
@@ -1363,6 +1394,7 @@ public sealed partial class MainWindow : Window
         managesCards = true;
         capabilitiesRead = null;
         meReadAt = null;
+        (coachAgent, coachAgentReadAt) = (null, null);
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();
@@ -1987,6 +2019,9 @@ public sealed partial class MainWindow : Window
     {
         // A taf's whole thread, when there's a stand-in for it; Coach's is read by its conversation's session.
         var tafThread = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-conversation.json");
+        // A taf's mail threads: none, unless a list is beside the Home file (the taf-cases screenshots).
+        if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "door-cases.json")))
+            return CloudRead.Of(System.Text.Json.JsonDocument.Parse("""{"cases":[]}""").RootElement);
         var file = path == HomeList.Path ? homeFile
             : path.EndsWith("/conversation", StringComparison.Ordinal) && File.Exists(tafThread) ? tafThread
             : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!,
@@ -2003,6 +2038,7 @@ public sealed partial class MainWindow : Window
                 : path == ReadyList.Path ? "ready.json"
                 : path.StartsWith("/v1/calendar?", StringComparison.Ordinal) ? "calendar.json"
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
+                : path.EndsWith("/cases", StringComparison.Ordinal) ? "door-cases.json" : path.Contains("/cases/", StringComparison.Ordinal) ? "door-case.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
                 : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/runs") ? "taf-runs.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
                 : path.StartsWith("/v1/usage/credits/tafs/", StringComparison.Ordinal) ? "taf-credits.json"
@@ -2396,7 +2432,9 @@ public sealed partial class MainWindow : Window
                 // Stop is for whoever manages the taf (cards.manage), as KIFF says, once read.
                 Manages: taf.Agent is { } agent && manage?.GetValueOrDefault(agent) == true,
                 // Try it and Install this version on its versions, and Make it live, for whoever manages it on a PC whose passkey signs.
-                Trying: TryingFor(taf), Installing: InstallingFor(taf))
+                Trying: TryingFor(taf), Installing: InstallingFor(taf),
+                // A version live from its page: Coach's held install of it answered, with its own approval.
+                AnswerHeldInstall: n => AnswerHeldInstallAsync(taf.Id, n))
             {
                 // A browser connection's Sign in again on Setup: planque's live view, as from Connect apps.
                 SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),

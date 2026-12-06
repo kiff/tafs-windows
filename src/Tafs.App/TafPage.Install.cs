@@ -157,6 +157,9 @@ public sealed partial class TafPage
             holdAfterLive = null;
             _ = after.Then();
         }
+        // Installed from here, not from Needs you: Coach's held install of this same version is answered too, so it never waits
+        // in Needs you for a version that's live (the iPad's useVersion fold-in, Android's tafs#2867).
+        else if (result.Live) _ = opening?.AnswerHeldInstall?.Invoke(v.N);
     }
 
     /// <summary>Coach's held install's answer, waiting for its version to go live.</summary>

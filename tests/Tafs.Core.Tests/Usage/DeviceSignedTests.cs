@@ -261,19 +261,28 @@ public class DeviceSignedTests
         Assert.Null(Offer("""{"words":"x","from_cents":20000,"currency":"eur"}""").Lines(En));
         Assert.Null(Offer("""{"words":"x","from_cents":-5,"currency":"EUR"}""").Lines(En));
         Assert.Null(RaiseOffer.Read(JsonDocument.Parse("""{"raise":{"from_cents":1}}""").RootElement));
+        // A code ISO gives no digits, a withdrawn one or one not on the list: no limit is drawn, never one at a guessed 2.
+        foreach (var code in new[] { "XAU", "XDR", "HRK", "SLL", "CUC", "XYZ" })
+            Assert.Null(Offer($$"""{"words":"x","from_cents":20000,"currency":"{{code}}"}""").Lines(En));
     }
 
+    public static IEnumerable<object[]> DigitCases() =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "shared", "vectors", "currency-digits.json")))
+            .RootElement.GetProperty("cases").EnumerateArray()
+            .Select(c => new object[] { c.GetProperty("code").GetString()!, c.GetProperty("why").GetString()! });
+
+    /// <summary>
+    /// Every case of tafs's ISO 4217 table at the pin: a code's digits, or none for a code with no digits or not on the list as
+    /// written (withdrawn HRK, SLL, CUC and ANG; metals; lower case).
+    /// </summary>
     [Theory]
-    [InlineData("JPY", 0)]
-    [InlineData("KRW", 0)]
-    [InlineData("CLP", 0)]
-    [InlineData("ISK", 0)]
-    [InlineData("VND", 0)]
-    [InlineData("KWD", 3)]
-    [InlineData("BHD", 3)]
-    [InlineData("TND", 3)]
-    [InlineData("CLF", 4)]
-    [InlineData("EUR", 2)]
-    [InlineData("USD", 2)]
-    public void Each_currency_at_its_own_decimals(string code, int digits) => Assert.Equal(digits, Currencies.MinorDigits(code));
+    [MemberData(nameof(DigitCases))]
+    public void Each_currency_at_iso_s_digits_and_none_off_the_table(string code, string why)
+    {
+        var vector = JsonDocument.Parse(File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "shared", "vectors", "currency-digits.json"))).RootElement;
+        var c = vector.GetProperty("cases").EnumerateArray().First(x => x.GetProperty("code").GetString() == code);
+        int? digits = c.GetProperty("digits").ValueKind == JsonValueKind.Null ? null : c.GetProperty("digits").GetInt32();
+        Assert.True(digits == Currencies.MinorDigits(code), $"{code}: {why}");
+        foreach (var d in vector.GetProperty("digits").EnumerateObject()) Assert.Equal(d.Value.GetInt32(), Currencies.MinorDigits(d.Name));
+    }
 }

@@ -67,5 +67,10 @@ public class ChatFollowTests
         Assert.NotEqual(one, ChatFollow.Signature(Thread("Hel"), 1));
         Assert.NotEqual(one, ChatFollow.Signature(Thread("Hel") with { WorkingRun = "r2" }, 0));
         Assert.Equal("none|1", ChatFollow.Signature(null, 1));
+        // A run's result card that comes in, or fills in, moves it.
+        var working = new Tafs.Core.Taf.RunResult("result.r1", DateTimeOffset.UnixEpoch, "s", "r1", "", Tafs.Core.Taf.ResultState.Working, false, null, null, false);
+        var withCard = ChatFollow.Signature(Thread("Hel") with { ResultList = [working] }, 0);
+        Assert.NotEqual(one, withCard);
+        Assert.NotEqual(withCard, ChatFollow.Signature(Thread("Hel") with { ResultList = [working with { State = Tafs.Core.Taf.ResultState.Done, Answer = "Done." }] }, 0));
     }
 }
