@@ -17,7 +17,7 @@ the shared repository. This app never copies them by hand and never commits them
 
 The `pin-drift` job fails when main of the shared repository is **more than 20 commits or more than
 7 days** ahead of the pin. "Days behind" is how long this app has gone without main's first commit
-past the pin (from that commit to now), the same rule as the other desktop apps': neither the pin's
+past the pin (from that commit to now, in whole days), the same rule as the other desktop apps': neither the pin's
 own age nor one commit landing on main a minute ago fails it, and a pin that is at main is never
 behind, however old that commit is. The job runs on every PR
 and push, and nightly, so a stale pin turns the nightly run red even when nobody pushes.

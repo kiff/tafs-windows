@@ -24,12 +24,17 @@ public class PinDriftTests
     }
 
     [Fact]
-    public void More_than_seven_days_without_mains_first_change_fails()
+    public void Eight_whole_days_without_mains_first_change_fails()
     {
-        var r = PinDrift.Evaluate(Now.AddDays(-7).AddMinutes(-1), Now, 3);
+        var r = PinDrift.Evaluate(Now.AddDays(-8), Now, 3);
         Assert.False(r.Ok);
         Assert.Contains("days behind", r.Message);
     }
+
+    [Fact]
+    public void Seven_days_and_hours_are_still_seven_whole_days() =>
+        // Whole days, as the other desktop apps count them (floor, then more than 7).
+        Assert.True(PinDrift.Evaluate(Now.AddDays(-8).AddMinutes(1), Now, 3).Ok);
 
     [Fact]
     public void An_old_pin_with_one_commit_landing_on_main_now_is_fine()
@@ -44,7 +49,7 @@ public class PinDriftTests
     public void Main_ahead_with_no_commits_listed_counts_no_days() =>
         Assert.True(PinDrift.Evaluate(null, Now, 5).Ok);
 
-        [Fact]
+    [Fact]
     public void Both_reasons_are_reported()
     {
         var r = PinDrift.Evaluate(Now.AddDays(-30), Now, 100);

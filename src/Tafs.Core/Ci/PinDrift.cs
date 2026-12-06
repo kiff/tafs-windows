@@ -3,7 +3,7 @@ namespace Tafs.Core.Ci;
 public sealed record DriftResult(bool Ok, TimeSpan Behind, int CommitsBehind, string Message);
 
 /// <summary>
-/// The drift check: the pin may not be more than 20 commits behind the shared repository's main, nor go more than 7 days
+/// The drift check: the pin may not be more than 20 commits behind the shared repository's main, nor go more than 7 whole days
 /// without a change main has (the days since the first commit past the pin), the same rule as the other desktop apps'.
 /// </summary>
 public static class PinDrift
@@ -25,7 +25,8 @@ public static class PinDrift
         var problems = new List<string>();
         if (commitsBehind > MaxCommitsBehind)
             problems.Add($"{commitsBehind} commits behind (limit {MaxCommitsBehind})");
-        if (behind > MaxTimeBehind)
+        // Whole days, as the other desktop apps count them: 7 days and 23 hours is still 7.
+        if (behind.Days > MaxTimeBehind.Days)
             problems.Add($"{behind.TotalDays:0.#} days behind (limit {MaxTimeBehind.TotalDays:0})");
 
         return problems.Count == 0
