@@ -50,7 +50,17 @@
     <Content Include="..\..\shared\app\strings\**\*.json" Exclude="..\..\shared\app\strings\*_kept.json;..\..\shared\app\strings\same_as_english.json"
              Link="Strings\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- The ISO 4217 digits table Core carries once shared/ is synced (Tafs.Core.csproj): an app built without it would throw
+       where a spend limit is drawn. -->
+  <Target Name="NeedsTheDigits" BeforeTargets="Build" Condition="!Exists('..\..\shared\vectors\currency-digits.json')">
+    <Error Text="The currency digits table isn't here. Run: dotnet run --project tools/Tafs.Ci -- sync" />
+  </Target>
   <Target Name="NeedsTheWords" BeforeTargets="Build" Condition="!Exists('..\..\shared\app\strings\languages.json')">
     <Error Text="The words aren't here. Run: dotnet run --project tools/Tafs.Ci -- sync" />
+  </Target>
+  <!-- The tax id table Core carries once shared/ is synced (Tafs.Core.csproj): an app built without it would throw on
+       Settings › Buying. -->
+  <Target Name="NeedsTheTaxIds" BeforeTargets="Build" Condition="!Exists('..\..\shared\contracts\tax-ids.json')">
+    <Error Text="The tax id table isn't here. Run: dotnet run --project tools/Tafs.Ci -- sync" />
   </Target>
 </Project>

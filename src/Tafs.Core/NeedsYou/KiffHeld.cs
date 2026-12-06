@@ -42,7 +42,16 @@ public sealed record KiffHold(
 
     /// <summary>The held browser step it is, when it's one (<see cref="BrowserStep"/>).</summary>
     public BrowserStep? Browser { get; init; }
+
+    /// <summary>
+    /// Something the owner must see before saying yes was sent but can't be read here (<see cref="KiffHeld.PartlyRead"/>): the
+    /// call is listed with Refuse only (<c>needs_you.held_unreadable</c>), never approved, given extra room or allowed.
+    /// </summary>
+    public bool PartlyRead { get; init; }
 }
+
+/// <summary>KIFF's held calls as read one by one: those that read, and how many didn't (<c>needs_you.held_unread</c>).</summary>
+public sealed record HeldRead(IReadOnlyList<KiffHold> Holds, int Unread);
 
 /// <summary>
 /// KIFF's held calls, read and worded as the iPad's <c>KIFFClient.heldCalls</c> and <c>KIFFMapping.held</c>: the reason
@@ -76,6 +85,71 @@ public static class KiffHeld
         return holds;
     }
 
+    /// <summary>
+    /// <c>{"exceptions": […]}</c> read hold by hold, as the iPad's <c>heldRead</c>: a hold that doesn't decode is left out and
+    /// counted, never the list, and Needs you says how many (<c>needs_you.held_unread</c>). None when the answer itself isn't
+    /// that list.
+    /// </summary>
+    public static HeldRead? ReadEach(JsonElement answer)
+    {
+        if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("exceptions", out var list) || list.ValueKind != JsonValueKind.Array)
+            return null;
+        var holds = new List<KiffHold>();
+        var unread = 0;
+        foreach (var e in list.EnumerateArray())
+        {
+            if (Hold(e) is { } hold) holds.Add(hold);
+            else unread++;
+        }
+        return new(holds, unread);
+    }
+
+    /// <summary>
+    /// Whether something the owner must see before saying yes was sent but can't be read or drawn here, by the same field list
+    /// on every app, from KIFF's <c>withHeldWords</c>: KIFF's line for the call (<c>summary</c>), the amount and its
+    /// text, every argument written out (<c>details</c>, where a send's recipient is), the mail, and whether KIFF could read
+    /// the arguments at all. A field that's absent or null is no field. <c>arguments</c> that aren't an object, or KIFF's lines
+    /// for them with none to match, count too. The taf's own words (<c>taf_about</c>, <c>taf_reason</c>) count neither way.
+    /// </summary>
+    public static bool PartlyRead(JsonElement e)
+    {
+        bool Sent(string name, out JsonElement v) => e.TryGetProperty(name, out v) && v.ValueKind != JsonValueKind.Null;
+        bool Unread(string name, Func<JsonElement, bool> reads) => Sent(name, out var v) && !reads(v);
+        var argumentsSent = Sent("arguments", out var arguments);
+        return Unread("summary", Shape.Text) || Unread("amount", Amount) || Unread("amount_text", Shape.Text)
+            || Unread("details", v => Shape.List(v, Shape.Text)) || Unread("mail", Mail)
+            || Unread("arguments_unavailable", Shape.Bool) || Sent("arguments_unavailable", out var u) && u.ValueKind == JsonValueKind.True
+            || argumentsSent && arguments.ValueKind != JsonValueKind.Object
+            || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent;
+    }
+
+    /// <summary>KIFF's amount as it sends it, as the iPad's <c>HeldAmount</c>: the minor units, their unit (none or text), and decimal places.</summary>
+    static bool Amount(JsonElement v) =>
+        v.ValueKind == JsonValueKind.Object && Shape.Required(v, "minor", Shape.Int) && Shape.Optional(v, "unit", Shape.Text)
+        && Shape.Required(v, "scale", Shape.Int);
+
+    /// <summary>
+    /// A held mail send as the iPad's <c>MailBlock</c> reads it, whole or not at all: To with at least one address and none
+    /// empty, Cc and Bcc as lists of text, From and Subject as text, the body, the format as text, each file with its name and
+    /// the file it sends (and a size that's a count, as a number or digits), and the three flags.
+    /// </summary>
+    static bool Mail(JsonElement v)
+    {
+        static bool Shown(JsonElement t) => t.ValueKind == JsonValueKind.String && TafWords(t.GetString(), int.MaxValue) is { Length: > 0 };
+        static bool Size(JsonElement t) =>
+            t.ValueKind == JsonValueKind.Number ? t.TryGetInt64(out var n) && n >= 0
+            : t.ValueKind == JsonValueKind.String && long.TryParse(t.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+        static bool File(JsonElement f) =>
+            f.ValueKind == JsonValueKind.Object && Shape.Required(f, "name", Shown) && Shape.Required(f, "s3key", Shown) && Shape.Optional(f, "size", Size);
+        return v.ValueKind == JsonValueKind.Object
+            && v.TryGetProperty("to", out var to) && to.ValueKind == JsonValueKind.Array && to.GetArrayLength() > 0 && to.EnumerateArray().All(Shown)
+            && new[] { "cc", "bcc" }.All(f => Shape.Optional(v, f, l => Shape.List(l, Shape.Text)))
+            && new[] { "from", "subject", "format" }.All(f => Shape.Optional(v, f, Shape.Text))
+            && Shape.Required(v, "body", Shape.Text)
+            && Shape.Optional(v, "attachments", l => Shape.List(l, File))
+            && new[] { "reply", "draft", "signature" }.All(f => Shape.Optional(v, f, Shape.Bool));
+    }
+
     /// <summary>One hold, as <c>GET /v1/me/card-exceptions/{id}</c> answers it, or none when it doesn't decode.</summary>
     public static KiffHold? Hold(JsonElement e)
     {
@@ -100,7 +174,7 @@ public static class KiffHeld
         {
             Title = S("title"), Arguments = arguments, ArgumentValues = argumentValues, ProposalId = S("proposal_id"), ReasonText = S("reason_text"),
             CanApproveOnce = Flag(e, "can_approve_once"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
-            NeedsRelease = Fill(e), Browser = BrowserOf(e),
+            NeedsRelease = Fill(e), Browser = BrowserOf(e), PartlyRead = PartlyRead(e),
         };
     }
 
@@ -161,8 +235,7 @@ public static class KiffHeld
             && Shape.Optional(e, "expires_at", At) && Shape.Optional(e, "last_at", At)
             && new[] { "reason", "title", "proposal_id", "reason_text", "kind" }.All(f => Shape.Optional(e, f, Shape.Text))
             && new[] { "accounting_version", "count" }.All(f => Shape.Optional(e, f, Shape.Int))
-            && new[] { "can_approve_once", "units_unavailable" }.All(f => Shape.Optional(e, f, Shape.Bool))
-            && Shape.Optional(e, "arguments", Object);
+            && new[] { "can_approve_once", "units_unavailable" }.All(f => Shape.Optional(e, f, Shape.Bool));
     }
 
     static string? S2(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -427,16 +500,14 @@ public static class KiffHeld
     }
 
     /// <summary>
-    /// A held call as Needs you draws it (the iPad's <c>KIFFMapping.held</c>): its taf's name and colour, what it asks (with
-    /// its entity when KIFF kept no arguments), the amount, why, when it lapses (ten minutes after it was held when KIFF
-    /// doesn't say), its next steps, what it's on, and the taf's own words.
+    /// Coach's hold of a version to install, as the iPad's <c>KIFFMapping.install(of:coach:)</c>: held for Coach's agent
+    /// (<see cref="IsCoach"/>: <paramref name="coach"/>, as tafs cloud names it, <see cref="CoachStart.AgentOf"/>, or Setup's
+    /// own agent, as Needs you names Coach's holds), the action <c>version_install</c>, a <c>taf</c> argument and a version
+    /// <c>n</c> above 0. Another agent's is an ordinary held call (and a <c>version_install</c> is still never approved once,
+    /// by its action: <see cref="HeldCall.IsInstall"/>).
     /// </summary>
-    /// <summary>
-    /// Coach's hold of a version to install, as the iPad's <c>KIFFMapping.install(of:coach:)</c>: Coach's own agent, the action
-    /// <c>version_install</c>, a <c>taf</c> argument and a version <c>n</c> above 0. Anything else is an ordinary held call.
-    /// </summary>
-    public static VersionInstall? InstallOf(KiffHold e) =>
-        e.Subject == SetupAgent && e.Action == "version_install" && e.Arguments is { } args
+    public static VersionInstall? InstallOf(KiffHold e, string? coach) =>
+        IsCoach(e.Subject, coach) && e.Action == "version_install" && e.Arguments is { } args
         && args.TryGetValue("taf", out var taf) && taf.Length > 0
         && args.TryGetValue("n", out var n) && int.TryParse(n, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) && number > 0
             ? new VersionInstall(taf, number) : null;
@@ -450,16 +521,21 @@ public static class KiffHeld
         e.TryGetProperty("browser", out var b) && b.ValueKind != JsonValueKind.Null
         && (b.ValueKind != JsonValueKind.Object || new[] { "sealed_fill", "fill" }.Any(k => b.TryGetProperty(k, out var f) && f.ValueKind != JsonValueKind.Null));
 
-    public static HeldCall ToHeldCall(WordBook w, KiffHold e, string taf, int tafColor)
+    /// <summary>
+    /// A held call as Needs you draws it (the iPad's <c>KIFFMapping.held</c>): its taf's name and colour, what it asks (with
+    /// its entity when KIFF kept no arguments), the amount, why, when it lapses (ten minutes after it was held when KIFF
+    /// doesn't say), its next steps, what it's on, and the taf's own words.
+    /// </summary>
+    public static HeldCall ToHeldCall(WordBook w, KiffHold e, string taf, int tafColor, string? coach = null)
     {
         var name = Says(e.Action, e.Title);
         var summary = e.Arguments is null ? $"{name} {e.EntityId}" : name;
         return new(taf, tafColor, summary, Amount(e)?.Formatted(w), "", Reason(w, e), e.ExpiresAt ?? e.CreatedAt.AddMinutes(10),
             e.NextSteps ?? [], TafWords(e.TafAbout, 120), TafWords(e.TafReason, 280))
         {
-            Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = e.CanApproveOnce ?? true,
-            Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
-            Install = InstallOf(e), NeedsRelease = e.NeedsRelease, Browser = e.Browser,
+            Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
+            PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
+            Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser,
         };
     }
 
@@ -472,10 +548,22 @@ public static class KiffHeld
     /// iPad's <c>holderName(…) ?? aTaf</c>: the taf on Home's list by its agent in KIFF, with its avatar; Coach for Setup's
     /// agent; else "A taf", with no avatar. Only a taf's calls are listed in the sidebar (the iPad's HomeSplitView).
     /// </summary>
-    public static IReadOnlyList<HeldCall> Calls(WordBook w, IReadOnlyList<KiffHold> holds, Func<string, (string Name, int Colour)?> taf) =>
+    public static IReadOnlyList<HeldCall> Calls(WordBook w, IReadOnlyList<KiffHold> holds, Func<string, (string Name, int Colour)?> taf,
+        string? coach = null) =>
         holds.Where(h => h.Kind != "card_unit").Select(h => taf(h.Subject) is { } t
-            ? ToHeldCall(w, h, t.Name, t.Colour)
-            : ToHeldCall(w, h, w.Get(h.Subject == SetupAgent ? "coach.title" : "needs_you.a_taf"), 0) with { Listed = false, Avatar = h.Subject == SetupAgent }).ToList();
+            ? ToHeldCall(w, h, t.Name, t.Colour, coach)
+            : ToHeldCall(w, h, w.Get(IsCoach(h.Subject, coach) ? "coach.title" : "needs_you.a_taf"), 0, coach) with { Listed = false, Avatar = IsCoach(h.Subject, coach) }).ToList();
+
+    /// <summary>Whether a hold is Coach's: Setup's own agent, or Coach's agent as tafs cloud names it, when read.</summary>
+    public static bool IsCoach(string subject, string? coach) => subject == SetupAgent || (!string.IsNullOrWhiteSpace(coach) && subject == coach);
+
+    /// <summary>
+    /// Whether Coach's agent is to be read (again) for these holds: one asks to install a version under an agent that is
+    /// neither Coach's as known (<paramref name="coach"/>, or Setup's own) nor a listed taf's (<paramref name="listed"/>), so it
+    /// may be Coach's under an agent not read yet, as after Coach is started again. Otherwise it isn't read.
+    /// </summary>
+    public static bool NeedsCoachAgent(IEnumerable<KiffHold> holds, string? coach, Func<string, bool> listed) =>
+        holds.Any(h => h.Action == "version_install" && !IsCoach(h.Subject, coach) && !listed(h.Subject));
 
     /// <summary>Coach's agent in KIFF (the iPad's <c>setupAgent</c>).</summary>
     public const string SetupAgent = "setup";

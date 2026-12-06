@@ -1,0 +1,158 @@
+using System.Text;
+using System.Text.Json;
+using Tafs.Core.Contracts;
+using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
+
+namespace Tafs.Core.Tests.Taf;
+
+/// <summary>A door's mail threads (docs/doors.md, "Cases"), as tafs cloud pins them in contracts/door-case.json and door-case-reason.json.</summary>
+[Part("record")]
+public class DoorCasesTests
+{
+    static CaseView Pinned() => DoorCases.ReadCase(ContractFile.Answer(SharedFiles.Contract("door-case.json")))!;
+
+    static CaseAction A(string id, bool signed = false, string? prompt = null) => new(id, id.ToUpperInvariant(), signed, prompt);
+
+    static string[] Ids(CaseButtons b) => b.Buttons.Select(a => a.Id).ToArray();
+
+    [Fact]
+    public void The_pinned_case_reads_its_thread_reason_and_draft()
+    {
+        var c = Pinned();
+        Assert.Equal(("Ben", "Order 4471", "waiting_on_you"), (c.Who, c.Subject, c.Status));
+        Assert.Single(c.Messages);
+        Assert.True(c.Messages[0].Incoming);
+        Assert.Equal("Please refund order 4471, charged twice.", c.Messages[0].Text);
+        Assert.Equal(new CaseReason("taf", "Note from Refunds", "Ben was charged twice for order 4471."), DoorCases.ReasonShown(c.Proposal));
+        Assert.True(DoorCases.DrawnAsServed(c.Proposal!.Draft!));
+        Assert.Equal(["send", "edit", "reply_myself", "close"], c.Actions.Select(a => a.Id));
+        Assert.True(c.Actions.Where(a => a.Id is "send" or "reply_myself").All(a => a.Signed && a.Prompt == "Send this reply to Ben"));
+    }
+
+    [Fact]
+    public void Every_pinned_text_hashes_as_tafs_cloud_names_it()
+    {
+        var rows = Lenient.Array(ContractFile.Answer(SharedFiles.Contract("door-case.json")), "text_sha256").ToList();
+        Assert.True(rows.Count >= 5);
+        foreach (var row in rows)
+            Assert.Equal(row.GetProperty("text_sha256").GetString(), DoorCases.TextSha256(row.GetProperty("text").GetString()!));
+    }
+
+    [Fact]
+    public void The_pinned_reasons_arrive_plain_on_one_line()
+    {
+        foreach (var row in ContractFile.Answer(SharedFiles.Contract("door-case-reason.json")).EnumerateArray())
+        {
+            var text = row.GetProperty("text").GetString()!;
+            Assert.DoesNotContain('\n', text);
+            Assert.True(text.Length <= 200, text);
+        }
+    }
+
+    [Fact]
+    public void A_pc_that_signs_draws_send_and_one_that_doesnt_says_where()
+    {
+        var offered = Pinned().Actions;
+        var signs = DoorCases.Drawn(offered, canSign: true);
+        Assert.Equal(["send", "edit", "reply_myself", "close"], Ids(signs));
+        Assert.False(signs.SignsElsewhere);
+        var cant = DoorCases.Drawn(offered, canSign: false);
+        Assert.Equal(["close"], Ids(cant));
+        Assert.True(cant.SignsElsewhere);
+    }
+
+    [Fact]
+    public void A_signed_action_is_never_a_plain_button_without_its_flag_or_prompt()
+    {
+        // No flag: Send is still one this build signs.
+        Assert.Equal(["send", "edit"], Ids(DoorCases.Drawn([A("send", prompt: "Send this reply to Ben"), A("edit")], canSign: true)));
+        var noPrompt = DoorCases.Drawn([A("send"), A("edit"), A("reply_myself", signed: true, prompt: " ")], canSign: true);
+        Assert.Empty(noPrompt.Buttons);
+        // Another device wouldn't sign it either: nothing said to go there.
+        Assert.False(noPrompt.SignsElsewhere);
+    }
+
+    [Fact]
+    public void Only_known_labelled_actions_are_drawn_in_tafs_cloud_s_order()
+    {
+        var d = DoorCases.Drawn([A("pair"), A("teleport"), new CaseAction("close", " "), A("do_it"), A("archive"), A("keep"), A("undo")], canSign: false);
+        Assert.Equal(["pair", "do_it", "archive", "keep", "undo"], Ids(d));
+        Assert.False(d.SignsElsewhere);
+    }
+
+    [Fact]
+    public void The_reason_shows_only_as_the_taf_s_with_its_label()
+    {
+        CaseProposal P(string by, string label, string text) => new("draft", new CaseReason(by, label, text), null);
+        Assert.NotNull(DoorCases.ReasonShown(P("taf", "Note from Refunds", "Charged twice.")));
+        Assert.Null(DoorCases.ReasonShown(P("tafs", "Note from Refunds", "Charged twice.")));
+        Assert.Null(DoorCases.ReasonShown(P("taf", "", "Charged twice.")));
+        Assert.Null(DoorCases.ReasonShown(P("taf", "Note from Refunds", " ")));
+        Assert.Null(DoorCases.ReasonShown(null));
+    }
+
+    [Fact]
+    public void Send_binds_the_text_drawn_or_the_edit_and_reply_myself_the_owner_s_words()
+    {
+        var draft = Pinned().Proposal!.Draft!;
+        Assert.Equal($$"""{"action":"send","text_sha256":"{{draft.TextSha256}}"}""", Encoding.UTF8.GetString(DoorCases.SendBody(draft, null)!));
+        Assert.Equal(DoorCases.SendBody(draft, null), DoorCases.SendBody(draft, draft.Text));
+        var edit = "Refunded.\r\nThanks";
+        var sent = JsonDocument.Parse(DoorCases.SendBody(draft, edit)!).RootElement;
+        Assert.Equal((edit, "5c5f46ddab235079f48749fae15d44e781522f444bf2827201a7b7b0834274c0"),
+            (sent.GetProperty("text").GetString(), sent.GetProperty("text_sha256").GetString()));
+        // A draft whose hash isn't tafs cloud's: nothing to sign.
+        Assert.Null(DoorCases.SendBody(draft with { Text = draft.Text + " " }, null));
+        var own = JsonDocument.Parse(DoorCases.ReplyMyselfBody("Remboursé — merci")!).RootElement;
+        Assert.Equal("7716be7940721504c68a1afacf8150f72c31fb89ebb26c92bd80d9cfcdb9341e", own.GetProperty("text_sha256").GetString());
+        Assert.Null(DoorCases.ReplyMyselfBody("  "));
+    }
+
+    [Fact]
+    public void Bodies_lists_and_paths()
+    {
+        Assert.Equal("""{"action":"close"}""", Encoding.UTF8.GetString(DoorCases.Body("close")));
+        Assert.Equal("""{"action":"do_it"}""", Encoding.UTF8.GetString(DoorCases.Body("do_it", say: "  ")));
+        Assert.Equal("""{"action":"do_it","say":"Refund it"}""", Encoding.UTF8.GetString(DoorCases.Body("do_it", say: " Refund it ")));
+        Assert.Equal("/v1/tafs/taf%20a/cases", DoorCases.ListPath("taf a"));
+        Assert.Equal("/v1/tafs/t1/cases/c1/actions", DoorCases.ActionPath("t1", "c1"));
+        var list = DoorCases.ReadList(JsonDocument.Parse("""
+            {"cases": [{"id": "c1", "door": "email", "from": "ana@x.example", "name": " Ana ", "status": "handled"}]}
+            """).RootElement)!;
+        Assert.Equal(("c1", "Ana", false), (list.Single().Id, list.Single().Who, list.Single().WaitsOnYou));
+        // One case that doesn't read fails the whole list: the last stays, said not read, never a case waiting on the owner dropped.
+        Assert.Null(DoorCases.ReadList(JsonDocument.Parse("""
+            {"cases": [{"id": "c1", "door": "email", "from": "ana@x.example", "status": "handled"}, {"id": "broken", "status": "waiting_on_you"}]}
+            """).RootElement));
+        Assert.Empty(DoorCases.ReadList(JsonDocument.Parse("{}").RootElement)!);
+        Assert.Null(DoorCases.ReadList(JsonDocument.Parse("[]").RootElement));
+        Assert.Null(DoorCases.ReadCase(JsonDocument.Parse("{}").RootElement));
+    }
+
+    [Fact]
+    public void A_message_says_its_attachments_count_and_names_as_served()
+    {
+        Assert.Equal(0, Pinned().Messages[0].Attachments);
+        var c = DoorCases.ReadCase(JsonDocument.Parse("""
+            {"case": {"id": "c1", "door": "email", "from": "ana@x.example", "status": "waiting_on_you", "messages": [
+              {"dir": "in", "from": "ana@x.example", "text": "See attached", "attachments": 2, "attachment_names": ["a.pdf", 7]},
+              {"dir": "in", "from": "ana@x.example", "attachments": -1}]}}
+            """).RootElement)!;
+        Assert.Equal(2, c.Messages[0].Attachments);
+        Assert.Equal(["a.pdf"], c.Messages[0].AttachmentNames);
+        Assert.Equal(0, c.Messages[1].Attachments);
+    }
+
+    [Fact]
+    public void A_draft_left_alone_in_a_windows_box_is_the_draft()
+    {
+        var draft = new CaseDraft("ben@partner.example", "Ben", "Order 4471", "Hi Ben,\nRefunded.", DoorCases.TextSha256("Hi Ben,\nRefunded."));
+        // A WinUI TextBox gives the text back with bare CR breaks.
+        Assert.Equal(draft.Text, DoorCases.Typed("Hi Ben,\rRefunded."));
+        Assert.Equal("a\nb\nc", DoorCases.Typed("a\r\nb\rc"));
+        Assert.Equal(DoorCases.SendBody(draft, null), DoorCases.SendBody(draft, DoorCases.Typed("Hi Ben,\rRefunded.")));
+        // tafs cloud's hash in capitals, or with a space, is still its hash.
+        Assert.True(DoorCases.DrawnAsServed(draft with { TextSha256 = " " + draft.TextSha256.ToUpperInvariant() }));
+    }
+}

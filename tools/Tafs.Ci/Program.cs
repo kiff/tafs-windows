@@ -221,10 +221,11 @@ async Task<int> Drift()
 
     DateTimeOffset Date(JsonElement commit) => commit.GetProperty("commit").GetProperty("committer").GetProperty("date").GetDateTimeOffset();
 
-    var pinned = await Get($"repos/{pin.Repo}/commits/{pin.Commit}");
-    var head = await Get($"repos/{pin.Repo}/commits/main");
+    // main's commits past the pin, oldest first: the first is the change this app has gone without the longest.
     var compare = await Get($"repos/{pin.Repo}/compare/{pin.Commit}...main");
-    var result = PinDrift.Evaluate(Date(pinned), Date(head), compare.GetProperty("ahead_by").GetInt32());
+    DateTimeOffset? first = compare.GetProperty("commits") is { ValueKind: JsonValueKind.Array } commits && commits.GetArrayLength() > 0
+        ? Date(commits[0]) : null;
+    var result = PinDrift.Evaluate(first, DateTimeOffset.UtcNow, compare.GetProperty("ahead_by").GetInt32());
     Console.WriteLine(result.Message);
     return result.Ok ? 0 : 1;
 }

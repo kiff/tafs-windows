@@ -282,7 +282,7 @@ public sealed partial class BuyingPage : Page
         if (company || !invoiceBlank)
         {
             var address = invoiceSame.IsChecked == true && to.Count > 0 ? to[0] : invoiceAddress.Address();
-            invoice = new BuyingInvoice(invoiceName.Text, address, Optional(invoiceVat.Text.Trim().ToUpperInvariant()));
+            invoice = new BuyingInvoice(invoiceName.Text, address, Optional(invoiceVat.Text.Trim()));
         }
         var kind = Kinds[Math.Max(0, documents.SelectedIndex)];
         var place = kind switch

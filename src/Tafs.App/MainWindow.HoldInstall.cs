@@ -69,4 +69,14 @@ public sealed partial class MainWindow
         };
         Pages.Navigate(typeof(TafPage), opening);
     }
+
+    /// <summary>
+    /// A version of a taf (tafs cloud's id) live from its page, not from Needs you: Coach's held install of that same version,
+    /// if KIFF holds one, is approved once as installed, with its own approval (<see cref="AnswerHeldAsync"/>), as the iPad's
+    /// and Android's fold-in. Matched on the taf's id and the version exactly (<see cref="CoachInstalls.HeldFor"/>).
+    /// </summary>
+    async Task AnswerHeldInstallAsync(string taf, int n)
+    {
+        if (CoachInstalls.HeldFor(held, taf, n) is { } call) await AnswerHeldAsync(call, new HeldAnswer.ApproveOnce(), installed: true);
+    }
 }
