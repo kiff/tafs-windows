@@ -19,6 +19,12 @@
                       Condition="Exists('..\..\shared\vectors\currency-digits.json')" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Bidi classes R and AL, the one right-to-left table every app without a lookup reads (tafs's
+         contracts/unicode/bidi-r-al.json, generated from the Unicode Character Database), carried once shared/ is synced. -->
+    <EmbeddedResource Include="..\..\shared\contracts\unicode\bidi-r-al.json" LogicalName="bidi-r-al.json"
+                      Condition="Exists('..\..\shared\contracts\unicode\bidi-r-al.json')" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.5.1]" />
   </ItemGroup>
   <ItemGroup>

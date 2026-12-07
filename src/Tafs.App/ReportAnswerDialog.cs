@@ -33,7 +33,7 @@ sealed class ReportAnswerDialog : ContentDialog
     }
 
     static TextBlock Line(string text, double size, string style) =>
-        new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+        new() { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 
     /// <param name="send">The reason and the note, sent; what it came to.</param>
     public ReportAnswerDialog(XamlRoot root, Func<string, string, Task<ReportOutcome>> send)

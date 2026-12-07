@@ -219,7 +219,7 @@ static class ApiDoorDialogs
     static Style Look(string key) => (Style)Application.Current.Resources[key];
 
     static TextBlock Line(string text, double size, string style) =>
-        new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+        new() { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 
     /// <summary>Code, as written: monospaced, selectable, scrolled sideways rather than wrapped (an address may wrap).</summary>
     public static UIElement Code(string text, bool wrap, ElementTheme theme)

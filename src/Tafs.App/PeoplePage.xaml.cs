@@ -120,7 +120,7 @@ public sealed partial class PeoplePage : Page
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var said = new StackPanel { Spacing = 2 };
             var shown = People.ShownName(w, group);
-            said.Children.Add(new TextBlock { Text = shown, TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            said.Children.Add(new TextBlock { Text = App.Drawn(shown), TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Style = Look("TafsInkText") });
             said.Children.Add(new TextBlock { Text = People.Uses(w, group, opening!.TafName), FontSize = 12, TextWrapping = TextWrapping.Wrap,
                 Style = Look("TafsDimText") });
@@ -179,7 +179,7 @@ public sealed partial class PeoplePage : Page
         AutomationProperties.SetAccessibilityView(badge, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         var role = w.Get(member.IsManager ? "people.manager" : "people.member");
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = label, TextReadingOrder = App.ReadingOrder(label), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, Style = Look("TafsInkText") });
+        words.Children.Add(new TextBlock { Text = App.Drawn(label), TextReadingOrder = App.ReadingOrder(label), FontSize = 15, TextTrimming = TextTrimming.CharacterEllipsis, Style = Look("TafsInkText") });
         words.Children.Add(new TextBlock { Text = role, FontSize = 12, Style = Look(member.IsManager ? "TafsAccentText" : "TafsDimText") });
         Grid.SetColumn(words, 1);
         row.Children.Add(badge);

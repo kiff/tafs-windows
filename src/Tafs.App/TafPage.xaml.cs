@@ -222,7 +222,7 @@ public sealed partial class TafPage : Page
         var colour = RecordLineView.Colour(head.Colour);
         Avatar.Background = colour;
         Initial.Text = head.Initial;
-        NameText.Text = head.Name;
+        NameText.Text = App.Drawn(head.Name);
         NameText.TextReadingOrder = App.ReadingOrder(head.Name);
         ShowShare();
         // Its live version in the head, for whoever manages it, read now.
@@ -1527,7 +1527,7 @@ public sealed partial class TafPage : Page
                     StrokeStartLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round, StrokeEndLineCap = Microsoft.UI.Xaml.Media.PenLineCap.Round,
                 });
             }
-            var name = new TextBlock { Text = app.Name, TextReadingOrder = App.ReadingOrder(app.Name), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2,
+            var name = new TextBlock { Text = App.Drawn(app.Name), TextReadingOrder = App.ReadingOrder(app.Name), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MaxLines = 2,
                 TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Style = Look("TafsInkText") };
             var words = new TextBlock { Text = app.ActionWords, FontSize = 11, MaxLines = 2, TextWrapping = TextWrapping.Wrap,
                 TextAlignment = TextAlignment.Center, Style = Look("TafsSoftText") };
@@ -2091,7 +2091,7 @@ public sealed partial class TafPage : Page
     TextBlock Eyebrow(string key) => new() { Text = Sidebar.Eyebrow(App.Words, key), Style = Look("TafsEyebrow") };
 
     static TextBlock Words(string text, double size, string style) =>
-        new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+        new() { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 
     /// <summary>
     /// What a person wrote or will send (a sender, a mail's subject and body, a held draft), in its own direction

@@ -125,7 +125,7 @@ public sealed partial class CoachPanel
             var top = new Grid { ColumnSpacing = 8 };
             top.ColumnDefinitions.Add(new ColumnDefinition());
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            top.Children.Add(new TextBlock { Text = tool.Vendor, TextReadingOrder = App.ReadingOrder(tool.Vendor), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush("TafsInk"),
+            top.Children.Add(new TextBlock { Text = App.Drawn(tool.Vendor), TextReadingOrder = App.ReadingOrder(tool.Vendor), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush("TafsInk"),
                 TextTrimming = TextTrimming.CharacterEllipsis });
             var said = new TextBlock { Text = status, FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush(color),
                 VerticalAlignment = VerticalAlignment.Center };

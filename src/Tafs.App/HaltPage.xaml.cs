@@ -46,7 +46,7 @@ public sealed partial class HaltPage : Page
         if (opening is null) return;
         var w = App.Words;
         Heading.Text = w.Get(opening.Taf is null ? "taf.halt.title_all" : "taf.halt.title");
-        TafName.Text = opening.Taf is null ? w.Get("taf.halt.all_tafs") : opening.Name;
+        TafName.Text = App.Drawn(opening.Taf is null ? w.Get("taf.halt.all_tafs") : opening.Name);
         TafName.TextReadingOrder = App.ReadingOrder(TafName.Text);
         HaltButton.Content = w.Get(opening.Taf is null ? "halt.all_now" : "halt.now");
         AgainButton.Content = w.Get("halt.again");

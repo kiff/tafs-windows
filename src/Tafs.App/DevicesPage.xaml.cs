@@ -115,7 +115,7 @@ public sealed partial class DevicesPage : Page
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var shown = Devices.Name(w, device);
-            var name = new TextBlock { Text = shown, TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
+            var name = new TextBlock { Text = App.Drawn(shown), TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
             var used = new TextBlock { Text = Devices.LastUsed(w, device.LastUsed, now), FontSize = 13, Style = Look("TafsDimText") };
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name, used } };
             row.Children.Add(words);
@@ -161,7 +161,7 @@ public sealed partial class DevicesPage : Page
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var shown = Passkeys.Name(w, passkey);
-            var name = new TextBlock { Text = shown, TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
+            var name = new TextBlock { Text = App.Drawn(shown), TextReadingOrder = App.ReadingOrder(shown), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { name } };
             if (!passkey.Removable) words.Children.Add(new TextBlock { Text = w.Get("settings.devices.passkey_with_computer"), FontSize = 13, Style = Look("TafsDimText") });
             row.Children.Add(words);

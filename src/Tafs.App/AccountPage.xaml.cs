@@ -475,7 +475,7 @@ public sealed partial class AccountPage : Page
 
     static TextBlock Words(string text, string style, double size) => new()
     {
-        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style), Margin = new Thickness(0, 14, 0, 14),
+        Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style), Margin = new Thickness(0, 14, 0, 14),
     };
 
     /// <summary>A row that opens a choice: its label, the value, and a chevron.</summary>

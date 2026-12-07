@@ -1218,7 +1218,7 @@ public sealed partial class CoachPanel : UserControl
     }
 
     internal static TextBlock Words(string text, double size, string style, HorizontalAlignment align = HorizontalAlignment.Left) =>
-        new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = align,
+        new() { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = align,
             TextAlignment = align == HorizontalAlignment.Center ? TextAlignment.Center : TextAlignment.Left,
             Style = (Style)Application.Current.Resources[style] };
 
