@@ -2042,6 +2042,16 @@ public sealed partial class MainWindow : Window
         // door-cases.json, which sits beside home.json in shared/contracts for every screen read from there.
         if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "cases-list.json")))
             return CloudRead.Of(System.Text.Json.JsonDocument.Parse("""{"cases":[]}""").RootElement);
+        // A taf's items: the first three scenarios tafs cloud served in its own fixture set (items-fixtures.json beside the Home
+        // file), as one page; none where the file isn't there, as tafs cloud's 404 with its switch off.
+        if (path.StartsWith("/v1/tafs/", StringComparison.Ordinal) && (path.EndsWith("/items", StringComparison.Ordinal) || path.Contains("/items?", StringComparison.Ordinal)))
+        {
+            var fixtures = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "items-fixtures.json");
+            if (!File.Exists(fixtures)) return new CloudRead(null, w.Get("error.offline"), Status: 404);
+            var scenarios = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(fixtures))?["scenarios"]?.AsArray() ?? [];
+            var page = new System.Text.Json.Nodes.JsonArray(scenarios.Take(3).Select(x => x?["served"]?.DeepClone()).Where(x => x is not null).ToArray());
+            return CloudRead.Of(System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { ["items"] = page }.ToJsonString()).RootElement);
+        }
         var file = path == HomeList.Path ? homeFile
             : path.EndsWith("/conversation", StringComparison.Ordinal) && File.Exists(tafThread) ? tafThread
             : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!,
