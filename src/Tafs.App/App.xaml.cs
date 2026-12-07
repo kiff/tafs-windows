@@ -76,6 +76,13 @@ public partial class App : Application
         Locale.TakesLayoutDirection(text ?? "", Direction == FlowDirection.RightToLeft) ? TextReadingOrder.UseFlowDirection : TextReadingOrder.DetectFromContent;
 
     /// <summary>
+    /// A line's text as the app draws it, beside <see cref="ReadingOrder"/>: a line that reads in its own direction loses each
+    /// paragraph's leading U+200F or U+061C, which <c>DetectFromContent</c> would otherwise take as its first strong character
+    /// (<see cref="Locale.Drawn"/>).
+    /// </summary>
+    internal static string Drawn(string? text) => Locale.Drawn(text ?? "", Direction == FlowDirection.RightToLeft);
+
+    /// <summary>
     /// Right to left for Arabic and Hebrew. The window's root takes <see cref="Direction"/> (MainWindow); dialogs, flyouts and
     /// tooltips open in a popup layer that doesn't inherit it, so each takes it from an implicit style based on WinUI's own.
     /// </summary>

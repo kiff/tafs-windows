@@ -431,7 +431,7 @@ sealed class ReceiptSheet
 
     TextBlock Words(string text, double size, string colour, Windows.UI.Text.FontWeight? weight = null) => new()
     {
-        Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, Foreground = Brush(colour), TextWrapping = TextWrapping.Wrap, FontWeight = weight ?? FontWeights.Normal,
+        Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, Foreground = Brush(colour), TextWrapping = TextWrapping.Wrap, FontWeight = weight ?? FontWeights.Normal,
         IsTextSelectionEnabled = true,
     };
 

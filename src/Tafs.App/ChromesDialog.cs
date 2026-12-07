@@ -21,7 +21,7 @@ static class ChromesDialog
 {
     static Style Look(string key) => (Style)Application.Current.Resources[key];
 
-    static TextBlock Line(string text, double size, string style) => new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+    static TextBlock Line(string text, double size, string style) => new() { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 
     public static async Task ShowAsync(XamlRoot root, ElementTheme theme, ChromesCalls calls)
     {

@@ -123,6 +123,23 @@ public class LocaleTests
     public void A_line_takes_the_layout_s_direction_only_with_a_right_to_left_letter(string text, bool rightToLeftLayout, bool takes) =>
         Assert.Equal(takes, Locale.TakesLayoutDirection(text, rightToLeftLayout));
 
+    /// <summary>
+    /// A line that reads in its own direction is drawn without a leading U+200F or U+061C in any paragraph, which its first
+    /// strong character would otherwise make right to left, and keeps a leading U+200E. A line that takes the layout's
+    /// direction, and every line in a left-to-right layout, is drawn as it is.
+    /// </summary>
+    [Theory]
+    [InlineData("\u200fRefunds!", true, "Refunds!")]
+    [InlineData("\u061cRefunds!", true, "Refunds!")]
+    [InlineData("\u200f\u200eRefunds!\n\u061cRefunds!", true, "\u200eRefunds!\nRefunds!")]
+    [InlineData("\u200e10:30 \u2013 11:00", true, "\u200e10:30 \u2013 11:00")]
+    [InlineData("Refunds \u200f!", true, "Refunds \u200f!")] // only a paragraph's leading marks
+    [InlineData("\u200ftaf \u0648\u0627\u062d\u062f", true, "\u200ftaf \u0648\u0627\u062d\u062f")] // takes the layout's direction
+    [InlineData("\u200fRefunds!", false, "\u200fRefunds!")]
+    [InlineData("", true, "")]
+    public void A_line_in_its_own_direction_drops_a_leading_right_to_left_mark(string text, bool rightToLeftLayout, string drawn) =>
+        Assert.Equal(drawn, Locale.Drawn(text, rightToLeftLayout));
+
     /// <summary>Arabic's and Urdu's letters join, so their monospaced text is drawn in the plain face; Hebrew's don't.</summary>
     [Theory]
     [InlineData("ar", true)]

@@ -35,12 +35,26 @@ public class FlowsTests
     /// <summary>
     /// Whether each paragraph of the line reads right to left as this app lays it out. The app sets one reading order per
     /// line (<c>App.ReadingOrder</c>): the layout's direction when <see cref="Locale.TakesLayoutDirection"/> holds for the
-    /// whole line, its own otherwise. So every paragraph of a line gets the line's answer, which is a paragraph's "mark".
+    /// whole line. Otherwise the line reads from its own first strong character (<c>DetectFromContent</c>), in the text as
+    /// drawn (<see cref="Locale.Drawn"/>, <c>App.Drawn</c>): a U+200F or U+061C before any letter or U+200E turns it right to
+    /// left. So every paragraph of a line gets the line's answer, which is a paragraph's "mark".
     /// </summary>
     static List<bool> Marks(string line, string lang)
     {
-        var whole = Locale.TakesLayoutDirection(line, Locale.RightToLeft(lang));
+        var layout = Locale.RightToLeft(lang);
+        var whole = Locale.TakesLayoutDirection(line, layout) || OpensRightToLeft(Locale.Drawn(line, layout));
         return EndsParagraph.Split(line).Select(_ => whole).ToList();
+    }
+
+    /// <summary>Whether the text's first strong character, a letter or a direction mark, is U+200F or U+061C.</summary>
+    static bool OpensRightToLeft(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value is 0x200F or 0x061C) return true;
+            if (rune.Value == 0x200E || System.Text.Rune.IsLetter(rune)) return false;
+        }
+        return false;
     }
 
     [Fact]

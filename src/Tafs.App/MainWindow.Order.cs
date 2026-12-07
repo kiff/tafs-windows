@@ -74,7 +74,7 @@ public sealed partial class MainWindow
                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
             });
             var lines = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-            lines.Children.Add(new TextBlock { Text = taf.Name, TextReadingOrder = App.ReadingOrder(taf.Name), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            lines.Children.Add(new TextBlock { Text = App.Drawn(taf.Name), TextReadingOrder = App.ReadingOrder(taf.Name), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             if (taf.Line is { } line)
                 lines.Children.Add(new TextBlock { Text = line, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis,
                     Style = (Style)Application.Current.Resources["TafsAmberWords"] });

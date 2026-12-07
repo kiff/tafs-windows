@@ -83,5 +83,5 @@ public static class EventApprovalDialog
     static Style Look(string key) => (Style)Application.Current.Resources[key];
 
     static TextBlock Words(string text, double size, string style) =>
-        new() { Text = text, TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
+        new() { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, TextWrapping = TextWrapping.Wrap, Style = Look(style) };
 }

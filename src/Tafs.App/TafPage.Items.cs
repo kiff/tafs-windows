@@ -129,7 +129,7 @@ public sealed partial class TafPage
     /// <summary>A value's <c>display</c>, exactly as served: the marks inside a date or an amount kept.</summary>
     static TextBlock Display(string display, double size, bool bold) => new()
     {
-        Text = display, TextReadingOrder = App.ReadingOrder(display), FontSize = size, TextWrapping = TextWrapping.Wrap,
+        Text = App.Drawn(display), TextReadingOrder = App.ReadingOrder(display), FontSize = size, TextWrapping = TextWrapping.Wrap,
         FontWeight = bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
         Style = Look("TafsInkText"), HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right,
     };

@@ -71,12 +71,39 @@ public class WrittenTextTests
         Assert.True(helpers >= 20, $"only {helpers} line helpers found");
     }
 
+    static readonly Regex LaidOutLine = new(@"Text = (?<text>(?:(?!, TextReadingOrder).)+), TextReadingOrder = App\.ReadingOrder\(");
+
+    /// <summary>
+    /// Every line laid out with <c>App.ReadingOrder</c> draws its text through <c>App.Drawn</c> (or with no direction mark at
+    /// all, <c>Locale.WithoutDirection</c>): a line that reads in its own direction would otherwise be turned right to left by
+    /// a leading U+200F or U+061C, which the one right-to-left rule says never decides.
+    /// </summary>
+    [Fact]
+    public void Every_line_in_its_own_direction_is_drawn_without_a_deciding_mark()
+    {
+        var lines = 0;
+        foreach (var path in Directory.GetFiles(Path.Combine(RepoFiles.Root, "src", "Tafs.App"), "*.cs"))
+        {
+            var code = File.ReadAllText(path);
+            foreach (Match m in LaidOutLine.Matches(code))
+            {
+                lines++;
+                var text = m.Groups["text"].Value;
+                Assert.True(text.StartsWith("App.Drawn(", StringComparison.Ordinal) || text.StartsWith("Locale.WithoutDirection(", StringComparison.Ordinal),
+                    $"{Path.GetFileName(path)}: \"{m.Value}\" draws its text without App.Drawn");
+            }
+        }
+        Assert.True(lines >= 30, $"only {lines} lines laid out with App.ReadingOrder found");
+        foreach (var (file, set) in new[] { ("TafPage.xaml.cs", "NameText.Text = App.Drawn(head.Name);"), ("HaltPage.xaml.cs", "TafName.Text = App.Drawn(") })
+            Assert.Contains(set, File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)));
+    }
+
     /// <summary>A taf's name drawn on its own (the taf's header, the list, Needs you, Halt) reads in its own direction.</summary>
     [Theory]
     [InlineData("TafPage.xaml.cs", "NameText.TextReadingOrder = App.ReadingOrder(head.Name);")]
     [InlineData("HaltPage.xaml.cs", "TafName.TextReadingOrder = App.ReadingOrder(TafName.Text);")]
-    [InlineData("MainWindow.Order.cs", "Text = taf.Name, TextReadingOrder = App.ReadingOrder(taf.Name),")]
-    [InlineData("NeedsYouPage.xaml.cs", "Text = taf.Name, TextReadingOrder = App.ReadingOrder(taf.Name),")]
+    [InlineData("MainWindow.Order.cs", "Text = App.Drawn(taf.Name), TextReadingOrder = App.ReadingOrder(taf.Name),")]
+    [InlineData("NeedsYouPage.xaml.cs", "Text = App.Drawn(taf.Name), TextReadingOrder = App.ReadingOrder(taf.Name),")]
     public void A_taf_s_name_reads_in_its_own_direction(string file, string line) =>
         Assert.Contains(line, File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)));
 
@@ -86,18 +113,18 @@ public class WrittenTextTests
     /// vendor. Under Arabic an English "Q4 plan?" keeps its "?" at its end.
     /// </summary>
     [Theory]
-    [InlineData("AttachTray.cs", "Text = f.Name, TextReadingOrder = App.ReadingOrder(f.Name),")]
-    [InlineData("ChatViews.cs", "Text = file.Name, TextReadingOrder = App.ReadingOrder(file.Name),")]
-    [InlineData("CalendarPage.xaml.cs", "Text = said, TextReadingOrder = App.ReadingOrder(said),")]
-    [InlineData("CalendarPage.xaml.cs", "Text = e.Name, TextReadingOrder = App.ReadingOrder(e.Name),")]
+    [InlineData("AttachTray.cs", "Text = App.Drawn(f.Name), TextReadingOrder = App.ReadingOrder(f.Name),")]
+    [InlineData("ChatViews.cs", "Text = App.Drawn(file.Name), TextReadingOrder = App.ReadingOrder(file.Name),")]
+    [InlineData("CalendarPage.xaml.cs", "Text = App.Drawn(said), TextReadingOrder = App.ReadingOrder(said),")]
+    [InlineData("CalendarPage.xaml.cs", "Text = App.Drawn(e.Name), TextReadingOrder = App.ReadingOrder(e.Name),")]
     [InlineData("DevicesPage.xaml.cs", "var shown = Devices.Name(w, device);")]
     [InlineData("DevicesPage.xaml.cs", "var shown = Passkeys.Name(w, passkey);")]
-    [InlineData("TafPage.SlackDoor.cs", "Text = channelName, TextReadingOrder = App.ReadingOrder(channelName)")]
-    [InlineData("TafPage.xaml.cs", "Text = app.Name, TextReadingOrder = App.ReadingOrder(app.Name),")]
+    [InlineData("TafPage.SlackDoor.cs", "Text = App.Drawn(channelName), TextReadingOrder = App.ReadingOrder(channelName)")]
+    [InlineData("TafPage.xaml.cs", "Text = App.Drawn(app.Name), TextReadingOrder = App.ReadingOrder(app.Name),")]
     [InlineData("PeoplePage.xaml.cs", "var shown = People.ShownName(w, group);")]
-    [InlineData("PeoplePage.xaml.cs", "Text = label, TextReadingOrder = App.ReadingOrder(label),")]
-    [InlineData("MainWindow.xaml.cs", "Text = taf.Taf, TextReadingOrder = App.ReadingOrder(taf.Taf),")]
-    [InlineData("CoachPanel.Shape.cs", "Text = tool.Vendor, TextReadingOrder = App.ReadingOrder(tool.Vendor),")]
+    [InlineData("PeoplePage.xaml.cs", "Text = App.Drawn(label), TextReadingOrder = App.ReadingOrder(label),")]
+    [InlineData("MainWindow.xaml.cs", "Text = App.Drawn(taf.Taf), TextReadingOrder = App.ReadingOrder(taf.Taf),")]
+    [InlineData("CoachPanel.Shape.cs", "Text = App.Drawn(tool.Vendor), TextReadingOrder = App.ReadingOrder(tool.Vendor),")]
     public void A_name_drawn_alone_reads_in_its_own_direction(string file, string line) =>
         Assert.Contains(line, File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)));
 
@@ -107,7 +134,7 @@ public class WrittenTextTests
     [InlineData("PeoplePage.xaml.cs", 1)]
     public void A_shown_name_s_order_is_its_own(string file, int sites) =>
         Assert.Equal(sites, Regex.Matches(File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)),
-            @"Text = shown, TextReadingOrder = App\.ReadingOrder\(shown\)").Count);
+            @"Text = App\.Drawn\(shown\), TextReadingOrder = App\.ReadingOrder\(shown\)").Count);
 
     /// <summary>What a person types into the Buying form (a name, an address, a VAT number) reads in its own direction.</summary>
     [Fact]

@@ -65,6 +65,36 @@ public static class Locale
     public static bool TakesLayoutDirection(string text, bool rightToLeftLayout) => rightToLeftLayout && HoldsRightToLeft(text);
 
     /// <summary>
+    /// A line as the app draws it. A line that doesn't take a right-to-left layout's direction is laid out from its own first
+    /// strong character (<c>DetectFromContent</c>), and U+200F (class R) and U+061C (AL) are strong. So each of its paragraphs
+    /// loses a leading U+200F or U+061C, which would turn it right to left after all, and keeps a leading U+200E, which holds
+    /// figures alone ("10:30 – 11:00") in the order written: as tafs cloud's alerts, Android and Linux do. A line that takes
+    /// the layout's direction, or any line in a left-to-right layout, is drawn as it is.
+    /// </summary>
+    public static string Drawn(string text, bool rightToLeftLayout)
+    {
+        if (!rightToLeftLayout || HoldsRightToLeft(text)) return text;
+        var drawn = new System.Text.StringBuilder(text.Length);
+        var lead = true;
+        foreach (var c in text)
+        {
+            if (EndsParagraph(c))
+            {
+                drawn.Append(c);
+                lead = true;
+                continue;
+            }
+            if (lead && (c is '\u200F' or '\u061C')) continue;
+            if (c != '\u200E') lead = false;
+            drawn.Append(c);
+        }
+        return drawn.ToString();
+    }
+
+    /// <summary>A paragraph separator, bidi class B: U+000A, U+000D, U+001C–U+001E, U+0085 and U+2029.</summary>
+    static bool EndsParagraph(char c) => c is '\n' or '\r' or (>= '\u001C' and <= '\u001E') or '\u0085' or '\u2029';
+
+    /// <summary>
     /// Whether the text holds a character of bidi class R or AL, Unicode's strong right to left, whatever its script, letter
     /// or not: the Arabic question mark and the tatweel count, Arabic-Indic digits and vowel marks don't. The classes come
     /// from the table every app reads (tafs's <c>contracts/unicode/bidi-r-al.json</c>, generated from the Unicode Character
