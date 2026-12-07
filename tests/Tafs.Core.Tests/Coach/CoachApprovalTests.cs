@@ -316,7 +316,7 @@ public class CoachApprovalTests
         (other, _) = await Run(CardsAsk.Replace("tafs.cards.v1|t_01|d_01|v3", "tafs.cards.v1|t_01|d_01|v4"));
         Assert.Equal(new ApproveResult(En.Get("coach.ask_not_this_cards")), other);
         (other, sent) = await Run($$"""{"outcome": "sign", "ask": {"id": "a", "step": "connect", "message": "tafs.connect.v1|t_01|g_01|{{Digest}}", "reason": "r", "planque": {"grant": "g_01", "body": {"digest": "{{Digest}}"} } } }""");
-        Assert.Equal(new ApproveResult(En.Get("coach.unknown_answer")), other);
+        Assert.Equal(new ApproveResult(En.Get("approval.device_can_not_approve_approve")), other);
         Assert.Equal(2, sent.Count);
         (other, _) = await Run(CardsAsk, Card with { Signs = new CardSigns(false, null, null) });
         Assert.Equal(new ApproveResult(En.Get("version.out_of_date_card"), ReadAgain: true), other);
@@ -326,6 +326,23 @@ public class CoachApprovalTests
         Assert.Equal(new ApproveResult(En.Get("version.out_of_date_card"), ReadAgain: true), other);
         (other, _) = await Run("""{"outcome": "something_new"}""");
         Assert.Equal(new ApproveResult(En.Get("coach.unknown_answer")), other);
+    }
+
+    /// <summary>
+    /// The steps that sign the Card with something this PC doesn't sign (a key, or an app's tools) are another device's: the
+    /// card says to approve on another device signed in to the account, as Linux's does, and nothing is signed, confirmed or
+    /// reported. It never says the app needs an update, since no update changes it.
+    /// </summary>
+    [Theory]
+    [InlineData("key_and_cards")]
+    [InlineData("tools_and_cards")]
+    public async Task A_combined_step_says_to_approve_on_another_device_and_signs_nothing(string step)
+    {
+        var fakes = new Fakes { AskAnswer = CardsAsk.Replace("\"step\": \"cards\"", $"\"step\": \"{step}\"", StringComparison.Ordinal) };
+        var result = await fakes.Approve(Card with { Signs = new CardSigns(true, null, "fingerprint") });
+        Assert.Equal(new ApproveResult(En.Get("approval.device_can_not_approve_approve")), result);
+        Assert.NotEqual(En.Get("coach.unknown_answer"), result.Note);
+        Assert.Equal(["proof1", "ask /v1/tafs/taf_coach/components/a1/approval proof1"], fakes.Sent);
     }
 
     /// <summary>
@@ -496,7 +513,7 @@ public class CoachApprovalTests
                     return Task.FromResult(new ConnectCame("connected"));
                 },
             };
-            await CoachApproval.ApproveAsync(En, "taf_coach", card, "t_01", "s1", Digest, "v3", calls);
+            var result = await CoachApproval.ApproveAsync(En, "taf_coach", card, "t_01", "s1", Digest, "v3", calls);
 
             // KIFF's confirm never goes without Windows Hello's assertion before it.
             var confirm = fakes.Sent.FindIndex(s => s.StartsWith("confirm ", StringComparison.Ordinal));
@@ -520,6 +537,8 @@ public class CoachApprovalTests
                     // Not approved on this card on this PC: nothing signed, nothing confirmed, nothing reported.
                     Assert.True(hello < 0 && confirm < 0 && connected == 0, $"{id}: {step} was approved here");
                     Assert.DoesNotContain(fakes.Sent, s => s.StartsWith("report ", StringComparison.Ordinal));
+                    // And the card says where it can be approved, never that this app needs an update.
+                    Assert.Equal(new ApproveResult(En.Get("approval.device_can_not_approve_approve")), result);
                     break;
             }
         }
