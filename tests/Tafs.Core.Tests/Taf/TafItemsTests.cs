@@ -214,6 +214,20 @@ public class TafItemsTests
     }
 
     [Fact]
+    public void More_leaves_out_an_item_already_drawn()
+    {
+        var all = Served();
+        var first = new[] { Item(all[0].Served), Item(all[1].Served) };
+        var changed = (JsonObject)all[0].Served.DeepClone();
+        changed["title"]!["text"] = "changed since";
+        var second = new TafItemPage([Item(changed), Item(all[2].Served)], null);
+        var drawn = TafItems.After(first, second);
+        Assert.Equal([first[0].Id, first[1].Id, second.Items[1].Id], drawn.Select(i => i.Id));
+        Assert.Same(first[0], drawn[0]);
+        Assert.Equal(first.Select(i => i.Id), TafItems.After([], new TafItemPage(first, "x")).Select(i => i.Id));
+    }
+
+    [Fact]
     public void An_item_missing_what_every_card_needs_is_left_out_never_the_page()
     {
         var good = Served()[0].Served.DeepClone();

@@ -30,8 +30,10 @@ public sealed partial class TafPage
         {
             var page = TafItems.Page(await read(TafItems.Path(id, more ? itemsNext : null)));
             if (opening?.CloudId != id || page is null) return;
-            if (!more) items.Clear();
-            items.AddRange(page.Items);
+            // More leaves out an item already drawn: one that changed between the reads comes back on the next page.
+            List<TafItem> now = more ? TafItems.After(items, page) : [.. page.Items];
+            items.Clear();
+            items.AddRange(now);
             itemsNext = page.Next;
         }
         finally { itemsLoading = false; }

@@ -108,6 +108,17 @@ public static class TafItems
     public static TafItemPage? Page(CloudRead answer) =>
         answer.Answer is { } a ? Page(a) : answer.Status == 404 ? TafItemPage.None : null;
 
+    /// <summary>
+    /// What More draws: the items already drawn, then this page's others. Items come newest change first, so one that changed
+    /// between two reads can come back on the next page though it's drawn; it stays where it was and is never drawn twice, as
+    /// the Mac's More.
+    /// </summary>
+    public static List<TafItem> After(IReadOnlyList<TafItem> drawn, TafItemPage page)
+    {
+        var ids = drawn.Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        return [.. drawn, .. page.Items.Where(i => !ids.Contains(i.Id))];
+    }
+
     /// <summary>A page's items; one that doesn't read as an item is left out, never the page.</summary>
     public static TafItemPage Page(JsonElement answer) =>
         new(Lenient.Array(answer, "items").Select(Read).OfType<TafItem>().ToList(), Lenient.Text(answer, "next"));
