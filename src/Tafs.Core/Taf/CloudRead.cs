@@ -44,8 +44,8 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
     public static CloudRead Of(JsonElement answer) => new(answer, Status: 200);
 
     /// <summary>
-    /// tafs cloud's answer as a read: a 2xx's JSON body (<see cref="Of"/>), or a refusal (<see cref="Refused"/>) for any other
-    /// status, and for a 2xx whose body isn't JSON.
+    /// tafs cloud's answer as a read: a 2xx's JSON body, with the status it came with (a 201 stays 201), or a refusal
+    /// (<see cref="Refused"/>) for any other status, and for a 2xx whose body isn't JSON.
     /// </summary>
     public static CloudRead Answered(WordBook w, int status, string body)
     {
@@ -53,7 +53,7 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
         try
         {
             using var json = JsonDocument.Parse(body);
-            return Of(json.RootElement.Clone());
+            return Of(json.RootElement.Clone()) with { Status = status };
         }
         catch (JsonException) { return Refused(w, status, ""); }
     }

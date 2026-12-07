@@ -5,6 +5,7 @@ using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
 using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Contracts;
 using Tafs.Core.Tests.Kiff;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -476,6 +477,29 @@ public class CoachApprovalTests
         Assert.Null(Decision(D("1")));
     }
 
+    /// <summary>Whether the key is absent, null, or one of the values this runner knows.</summary>
+    static bool Known(JsonElement o, string key, params string[] values) =>
+        !o.TryGetProperty(key, out var v) || v.ValueKind == JsonValueKind.Null || values.Contains(v.GetString());
+
+    /// <summary>
+    /// <c>reports</c> is tafs cloud's check of a signed report, and what a phone does after it. This PC only signs the ask
+    /// on Windows Hello, so it runs none of them. Each one is still read here, so a key a case adds fails until someone
+    /// decides whether a computer acts on it.
+    /// </summary>
+    [Fact]
+    public void The_approval_reports_and_open_questions_hold_only_keys_this_runner_knows()
+    {
+        using var flow = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("flows/approval.json")));
+        var reports = flow.RootElement.GetProperty("reports").EnumerateArray().ToList();
+        Assert.NotEmpty(reports);
+        foreach (var c in reports) FlowKeys.ReadsAll(c, ["id", "given", "expect"], ["asked", "sent", "kiff"], ["code", "phone"]);
+        foreach (var q in flow.RootElement.GetProperty("open").EnumerateArray())
+        {
+            FlowKeys.ReadsOnly(q, ["id", "question"], "approval.json open");
+            Assert.False(string.IsNullOrWhiteSpace(q.GetProperty("question").GetString()), q.GetProperty("id").GetString());
+        }
+    }
+
     /// <summary>
     /// The shared approval flow (<c>contracts/flows/approval.json</c>): a phone taps only on <c>takes: "tap"</c>, and a
     /// computer never taps. Each of the file's cards is approved here with its mark as tafs cloud sends it: whatever
@@ -487,6 +511,7 @@ public class CoachApprovalTests
     {
         using var flow = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("flows/approval.json")));
         Assert.Equal("approval", flow.RootElement.GetProperty("flow").GetString());
+        FlowKeys.ReadsOnly(flow.RootElement, ["flow", "about", "rule", "cards", "reports", "open"], "approval.json");
         var cases = flow.RootElement.GetProperty("cards").EnumerateArray().ToList();
         Assert.NotEmpty(cases);
         // The file has a card marked as a tap, so this test reads the mark that would send a phone to its tap.
@@ -494,6 +519,12 @@ public class CoachApprovalTests
         foreach (var c in cases)
         {
             var id = c.GetProperty("id").GetString()!;
+            // confirm_key and phone are read only to be sure they're the ones the file names: this PC approves on Windows
+            // Hello whatever they say.
+            FlowKeys.ReadsAll(c, ["id", "given", "expect"], ["step", "confirm_key"], ["takes", "phone"]);
+            Assert.True(Known(c.GetProperty("given"), "confirm_key", "window", "critical"), $"{id}: a confirm_key this runner doesn't know");
+            foreach (var how in new[] { "takes", "phone" })
+                Assert.True(Known(c.GetProperty("expect"), how, "tap", "fingerprint"), $"{id}: {how} names a way this runner doesn't know");
             var step = c.GetProperty("given").GetProperty("step").GetString()!;
             var takes = c.GetProperty("expect").GetProperty("takes").GetString();
             var card = Card with { Signs = new CardSigns(step != "connect", null, takes) };
