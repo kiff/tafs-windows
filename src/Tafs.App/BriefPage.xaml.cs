@@ -400,7 +400,7 @@ public sealed partial class BriefPage : Page
 
     static FontIcon Arrow()
     {
-        var arrow = new FontIcon { Glyph = "", FontSize = 12, Foreground = ChatViews.Themed("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
+        var arrow = new FontIcon { Glyph = "", MirroredWhenRightToLeft = true, FontSize = 12, Foreground = ChatViews.Themed("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(arrow, 1);
         return arrow;
     }

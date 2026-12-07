@@ -447,8 +447,10 @@ public sealed partial class AccountPage : Page
         g.ColumnDefinitions.Add(new ColumnDefinition());
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.Children.Add(new TextBlock { Text = label, FontSize = 17, VerticalAlignment = VerticalAlignment.Center, Style = Look("TafsInkText") });
-        var right = chevron
-            ? new TextBlock { Text = "", FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"), FontSize = 13, Style = Look("TafsDimText") }
+        // The chevron is a FontIcon, so it points left in a right-to-left language; a TextBlock in the icon font never turns.
+        FrameworkElement right = chevron
+            ? new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 13,
+                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsDim"] }
             : new TextBlock { Text = value, FontSize = 17, Style = Look("TafsDimText") };
         right.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(right, 1);
