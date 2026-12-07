@@ -166,6 +166,7 @@ public static class TafItems
         if (Lenient.Text(o, "id") is not { Length: > 0 } id || Said(o, "title") is not { } title || StateOf(o) is not { } state)
             return null;
         if (Lenient.Field(o, "source") is not { } source || Lenient.Text(source, "line") is not { Length: > 0 } line) return null;
+        if (!new[] { "amounts", "bare", "case", "icons", "lead", "long_text", "meeting", "over", "probe", "quote_doc", "refund", "reminder", "run_result", "shared_document", "signature_request", "social_post", "states", "support_ticket", "trip" }.Contains(Lenient.Text(o, "kind") ?? "")) return null;
         var steps = Lenient.Array(o, "steps")
             .Select(s => Lenient.Text(s, "text") is { Length: > 0 } t && StateOf(s) is { } st
                 ? new ItemStep(t, Lenient.Text(s, "by") ?? "taf", st, Lenient.Text(s, "at_display"))
