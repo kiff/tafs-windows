@@ -29,8 +29,8 @@ public class HeldContinueTests
         Assert.Null(HeldContinue.Said(En, "Refund €150", CloudRead.Refused(En, 409, """{"error":"not paused","code":"not_paused","words":"x"}""")));
         Assert.Null(HeldContinue.Said(En, "Refund €150", CloudRead.Refused(En, 409, "")));
         // Any other refusal, or one with no words: what didn't go through, and why.
-        Assert.Equal("Refund €150 didn't go through. It didn't reach the server. Try again once you're online.",
+        Assert.Equal("“Refund €150” didn't go through. It didn't reach the server. Try again once you're online.",
             HeldContinue.Said(En, "Refund €150", CloudRead.Unreached(En)));
-        Assert.Equal("Refund €150 didn't go through. nope", HeldContinue.Said(En, "Refund €150", CloudRead.Refused(En, 500, """{"error":"nope"}""")));
+        Assert.Equal("“Refund €150” didn't go through. nope", HeldContinue.Said(En, "Refund €150", CloudRead.Refused(En, 500, """{"error":"nope"}""")));
     }
 }

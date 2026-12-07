@@ -68,7 +68,7 @@ public class PasskeysTests
         var refused = await AccountRemoval.RemoveAsync(En, "/p", "Remove the passkey iPhone from your account",
             _ => Task.FromResult(("KIFF-Passkey-Assertion", "t=1,a=x")),
             (_, _) => Task.FromResult(new CloudRead(null, "This device can't approve.", 403)), () => true);
-        Assert.Equal((false, "Remove the passkey iPhone from your account didn't go through. This device can't approve."), refused);
+        Assert.Equal((false, "“Remove the passkey iPhone from your account” didn't go through. This device can't approve."), refused);
 
         // Signed out meanwhile: quietly nothing.
         Assert.Equal((false, (string?)null), await AccountRemoval.RemoveAsync(En, "/p", "x",
