@@ -79,7 +79,7 @@ The sections, in the iPad's order:
   - over the sample: Sign in with KIFF, and Clear the sample in red, which starts the app again without it;
   - signed in: **Sign out**, in red, asked first ("Sign out of KIFF?", with what it does to this Windows PC). Signing out
     ends the session at KIFF (`POST /v1/auth/device/logout`) and forgets the kept session, once KIFF has ended it: a 2xx, or
-    a 401 (it had ended it already), as the shared flow says (`contracts/flows/sign-out.json`, `KeptSessions.SignOutEnds`).
+    a 401 (it had ended it already), as the shared flow says (`contracts/flows/sign-out.json`, `KeptSessions.Forgets`).
     Any other answer (KIFF refused or failed), or none (not reached), keeps this PC signed in, with its session and key, and
     says "Sign out didn't go through." with KIFF's answer in the app's own words (`KeptSessions.NotSignedOut`), so a session
     KIFF still holds is never forgotten here while it goes on working. It ends the session, never the

@@ -90,7 +90,7 @@ public class FlowsTests
 
     /// <summary>
     /// Windows registers no alerts with tafs cloud, so it runs the <c>sign-out.json</c> cases with <c>alerts: none</c>: KIFF
-    /// is asked, and its answer alone says whether this PC is signed out (<see cref="KeptSessions.SignOutEnds"/>). One that
+    /// is asked, and its answer alone says whether this PC is signed out (<see cref="KeptSessions.Forgets"/>). One that
     /// isn't says why, never in English alone and never KIFF's own words.
     /// </summary>
     [Fact]
@@ -107,7 +107,10 @@ public class FlowsTests
             var expect = c.GetProperty("expect");
             Assert.True(expect.GetProperty("kiff_asked").GetBoolean(), id);
             var status = Status(c.GetProperty("kiff"));
-            Assert.True(expect.GetProperty("signed_out").GetBoolean() == KeptSessions.SignOutEnds(status), $"{id}: KIFF answered {status}");
+            Assert.True(expect.GetProperty("signed_out").GetBoolean() == KeptSessions.Forgets(SessionEnd.SignedOut, status), $"{id}: KIFF answered {status}");
+            // A session KIFF refused, or an account deleted, is forgotten here whatever KIFF answers to the sign-out.
+            Assert.True(KeptSessions.Forgets(SessionEnd.Refused, status), $"{id}: a refused session kept after KIFF answered {status}");
+            Assert.True(KeptSessions.Forgets(SessionEnd.AccountDeleted, status), $"{id}: a deleted account's session kept after KIFF answered {status}");
             if (expect.TryGetProperty("says_why", out var why) && why.GetBoolean())
             {
                 var line = KeptSessions.NotSignedOut(en, status);

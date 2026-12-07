@@ -89,6 +89,12 @@ public static class KeptSessions
     /// </summary>
     public static bool SignOutEnds(int status) => status is (>= 200 and <= 299) or 401;
 
+    /// <summary>
+    /// Whether this PC forgets its session after asking KIFF to end it: when the person chose Sign out, only if KIFF's answer
+    /// ended it (<see cref="SignOutEnds"/>); a session KIFF refused, or an account deleted, whatever KIFF answers now.
+    /// </summary>
+    public static bool Forgets(SessionEnd why, int status) => why != SessionEnd.SignedOut || SignOutEnds(status);
+
     /// <summary>Why this PC is still signed in after Sign out: "Sign out didn't go through.", then KIFF's answer in the app's own words.</summary>
     public static string NotSignedOut(WordBook w, int status) =>
         w.Get("common.didnt_go_through", ("what", w.Get("settings.sign_out")), ("why", KiffErrors.Words(w, status)));
