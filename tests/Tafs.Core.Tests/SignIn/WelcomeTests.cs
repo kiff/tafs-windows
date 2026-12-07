@@ -99,6 +99,13 @@ public class WelcomeTests
         // Answered after a sign-out or another sign-in: the window is left as that session has it, even on show: true.
         Assert.Equal(Welcome.Next.Nothing, Welcome.Decide(shows, sameSession: false));
         Assert.Equal(Welcome.Next.Nothing, Welcome.Decide(null, sameSession: false));
-        Assert.InRange(Welcome.Wait, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void The_sign_in_screen_waits_at_most_1_5_s_so_the_celebration_comes_within_2_s_or_not_at_all()
+    {
+        // Android's WELCOME_WAIT_MS is 1 500: a slow answer past it opens the app, and the welcome is asked again next time.
+        Assert.Equal(TimeSpan.FromMilliseconds(1500), Welcome.Wait);
+        Assert.True(Welcome.Wait < TimeSpan.FromSeconds(2));
     }
 }
