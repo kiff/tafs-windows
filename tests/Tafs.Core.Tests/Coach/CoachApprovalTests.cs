@@ -458,4 +458,70 @@ public class CoachApprovalTests
         Assert.NotNull(Decision(D("\"fr\"")));
         Assert.Null(Decision(D("1")));
     }
+
+    /// <summary>
+    /// The shared approval flow (<c>contracts/flows/approval.json</c>): a phone taps only on <c>takes: "tap"</c>, and a
+    /// computer never taps. Each of the file's cards is approved here with its mark as tafs cloud sends it: whatever
+    /// <c>takes</c> says, KIFF's confirm goes only with a Windows Hello assertion, connecting goes only through KIFF's window
+    /// (opened with this PC's passkey, <c>ConnectFlow.AskedAsync</c>), and a step this card doesn't approve sends nothing.
+    /// </summary>
+    [Fact]
+    public async Task No_card_in_the_shared_approval_flow_is_approved_with_a_tap()
+    {
+        using var flow = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("flows/approval.json")));
+        Assert.Equal("approval", flow.RootElement.GetProperty("flow").GetString());
+        var cases = flow.RootElement.GetProperty("cards").EnumerateArray().ToList();
+        Assert.NotEmpty(cases);
+        // The file has a card marked as a tap, so this test reads the mark that would send a phone to its tap.
+        Assert.Contains(cases, c => c.GetProperty("expect").GetProperty("takes").GetString() == "tap");
+        foreach (var c in cases)
+        {
+            var id = c.GetProperty("id").GetString()!;
+            var step = c.GetProperty("given").GetProperty("step").GetString()!;
+            var takes = c.GetProperty("expect").GetProperty("takes").GetString();
+            var card = Card with { Signs = new CardSigns(step != "connect", null, takes) };
+            var ask = step switch
+            {
+                "connect" => """{"outcome": "sign", "ask": {"id": "ask_1", "step": "connect", "message": "tafs.connect.v1|t_01|g_01|DIGEST", "reason": "r", "planque": {"grant": "g_01", "body": {"digest": "DIGEST"}}}}""".Replace("DIGEST", Digest, StringComparison.Ordinal),
+                _ => """{"outcome": "sign", "ask": {"id": "ask_2", "step": "STEP", "message": "tafs.cards.v1|t_01|d_01|v3", "reason": "r", "kiff": {"draft": "d_01", "version": "v3"}}}""".Replace("STEP", step, StringComparison.Ordinal),
+            };
+            var fakes = new Fakes { AskAnswer = ask };
+            var connected = 0;
+            var calls = fakes.Calls with
+            {
+                Connect = (planque, body) =>
+                {
+                    connected++;
+                    fakes.Sent.Add("connect in KIFF's window");
+                    return Task.FromResult(new ConnectCame("connected"));
+                },
+            };
+            await CoachApproval.ApproveAsync(En, "taf_coach", card, "t_01", "s1", Digest, "v3", calls);
+
+            // KIFF's confirm never goes without Windows Hello's assertion before it.
+            var confirm = fakes.Sent.FindIndex(s => s.StartsWith("confirm ", StringComparison.Ordinal));
+            var hello = fakes.Sent.FindIndex(s => s.StartsWith("hello ", StringComparison.Ordinal));
+            if (confirm >= 0)
+            {
+                Assert.True(hello >= 0 && hello < confirm, $"{id}: confirmed with no Windows Hello first");
+                Assert.EndsWith(PasskeyApprover.HeaderName, fakes.Sent[confirm]);
+            }
+            switch (step)
+            {
+                case "cards":
+                    Assert.True(confirm >= 0, $"{id}: the Card wasn't confirmed");
+                    Assert.Single(fakes.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal));
+                    break;
+                case "connect":
+                    Assert.Equal(1, connected);
+                    Assert.True(hello < 0 && confirm < 0, $"{id}: connecting went around KIFF's window");
+                    break;
+                default:
+                    // Not approved on this card on this PC: nothing signed, nothing confirmed, nothing reported.
+                    Assert.True(hello < 0 && confirm < 0 && connected == 0, $"{id}: {step} was approved here");
+                    Assert.DoesNotContain(fakes.Sent, s => s.StartsWith("report ", StringComparison.Ordinal));
+                    break;
+            }
+        }
+    }
 }
