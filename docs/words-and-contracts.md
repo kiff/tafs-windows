@@ -31,15 +31,16 @@ Run `dotnet run --project tools/Tafs.Ci -- sync` first: they land in `shared/`, 
     `TextInfo.IsRightToLeft`, as the iPad reads `Locale.Language.characterDirection`. A language added later, or one in
     another script (`uz-Arab`), needs nothing changed; a tag that isn't one reads left to right. Every shipped language
     keeps its direction (`LocaleTests.Every_shipped_language_keeps_its_direction`).
-  - **A line's paragraph** takes the layout's direction when it has a right-to-left letter in it
-    (`Locale.TakesLayoutDirection`, bidi class R or AL): each line helper (`Words`, `Line`) lays its line out with
-    `App.ReadingOrder`, so the app's own "taf …" lines and tafs cloud's "1 taf …" read right to left whatever their
-    first letter. A line with no right-to-left letter reads as written (`DetectFromContent`): a taf's English name,
-    "Who's in?", keeps its "?" at its end, in the taf's header, the list, Needs you and Halt too. So does a name drawn
-    alone outside the helpers: a file's, a calendar event's, a device's and a passkey's, a Slack channel's, an app's, a
-    group's and a member's, a taf's in the sidebar and a tool's vendor (`A_name_drawn_alone_reads_in_its_own_direction`).
-    That's the Linux app's `in_layout` and tafs cloud's Apple alerts' rule
-    (`WrittenTextTests.Every_line_helper_takes_its_direction_from_the_line`).
+  - **A line's paragraph** takes the layout's direction when it holds a character of bidi class R or AL, whatever its
+    script, letter or not (`Locale.TakesLayoutDirection`, from tafs's `contracts/unicode/bidi-r-al.json`, carried inside
+    Core). The direction marks themselves (U+200E, U+200F, U+061C) never decide. Each line helper (`Words`, `Line`) lays
+    its line out with `App.ReadingOrder`, so the app's own "taf …" lines and tafs cloud's "1 taf …" read right to left
+    whatever their first letter. A line with no R or AL character reads as written (`DetectFromContent`): a taf's
+    English name, "Who's in?", keeps its "?" at its end, in the taf's header, the list, Needs you and Halt too. So does
+    a name drawn alone outside the helpers: a file's, a calendar event's, a device's and a passkey's, a Slack channel's,
+    an app's, a group's and a member's, a taf's in the sidebar and a tool's vendor
+    (`A_name_drawn_alone_reads_in_its_own_direction`). That's the Linux app's `in_layout` and tafs cloud's Apple alerts'
+    rule (`WrittenTextTests.Every_line_helper_takes_its_direction_from_the_line`).
   - **What a person wrote or will send** reads in its own direction (`TextReadingOrder.DetectFromContent`), so it shows
     as it will go: a knock's body, a case's sender, subject, messages and attachment names, a held draft and its edit
     box (`TafPage.Written`), the Buying form's fields, and the held mail above Approve once (each field's value, the body, a file's label). The field

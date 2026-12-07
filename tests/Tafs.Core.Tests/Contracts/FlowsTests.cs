@@ -59,8 +59,10 @@ public class FlowsTests
         foreach (var c in cases)
         {
             var id = c.GetProperty("id").GetString()!;
-            // found is where the line was seen laid out wrong: for the person reading a failure.
-            ReadsOnly(c, ["id", "lang", "line", "marks", "found"], id);
+            // found is where the line was seen laid out wrong, and why says why the case reads as it does: both for the
+            // person reading a failure.
+            ReadsOnly(c, ["id", "lang", "line", "marks", "found", "why"], id);
+            if (c.TryGetProperty("why", out var why)) Assert.False(string.IsNullOrWhiteSpace(why.GetString()), $"{id}: an empty why");
             var line = c.GetProperty("line").GetString()!;
             var want = c.GetProperty("marks").EnumerateArray().Select(m => m.GetBoolean()).ToList();
             var drawn = Marks(line, c.GetProperty("lang").GetString()!);

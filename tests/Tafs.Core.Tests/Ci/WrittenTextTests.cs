@@ -50,8 +50,8 @@ public class WrittenTextTests
 
     /// <summary>
     /// Every one of the app's line helpers (<c>Words</c>, <c>Line</c>) lays its line out with <c>App.ReadingOrder</c>, or is
-    /// built on one that does: in a right-to-left layout only a line with a right-to-left letter takes the layout's direction,
-    /// so a taf's English name drawn alone keeps its "?" at its end, as on Linux.
+    /// built on one that does: in a right-to-left layout only a line with a bidi R or AL character takes the layout's
+    /// direction, so a taf's English name drawn alone keeps its "?" at its end, as on Linux.
     /// </summary>
     [Fact]
     public void Every_line_helper_takes_its_direction_from_the_line()
