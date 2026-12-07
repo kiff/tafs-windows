@@ -79,6 +79,18 @@ public class TafItemsTests
             renamed["kind"] = random;
             if (served["look"] is not null) renamed["look"] = "l" + random;
             Assert.True(TafItems.Card(Item(renamed)) == TafItems.Card(Item(served)), name);
+            // A look set on every item, of any length, or taken off every one, changes nothing: a read keyed on whether a
+            // look is there would show here, not only in the source scan.
+            var card = TafItems.Card(Item(served));
+            foreach (var look in new[] { "x", "look-" + new string('z', 40) })
+            {
+                var with = (JsonObject)served.DeepClone();
+                with["look"] = look;
+                Assert.True(TafItems.Card(Item(with)) == card, $"{name}: with a look");
+            }
+            var without = (JsonObject)served.DeepClone();
+            without.Remove("look");
+            Assert.True(TafItems.Card(Item(without)) == card, $"{name}: with no look");
         }
     }
 
@@ -124,6 +136,26 @@ public class TafItemsTests
         Assert.All(quoted, f => Assert.True(f.Quoted));
     }
 
+    /// <summary>Someone else's words the taf quoted stay marked wherever the card draws them: the title, the note, a step and a
+    /// text preview, as served.</summary>
+    [Fact]
+    public void Words_the_taf_quoted_stay_marked_in_every_part_the_card_draws()
+    {
+        static bool Them(JsonNode? n) => n?["by"]?.GetValue<string>() == "them";
+        var titles = 0;
+        foreach (var (name, served, _) in Served())
+        {
+            var card = TafItems.Card(Item(served));
+            Assert.True(card.Title.Quoted == Them(served["title"]), $"{name}: title");
+            if (card.Title.Quoted) titles++;
+            if (card.Note is { } note) Assert.True(note.Quoted == Them(served["state"]?["note"]), $"{name}: note");
+            foreach (var (s, step) in (served["steps"] as JsonArray ?? []).Zip(card.Steps))
+                Assert.True((step.By == "them") == Them(s), $"{name}: step");
+            if (card.Preview is ItemPreview.Text t) Assert.True(t.Line.Quoted == Them(served["preview"]), $"{name}: preview");
+        }
+        Assert.True(titles > 0, "a scenario whose title the taf quoted");
+    }
+
     [Fact]
     public void A_right_to_left_viewers_displays_keep_their_marks_as_served()
     {
@@ -155,6 +187,9 @@ public class TafItemsTests
     public void A_link_opens_only_over_https_to_the_host_the_item_names()
     {
         Assert.True(TafItems.Opens(new ItemLink("Open", "admin.shopify.com", "https://admin.shopify.com/store/x/orders/1")));
+        // The host is compared as a host, whatever its case on either side.
+        Assert.True(TafItems.Opens(new ItemLink("Open", "Booking.example.com", "https://booking.example.com/x")));
+        Assert.True(TafItems.Opens(new ItemLink("Open", "admin.shopify.com", "https://ADMIN.Shopify.com/x")));
         Assert.False(TafItems.Opens(new ItemLink("Open", "admin.shopify.com", "http://admin.shopify.com/store")));
         Assert.False(TafItems.Opens(new ItemLink("Open", "admin.shopify.com", "https://evil.example/admin.shopify.com")));
         Assert.False(TafItems.Opens(new ItemLink("Open", "admin.shopify.com", "https://user@admin.shopify.com/")));

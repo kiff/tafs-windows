@@ -109,7 +109,8 @@ Activity):
 - **A link** opens only over https to the host the item names, with that host as its tip.
 - **More** (`common.more`) reads tafs cloud's next page while there is one. An item missing its id, title, state or
   source line is left out, never the page.
-- `--page taf` draws the first three scenarios of `items-fixtures.json` beside the Home file.
+- CI's `taf-items` draws the first three scenarios of `items-fixtures.json`, copied as `taf-items.json` beside the Home
+  file. Without that copy a screenshot draws none, so the other taf screens keep what they show.
 
 **Its Setup from tafs cloud** (`SetupRead`, ported from `AppModel.loadTafSetup`; drawn as `TafDetailView.setup`,
 `ConnectedToolsRing` and `MemorySummaryPanel`): `GET /v1/tafs/{id}/setup`, read as the page opens and on Try again.
