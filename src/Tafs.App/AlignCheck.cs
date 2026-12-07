@@ -80,11 +80,11 @@ static class AlignCheck
             var wrapped = CoachPanel.Words(c.Line, 16, "TafsInkText");
             var single = new TextBlock { Text = App.Drawn(c.Line), TextReadingOrder = App.ReadingOrder(c.Line), FontSize = 16,
                 TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["TafsInkText"] };
-            var column = new StackPanel { Width = Row, Spacing = 12, Margin = new Thickness(20), FlowDirection = App.Direction,
+            var column = new StackPanel { Width = Row, Spacing = 12, Margin = new Thickness(20), FlowDirection = FlowDirection.LeftToRight,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             column.Children.Add(wrapped);
             column.Children.Add(single);
-            window!.Content = new Grid { FlowDirection = App.Direction, Children = { column } };
+            window!.Content = new Grid { FlowDirection = FlowDirection.LeftToRight, Children = { column } };
             await Task.Delay(400); // let the layout settle
             string? gap = Gaps.FirstOrDefault(g => g.Id == c.Id).Why;
             // The column drawn whole, so each line is read where it sits in it, never inside a block sized to its own text.
