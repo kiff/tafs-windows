@@ -16,9 +16,11 @@ public static class Welcome
 
     /// <summary>
     /// How long the sign-in screen waits for the answer after a sign-in that already worked: past it, no welcome, and the
-    /// app opens, so a slow tafs cloud never holds the person on a screen that's done.
+    /// app opens, so a slow tafs cloud never holds the person on a screen that's done. 1.5 s, as on Android: the
+    /// celebration comes within 2 s of signing in, or not at all. A read past it isn't marked seen, so the welcome is asked
+    /// again at the next sign-in.
     /// </summary>
-    public static readonly TimeSpan Wait = TimeSpan.FromSeconds(4);
+    public static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(1500);
 
     /// <summary>
     /// What the window does once the read is over: the celebration only when tafs cloud said <c>show</c> (<see cref="Shows"/>)
