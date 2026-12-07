@@ -35,7 +35,7 @@ static class AlignCheck
     static Window? window;
 
     /// <summary>Opens the check's own window and runs every case in it; the app ends when it's done.</summary>
-    public static void Open(string file, string log)
+    public static void Open(string file, string log, string? shots = null)
     {
         window = new Window { Title = "tafs align-check" };
         window.Activate();
@@ -43,7 +43,7 @@ static class AlignCheck
         {
             var said = new StringBuilder();
             int code;
-            try { code = await RunAsync(Cases(file), said); }
+            try { code = await RunAsync(Cases(file), said, shots); }
             catch (Exception e) { said.AppendLine($"align-check FAILED: {e.GetType().Name}: {e.Message}"); code = 1; }
             File.WriteAllText(Path.GetFullPath(log), said.ToString());
             Environment.Exit(code);
@@ -69,7 +69,7 @@ static class AlignCheck
         return cases;
     }
 
-    static async Task<int> RunAsync(List<Case> cases, StringBuilder said)
+    static async Task<int> RunAsync(List<Case> cases, StringBuilder said, string? shots)
     {
         var failed = 0;
         var drawings = 0;
@@ -88,7 +88,8 @@ static class AlignCheck
             await Task.Delay(400); // let the layout settle
             string? gap = Gaps.FirstOrDefault(g => g.Id == c.Id).Why;
             // The column drawn whole, so each line is read where it sits in it, never inside a block sized to its own text.
-            var drawn = await DrawnAsync(column);
+            var drawn = await DrawnAsync(column, shots is null ? null : Path.Combine(shots, $"align-{c.Id}.png"));
+            said.AppendLine($"align-check {c.Id}: the column drawn {drawn.Width}x{drawn.Height} px, {drawn.Scale:0.###} units a pixel, {column.ActualWidth:0}x{column.ActualHeight:0} units");
             var (inner, innerTo) = (column.Padding.Left, column.ActualWidth - column.Padding.Right);
             foreach (var (how, block) in new[] { ("wrapped", wrapped), ("one line", single) })
             {
@@ -101,7 +102,7 @@ static class AlignCheck
                     var (left, right) when Math.Abs(left - right) < Unclear => (bool?)null,
                     var (left, right) => right < left,
                 }).ToList();
-                said.AppendLine($"align-check {c.Id}, {how} ({c.Lang}): block {at.X:0}..{at.X + block.ActualWidth:0} in a column of {inner:0}..{innerTo:0}");
+                said.AppendLine($"align-check {c.Id}, {how} ({c.Lang}): block {at.X:0}..{at.X + block.ActualWidth:0} x {at.Y:0}..{at.Y + block.ActualHeight:0} in a column of {inner:0}..{innerTo:0}");
                 for (var i = 0; i < lines.Count; i++)
                     said.AppendLine($"align-check {c.Id}, {how} ({c.Lang}), line {i + 1}: ink {lines[i].From:0}..{lines[i].To:0}, {Side(sides[i])}");
                 var held = lines.Count > 0 && sides.All(s => s == c.Right);
@@ -140,11 +141,24 @@ static class AlignCheck
         public bool Inked(int x, int y) => Pixels[(y * Width + x) * 4 + 3] > 40;
     }
 
-    static async Task<Picture> DrawnAsync(FrameworkElement element)
+    /// <summary>The element drawn, and saved as a PNG to <paramref name="png"/> when one is given (CI keeps them).</summary>
+    static async Task<Picture> DrawnAsync(FrameworkElement element, string? png)
     {
         var bitmap = new RenderTargetBitmap();
         await bitmap.RenderAsync(element);
         var pixels = (await bitmap.GetPixelsAsync()).ToArray();
+        if (png is not null)
+        {
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+            await encoder.FlushAsync();
+            var bytes = new byte[stream.Size];
+            stream.Seek(0);
+            await stream.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, Windows.Storage.Streams.InputStreamOptions.None);
+            await File.WriteAllBytesAsync(Path.GetFullPath(png), bytes);
+        }
         return new(pixels, bitmap.PixelWidth, bitmap.PixelHeight, bitmap.PixelWidth == 0 ? 1 : element.ActualWidth / bitmap.PixelWidth);
     }
 

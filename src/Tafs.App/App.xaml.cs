@@ -142,7 +142,7 @@ public partial class App : Application
         }
 
         // CI's align check (the app job in ci.yml): the shared align cases drawn in their own window, and nothing else started.
-        if (Option("--align-check") is { } alignCases) { AlignCheck.Open(alignCases, Option("--out") ?? "align-check.log"); return; }
+        if (Option("--align-check") is { } alignCases) { AlignCheck.Open(alignCases, Option("--out") ?? "align-check.log", Option("--shots")); return; }
 
         var strings = Path.Combine(AppContext.BaseDirectory, "Strings");
         var shipped = WordBook.Shipped(strings);
