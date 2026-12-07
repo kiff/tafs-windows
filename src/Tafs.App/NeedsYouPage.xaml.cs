@@ -644,7 +644,7 @@ public sealed partial class NeedsYouPage : Page
             words.Children.Add(new TextBlock { Text = line, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsSoft") });
             Grid.SetColumn(words, 1);
             row.Children.Add(words);
-            var chevron = new FontIcon { Glyph = "", FontSize = 13, Foreground = ChatViews.Themed("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
+            var chevron = new FontIcon { Glyph = "", MirroredWhenRightToLeft = true, FontSize = 13, Foreground = ChatViews.Themed("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(chevron, 2);
             row.Children.Add(chevron);
             var button = new Button

@@ -48,7 +48,7 @@ public sealed partial class TafPage
         if (line is not null) words.Children.Add(Words(line, 13, "TafsSoftText"));
         Grid.SetColumn(words, 1);
         row.Children.Add(words);
-        var chevron = new FontIcon { Glyph = "", FontSize = 12, Style = Look("TafsAmberIcon"), VerticalAlignment = VerticalAlignment.Center };
+        var chevron = new FontIcon { Glyph = "", MirroredWhenRightToLeft = true, FontSize = 12, Style = Look("TafsAmberIcon"), VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(chevron, 2);
         row.Children.Add(chevron);
         var b = new Button { Content = Panel(row), Style = Look("TafsQuietButton"), Padding = new Thickness(0),

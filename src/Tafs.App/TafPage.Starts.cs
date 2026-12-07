@@ -43,7 +43,7 @@ public sealed partial class TafPage
             var words = new TextBlock { Text = App.Words.Get(key), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsAmberWords") };
             Grid.SetColumn(words, 1);
             row.Children.Add(words);
-            var chevron = new FontIcon { Glyph = "", FontSize = 12, Style = Look("TafsAmberIcon") };
+            var chevron = new FontIcon { Glyph = "", MirroredWhenRightToLeft = true, FontSize = 12, Style = Look("TafsAmberIcon") };
             Grid.SetColumn(chevron, 2);
             row.Children.Add(chevron);
             var link = new Button

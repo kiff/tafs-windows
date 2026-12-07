@@ -108,7 +108,7 @@ public sealed partial class TafPage
     {
         var back = new HyperlinkButton { Padding = new Thickness(0) };
         var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        label.Children.Add(new FontIcon { Glyph = "", FontSize = 12 });
+        label.Children.Add(new FontIcon { Glyph = "", MirroredWhenRightToLeft = true, FontSize = 12 });
         label.Children.Add(new TextBlock { Text = w.Get("taf.section.activity") });
         back.Content = label;
         AutomationProperties.SetName(back, w.Get("common.back"));

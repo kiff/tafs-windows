@@ -294,14 +294,17 @@ static class ChatViews
     }
 
     /// <summary>
-    /// A finished answer's work, folded, as the iPad's <c>WorkSummary</c>: "Worked for 12 s ›", which opens its steps, each with
-    /// its mark, "2 tries" after a step tried again.
+    /// A finished answer's work, folded, as the iPad's <c>WorkSummary</c>: "Worked for 12 s" and a chevron, which opens its
+    /// steps, each with its mark, "2 tries" after a step tried again.
     /// </summary>
     public static StackPanel WorkSummary(IReadOnlyList<WorkRow> rows, int ms, Func<string, Brush> brush)
     {
         var w = App.Words;
         var took = WorkLog.Duration(w, ms);
-        var chevron = new FontIcon { Glyph = "", FontSize = 11, Foreground = brush("TafsDim") };
+        // Closed, a chevron that points the reading way (left, right to left); open, one that points down. A glyph each, never
+        // a turn: a turn in a right-to-left row would turn the mirrored chevron up.
+        var chevron = new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 11, Foreground = brush("TafsDim") };
+        var closed = chevron.Glyph;
         var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         label.Children.Add(CoachPanel.Words(w.Get("chat.work.worked_for", ("ms", took)), 13, "TafsDimText"));
         label.Children.Add(chevron);
@@ -314,10 +317,9 @@ static class ChatViews
         {
             var open = steps.Visibility != Visibility.Visible;
             steps.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            chevron.Rotation = open ? 90 : 0;
+            chevron.Glyph = open ? "\uE70D" : closed;
             AutomationProperties.SetHelpText(toggle, w.Get(open ? "chat.work.hides_steps" : "chat.work.shows_steps"));
         };
-        chevron.CenterPoint = new System.Numerics.Vector3(5.5f, 5.5f, 0);
         var summary = new StackPanel { Spacing = 6 };
         summary.Children.Add(toggle);
         summary.Children.Add(steps);
