@@ -349,7 +349,16 @@ public sealed partial class AccountPage : Page
                 if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
                 try
                 {
-                    await App.Sessions.SignOutAsync(Tafs.Core.Kiff.SessionEnd.SignedOut);
+                    // KIFF didn't end the session (it refused, failed or wasn't reached): this PC stays signed in, and says why.
+                    if (await App.Sessions.SignOutAsync(Tafs.Core.Kiff.SessionEnd.SignedOut) is { } kiff)
+                    {
+                        await new ContentDialog
+                        {
+                            XamlRoot = XamlRoot, CloseButtonText = App.Words.Get("common.ok"),
+                            Content = Tafs.Core.Kiff.KeptSessions.NotSignedOut(App.Words, kiff),
+                        }.ShowAsync();
+                        return;
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Kiff;
 
@@ -79,6 +80,24 @@ public static class KeptSessions
 
     /// <summary>The path a session signs itself out with (bearer only, as the phones do).</summary>
     public const string LogoutPath = "/v1/auth/device/logout";
+
+    /// <summary>
+    /// Whether KIFF's answer to Sign out ends the session on this PC, as the shared flow says (<c>contracts/flows/sign-out.json</c>,
+    /// the iPhone's <c>AppModel.signOut</c>): a 2xx, or a 401, KIFF having ended it already. Any other answer, or none
+    /// (<c>0</c>: KIFF wasn't reached), leaves this PC signed in, and it says why (<see cref="NotSignedOut"/>), so a session
+    /// KIFF still holds is never forgotten here while it goes on working.
+    /// </summary>
+    public static bool SignOutEnds(int status) => status is (>= 200 and <= 299) or 401;
+
+    /// <summary>
+    /// Whether this PC forgets its session after asking KIFF to end it: when the person chose Sign out, only if KIFF's answer
+    /// ended it (<see cref="SignOutEnds"/>); a session KIFF refused, or an account deleted, whatever KIFF answers now.
+    /// </summary>
+    public static bool Forgets(SessionEnd why, int status) => why != SessionEnd.SignedOut || SignOutEnds(status);
+
+    /// <summary>Why this PC is still signed in after Sign out: "Sign out didn't go through.", then KIFF's answer in the app's own words.</summary>
+    public static string NotSignedOut(WordBook w, int status) =>
+        w.Get("common.didnt_go_through", ("what", w.Get("settings.sign_out")), ("why", KiffErrors.Words(w, status)));
 
     /// <summary>tafs cloud, which asks KIFF who the session is: the one host besides KIFF's API that gets its token.</summary>
     public static readonly Uri TafsCloud = new("https://cloud.tafs.kiff.dev");
