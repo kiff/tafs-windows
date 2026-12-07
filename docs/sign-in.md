@@ -105,6 +105,7 @@ Continue opens KIFF's sign-in in the person's browser, as tafs-linux does (kiff/
 - **Shown only on `show: true`.** An older tafs cloud (404), a read that failed or timed out, or an answer without `show` draws none, and the window opens on the app: missing it once is better than showing it again. An answer that comes after a sign-out or another sign-in is dropped (`Welcome.Decide`).
 - **Let's go** sends `POST /v1/me/welcome`, then the three cards follow. A `POST` that fails only means the welcome may show once more.
 - Never over the sample, and `--page connected` still shows the celebration for screenshots.
+- **The shared flow:** `FlowsTests.The_welcome_follows_the_file` runs kiff/tafs `contracts/flows/welcome.json` at the pin. It covers each read's answer through `CloudRead.Answered`, the app's own read, and then `Welcome.Decide`, along with what Let's go sends. A part of the file it doesn't read fails it.
 
 ## The three cards (`OnboardingCards`)
 

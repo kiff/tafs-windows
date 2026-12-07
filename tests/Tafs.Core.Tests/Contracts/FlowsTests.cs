@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Tafs.Core.Kiff;
+using Tafs.Core.SignIn;
+using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -138,6 +140,76 @@ public class FlowsTests
             Assert.Contains(KiffErrors.Words(w, status), line, StringComparison.Ordinal);
             Assert.DoesNotContain("{", line, StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    /// tafs cloud's answer to the welcome's read, as the app gets it: a status and body go through
+    /// <see cref="CloudRead.Answered"/> (the app's own read), "offline" is <see cref="CloudRead.Unreached"/>, and "late" is no
+    /// read at all, as <c>MainWindow.Celebrate</c> has it once <see cref="Welcome.Wait"/> has passed.
+    /// </summary>
+    static CloudRead? WelcomeRead(WordBook w, JsonElement answer) => answer.ValueKind switch
+    {
+        JsonValueKind.Object => CloudRead.Answered(w, answer.GetProperty("status").GetInt32(), answer.GetProperty("body").GetRawText()),
+        JsonValueKind.String when answer.GetString() == "offline" => CloudRead.Unreached(w),
+        JsonValueKind.String when answer.GetString() == "late" => null,
+        _ => throw new InvalidDataException($"welcome.json: an answer this runner doesn't know: {answer.GetRawText()}"),
+    };
+
+    static Welcome.Next WelcomeNext(string next) => next switch
+    {
+        "celebrate" => Welcome.Next.Celebrate,
+        "app" => Welcome.Next.App,
+        "nothing" => Welcome.Next.Nothing,
+        _ => throw new InvalidDataException($"welcome.json: a next this runner doesn't know: {next}"),
+    };
+
+    /// <summary>
+    /// The first-run welcome follows <c>welcome.json</c>: what <see cref="Welcome.Decide"/> does with each of tafs cloud's
+    /// answers, what Let's go sends, and the read that starts before the account's own load. A part of the file this runner
+    /// doesn't read fails here, so a new kind of case is never skipped without a word.
+    /// </summary>
+    [Fact]
+    public void The_welcome_follows_the_file()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("flows/welcome.json")));
+        var root = file.RootElement;
+        Assert.Equal("welcome", root.GetProperty("flow").GetString());
+        var parts = root.EnumerateObject().Select(p => p.Name).Except(["flow", "about", "rule", "reads", "lets_go", "starts", "open"]);
+        Assert.Empty(parts);
+        var w = WordBook.Load(SharedFiles.Strings, "en");
+
+        var reads = 0;
+        foreach (var c in root.GetProperty("reads").EnumerateArray().Concat(root.GetProperty("starts").EnumerateArray()))
+        {
+            var id = c.GetProperty("id").GetString();
+            var given = c.GetProperty("given");
+            var read = WelcomeRead(w, given.GetProperty("answer"));
+            var next = Welcome.Decide(read, given.GetProperty("same_session").GetBoolean());
+            Assert.True(WelcomeNext(c.GetProperty("expect").GetProperty("next").GetString()!) == next, $"{id}: {next}");
+            // decided_before_account_load: MainWindow.Celebrate asks before UseSession starts the account's own load, and
+            // decides from that read alone.
+            reads++;
+        }
+        Assert.True(reads >= 11, $"the file's reads and starts: {reads}");
+
+        var letsGo = 0;
+        foreach (var c in root.GetProperty("lets_go").EnumerateArray())
+        {
+            var id = c.GetProperty("id").GetString();
+            var sends = c.GetProperty("expect").GetProperty("sends");
+            Assert.True(sends.GetProperty("method").GetString() == "POST", id);
+            Assert.True(sends.GetProperty("path").GetString() == Welcome.Path, id);
+            using var body = JsonDocument.Parse(Welcome.SeenBody);
+            Assert.True(JsonSerializer.Serialize(sends.GetProperty("body")) == JsonSerializer.Serialize(body.RootElement), id);
+            // sheet_closes whatever tafs cloud answers: ConnectedPage.Done hides the sheet before it sends, and never reads
+            // the answer.
+            Assert.True(c.GetProperty("expect").GetProperty("sheet_closes").GetBoolean(), id);
+            letsGo++;
+        }
+        Assert.True(letsGo >= 3, $"the file's Let's go cases: {letsGo}");
+
+        foreach (var q in root.GetProperty("open").EnumerateArray())
+            Assert.False(string.IsNullOrWhiteSpace(q.GetProperty("question").GetString()), q.GetProperty("id").GetString());
     }
 
     public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
