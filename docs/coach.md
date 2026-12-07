@@ -219,8 +219,11 @@ work, where the iPad's decoder fails the thread.
     - **What came of it is reported**, never an answer: `confirmed`, or `failed` with KIFF's words, to
       `…/approval/{ask}`. It's signed by the TPM device key (`KIFF-Device-Signature`, `kiff.request.v1` over that
       request), with a fresh read proof. tafs cloud's note then shows, and the thread is read again.
-    - **Not yet on this PC:** connecting an app (planque's approve and the vendor's sign-in), its tools with the Card in
-      one Windows Hello, and a key and its Card. Asked for any of them, the card says so, and nothing is signed.
+    - **Approved on another device:** an app's tools with the Card (`tools_and_cards`) and a key with its Card
+      (`key_and_cards`), as on Linux, and connecting an app when KIFF's window can't open here. Asked for any of them, the
+      card says "This device can't approve. Approve on another device signed in to your account."
+      (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
+      needs an update, since no update changes it.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
   - Not yet: KIFF's words for a connection's profile (it says they aren't read), opening a folded card again, and the
     key sheet.

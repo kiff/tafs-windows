@@ -168,7 +168,8 @@ public static class CoachApproval
     /// tafs cloud answers Coach itself and the card shows its note. Asked to sign the Card (<c>cards</c>), this PC rebuilds
     /// the message from what it holds and refuses any other; one Windows Hello, this PC's passkey asserting KIFF's confirm
     /// itself, signs and sends it; then it reports what came of it, signed by its device key with a fresh read proof, and
-    /// shows tafs cloud's note. The other steps (connecting an app, its tools with the Card, a key) aren't on this PC yet.
+    /// shows tafs cloud's note. The steps this PC doesn't sign (a key or an app's tools with the Card) say to approve on
+    /// another device signed in to the account.
     /// Windows Hello closed sends nothing and says nothing.
     /// </summary>
     public static async Task<ApproveResult> ApproveAsync(WordBook w, string coach, CoachCard card, string tenant, string? session,
@@ -213,7 +214,10 @@ public static class CoachApproval
             if (!calls.Current()) return ApproveResult.Stopped;
             return await ReportAsync(w, coach, card, tenant, session, ask, came.Result, came.Status, came.Why, calls);
         }
-        if (ask.Step != "cards" || ask.Kiff is not { } kiff) return new(w.Get("coach.unknown_answer"));
+        // A step this PC doesn't sign (the key or the tools with the Card, or connecting with no window to do it in) is
+        // another device's: the card says so, as Linux's does, and nothing is signed. It's not an answer this app can't read,
+        // and no update changes it.
+        if (ask.Step != "cards" || ask.Kiff is not { } kiff) return new(w.Get("approval.device_can_not_approve_approve"));
 
         var (path, body) = ConfirmRequest(kiff);
         (string Header, string Value) signature;
