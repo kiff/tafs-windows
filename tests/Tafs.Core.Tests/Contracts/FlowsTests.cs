@@ -155,6 +155,20 @@ public class FlowsTests
         _ => throw new InvalidDataException($"welcome.json: an answer this runner doesn't know: {answer.GetRawText()}"),
     };
 
+    /// <summary>
+    /// A case's keys, and its <c>given</c> and <c>expect</c> keys, must be the ones this runner reads, so a new key in a case
+    /// fails here instead of being skipped.
+    /// </summary>
+    static void ReadsAll(JsonElement c, string[] given, string[] expect)
+    {
+        var id = c.GetProperty("id").GetString();
+        Assert.True(!c.EnumerateObject().Select(p => p.Name).Except(["id", "given", "expect"]).Any(), $"{id}: a key this runner doesn't read");
+        var g = c.GetProperty("given").EnumerateObject().Select(p => p.Name).Except(given).ToList();
+        Assert.True(g.Count == 0, $"{id}: given keys this runner doesn't read: {string.Join(", ", g)}");
+        var e = c.GetProperty("expect").EnumerateObject().Select(p => p.Name).Except(expect).ToList();
+        Assert.True(e.Count == 0, $"{id}: expect keys this runner doesn't read: {string.Join(", ", e)}");
+    }
+
     static Welcome.Next WelcomeNext(string next) => next switch
     {
         "celebrate" => Welcome.Next.Celebrate,
@@ -183,6 +197,10 @@ public class FlowsTests
         {
             var id = c.GetProperty("id").GetString();
             var given = c.GetProperty("given");
+            ReadsAll(c, ["answer", "same_session", "account_load"], ["next", "decided_before_account_load"]);
+            // A start this app knows: the account's own load held while the read answers, and the welcome decided first.
+            if (given.TryGetProperty("account_load", out var load)) Assert.True(load.GetString() == "held", $"{id}: account_load {load}");
+            if (c.GetProperty("expect").TryGetProperty("decided_before_account_load", out var first)) Assert.True(first.GetBoolean(), id);
             var read = WelcomeRead(w, given.GetProperty("answer"));
             var next = Welcome.Decide(read, given.GetProperty("same_session").GetBoolean());
             Assert.True(WelcomeNext(c.GetProperty("expect").GetProperty("next").GetString()!) == next, $"{id}: {next}");
@@ -196,6 +214,8 @@ public class FlowsTests
         foreach (var c in root.GetProperty("lets_go").EnumerateArray())
         {
             var id = c.GetProperty("id").GetString();
+            ReadsAll(c, ["answer"], ["sends", "sheet_closes"]);
+            Assert.True(!c.GetProperty("expect").GetProperty("sends").EnumerateObject().Select(p => p.Name).Except(["method", "path", "body"]).Any(), $"{id}: a sends key this runner doesn't read");
             var sends = c.GetProperty("expect").GetProperty("sends");
             Assert.True(sends.GetProperty("method").GetString() == "POST", id);
             Assert.True(sends.GetProperty("path").GetString() == Welcome.Path, id);
@@ -209,7 +229,10 @@ public class FlowsTests
         Assert.True(letsGo >= 3, $"the file's Let's go cases: {letsGo}");
 
         foreach (var q in root.GetProperty("open").EnumerateArray())
+        {
+            Assert.True(!q.EnumerateObject().Select(p => p.Name).Except(["id", "question"]).Any(), q.GetProperty("id").GetString());
             Assert.False(string.IsNullOrWhiteSpace(q.GetProperty("question").GetString()), q.GetProperty("id").GetString());
+        }
     }
 
     public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
