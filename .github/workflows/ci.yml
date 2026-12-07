@@ -178,6 +178,22 @@ jobs:
           done
           echo "$(ls screenshots | wc -l) screenshots, $missing missing"
           [ "$missing" -eq 0 ]
+      # The shared file's align cases drawn as the app draws a line (AlignCheck.cs), each in its language's layout, and the
+      # side of each drawn line read from its pixels. The app's exit status decides; its log is shown whole.
+      - name: Where each line sits
+        run: |
+          exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
+          status=0
+          timeout 300 "$exe" --align-check shared/contracts/flows/rtl-lines.json --out align-check.log || status=$?
+          echo "::group::Where each line sits"; cat align-check.log || true; echo "::endgroup::"
+          tail -n 1 align-check.log || echo "::error::the align check wrote no log (status $status)"
+          [ "$status" -eq 0 ]
+      # A line of two paragraphs (tafs#3027's cases), measured and shown until the pin takes them: reported, not yet a gate.
+      - name: Where each paragraph sits (measured)
+        run: |
+          exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
+          timeout 300 "$exe" --align-check tests/fixtures/align-paragraphs/rtl-lines.json --out align-paragraphs.log || true
+          cat align-paragraphs.log || echo "no log"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

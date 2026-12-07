@@ -82,13 +82,17 @@ public partial class App : Application
     /// </summary>
     internal static string Drawn(string? text) => Locale.Drawn(text ?? "", Direction == FlowDirection.RightToLeft);
 
+    /// <summary>The layout <paramref name="language"/> gives the app: right to left when it's written right to left.</summary>
+    internal static void LayOutFor(string language) =>
+        Direction = Locale.RightToLeft(language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
     /// <summary>
     /// Right to left for Arabic and Hebrew. The window's root takes <see cref="Direction"/> (MainWindow); dialogs, flyouts and
     /// tooltips open in a popup layer that doesn't inherit it, so each takes it from an implicit style based on WinUI's own.
     /// </summary>
     static void FollowDirection(string language)
     {
-        Direction = Locale.RightToLeft(language) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        LayOutFor(language);
         if (Direction == FlowDirection.LeftToRight) return;
         foreach (var (type, key) in new[]
         {
@@ -136,6 +140,9 @@ public partial class App : Application
             var i = Array.IndexOf(options, name);
             return i >= 0 && i + 1 < options.Length ? options[i + 1] : null;
         }
+
+        // CI's align check (the app job in ci.yml): the shared align cases drawn in their own window, and nothing else started.
+        if (Option("--align-check") is { } alignCases) { AlignCheck.Open(alignCases, Option("--out") ?? "align-check.log"); return; }
 
         var strings = Path.Combine(AppContext.BaseDirectory, "Strings");
         var shipped = WordBook.Shipped(strings);
