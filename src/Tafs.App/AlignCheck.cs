@@ -10,9 +10,10 @@ namespace Tafs.App;
 /// <summary>
 /// <c>--align-check &lt;rtl-lines.json&gt; --out &lt;log&gt;</c>: the shared file's <c>align</c> cases drawn as this app draws
 /// a line, each in the layout its screen language gives the app (<see cref="App.Direction"/>), and the side each drawn line
-/// sits on read from its pixels, line by line, so a label of several paragraphs is read paragraph by paragraph. Two
-/// drawings per case: Coach's wrapped line (<see cref="CoachPanel.Words"/>) and a name on one line, as the sidebar draws a
-/// taf's. The log says where each line's ink is; the app exits 0 when every line sits on its case's side, 1 when one
+/// sits on read from the pixels of the whole column, line by line: where the line sits in the column, never inside a block
+/// sized to its own text, and a label of several paragraphs paragraph by paragraph. A line with as much room on each side
+/// says no side, and fails as unclear. Two drawings per case: Coach's wrapped line (<see cref="CoachPanel.Words"/>) and a
+/// name on one line, as the sidebar draws a taf's. The log says where each line's ink is; the app exits 0 when every line sits on its case's side, 1 when one
 /// doesn't, or when a gap below has closed.
 /// </summary>
 static class AlignCheck
@@ -25,6 +26,9 @@ static class AlignCheck
 
     /// <summary>The fewest empty pixel rows between two drawn lines.</summary>
     const int Between = 3;
+
+    /// <summary>Room on a line's two sides closer than this (in units) says no side: the line fails as unclear.</summary>
+    const double Unclear = 24;
 
     sealed record Case(string Id, string Lang, string Line, bool Right);
 
@@ -83,14 +87,23 @@ static class AlignCheck
             window!.Content = new Grid { FlowDirection = App.Direction, Children = { column } };
             await Task.Delay(400); // let the layout settle
             string? gap = Gaps.FirstOrDefault(g => g.Id == c.Id).Why;
+            // The column drawn whole, so each line is read where it sits in it, never inside a block sized to its own text.
+            var drawn = await DrawnAsync(column);
+            var (inner, innerTo) = (column.Padding.Left, column.ActualWidth - column.Padding.Right);
             foreach (var (how, block) in new[] { ("wrapped", wrapped), ("one line", single) })
             {
                 drawings++;
-                var lines = await InkAsync(block);
-                var width = block.ActualWidth;
-                var sides = lines.Select(l => width - l.To < l.From).ToList();
+                var at = block.TransformToVisual(column).TransformPoint(new Windows.Foundation.Point(0, 0));
+                var lines = Lines(drawn, at.Y, at.Y + block.ActualHeight);
+                // Room on each side of the line, inside the column: on the right when there's less room on its right.
+                var sides = lines.Select(l => (l.From - inner, innerTo - l.To) switch
+                {
+                    var (left, right) when Math.Abs(left - right) < Unclear => (bool?)null,
+                    var (left, right) => right < left,
+                }).ToList();
+                said.AppendLine($"align-check {c.Id}, {how} ({c.Lang}): block {at.X:0}..{at.X + block.ActualWidth:0} in a column of {inner:0}..{innerTo:0}");
                 for (var i = 0; i < lines.Count; i++)
-                    said.AppendLine($"align-check {c.Id}, {how} ({c.Lang}), line {i + 1}: ink {lines[i].From:0}..{lines[i].To:0} of {width:0}, {(sides[i] ? "right" : "left")}");
+                    said.AppendLine($"align-check {c.Id}, {how} ({c.Lang}), line {i + 1}: ink {lines[i].From:0}..{lines[i].To:0}, {Side(sides[i])}");
                 var held = lines.Count > 0 && sides.All(s => s == c.Right);
                 switch (held, gap)
                 {
@@ -105,8 +118,8 @@ static class AlignCheck
                         break;
                     default:
                         var want = c.Right ? "right" : "left";
-                        var drawn = lines.Count == 0 ? "with no ink" : string.Join(", ", sides.Select(s => s ? "right" : "left"));
-                        said.AppendLine($"align-check FAILED: {c.Id}, {how} ({c.Lang}): the file says {want}, drawn {drawn}");
+                        var got = lines.Count == 0 ? "with no ink" : string.Join(", ", sides.Select(Side));
+                        said.AppendLine($"align-check FAILED: {c.Id}, {how} ({c.Lang}): the file says {want}, drawn {got}");
                         failed++;
                         break;
                 }
@@ -118,36 +131,49 @@ static class AlignCheck
         return failed == 0 ? 0 : 1;
     }
 
-    /// <summary>
-    /// Each drawn line of <paramref name="block"/>, top to bottom: the first and last pixel columns with ink, from its left
-    /// edge. A TextBlock draws no background, so a pixel with any opacity is a letter's.
-    /// </summary>
-    static async Task<List<(double From, double To)>> InkAsync(FrameworkElement block)
+    static string Side(bool? right) => right switch { true => "right", false => "left", null => "unclear" };
+
+    /// <summary>An element drawn as on screen: its pixels' opacity, and how many device pixels each of its units takes.</summary>
+    sealed record Picture(byte[] Pixels, int Width, int Height, double Scale)
+    {
+        // A TextBlock draws no background, so a pixel with any opacity is a letter's.
+        public bool Inked(int x, int y) => Pixels[(y * Width + x) * 4 + 3] > 40;
+    }
+
+    static async Task<Picture> DrawnAsync(FrameworkElement element)
     {
         var bitmap = new RenderTargetBitmap();
-        await bitmap.RenderAsync(block);
+        await bitmap.RenderAsync(element);
         var pixels = (await bitmap.GetPixelsAsync()).ToArray();
-        var (w, h) = (bitmap.PixelWidth, bitmap.PixelHeight);
+        return new(pixels, bitmap.PixelWidth, bitmap.PixelHeight, bitmap.PixelWidth == 0 ? 1 : element.ActualWidth / bitmap.PixelWidth);
+    }
+
+    /// <summary>
+    /// Each drawn line between <paramref name="top"/> and <paramref name="bottom"/> (in the element's units), top to bottom:
+    /// the first and last columns with ink, in the element's units from its left edge.
+    /// </summary>
+    static List<(double From, double To)> Lines(Picture d, double top, double bottom)
+    {
         var lines = new List<(double, double)>();
-        if (w == 0 || h == 0) return lines;
-        var scale = block.ActualWidth / w;
-        bool Inked(int x, int y) => pixels[(y * w + x) * 4 + 3] > 40;
-        var row = 0;
-        while (row < h)
+        var (first, last) = ((int)Math.Floor(top / d.Scale), Math.Min(d.Height, (int)Math.Ceiling(bottom / d.Scale)));
+        bool Ink(int y) => Enumerable.Range(0, d.Width).Any(x => d.Inked(x, y));
+        var row = Math.Max(0, first);
+        while (row < last)
         {
-            while (row < h && !Enumerable.Range(0, w).Any(x => Inked(x, row))) row++;
-            if (row >= h) break;
-            var top = row;
+            while (row < last && !Ink(row)) row++;
+            if (row >= last) break;
+            var from = row;
             var empty = 0;
-            while (row < h && empty < Between)
+            while (row < last && empty < Between)
             {
-                empty = Enumerable.Range(0, w).Any(x => Inked(x, row)) ? 0 : empty + 1;
+                empty = Ink(row) ? 0 : empty + 1;
                 row++;
             }
-            var bottom = row - empty;
-            var from = Enumerable.Range(0, w).First(x => Enumerable.Range(top, bottom - top).Any(y => Inked(x, y)));
-            var to = Enumerable.Range(0, w).Last(x => Enumerable.Range(top, bottom - top).Any(y => Inked(x, y)));
-            lines.Add((from * scale, (to + 1) * scale));
+            var to = row - empty;
+            bool Column(int x) => Enumerable.Range(from, to - from).Any(y => d.Inked(x, y));
+            var left = Enumerable.Range(0, d.Width).First(Column);
+            var right = Enumerable.Range(0, d.Width).Last(Column);
+            lines.Add((left * d.Scale, (right + 1) * d.Scale));
         }
         return lines;
     }
