@@ -94,6 +94,12 @@ public class TafDoorsTests
         Assert.Equal(["k1", "k9", "k10"], all.Beside([]).ActivityKnocks.Waiting.Select(k => k.Id));
         Assert.Equal(["k1"], all.Beside(null).ActivityKnocks.Waiting.Select(k => k.Id));
         Assert.Equal(own.Knocks, own.Beside(drawn).Knocks);
+
+        // Planted: drawn cases compared ignoring letter case. A case id is tafs cloud's, mixed case, so one that differs
+        // from a drawn thread's only in its letters' case is another thread, and its knock still shows.
+        var lowered = other with { Id = "k11", Case = on.ToLowerInvariant() };
+        Assert.NotEqual(on, lowered.Case);
+        Assert.Equal(["k1", "k11"], (own with { Knocks = [.. own.Knocks, d.Knocks[0], lowered] }).Beside(drawn).ActivityKnocks.Waiting.Select(k => k.Id));
     }
 
     [Fact]
