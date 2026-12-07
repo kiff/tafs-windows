@@ -59,16 +59,21 @@ sealed class SessionStore : ISessionStore
 
     /// <summary>
     /// Signs this PC out: the session ends at KIFF (bearer only), and the kept session goes. Its TPM key goes as
-    /// <see cref="KeptSessions.KeyGoes"/> says: this PC's device key stays unless the account was deleted. Offline, the session ends with
-    /// its 90 days or from Devices on the phone; this PC forgets it either way.
+    /// <see cref="KeptSessions.KeyGoes"/> says: this PC's device key stays unless the account was deleted.
+    /// When the person chose Sign out, KIFF's answer decides, as the shared flow says (<see cref="KeptSessions.Forgets"/>):
+    /// a 2xx or a 401 forgets the session here; any other answer, or none, keeps it and its key, and returns KIFF's status
+    /// (<c>0</c> when KIFF wasn't reached) for the screen to say why. A session KIFF refused, or an account deleted, is
+    /// forgotten whatever KIFF answers now. Returns null once the session is forgotten.
     /// </summary>
-    public async Task SignOutAsync(SessionEnd why)
+    public async Task<int?> SignOutAsync(SessionEnd why)
     {
-        if (Kept() is not { } kept) return;
+        if (Kept() is not { } kept) return null;
+        int status;
+        try { status = (await KiffHttp.PostAsync(KeptSessions.LogoutPath, "{}"u8.ToArray(), bearer: kept.AccessToken)).Status; }
+        catch (HttpRequestException) { status = 0; }
+        if (!KeptSessions.Forgets(why, status)) return status;
         try
         {
-            try { await KiffHttp.PostAsync(KeptSessions.LogoutPath, "{}"u8.ToArray(), bearer: kept.AccessToken); }
-            catch (HttpRequestException) { }
             Delete(); // may throw: the store refused
         }
         finally
@@ -76,6 +81,7 @@ sealed class SessionStore : ISessionStore
             // A key that goes, goes whatever the store did, so a refused Delete() never leaves sign-out half done.
             if (KeptSessions.KeyGoes(kept, why)) try { TpmKey.Delete(kept.KeyName); } catch (CryptographicException) { }
         }
+        return null;
     }
 
     /// <summary>A store that refused, for the screen: Windows' error code only, never a message that could hold a path.</summary>
