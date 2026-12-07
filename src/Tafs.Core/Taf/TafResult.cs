@@ -225,9 +225,29 @@ public static class TafResults
             Lenient.Field(v, "result") is { } r ? Read(r) : null, answer, answer is not null && (over || Lenient.Bool(v, "answer_cut")));
     }
 
-    /// <summary>The thread's <c>results</c>, oldest first, each leniently.</summary>
+    /// <summary>The thread's <c>results</c>, oldest first, each leniently, and one per run id (<see cref="Unique"/>).</summary>
     public static IReadOnlyList<RunResult> ReadAll(JsonElement answer) =>
-        Lenient.Array(answer, "results").Select(ReadItem).OfType<RunResult>().OrderBy(r => r.At).ToList();
+        Unique(Lenient.Array(answer, "results").Select(ReadItem).OfType<RunResult>()).OrderBy(r => r.At).ToList();
+
+    /// <summary>
+    /// One item per run id, as the other apps keep them: a later item with an id already read replaces the earlier one in its
+    /// place, so a run goes on in one card.
+    /// </summary>
+    public static List<RunResult> Unique(IEnumerable<RunResult> items)
+    {
+        var at = new Dictionary<string, int>(StringComparer.Ordinal);
+        var kept = new List<RunResult>();
+        foreach (var item in items)
+        {
+            if (at.TryGetValue(item.Id, out var i)) kept[i] = item;
+            else
+            {
+                at[item.Id] = kept.Count;
+                kept.Add(item);
+            }
+        }
+        return kept;
+    }
 
     /// <summary>A run no person's chat started works or waits, so its card is still to come: the thread is read again for it.</summary>
     public static bool ToCome(IEnumerable<RunResult> results) =>
@@ -301,8 +321,10 @@ public static class TafResults
             }
         }
         var label = string.Join(", ", new[] { from, head, title }.OfType<string>());
-        var aloud = r.Result is { } said ? (Spoken(w, said), w.Get("result.read_aloud")) : ((IReadOnlyList<string>, string)?)null;
-        var more = r.Result?.More is { } rest ? (rest, w.Get("result.want_more")) : ((string, string)?)null;
+        // Neither ▶ nor "Want more?" while the run is working, even with a result in: it may still change.
+        var spoken = r.State != ResultState.Working ? r.Result : null;
+        var aloud = spoken is { } said ? (Spoken(w, said), w.Get("result.read_aloud")) : ((IReadOnlyList<string>, string)?)null;
+        var more = spoken?.More is { } rest ? (rest, w.Get("result.want_more")) : ((string, string)?)null;
         return new ResultLines(r.Id, from, head, title, body, label, aloud, more);
     }
 }

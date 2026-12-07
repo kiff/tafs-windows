@@ -147,6 +147,44 @@ public class TafResultTests
     }
 
     [Fact]
+    public void Nothing_is_read_aloud_while_the_run_is_working()
+    {
+        const string result = ""","result": {"kind": "list", "title": "t", "spoken": {"short": "Two emails.", "more": "Both answered."}, "body": {"items": ["a", "b"]}}""";
+        var working = TafResults.Lines(En, TafResults.ReadItem(Item("working", result))!, "17:02")!;
+        Assert.Equal(["a", "b"], Assert.IsType<ResultBody.List>(working.Body).Items);
+        Assert.Null(working.ReadAloud);
+        Assert.Null(working.More);
+        foreach (var state in new[] { "waiting", "done", "stopped" })
+        {
+            var card = TafResults.Lines(En, TafResults.ReadItem(Item(state, result))!, "17:02")!;
+            Assert.True(card.ReadAloud is not null, state);
+            Assert.True(card.More is not null, state);
+        }
+    }
+
+    [Fact]
+    public void A_repeated_run_id_gives_one_card_in_its_first_place()
+    {
+        var first = TafResults.ReadItem(Item("working"))!;
+        var other = TafResults.ReadItem(Parse("""{"id": "result.run_2", "at": "2026-12-05T16:02:00Z", "state": "done", "answer": "Other"}"""))!;
+        var later = TafResults.ReadItem(Item("done", ",\"answer\": \"Later\""))!;
+        var kept = TafResults.Unique([first, other, later]);
+        Assert.Equal(["result.run_1", "result.run_2"], kept.Select(r => r.Id));
+        Assert.Equal(ResultState.Done, kept[0].State);
+        Assert.Equal("Later", kept[0].Answer);
+        // And in the thread as read: one card for the run, in its place among the others.
+        var thread = CoachThread.Read(Parse("""
+            {"messages": [], "components": [], "results": [
+              {"id": "result.run_1", "at": "2026-12-05T16:00:00Z", "state": "working"},
+              {"id": "result.run_2", "at": "2026-12-05T16:30:00Z", "state": "done", "answer": "Other"},
+              {"id": "result.run_1", "at": "2026-12-05T16:00:00Z", "state": "done", "answer": "Later"}
+            ]}
+            """))!;
+        Assert.Equal(["result.run_1", "result.run_2"], thread.Results.Select(r => r.Id));
+        Assert.Equal("Later", thread.Results[0].Answer);
+    }
+
+    [Fact]
     public void A_long_result_shows_its_short_line_and_its_file()
     {
         var l = TafResults.Lines(En, TafResults.ReadItem(Item("done",
