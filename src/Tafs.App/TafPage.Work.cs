@@ -23,6 +23,7 @@ public sealed partial class TafPage
     async Task LoadWorkAsync()
     {
         _ = LoadRunsAsync(all: runsAll, more: false);
+        _ = LoadItemsAsync();
         if (opening is not { CloudId: { } id, Read: { } read }) return;
         var answer = await read(TafWork.Path(id));
         if (opening?.CloudId != id) return;
@@ -72,6 +73,8 @@ public sealed partial class TafPage
                 if (panel(ask) is { } drawn) WorkHost.Children.Add(drawn);
             if (last?.CardUnitsNotice is { } notice) WorkHost.Children.Add(Words(notice, 13, "TafsDimText"));
         }
+        // What the taf made and keeps up to date, one generic card each, as the Mac's TafItemsPanel.
+        ItemCards(w);
         if (work is not null || workWhy is not null) WorkHost.Children.Add(WorkPanel(w));
         WorkHost.Children.Add(RunsPanel(w));
         if (runPages.Count > 0 || runPagesWhy is not null) WorkHost.Children.Add(KeptRunsPanel(w));

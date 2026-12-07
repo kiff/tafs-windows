@@ -98,6 +98,20 @@ Activity):
   pages and says why, as `CloudRead` words it.
 - `--home shared/contracts/home.json --page taf` opens the first taf, its Activity from `taf-activity.json` beside it.
 
+**What the taf made** (`TafItems`, `TafPage.Items.cs`; the Mac's `TafItemsPanel`): `GET /v1/tafs/{id}/items?cursor=`
+(`contracts/taf-item.json`), read with the work. A 404 means the taf has none, and nothing is drawn.
+- **One generic card each,** drawn before the work, the same for every kind: its icon and kind, the state as a pill in
+  its tone, the title, the note, the headline and facts, the preview, the steps, the links, and the source line last.
+  No drawing is chosen by an item's kind or look; the tests read the sources to keep it so.
+- **As served:** every display is drawn character for character, in the reading order its words take. What the taf
+  quoted stays marked as quoted. An icon or tone this app doesn't know is `item` and `neutral`; a preview type it doesn't
+  know is left out; an action it doesn't know draws no button (none yet).
+- **A link** opens only over https to the host the item names, with that host as its tip.
+- **More** (`common.more`) reads tafs cloud's next page while there is one. An item missing its id, title, state or
+  source line is left out, never the page.
+- CI's `taf-items` draws the first three scenarios of `items-fixtures.json`, copied as `taf-items.json` beside the Home
+  file. Without that copy a screenshot draws none, so the other taf screens keep what they show.
+
 **Its Setup from tafs cloud** (`SetupRead`, ported from `AppModel.loadTafSetup`; drawn as `TafDetailView.setup`,
 `ConnectedToolsRing` and `MemorySummaryPanel`): `GET /v1/tafs/{id}/setup`, read as the page opens and on Try again.
 - **With planque's proof,** as the iPad: its signed grants read (`Planque-Device-Signature`), signed with the session's

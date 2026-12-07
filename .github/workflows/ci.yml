@@ -127,7 +127,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you record calendar calendar-week usage connect-apps account coach coach-wide taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you record calendar calendar-week usage connect-apps account coach coach-wide taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -163,6 +163,8 @@ jobs:
               # A door "From another application": its keys, today against its cap, from tafs cloud's pinned doors.
               taf-api-door) opts=(--home shared/contracts/home.json --page taf-api-door) ;;
               # A door's mail threads on the Activity, then Ben's thread open: the contracts, with the list beside them.
+              # What a taf made: the first three of tafs cloud's item fixtures, one generic card each, above its work.
+              taf-items) mkdir -p "$RUNNER_TEMP/items"; cp shared/contracts/*.json "$RUNNER_TEMP/items/"; cp shared/contracts/items-fixtures.json "$RUNNER_TEMP/items/taf-items.json"; opts=(--home "$RUNNER_TEMP/items/home.json" --page taf) ;;
               taf-cases|taf-case) mkdir -p "$RUNNER_TEMP/cases"; cp shared/contracts/*.json tests/fixtures/taf-cases/*.json "$RUNNER_TEMP/cases/"; opts=(--home "$RUNNER_TEMP/cases/home.json" --page "$screen") ;;
               taf) opts=(--page taf --sample) ;;
               taf-setup) opts=(--page taf-setup --sample) ;;
