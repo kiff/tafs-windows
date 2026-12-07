@@ -1925,16 +1925,7 @@ public sealed partial class MainWindow : Window
         return Answered(w, status, body);
     }
 
-    static CloudRead Answered(Tafs.Core.Words.WordBook w, int status, string body)
-    {
-        if (status is < 200 or > 299) return CloudRead.Refused(w, status, body);
-        try
-        {
-            using var json = System.Text.Json.JsonDocument.Parse(body);
-            return CloudRead.Of(json.RootElement.Clone());
-        }
-        catch (System.Text.Json.JsonException) { return CloudRead.Refused(w, status, ""); }
-    }
+    static CloudRead Answered(Tafs.Core.Words.WordBook w, int status, string body) => CloudRead.Answered(w, status, body);
 
     /// <summary>
     /// planque's signed read of the grants for a taf's Setup, as the iPad's <c>grantsReadProof</c>: signed with the TPM key

@@ -44,6 +44,21 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
     public static CloudRead Of(JsonElement answer) => new(answer, Status: 200);
 
     /// <summary>
+    /// tafs cloud's answer as a read: a 2xx's JSON body (<see cref="Of"/>), or a refusal (<see cref="Refused"/>) for any other
+    /// status, and for a 2xx whose body isn't JSON.
+    /// </summary>
+    public static CloudRead Answered(WordBook w, int status, string body)
+    {
+        if (status is < 200 or > 299) return Refused(w, status, body);
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            return Of(json.RootElement.Clone());
+        }
+        catch (JsonException) { return Refused(w, status, ""); }
+    }
+
+    /// <summary>
     /// tafs cloud's code for a message sent under an id already used for other words (kiff/tafs docs/api.md › A taf's chat):
     /// it isn't sent; the person sends it again as a new message, under a new id.
     /// </summary>

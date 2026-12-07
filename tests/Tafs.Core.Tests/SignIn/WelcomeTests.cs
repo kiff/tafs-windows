@@ -40,6 +40,23 @@ public class WelcomeTests
         Assert.Equal("{}", System.Text.Encoding.UTF8.GetString(Welcome.SeenBody));
     }
 
+    // Planted: CloudRead.Answered taking any status's JSON body as the answer lets a refusal that carries show true draw the
+    // welcome; welcome.json's refusals carry only an error, so only this case tells them apart.
+    [Theory]
+    [InlineData(404)]
+    [InlineData(500)]
+    [InlineData(503)]
+    public void A_refusal_never_draws_the_welcome_whatever_its_body_says(int status)
+    {
+        var w = Tafs.Core.Words.WordBook.Load(SharedFiles.Strings, "en");
+        var read = CloudRead.Answered(w, status, """{"welcome":{"show":true}}""");
+        Assert.Equal(status, read.Status);
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(read, sameSession: true));
+        Assert.Equal(Welcome.Next.Celebrate, Welcome.Decide(CloudRead.Answered(w, 200, """{"welcome":{"show":true}}"""), sameSession: true));
+        // A 2xx whose body isn't JSON is a refusal too, never a welcome.
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(CloudRead.Answered(w, 200, "<html>"), sameSession: true));
+    }
+
     // Planted: Shows without its check that "welcome" is an object reads TryGetProperty on a true, a string, an array or a
     // null, which throws, so the sign-in screen's read fails instead of drawing no welcome.
     [Theory]
