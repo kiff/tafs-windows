@@ -21,7 +21,7 @@ static class AlignCheck
     /// <summary>The cases this app doesn't draw on their side yet, each with why. Each must still fail here.</summary>
     static readonly (string Id, string Why)[] Gaps = [];
 
-    /// <summary>How wide each drawing is: room enough that a short line sits clearly at one side.</summary>
+    /// <summary>How wide the column is: room enough that a short line sits clearly at one side.</summary>
     const double Row = 640;
 
     /// <summary>The fewest empty pixel rows between two drawn lines.</summary>
@@ -80,7 +80,7 @@ static class AlignCheck
             var wrapped = CoachPanel.Words(c.Line, 16, "TafsInkText");
             var single = new TextBlock { Text = App.Drawn(c.Line), TextReadingOrder = App.ReadingOrder(c.Line), FontSize = 16,
                 TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["TafsInkText"] };
-            var column = new StackPanel { Width = Row, Spacing = 12, Padding = new Thickness(20), FlowDirection = App.Direction,
+            var column = new StackPanel { Width = Row, Spacing = 12, Margin = new Thickness(20), FlowDirection = App.Direction,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
             column.Children.Add(wrapped);
             column.Children.Add(single);
@@ -90,7 +90,8 @@ static class AlignCheck
             // The column drawn whole, so each line is read where it sits in it, never inside a block sized to its own text.
             var drawn = await DrawnAsync(column, shots is null ? null : Path.Combine(shots, $"align-{c.Id}.png"));
             said.AppendLine($"align-check {c.Id}: the column drawn {drawn.Width}x{drawn.Height} px, {drawn.Scale:0.###} units a pixel, {column.ActualWidth:0}x{column.ActualHeight:0} units");
-            var (inner, innerTo) = (column.Padding.Left, column.ActualWidth - column.Padding.Right);
+            // The column has no padding (its room is a margin, outside it), so its drawing starts where its lines can.
+            var (inner, innerTo) = (0d, column.ActualWidth);
             foreach (var (how, block) in new[] { ("wrapped", wrapped), ("one line", single) })
             {
                 drawings++;
