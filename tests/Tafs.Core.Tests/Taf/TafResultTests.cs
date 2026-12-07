@@ -162,6 +162,32 @@ public class TafResultTests
         }
     }
 
+    /// <summary>
+    /// The pinned <c>read_aloud</c> table: a run's card offers ▶ only when it has a result and the run isn't working. Each
+    /// case's state and result give a card here, and its ▶ is there exactly when the case says. A key this runner doesn't
+    /// read fails it, so a new condition in the table can't pass unread.
+    /// </summary>
+    [Fact]
+    public void The_shared_read_aloud_table_decides_the_cards_play_button()
+    {
+        var table = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoFiles.Root, "shared", "vectors", "taf-result.json")))!["read_aloud"]!.AsObject();
+        Assert.Equal(["about", "cases", "rule"], table.Select(p => p.Key).Order());
+        const string result = ""","result": {"kind": "summary", "title": "t", "spoken": {"short": "Two emails."}, "body": {"text": "x"}}""";
+        var (offered, not) = (0, 0);
+        foreach (var c in table["cases"]!.AsArray())
+        {
+            Assert.Equal(["read_aloud", "result", "state", "why"], c!.AsObject().Select(p => p.Key).Order());
+            var state = c["state"]!.GetValue<string>();
+            var withResult = c["result"]!.GetValue<bool>();
+            var expected = c["read_aloud"]!.GetValue<bool>();
+            // A plain answer beside it, so every case draws a card: the ▶ is then the result's alone.
+            var card = TafResults.Lines(En, TafResults.ReadItem(Item(state, ",\"answer\": \"Done.\"" + (withResult ? result : "")))!, "17:02")!;
+            Assert.True((card.ReadAloud is not null) == expected, $"{state}, result {withResult}: {c["why"]}");
+            if (expected) offered++; else not++;
+        }
+        Assert.True(offered > 0 && not > 0, $"the table has both: {offered} with ▶, {not} without");
+    }
+
     [Fact]
     public void A_repeated_run_id_gives_one_card_in_its_first_place()
     {
