@@ -115,7 +115,7 @@ public class SharesTests
         var refused = new Calls { Status = 403 };
         var (done, why) = await refused.Apply([new(null, "sub_bo")], []);
         Assert.False(done);
-        Assert.StartsWith("Share Refunds didn't go through. ", why);
+        Assert.StartsWith("“Share Refunds” didn't go through. ", why);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class SharesTests
             var removing = new Calls();
             var (done, why) = await removing.Apply([], [odd]);
             Assert.False(done);
-            Assert.StartsWith("Share Refunds didn't go through. ", why);
+            Assert.StartsWith("“Share Refunds” didn't go through. ", why);
             Assert.Empty(removing.Said);
             var adding = new Calls();
             Assert.False((await adding.Apply([odd], [new("grp_1", null)])).Item1);

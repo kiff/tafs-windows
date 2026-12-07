@@ -83,14 +83,14 @@ public class PeopleChangesTests
         Assert.Equal((false, (string?)null), await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Cancelled),
             _ => Task.FromResult(new byte[1]), Send, () => "x", () => true));
         Assert.False(sent);
-        Assert.Equal("Delete the group Support didn't go through. Not sent: it wasn't confirmed.",
+        Assert.Equal("“Delete the group Support” didn't go through. Not sent: it wasn't confirmed.",
             (await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Failed), _ => Task.FromResult(new byte[1]), Send, () => "x", () => true)).Why);
         Assert.False(sent);
 
         var refused = await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Yes), _ => Task.FromResult(new byte[1]),
             (_, _) => Task.FromResult((403, "{}")), () => "x", () => true);
         Assert.False(refused.Done);
-        Assert.StartsWith("Delete the group Support didn't go through. ", refused.Why);
+        Assert.StartsWith("“Delete the group Support” didn't go through. ", refused.Why);
         Assert.Equal((false, (string?)null), await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Yes),
             _ => Task.FromResult(new byte[1]), (_, _) => Task.FromResult((204, "")), () => "x", () => false));
     }
@@ -143,6 +143,6 @@ public class PeopleChangesTests
 
         var notAllowed = await PeopleChanges.MakeAsync(En, "t", change, Yes, Sign, (_, _) => Task.FromResult((403, "{\"error\":\"passkey_required\"}")),
             () => "x", () => true, _ => Task.FromResult(("KIFF-Passkey-Assertion", "t=x")));
-        Assert.Equal($"{change.What} didn't go through. {KiffErrors.Words(En, 403)}", notAllowed.Why);
+        Assert.Equal($"“{change.What}” didn't go through. {KiffErrors.Words(En, 403)}", notAllowed.Why);
     }
 }
