@@ -40,6 +40,20 @@ public class WelcomeTests
         Assert.Equal("{}", System.Text.Encoding.UTF8.GetString(Welcome.SeenBody));
     }
 
+    // Planted: Shows without its check that "welcome" is an object reads TryGetProperty on a true, a string, an array or a
+    // null, which throws, so the sign-in screen's read fails instead of drawing no welcome.
+    [Theory]
+    [InlineData("""{"welcome":true}""")]
+    [InlineData("""{"welcome":"show"}""")]
+    [InlineData("""{"welcome":[{"show":true}]}""")]
+    [InlineData("""{"welcome":null}""")]
+    [InlineData("""{"welcome":1}""")]
+    public void A_welcome_that_is_not_an_object_draws_none_and_never_throws(string answer)
+    {
+        Assert.False(Welcome.Shows(Read(answer)));
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(Read(answer), sameSession: true));
+    }
+
     [Fact]
     public void After_the_read_the_celebration_the_app_or_nothing_for_a_later_session()
     {

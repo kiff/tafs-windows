@@ -64,6 +64,9 @@ public class LocaleTests
     [InlineData("ug", true)]
     [InlineData("uz-Arab", true)]
     [InlineData("pa-Arab", true)]
+    // Planted: the tag's "_" not read as "-". A platform's "uz_Arab" is the same language, right to left.
+    [InlineData("uz_Arab", true)]
+    [InlineData("ar_SA", true)]
     [InlineData("uz", false)]
     [InlineData("pa", false)]
     [InlineData("az-Latn", false)]
