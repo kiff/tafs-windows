@@ -120,6 +120,24 @@ jobs:
         run: dotnet run --project tools/Tafs.Ci -- xaml-keys
       - name: Build
         run: dotnet build src/Tafs.App -c Release -p:Platform=x64
+      # The shared file's align cases drawn as the app draws a line (AlignCheck.cs), each in its language's layout, and the
+      # side of each drawn line read from its pixels. The app's exit status decides; its log is shown whole, and each drawn
+      # column is kept with the screenshots.
+      - name: Where each line sits
+        run: |
+          exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
+          mkdir -p screenshots
+          status=0
+          timeout 300 "$exe" --align-check shared/contracts/flows/rtl-lines.json --out align-check.log --shots screenshots || status=$?
+          echo "::group::Where each line sits"; cat align-check.log || true; echo "::endgroup::"
+          tail -n 1 align-check.log || echo "::error::the align check wrote no log (status $status)"
+          [ "$status" -eq 0 ]
+      # A line of two paragraphs (tafs#3027's cases), measured and shown until the pin takes them: reported, not yet a gate.
+      - name: Where each paragraph sits (measured)
+        run: |
+          exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
+          timeout 300 "$exe" --align-check tests/fixtures/align-paragraphs/rtl-lines.json --out align-paragraphs.log --shots screenshots || true
+          cat align-paragraphs.log || echo "no log"
       # Each screen in en, fr, ar (right to left) and ja, light and dark. The job fails if any is missing: a crash at launch
       # or a missing word stops the app before it saves.
       - name: Screenshots

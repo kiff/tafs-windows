@@ -8,7 +8,7 @@ namespace Tafs.App;
 /// <summary>
 /// tafs' own start, so one window holds the session: a second start (tafs opened again, or planque's
 /// <c>tafs://planque/signed-in</c> return from a vendor's sign-in) hands its activation to the window already running and
-/// ends, as Windows App SDK's single-instance guide does. A screenshot (<c>--screenshot</c>) always runs on its own.
+/// ends, as Windows App SDK's single-instance guide does. A screenshot (<c>--screenshot</c>) and CI's align check (<c>--align-check</c>) always run on their own.
 /// </summary>
 public static partial class Program
 {
@@ -19,7 +19,7 @@ public static partial class Program
         // The installer's run (Package.wxs): tafs' stale link registrations taken back, nothing shown, and done.
         // Only as the first argument, as the installer passes it, so no link or other start can carry it in.
         if (args.Length > 0 && args[0] == "--forget-links") { LinkCleanup.Run(all: args.Length > 1 && args[1] == "--all"); return 0; }
-        if (!args.Contains("--screenshot") && HandedToRunning()) return 0;
+        if (!args.Contains("--screenshot") && !args.Contains("--align-check") && HandedToRunning()) return 0;
         Application.Start(start =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
