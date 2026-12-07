@@ -57,6 +57,21 @@ public class WelcomeTests
         Assert.Equal(Welcome.Next.App, Welcome.Decide(CloudRead.Answered(w, 200, "<html>"), sameSession: true));
     }
 
+    // Planted: CloudRead.Answered reading any 2xx as a 200, or Shows not checking the status. welcome.json's rule says only a
+    // 200 shows it; tafs cloud doesn't answer this read with another 2xx, so the file has no such case.
+    [Theory]
+    [InlineData(201)]
+    [InlineData(202)]
+    [InlineData(299)]
+    public void Only_a_200_draws_the_welcome_not_another_2xx(int status)
+    {
+        var w = Tafs.Core.Words.WordBook.Load(SharedFiles.Strings, "en");
+        var read = CloudRead.Answered(w, status, """{"welcome":{"show":true}}""");
+        Assert.Equal(status, read.Status);
+        Assert.NotNull(read.Answer);
+        Assert.Equal(Welcome.Next.App, Welcome.Decide(read, sameSession: true));
+    }
+
     // Planted: Shows without its check that "welcome" is an object reads TryGetProperty on a true, a string, an array or a
     // null, which throws, so the sign-in screen's read fails instead of drawing no welcome.
     [Theory]

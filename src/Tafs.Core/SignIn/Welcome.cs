@@ -36,11 +36,13 @@ public static class Welcome
     public static byte[] SeenBody => Encoding.UTF8.GetBytes("{}");
 
     /// <summary>
-    /// Whether the welcome shows: only when tafs cloud says <c>show</c> is true. An older tafs cloud (404), a read that
-    /// failed, or an answer without <c>show</c> draws none: missing it once is better than showing it again.
+    /// Whether the welcome shows: only when tafs cloud answers 200 and says <c>show</c> is true. An older tafs cloud (404), a
+    /// read that failed, another 2xx, or an answer without <c>show</c> draws none: missing it once is better than showing it
+    /// again.
     /// </summary>
     public static bool Shows(CloudRead read) =>
-        read.Answer is { ValueKind: JsonValueKind.Object } answer
+        read.Status == 200
+        && read.Answer is { ValueKind: JsonValueKind.Object } answer
         && answer.TryGetProperty("welcome", out var welcome)
         && welcome.ValueKind == JsonValueKind.Object
         && welcome.TryGetProperty("show", out var show)
