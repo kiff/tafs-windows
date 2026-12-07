@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Tafs.Core.Kiff;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -75,4 +76,66 @@ public class FlowsTests
             Assert.False(string.IsNullOrWhiteSpace(c.TryGetProperty("question", out var q) ? q.GetString() : null),
                 c.GetProperty("id").GetString());
     }
+
+    /// <summary>
+    /// KIFF's answer to a sign-out as this app reads it: a status as it is, and <c>offline</c> (KIFF wasn't reached) as
+    /// <c>0</c>, as <c>SessionStore.SignOutAsync</c> reads a request that didn't reach KIFF.
+    /// </summary>
+    static int Status(JsonElement kiff) => kiff.ValueKind switch
+    {
+        JsonValueKind.Number => kiff.GetInt32(),
+        JsonValueKind.String when kiff.GetString() == "offline" => 0,
+        _ => throw new InvalidDataException($"KIFF's answer is a status or \"offline\": {kiff}"),
+    };
+
+    /// <summary>
+    /// Windows registers no alerts with tafs cloud, so it runs the <c>sign-out.json</c> cases with <c>alerts: none</c>: KIFF
+    /// is asked, and its answer alone says whether this PC is signed out (<see cref="KeptSessions.SignOutEnds"/>). One that
+    /// isn't says why, never in English alone and never KIFF's own words.
+    /// </summary>
+    [Fact]
+    public void Sign_out_follows_the_file_where_there_are_no_alerts_to_take_back()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("flows/sign-out.json")));
+        Assert.Equal("sign-out", file.RootElement.GetProperty("flow").GetString());
+        var en = WordBook.Load(SharedFiles.Strings, "en");
+        var ran = 0;
+        foreach (var c in file.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            if (c.GetProperty("given").GetProperty("alerts").GetString() != "none") continue;
+            var id = c.GetProperty("id").GetString()!;
+            var expect = c.GetProperty("expect");
+            Assert.True(expect.GetProperty("kiff_asked").GetBoolean(), id);
+            var status = Status(c.GetProperty("kiff"));
+            Assert.True(expect.GetProperty("signed_out").GetBoolean() == KeptSessions.SignOutEnds(status), $"{id}: KIFF answered {status}");
+            if (expect.TryGetProperty("says_why", out var why) && why.GetBoolean())
+            {
+                var line = KeptSessions.NotSignedOut(en, status);
+                Assert.StartsWith(en.Get("common.didnt_go_through", ("what", en.Get("settings.sign_out")), ("why", "")).TrimEnd(), line);
+                Assert.EndsWith(KiffErrors.Words(en, status), line);
+            }
+            ran++;
+        }
+        Assert.True(ran >= 5, $"the file's cases without alerts: {ran}");
+    }
+
+    /// <summary>
+    /// Why a sign-out didn't end the session reads in each shipped language, with KIFF's answer in the app's own line for it:
+    /// not reached, not allowed, or down.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void A_sign_out_that_didnt_end_the_session_says_why_in_every_language(string language)
+    {
+        var w = WordBook.Load(SharedFiles.Strings, language);
+        foreach (var status in new[] { 0, 403, 503 })
+        {
+            var line = KeptSessions.NotSignedOut(w, status);
+            Assert.Contains(w.Get("settings.sign_out"), line, StringComparison.Ordinal);
+            Assert.Contains(KiffErrors.Words(w, status), line, StringComparison.Ordinal);
+            Assert.DoesNotContain("{", line, StringComparison.Ordinal);
+        }
+    }
+
+    public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
 }
