@@ -181,7 +181,11 @@ public sealed partial class MainWindow : Window
         Activated += OnReturned;
         // --theme for CI's screenshots, else the one chosen in Account last time, else the system's.
         Root.RequestedTheme = Element(ThemeChoices.AtLaunch(theme, screenshot is not null, () => ThemeChoices.Read(ThemeFile)));
-        // What code draws takes its colours from the window's theme as it shows, kept as it changes.
+        // What code draws takes its colours from the window's theme as it shows, kept as it changes. Set here too, not only once
+        // the window has loaded: a page drawn before that (Needs you from --home) takes the theme it will show in.
+        ChatViews.WindowTheme = Root.RequestedTheme is ElementTheme.Default
+            ? Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Dark : ElementTheme.Light
+            : Root.RequestedTheme;
         Root.ActualThemeChanged += (_, _) => ChatViews.WindowTheme = Root.ActualTheme;
         Root.Loaded += (_, _) => ChatViews.WindowTheme = Root.ActualTheme;
         this.sample = sample;

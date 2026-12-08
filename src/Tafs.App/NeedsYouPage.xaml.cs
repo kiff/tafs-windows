@@ -582,7 +582,7 @@ public sealed partial class NeedsYouPage : Page
         foreach (var refusal in refusals)
         {
             var lines = new StackPanel { Spacing = 10 };
-            lines.Children.Add(Words(NeedsYouScreen.Title(App.Words), 12, "TafsAmberText", semibold: true));
+            lines.Children.Add(Words(NeedsYouScreen.Title(App.Words).ToUpper(Tafs.Core.Words.Locale.Culture(App.Words.Language)), 12, "TafsAmberText", semibold: true));
             lines.Children.Add(Words(refusal.Words.Title, 15, "TafsInk", semibold: true));
             lines.Children.Add(Words(refusal.Words.Body, 14, "TafsInk"));
             var add = Button(refusal.Words.Add, "TafsPrimary", sending: false);
