@@ -39,7 +39,8 @@ def name_draft(node):
 
 
 def open_approval(node):
-    """With --no-app, the approval waits for the person (no answer, no result after it), so its card is drawn open."""
+    """With --no-app, the approval waits for the person (no answer, no result after it), so its card is drawn open, and the
+    questions before it are left out, so the whole card fits the screenshot."""
     if isinstance(node, dict):
         if isinstance(node.get("component"), dict) and node["component"].get("type") == "approval":
             node.pop("answer", None)
@@ -47,9 +48,9 @@ def open_approval(node):
             open_approval(value)
     elif isinstance(node, list):
         node[:] = [v for v in node if not (isinstance(v, dict) and (
-            (isinstance(v.get("component"), dict) and v["component"].get("type") == "result")
+            (isinstance(v.get("component"), dict) and v["component"].get("type") in ("result", "questions"))
             or (isinstance(v.get("card"), dict) and isinstance(v["card"].get("component"), dict)
-                and v["card"]["component"].get("type") == "result")))]
+                and v["card"]["component"].get("type") in ("result", "questions"))))]
         for value in node:
             open_approval(value)
 
