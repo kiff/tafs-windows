@@ -260,4 +260,111 @@ public class TafItemsTests
         }
         Assert.Empty(found);
     }
+
+    /// <summary>tafs cloud's products example (<c>contracts/items-products.json</c>), as served.</summary>
+    static JsonObject ProductsServed() => (JsonObject)File("items-products.json")["served"]!.DeepClone();
+
+    static ItemPreview.Products ProductsOf(JsonNode served) =>
+        TafItems.Card(Item(served)).Preview as ItemPreview.Products ?? throw new InvalidDataException("not drawn as products");
+
+    /// <summary>The English catalog's line at the pin, its <c>{price}</c> filled.</summary>
+    static string? English(string key, string price) =>
+        JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(SharedFiles.Strings, "en", "commerce.json")))?[key]?.GetValue<string>()
+            .Replace("{price}", price, StringComparison.Ordinal);
+
+    [Fact]
+    public void Tafs_clouds_products_draw_as_cards_in_rank_order_with_the_shops_words_and_no_buy_button()
+    {
+        var served = ProductsServed();
+        var p = ProductsOf(served);
+        Assert.Equal(served["preview"]!["how"]!["text"]!.GetValue<string>(), p.How.Text);
+        Assert.Equal("tafs", p.How.By);
+        var picks = served["preview"]!["items"]!.AsArray();
+        Assert.Equal(picks.Count, p.Items.Count);
+        Assert.Equal(p.Items.Select(x => x.Rank).Order().ToList(), p.Items.Select(x => x.Rank).ToList());
+        foreach (var x in p.Items)
+        {
+            var s = picks.First(n => n!["product"]!.GetValue<string>() == x.Id)!;
+            Assert.Equal(s["title"]!["text"]!.GetValue<string>(), x.Title.Text);
+            Assert.True(x.Title.Quoted, "a product's title is the shop's words");
+            Assert.Equal(s["price"]!["display"]!.GetValue<string>(), x.Price);
+            Assert.Equal(s["shop_domain"]!.GetValue<string>(), x.Shop);
+            Assert.Equal(s["price"]!["from"]?.GetValue<bool>() == true, x.From);
+            Assert.Equal(s["was"]?["display"]?.GetValue<string>(), x.Was);
+            Assert.Equal(s["thumb"]!["src"]!.GetValue<string>(), x.ThumbSrc);
+            Assert.True(TafItems.ThumbPath(x.ThumbSrc!));
+        }
+        // No Buy button: a products item answers no action here.
+        Assert.Empty(TafItems.Card(Item(served)).Actions);
+    }
+
+    [Fact]
+    public void A_price_that_depends_on_a_choice_says_from_and_an_earlier_price_is_the_shops_claim()
+    {
+        var items = ProductsOf(ProductsServed()).Items;
+        var a = items.First(x => x.Was is not null);
+        var (price, was) = a.PriceLines(English);
+        Assert.Equal(a.Price, price);
+        Assert.Contains(a.Was!, was!, StringComparison.Ordinal);
+        foreach (var word in was!.ToLowerInvariant().Split(' '))
+            Assert.DoesNotContain(word, new[] { "save", "sale", "deal", "off" });
+        Assert.DoesNotContain("%", was, StringComparison.Ordinal);
+        var b = items.First(x => x.From);
+        Assert.Equal(English("commerce.price_from", b.Price), b.PriceLines(English).Price);
+        // An unread line falls back to the display, never to nothing.
+        Assert.Equal((b.Price, (string?)null), b.PriceLines((_, _) => null));
+    }
+
+    [Fact]
+    public void A_product_that_breaks_the_contract_is_left_out_never_the_preview()
+    {
+        var served = ProductsServed();
+        var good = served["preview"]!["items"]![0]!;
+        JsonNode Copy(Action<JsonObject> change) { var c = (JsonObject)good.DeepClone(); change(c); return c; }
+        // A picture from a shop's address, or a path the contract doesn't allow: the product stays, without its picture.
+        foreach (var src in new[] { "https://tv-shop-a.example/a.jpg", "/v1/thumbs/../me", "/v1/thumbs/", "//v1/thumbs/x" })
+        {
+            served["preview"]!["items"] = new JsonArray(Copy(c => { c["rank"] = 7; c["thumb"]!["src"] = src; }));
+            Assert.Null(ProductsOf(served).Items[0].ThumbSrc);
+        }
+        // An earlier price in another currency isn't drawn.
+        served["preview"]!["items"] = new JsonArray(Copy(c => c["was"] = JsonNode.Parse(
+            """{"value": {"type": "money", "amount_minor": 1, "currency": "USD"}, "display": "$0.01", "by": "them"}""")));
+        Assert.Null(ProductsOf(served).Items[0].Was);
+        var all = new JsonArray(
+            Copy(c => { c.Remove("rank"); c["late"] = true; c["product"] = "late find"; }),
+            Copy(c => { c["rank"] = 2; c["product"] = "second"; }),
+            good.DeepClone(),
+            // A rank and late, neither, a rank out of 1 to 8, no price display, no shop, a rank already drawn.
+            Copy(c => { c["late"] = true; c["rank"] = 3; c["product"] = "rank and late"; }),
+            Copy(c => { c.Remove("rank"); c["product"] = "neither"; }),
+            Copy(c => { c["rank"] = 0; c["product"] = "rank 0"; }),
+            Copy(c => { c["rank"] = 9; c["product"] = "rank 9"; }),
+            Copy(c => { c["rank"] = 4; c["price"]!.AsObject().Remove("display"); }),
+            Copy(c => { c["rank"] = 5; c.Remove("shop_domain"); }),
+            Copy(c => c["product"] = "rank 1 again"));
+        served["preview"]!["items"] = all;
+        Assert.Equal(new[] { good["product"]!.GetValue<string>(), "second", "late find" }, ProductsOf(served).Items.Select(x => x.Id));
+        // Nothing that reads: the preview is drawn as nothing, and the item still reads.
+        served["preview"]!["items"] = new JsonArray(JsonNode.Parse("""{"product": "x"}"""));
+        Assert.Null(TafItems.Card(Item(served)).Preview);
+    }
+
+    [Fact]
+    public void At_most_twelve_products_are_read()
+    {
+        var served = ProductsServed();
+        var good = served["preview"]!["items"]![0]!;
+        var many = new JsonArray();
+        for (var i = 0; i < 20; i++)
+        {
+            var c = (JsonObject)good.DeepClone();
+            c.Remove("rank");
+            c["late"] = true;
+            c["product"] = $"p{i}";
+            many.Add(c);
+        }
+        served["preview"]!["items"] = many;
+        Assert.Equal(TafItems.MostProducts, ProductsOf(served).Items.Count);
+    }
 }
