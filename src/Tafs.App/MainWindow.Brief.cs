@@ -56,6 +56,7 @@ public sealed partial class MainWindow
         ShowSteps();
         ShowCoachWaiting();
         ShowSignInNeeds();
+        ShowRefusals();
         ShowCardUnits();
         ShowKnocked();
         ShowAlertsCard();

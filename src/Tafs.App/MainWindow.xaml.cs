@@ -303,6 +303,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
+        NeedsYouPage.RefusalChosen += AskCoachAbout;
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
         // A payment reported from a receipt halts its taf: Home is read again to show it.
@@ -687,6 +688,8 @@ public sealed partial class MainWindow : Window
         ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         ReadSignInNeeds(answer);
+        // A fill and click refused because it's closed on its Card, on Needs you.
+        ReadRefusals(answer);
         ShowHaltAll();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
@@ -1483,6 +1486,7 @@ public sealed partial class MainWindow : Window
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
         ForgetSignInNeeds();
+        ForgetRefusals();
         ForgetSiteSignIn();
         ShowHaltAll();
         CoachMode.StartCoach = null;
@@ -1684,6 +1688,8 @@ public sealed partial class MainWindow : Window
         CoachMode.Delete = path => CloudChangeAsync(bearer, HttpMethod.Delete, path, null);
         // Someone who may use Coach starts tafs: Start a new taf, above Coach.
         ShowNewTaf();
+        // And asks Coach to add a refused fill and click to its taf's Card.
+        ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft);

@@ -43,6 +43,9 @@
         <!-- A saved sign-in a taf needs the person for, after Coach's chats, as the iPad's SignInNeedCard. Drawn in code. -->
         <StackPanel x:Name="SignInNeedCards" Spacing="14" />
 
+        <!-- A fill and click refused because it's closed on its Card, after the sign-ins, as the phones' RefusalPanel. Drawn in code. -->
+        <StackPanel x:Name="RefusalCards" Spacing="14" />
+
         <!-- Did this happen?: a money call whose outcome KIFF can't prove, before the held calls, as the iPad's. Drawn in code. -->
         <StackPanel x:Name="UnprovenCalls" Spacing="14" />
 
