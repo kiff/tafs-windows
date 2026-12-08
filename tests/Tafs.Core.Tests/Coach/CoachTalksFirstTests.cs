@@ -155,6 +155,7 @@ public class CoachTalksFirstTests
         { "a Card in the body", Served.Replace("\"no_tools\": true}", "\"no_tools\": true, \"cards\": [{\"card_id\": \"c1\"}]}") },
         { "another key in the body", Served.Replace("\"no_tools\": true}", "\"no_tools\": true, \"scopes\": []}") },
         { "a key said twice", Served.Replace("\"no_tools\": true}", "\"no_tools\": true, \"agent_id\": \"setup\"}") },
+        { "a key in another case, which KIFF's decoder folds", Served.Replace("\"no_tools\": true}", "\"no_tools\": true, \"No_Tools\": false}") },
         { "the label not words", Served.Replace("\"label\": \"Coach\"", "\"label\": 7") },
         { "KIFF's Card words", Served.Replace("\"body\":", "\"cards\": [{\"title\": \"Coach's tools\"}], \"body\":") },
         { "a card title", Served.Replace("\"body\":", "\"card_title\": \"Coach\", \"body\":") },
