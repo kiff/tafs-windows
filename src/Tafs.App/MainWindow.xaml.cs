@@ -1686,7 +1686,7 @@ public sealed partial class MainWindow : Window
         ShowNewTaf();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
-            CoachMode.Approve = (card, conversation, digest, version, words) => ApproveCardAsync(session, card, conversation, digest, version, words);
+            CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft);
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
     }
@@ -2064,7 +2064,7 @@ public sealed partial class MainWindow : Window
     /// and the report signed by the TPM device key, which asks no one, with a fresh proof.
     /// </summary>
     async Task<Tafs.Core.Coach.ApproveResult> ApproveCardAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, string? conversation,
-        string? shownDigest, string? shownDraft, ProfileWords? shownWords = null)
+        string? shownDigest, string? shownDraft, ProfileWords? shownWords = null, Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
         var w = App.Words;
         var bearer = session.AccessToken;
@@ -2112,7 +2112,7 @@ public sealed partial class MainWindow : Window
             (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)));
         // Windows Hello names the act: the card's own title, as Coach shows it.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.title"));
-        try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords); }
+        try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {
