@@ -69,6 +69,25 @@ Ported from the iPad's `AppModel.startSetup`, which its Start calls (`SetupChatV
   - tafs cloud's refusal.
 - **While it runs,** Start says "Starting…" and is off, as the iPad's `startingSetup`. A sign-out meanwhile drops it.
 
+**Coach talks first** (`FirstStart.TalksFirstStartable`, `CoachStart.TalkFirstAsync`, as the iPhone's
+`talksFirstStartable` and `startCoachTalksFirst`; design `coach-talks-first-mockup`, frame 2). When tafs cloud's start
+says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first start is its agent alone:
+
+- **What's sent:** only that exact draft, as served, byte for byte: one `kiff.request.v1` request, `POST /v1/me/agent-drafts`
+  to KIFF's API, for Coach's own agent (`setup`), with no Card in KIFF's words and no card title, whose body holds
+  `agent_id: "setup"`, `no_tools: true` (a JSON `true`, never a `1`), an optional `label` in words, and nothing else, each
+  key once. Anything more (a Card, a batch, another agent, another key, a second request, even one this PC can't read)
+  isn't this: a key session starts nothing, and a passkey session goes the usual way, behind Windows Hello.
+- **How:** signed by the session's TPM device key (`KIFF-Device-Signature`) with no Windows Hello, then claimed by tafs
+  cloud as ever. It grants nothing: KIFF's gateway offers an agent only the tools a Card of its own covers. No planque
+  and no alerts here: those come with Coach's tools, under their own approval (`planqueReady` stays as it was).
+- **Who:** a key or passkey session (`CoachStart.MayTalkFirst`). KIFF refuses every draft from a view session
+  (`view_only`), and tafs cloud serves this start only to sessions that approve.
+- **The panel:** the box is there from the start, with no Start button. Send starts Coach's agent alone, then sends the
+  words; not started, they go back in the box with why over it.
+- **After:** Coach's box stays open while its tools are to give when tafs cloud's read says `tools.talks_first: true` (a
+  JSON `true`, on this read only, never remembered): `CoachTools.LocksBox` is false then.
+
 **tafs cloud's first start** (`FirstStart`, from `/v1/setup`'s `start` before Coach exists), as the iPad's
 `TafsCloud.CoachStart`, `startCoachTogether` and `sendTogether`, with `RequestsTogether`:
 - **Start's own screen** (`SetupChatView.startScreen`, the iPad's `oneScreen`), when tafs cloud gives its words (`lead`
@@ -225,6 +244,15 @@ work, where the iPad's decoder fails the thread.
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
+    - **A taf with no app** (an approval naming KIFF's draft and no grant), as the phones' (kiff/tafs `ItemCards`):
+      Approve is offered only under tafs cloud's checked words (`signs.card` true, a title, a text and `draft_version`:
+      `CoachCard.NoAppWords`). The card draws those two lines and no Card. Approve is on only once this PC's own read of
+      KIFF's draft agrees (`CoachCard.NoAppApprovable`): the same draft, unsigned, at that version, and every Card one of
+      tafs cloud's two item Cards for the draft's own agent, key for key (`ItemCards.Refusal`, the phones' refusal names
+      in their order). Until then it says it's reading KIFF's words, or that the card is out of date. The ask carries no
+      grant key and the words' version as the one shown, and only the Card is signed (`cards`): any other step is refused
+      before Windows Hello. Without the words it's approved on another device (the gate line); marked by tafs cloud as
+      nothing this PC can sign (`signs.card` false), it says so in tafs cloud's words.
   - Not yet: KIFF's words for a connection's profile (it says they aren't read), opening a folded card again, and the
     key sheet.
 - **A confirm** (as `SetupComponentView.confirm`): Coach's question and its options as capsules; a tap answers the card with
@@ -287,6 +315,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
   KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
   naming no grant, as a no-app taf's Cards alone: it reads "approve on another device", with no request being read.
+  `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of the two item Cards (`tests/fixtures/no-app`): its
+  title, its text and Approve.
 
 ## Conversations and writing to Coach (`CoachChats`, `CoachSend`)
 

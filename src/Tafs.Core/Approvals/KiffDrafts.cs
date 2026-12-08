@@ -100,6 +100,13 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     string? Label = null, string? Reason = null, IReadOnlyList<string>? CardIds = null, bool? NoTools = null,
     IReadOnlyList<(string Id, DraftCard? Current)>? Retires = null, string? FromHold = null)
 {
+    /// <summary>
+    /// Its Cards exactly as KIFF sent them, every key, as the iPad's <c>AgentDraft.rawCards</c>: the typed <see cref="Cards"/>
+    /// drop keys this PC doesn't know, so a no-app taf's item Cards are judged on these (<see cref="Coach.ItemCards"/>), never on
+    /// the typed copy. None when KIFF sent no <c>cards</c>.
+    /// </summary>
+    public IReadOnlyList<System.Text.Json.JsonElement>? RawCards { get; init; }
+
     public bool Confirmed => Status == "confirmed";
     /// <summary>KIFF took the signature for it: confirmed, or confirmed and its key claimed since.</summary>
     public bool Signed => Status is "confirmed" or "claimed";
@@ -227,7 +234,10 @@ public static class KiffDrafts
             Lenient.Field(d, "retires") is { ValueKind: JsonValueKind.Array } r
                 ? r.EnumerateArray().Select(x => (Lenient.Text(x, "id")!, Lenient.Field(x, "current") is { ValueKind: JsonValueKind.Object } c ? Card(c) : null)).ToList()
                 : null,
-            T("from_hold"));
+            T("from_hold"))
+        {
+            RawCards = Lenient.Field(d, "cards") is { ValueKind: JsonValueKind.Array } raw ? raw.EnumerateArray().Select(c => c.Clone()).ToList() : null,
+        };
     }
 
     static readonly string[] TermWords = ["id", "on_exceed", "subject", "domain", "environment", "location", "valid_from", "valid_until"];

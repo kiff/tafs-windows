@@ -14,6 +14,9 @@ public enum StartOutcome { Started, CantApprove, Cancelled, FirstStart, Failed, 
 public sealed record StartResult(StartOutcome Outcome, string? Why = null, string? Coach = null)
 {
     public bool Started => Outcome == StartOutcome.Started;
+
+    /// <summary>Coach talked first: its agent alone, with no Card and no Windows Hello, and planque not set up yet.</summary>
+    public bool TalkedFirst { get; init; }
 }
 
 /// <summary>
@@ -42,6 +45,20 @@ public sealed record StartCalls(
 
     /// <summary>Coach's own control server at this app's tafs cloud (<c>…/v1/mcp</c>), which a tools batch must connect.</summary>
     public string Mcp { get; init; } = "";
+
+    /// <summary>
+    /// A talks-first draft signed by this session's TPM key with no Windows Hello (<c>KIFF-Device-Signature</c> over
+    /// <c>kiff.request.v1</c> for <c>POST /v1/me/agent-drafts</c>), as the iPhone's <c>signConfirmed</c>; none, and Coach
+    /// doesn't talk first on this PC.
+    /// </summary>
+    public Func<byte[], string, Task<(string Header, string Value)>>? SignDevice { get; init; }
+
+    /// <summary>
+    /// Started from Send in Coach's talks-first box, as the iPhone's <c>startCoachTalksFirst</c>: only the talks-first way.
+    /// When tafs cloud's start isn't that any more, nothing is signed or asked, and Start comes back <see cref="StartOutcome.Changed"/>
+    /// to be read and drawn again: a Send never raises Windows Hello for a screen that wasn't shown.
+    /// </summary>
+    public bool TalksFirstOnly { get; init; }
 }
 
 /// <summary>
@@ -127,14 +144,21 @@ public static class CoachStart
     /// With tafs cloud's first start (<see cref="FirstStart"/>, as the iPad's <c>startCoachTogether</c>), its draft goes in
     /// place of Setup's: alone, signed as Setup's is; or with the tools batch, both signed once (<c>kiff.requests.v1</c>, by
     /// this PC's passkey, its one Windows Hello, in KIFF's <c>KIFF-Passkey-Assertion</c> with <c>with=</c>), the batch first
-    /// and the draft once the batch answered.
+    /// and the draft once the batch answered. With tafs cloud's talks-first start, Coach's agent alone, signed by the device key
+    /// with no Windows Hello (<see cref="TalkFirstAsync"/>), for a key session too.
     /// </summary>
     public static async Task<StartResult> StartAsync(WordBook w, KeptSession session, bool planqueReady, StartCalls calls)
     {
-        if (!MayStart(session)) return new(StartOutcome.CantApprove, w.Get("approval.device_can_not_approve_approve"));
+        var cant = new StartResult(StartOutcome.CantApprove, w.Get("approval.device_can_not_approve_approve"));
+        if (!MayStart(session) && !MayTalkFirst(session, calls)) return cant;
         var read = await calls.ReadSetup();
         if (read.Answer is not { } setup) return Failed(w, read.Why);
         var coach = Lenient.Text(Lenient.Field(setup, "setup") ?? default, "id");
+        // Coach talks first: its agent alone, signed by the device key with no Windows Hello, and nothing else.
+        if (coach is null && MayTalkFirst(session, calls) && FirstStart.Read(setup) is { TalksFirstStartable: true } talk)
+            return await TalkFirstAsync(w, talk, calls);
+        if (calls.TalksFirstOnly) return new(StartOutcome.Changed, w.Get("version.out_of_date_card"));
+        if (!MayStart(session)) return cant;
         if (coach is not null && planqueReady) return new(StartOutcome.Started, Coach: coach);
         var first = coach is null && FirstStart.Read(setup) is { Startable: true } f ? f : null;
         // Signed only as Start's own screen draws it (its words, Coach's Cards in KIFF's): the tools step that shows them
@@ -223,6 +247,39 @@ public static class CoachStart
         if (claimed.Answer is not { } c) return Failed(w, claimed.Why);
         return Lenient.Text(Lenient.Field(c, "setup") ?? default, "id") is { } started
             ? new(StartOutcome.Started, Coach: started)
+            : Failed(w, w.Get("error.ours"));
+    }
+
+    /// <summary>
+    /// Whether this session may start Coach talking first: one KIFF takes a draft from (a key or passkey session; a view
+    /// session is refused <c>view_only</c>), with a device key to sign it. It needs no Windows Hello.
+    /// </summary>
+    public static bool MayTalkFirst(KeptSession session, StartCalls calls) =>
+        session.Mode is ApprovalMode.Key or ApprovalMode.Passkey && calls.SignDevice is not null;
+
+    /// <summary>
+    /// Coach talks before its own Cards, as the iPhone's <c>startCoachTalksFirst</c>: tafs cloud's one draft, exactly as served
+    /// (<see cref="FirstStart.TalksFirstStartable"/>), signed by the device key with no Windows Hello, sent to KIFF, then its
+    /// key claimed by tafs cloud as ever. It grants nothing: KIFF's gateway offers an agent only the tools a Card of its own
+    /// covers. No planque and no alerts here: those come with Coach's tools, under their own approval.
+    /// </summary>
+    static async Task<StartResult> TalkFirstAsync(WordBook w, FirstStart talk, StartCalls calls)
+    {
+        var draft = talk.Draft!.Body;
+        var signature = await calls.SignDevice!(draft, calls.SignedAt());
+        if (!calls.Current()) return new(StartOutcome.Cancelled);
+        int status;
+        string body;
+        try { (status, body) = await calls.SubmitDraft(draft, signature); }
+        catch (HttpRequestException) { return Failed(w, CloudRead.Unreached(w).Why); }
+        if (!calls.Current()) return new(StartOutcome.Cancelled);
+        if (status is < 200 or > 299) return Failed(w, KiffRefused(w, status, body));
+        if (Drafted(body) is not { } made) return Failed(w, w.Get("kiff.kiff_did_not_answer_expected"));
+        var claimed = await calls.Claim(ClaimBody(made.Id, made.Secret));
+        if (!calls.Current()) return new(StartOutcome.Cancelled);
+        if (claimed.Answer is not { } c) return Failed(w, claimed.Why);
+        return Lenient.Text(Lenient.Field(c, "setup") ?? default, "id") is { } started
+            ? new(StartOutcome.Started, Coach: started) { TalkedFirst = true }
             : Failed(w, w.Get("error.ours"));
     }
 

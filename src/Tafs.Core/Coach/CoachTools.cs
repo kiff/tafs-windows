@@ -25,6 +25,12 @@ public sealed record ToolsStep(string Title, string Intro, IReadOnlyList<StepGro
 public sealed record CoachTools(string State, string? Taken, StartRequest? Connect, StartRequest? Card, FirstStart? Together, ToolsStep? Step)
 {
     public bool ToGive => State == "to_give";
+
+    /// <summary>
+    /// Coach talked first (<c>talks_first</c>, a JSON <c>true</c> only): while its tools are to give, its box stays open, as the
+    /// iPhone's. Only on this read.
+    /// </summary>
+    public bool TalksFirst { get; init; }
     public bool Given => State == "given";
 
     /// <summary>Read from <c>GET /v1/setup</c>'s answer; none from a tafs cloud that sends no <c>tools</c>.</summary>
@@ -47,7 +53,10 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
         var together = pair is { Together: true, Startable: true } ? pair : null;
         var card = Request("card", CoachStart.DraftPath, gateway: false) ?? together?.Draft;
         return new(Lenient.Text(t, "state") ?? "unknown", Lenient.Text(t, "taken"), Request("connect", "/v1/connections/batch", gateway: true),
-            card, together, Lenient.Field(t, "coach_tools_step") is { ValueKind: JsonValueKind.Object } s ? ReadStep(s) : null);
+            card, together, Lenient.Field(t, "coach_tools_step") is { ValueKind: JsonValueKind.Object } s ? ReadStep(s) : null)
+        {
+            TalksFirst = Lenient.Bool(t, "talks_first"),
+        };
     }
 
     /// <summary>The tools object as a first start's <c>{"start": …}</c>, so its pair reads the same way.</summary>
@@ -64,9 +73,9 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
     /// <summary>
     /// Coach takes no typing until its tools are approved, as the iPhone's <c>composerLocked</c> and Android's: while the tools
     /// themselves are still to give (a batch to connect, alone or in the pair), the box is one locked line that opens the step.
-    /// When only Cards for newer tools are missing, typing stays open.
+    /// When only Cards for newer tools are missing, typing stays open, and so it does for a Coach that talked first.
     /// </summary>
-    public bool LocksBox => ToGive && (Connect is not null || Together?.Connect is not null);
+    public bool LocksBox => ToGive && !TalksFirst && (Connect is not null || Together?.Connect is not null);
 
     /// <summary>tafs cloud says which tools a draft carries (<c>in_draft</c>): the step's data is there to compare with.</summary>
     public bool MarksDraft => Step?.Groups.Any(g => g.Tools.Any(t => t.InDraft is not null)) == true;
