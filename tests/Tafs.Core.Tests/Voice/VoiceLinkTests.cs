@@ -397,6 +397,123 @@ public class VoiceLinkTests
         Assert.False(listener.Pending(), "an address that isn't wss:// was dialled");
     }
 
+    /// <summary>
+    /// Opens with a fake relay's answers, in order: each dial's start (time since the first) and how long its window was, and
+    /// the log's lines. <paramref name="clock"/> is added to the time since the first dial.
+    /// </summary>
+    static async Task<(WebSocket? Got, List<(TimeSpan At, TimeSpan Window)> Dials, List<string> Lines)> DialsAsync(
+        Queue<Func<CancellationToken, Task<(WebSocket?, int)>>> answers, TimeSpan clock = default,
+        CancellationToken cancel = default)
+    {
+        var dials = new List<(TimeSpan, TimeSpan)>();
+        var lines = new List<string>();
+        var log = VoiceLink.Log;
+        VoiceLink.Log = line => { lock (lines) lines.Add(line); };
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            var got = await VoiceLink.ConnectAsync(ContractStart(), async (url, within) =>
+            {
+                Assert.Equal("wss", url.Scheme);
+                var at = since.Elapsed;
+                var answer = answers.Count > 0 ? answers.Dequeue() : throw new Xunit.Sdk.XunitException("dialled more than it was answered");
+                var r = await answer(within);
+                dials.Add((at, since.Elapsed - at));
+                return r;
+            }, () => since.Elapsed + clock, cancel).WaitAsync(Within + VoiceSocket.OpenWithin);
+            return (got, dials, lines);
+        }
+        finally { VoiceLink.Log = log; }
+    }
+
+    static Func<CancellationToken, Task<(WebSocket?, int)>> Fails(int status) => _ => Task.FromResult<(WebSocket?, int)>((null, status));
+
+    static Func<CancellationToken, Task<(WebSocket?, int)>> Opens(WebSocket socket) => _ => Task.FromResult<(WebSocket?, int)>((socket, 0));
+
+    /// <summary>A dial that never answers: it fails only when its window closes.</summary>
+    static Func<CancellationToken, Task<(WebSocket?, int)>> Stalls() => async within =>
+    {
+        try { await Task.Delay(Timeout.Infinite, within); } catch (OperationCanceledException) { }
+        return (null, 0);
+    };
+
+    /// <summary>
+    /// A relay waking from zero refuses the first socket: the second, a second later, opens, and the failure's line is
+    /// numbers only.
+    /// </summary>
+    [Fact]
+    public async Task ASocketThatFailsBeforeItOpensIsDialledOnceMore()
+    {
+        var (app, _, sockets) = await PairAsync();
+        using var _s = sockets;
+        var (got, dials, lines) = await DialsAsync(new([Fails(503), Opens(app)]));
+        Assert.Same(app, got);
+        Assert.Equal(2, dials.Count);
+        // Timers may fire a tick early against the stopwatch.
+        Assert.True(dials[1].At >= VoiceSocket.RedialAfter - TimeSpan.FromMilliseconds(50), $"redialled after {dials[1].At}");
+        var line = Assert.Single(lines);
+        Assert.Matches(@"^voice_socket_failed status=503 opened=false after_ms=\d+$", line);
+        Assert.True(long.Parse(line[(line.LastIndexOf('=') + 1)..]) < 1000, line);
+    }
+
+    /// <summary>Two failures end it: never a third dial, and each leaves its line.</summary>
+    [Fact]
+    public async Task OnlyOneRedial()
+    {
+        var (got, dials, lines) = await DialsAsync(new([Fails(0), Fails(502)]));
+        Assert.Null(got);
+        Assert.Equal(2, dials.Count);
+        Assert.Equal(2, lines.Count);
+        Assert.StartsWith("voice_socket_failed status=502 opened=false after_ms=", lines[1]);
+    }
+
+    /// <summary>
+    /// The first dial isn't cut at the hello's 5 s: a relay that takes longer still opens. Both dials together have the
+    /// open's 30 s, so the second gets only what's left, and none once it's gone.
+    /// </summary>
+    [Fact]
+    public async Task BothDialsShareTheOpensWindow()
+    {
+        Assert.True(VoiceSocket.OpenWithin >= TimeSpan.FromSeconds(30) && VoiceSocket.HandshakeWithin < VoiceSocket.OpenWithin);
+        Assert.True(VoiceSocket.HelloWithin < VoiceSocket.HandshakeWithin);
+        // A relay that stalls past the hello's 5 s: the dial waits on, to the open's end, and no second dial follows.
+        var (_, dials, lines) = await DialsAsync(new([Stalls()]), VoiceSocket.OpenWithin - TimeSpan.FromSeconds(6));
+        var only = Assert.Single(dials);
+        Assert.InRange(only.Window, TimeSpan.FromSeconds(5.5), TimeSpan.FromSeconds(7));
+        Assert.Single(lines);
+        // A first dial refused at once: the second, a second later, gets only what's left.
+        (_, dials, lines) = await DialsAsync(new([Fails(0), Stalls()]), VoiceSocket.OpenWithin - TimeSpan.FromSeconds(2.5));
+        Assert.Equal(2, dials.Count);
+        Assert.InRange(dials[1].Window, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+        Assert.Equal(2, lines.Count);
+        (_, dials, lines) = await DialsAsync(new(), VoiceSocket.OpenWithin);
+        Assert.Empty(dials);
+        Assert.Empty(lines);
+    }
+
+    /// <summary>
+    /// End call while the first dial fails: no second dial. End call as a socket opens: it's closed before the hello, so the
+    /// ticket isn't used.
+    /// </summary>
+    [Fact]
+    public async Task EndCallWhileOpeningStopsTheDials()
+    {
+        using var ended = new CancellationTokenSource();
+        var (got, dials, _) = await DialsAsync(new([_ => { ended.Cancel(); return Task.FromResult<(WebSocket?, int)>((null, 0)); }]),
+            cancel: ended.Token);
+        Assert.Null(got);
+        Assert.Single(dials);
+
+        var (app, _, sockets) = await PairAsync();
+        using var _s = sockets;
+        using var endedAsItOpens = new CancellationTokenSource();
+        (got, dials, _) = await DialsAsync(new([_ => { endedAsItOpens.Cancel(); return Task.FromResult<(WebSocket?, int)>((app, 0)); }]),
+            cancel: endedAsItOpens.Token);
+        Assert.Null(got);
+        Assert.Single(dials);
+        Assert.NotEqual(WebSocketState.Open, app.State);
+    }
+
     [Theory]
     [InlineData("https://voice.example.test")]
     [InlineData("ws://voice.example.test")]

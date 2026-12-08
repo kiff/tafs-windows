@@ -69,6 +69,25 @@ Ported from the iPad's `AppModel.startSetup`, which its Start calls (`SetupChatV
   - tafs cloud's refusal.
 - **While it runs,** Start says "Starting…" and is off, as the iPad's `startingSetup`. A sign-out meanwhile drops it.
 
+**Coach talks first** (`FirstStart.TalksFirstStartable`, `CoachStart.TalkFirstAsync`, as the iPhone's
+`talksFirstStartable` and `startCoachTalksFirst`; design `coach-talks-first-mockup`, frame 2). When tafs cloud's start
+says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first start is its agent alone:
+
+- **What's sent:** only that exact draft, as served, byte for byte: one `kiff.request.v1` request, `POST /v1/me/agent-drafts`
+  to KIFF's API, for Coach's own agent (`setup`), with no Card in KIFF's words and no card title, whose body holds
+  `agent_id: "setup"`, `no_tools: true` (a JSON `true`, never a `1`), an optional `label` in words, and nothing else, each
+  key once. Anything more (a Card, a batch, another agent, another key, a second request, even one this PC can't read)
+  isn't this: a key session starts nothing, and a passkey session goes the usual way, behind Windows Hello.
+- **How:** signed by the session's TPM device key (`KIFF-Device-Signature`) with no Windows Hello, then claimed by tafs
+  cloud as ever. It grants nothing: KIFF's gateway offers an agent only the tools a Card of its own covers. No planque
+  and no alerts here: those come with Coach's tools, under their own approval (`planqueReady` stays as it was).
+- **Who:** a key or passkey session (`CoachStart.MayTalkFirst`). KIFF refuses every draft from a view session
+  (`view_only`), and tafs cloud serves this start only to sessions that approve.
+- **The panel:** the box is there from the start, with no Start button. Send starts Coach's agent alone, then sends the
+  words; not started, they go back in the box with why over it.
+- **After:** Coach's box stays open while its tools are to give when tafs cloud's read says `tools.talks_first: true` (a
+  JSON `true`, on this read only, never remembered): `CoachTools.LocksBox` is false then.
+
 **tafs cloud's first start** (`FirstStart`, from `/v1/setup`'s `start` before Coach exists), as the iPad's
 `TafsCloud.CoachStart`, `startCoachTogether` and `sendTogether`, with `RequestsTogether`:
 - **Start's own screen** (`SetupChatView.startScreen`, the iPad's `oneScreen`), when tafs cloud gives its words (`lead`

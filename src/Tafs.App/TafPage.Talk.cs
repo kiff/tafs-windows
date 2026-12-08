@@ -346,12 +346,15 @@ public sealed partial class TafPage
         var queue = DispatcherQueue;
         try
         {
-            using var socket = await VoiceLink.ConnectAsync(start);
+            // The call stays on connecting while the socket opens, through a redial too; End call stops it.
+            var dialled = System.Diagnostics.Stopwatch.StartNew();
+            using var socket = await VoiceLink.ConnectAsync(start, hangup.Token);
             if (socket is null) c.EndHere("error");
             else
             {
                 var why = await Task.Run(() => VoiceLink.RunAsync(socket, start, audio.Mic, audio.Play, audio.Flush,
                     h => queue.TryEnqueue(() => OnHeard(c, h)), hangup.Token));
+                if (why == "error") VoiceLink.Log(VoiceSocket.SocketFailedLine(0, true, dialled.ElapsedMilliseconds));
                 if (why is not null) c.EndHere(why);
             }
         }

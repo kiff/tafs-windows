@@ -26,7 +26,11 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
 - **The call's audio** (`VoiceAudio`, `VoiceLink`): the microphone is opened before a call is asked for, so a refused or
   missing one says so (`voice.call.mic_refused`) and spends no minutes. One audio graph at 24 kHz mono, for
   communications; the microphone goes out in 100 ms frames of 16-bit PCM; the voice is played as it comes, and a flush
-  drops what's queued. The relay's socket opens only the start's `wss://` address, the hello first, within 5 s. An
+  drops what's queued. The relay's socket opens only the start's `wss://` address. It has 30 s to open,
+  each dial at most 25 s: a relay waking from zero takes about 24 s. A first dial that fails before it opens is dialled
+  once more, 1 s later, and never again after a socket opened (its hello has used the ticket); the call says Connecting…
+  throughout, and End call stops it before any hello. Each failure leaves `voice_socket_failed status=… opened=…
+  after_ms=…` in the debugger's output, numbers only. Then the hello first, within 5 s. An
   `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
   moment; `consent` asks consent A again at the next tap; `signed_out` signs out.
 - **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
