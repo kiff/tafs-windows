@@ -24,6 +24,7 @@ public class ConnectFlowTests
         public List<PlanqueGrant> After { get; set; } = [Grant("connected")];
         public OpenWindow? Read { get; set; }
         public bool HelloClosed { get; set; }
+        public string? Refused { get; set; }
         public Queue<(int, string)> Taps { get; } = new();
         public string? Code { get; set; } = "c_42";
         int reads;
@@ -35,6 +36,7 @@ public class ConnectFlowTests
             {
                 Said.Add("hello");
                 if (HelloClosed) throw new OperationCanceledException();
+                if (Refused is { } why) return Task.FromResult<(OpenWindow?, string?)>((null, why));
                 var id = Read is null ? Win : Win2;
                 return Task.FromResult<(OpenWindow?, string?)>((new OpenWindow(id, DateTimeOffset.UtcNow.AddMinutes(5), true, "device", null), null));
             },
@@ -336,5 +338,58 @@ public class ConnectFlowTests
         Assert.False(sheet.SaysTrue(Grant()));
         Assert.Null(KeySheet.Read(System.Text.Json.JsonDocument.Parse("""{"vendor": {"name": "Q"}, "title": "t", "button": "b"}""").RootElement));
         Assert.Equal("/v1/connect/grants/grt_1/sheet", KeySheet.Path("grt_1"));
+    }
+    const string Enrol = "/v1/accounts/t_1/enrolment";
+
+    [Fact]
+    public async Task A_routine_call_is_signed_in_the_open_window_with_no_hello()
+    {
+        var calls = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddMinutes(4), true, "device", null) };
+        calls.Taps.Enqueue((200, """{"ok": true}"""));
+        Assert.Equal((200, """{"ok": true}"""), await ConnectFlow.WindowedAsync(calls.Make(), Enrol, "{}"u8.ToArray()));
+        Assert.Equal(["read window", "tap win_az /v1/accounts/t_1/enrolment {}"], calls.Said);
+    }
+
+    [Fact]
+    public async Task With_no_window_open_one_hello_opens_it_then_the_call_is_signed_in_it()
+    {
+        var calls = new Calls();
+        calls.Taps.Enqueue((200, "{}"));
+        Assert.Equal(200, (await ConnectFlow.WindowedAsync(calls.Make(), Enrol, "{}"u8.ToArray())).Status);
+        Assert.Equal(["read window", "hello", "tap win_az /v1/accounts/t_1/enrolment {}"], calls.Said);
+        // A window ending in seconds, or one another key signs in, isn't used: Hello opens a fresh one.
+        var ending = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddSeconds(5), true, "device", null) };
+        ending.Taps.Enqueue((200, "{}"));
+        await ConnectFlow.WindowedAsync(ending.Make(), Enrol, "{}"u8.ToArray());
+        Assert.Contains("hello", ending.Said);
+    }
+
+    [Fact]
+    public async Task A_window_that_ended_meanwhile_is_opened_again_once()
+    {
+        var calls = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddMinutes(4), true, "device", null) };
+        calls.Taps.Enqueue((403, """{"error": "window_required"}"""));
+        calls.Taps.Enqueue((200, "{}"));
+        Assert.Equal(200, (await ConnectFlow.WindowedAsync(calls.Make(), Enrol, "{}"u8.ToArray())).Status);
+        Assert.Equal(["read window", "tap win_az /v1/accounts/t_1/enrolment {}", "hello", "tap win_bz /v1/accounts/t_1/enrolment {}"], calls.Said);
+        // Ended twice: planque's answer is given back, not a third Hello.
+        var twice = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddMinutes(4), true, "device", null) };
+        twice.Taps.Enqueue((403, """{"error": "window_required"}"""));
+        twice.Taps.Enqueue((403, """{"error": "window_required"}"""));
+        Assert.Equal(403, (await ConnectFlow.WindowedAsync(twice.Make(), Enrol, "{}"u8.ToArray())).Status);
+        Assert.Single(twice.Said, "hello");
+    }
+
+    [Fact]
+    public async Task Hello_closed_or_the_window_refused_sends_nothing()
+    {
+        var closed = new Calls { HelloClosed = true };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ConnectFlow.WindowedAsync(closed.Make(), Enrol, "{}"u8.ToArray()));
+        Assert.DoesNotContain(closed.Said, s => s.StartsWith("tap"));
+        var refused = new Calls { Refused = "A security key approves each request on this PC" };
+        var (status, body) = await ConnectFlow.WindowedAsync(refused.Make(), Enrol, "{}"u8.ToArray());
+        Assert.Equal(403, status);
+        Assert.Equal("A security key approves each request on this PC", Tafs.Core.Taf.CloudRead.Refused(En, status, body).Why);
+        Assert.DoesNotContain(refused.Said, s => s.StartsWith("tap"));
     }
 }

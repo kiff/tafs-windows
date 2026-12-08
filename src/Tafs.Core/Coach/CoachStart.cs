@@ -219,7 +219,14 @@ public static class CoachStart
 
         if (!planqueReady)
         {
-            var enrol = await calls.Enrol();
+            EnrolResult enrol;
+            // planque's enrolment is signed inside KIFF's approval window: a Windows Hello closed there sends nothing.
+            try { enrol = await calls.Enrol(); }
+            catch (OperationCanceledException)
+            {
+                closed = true;
+                return Stopped();
+            }
             if (!calls.Current()) return new(StartOutcome.Cancelled);
             if (!enrol.Ready) return new(StartOutcome.Failed, enrol.Why);
         }

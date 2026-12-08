@@ -214,6 +214,24 @@ public static class ConnectFlow
         return window;
     }
 
+    /// <summary>
+    /// A routine planque call this PC makes on its own (enrolment, a site's sign-in), signed inside KIFF's approval window as a
+    /// computer's must be once planque requires a window of computers: the open window used, else one opened with Windows
+    /// Hello; one that ended meanwhile is opened again, once. Hello closed, or the session gone, throws
+    /// <see cref="OperationCanceledException"/>: nothing was sent. KIFF refusing to open the window answers 403 with its words
+    /// (<c>{"words": …}</c>, as <see cref="CloudRead.Refused"/> reads them), and nothing was sent to planque.
+    /// </summary>
+    public static async Task<(int Status, string Body)> WindowedAsync(ConnectCalls calls, string path, byte[] body)
+    {
+        try
+        {
+            var window = await WindowAsync(calls, fresh: false) ?? throw new OperationCanceledException();
+            var (status, answer, _) = await TapAsync(calls, window, path, body);
+            return (status, answer);
+        }
+        catch (WindowRefused refused) { return (403, JsonSerializer.Serialize(new { words = refused.Message })); }
+    }
+
     /// <summary>A tap inside the window; one that ended meanwhile (<c>window_required</c>) is opened again with Windows Hello, once.</summary>
     internal static async Task<(int Status, string Body, OpenWindow? Window)> TapAsync(ConnectCalls calls, OpenWindow window, string path, byte[] body)
     {

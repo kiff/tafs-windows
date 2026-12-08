@@ -37,6 +37,8 @@ public class CoachStartTests
         public CloudRead Setup = Json(NoCoach);
         public Func<Task>? Hello;
         public EnrolResult Enrolled = new(EnrolOutcome.Enrolled);
+        /// <summary>The Windows Hello that opens KIFF's approval window for the enrolment is closed.</summary>
+        public bool EnrolHelloClosed;
         public (int, string) Draft = (201, """{"id": "drf_1", "agent_id": "setup", "status": "confirmed", "version": "v1", "claim_secret": "cs_1"}""");
         public CloudRead Claimed = Json("""{"setup": {"id": "taf_coach"}}""");
         public (int, string) Batch = (200, "{}");
@@ -71,7 +73,7 @@ public class CoachStartTests
                 Did($"sign together {connect.Id} {draft.Id}");
                 return ("KIFF-Passkey-Assertion", $"batch at {at}", $"draft at {at}");
             },
-            () => { Did("enrol"); return Task.FromResult(Enrolled); },
+            () => { Did("enrol"); return EnrolHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Enrolled); },
             (body, signature) => { Did("batch"); (BatchSent, BatchSignature) = (body, signature); return Task.FromResult(Batch); },
             (body, signature) => { Did("draft"); (DraftSent, Signature) = (body, signature); return Task.FromResult(Draft); },
             body => { Did("claim"); ClaimSent = body; return Task.FromResult(Claimed); },
@@ -205,6 +207,15 @@ public class CoachStartTests
         var coach = new Stubs { Setup = Json(HasCoach), SignOutAfter = "hello tafs.setup.v1|t_01" };
         Assert.Equal(new StartResult(StartOutcome.Cancelled), await coach.Run(Session(ApprovalMode.Passkey, "AQI")));
         Assert.Equal(["read", "hello tafs.setup.v1|t_01"], coach.Calls);
+    }
+
+    /// <summary>planque's enrolment is signed in KIFF's approval window: its Windows Hello closed stops Start, and nothing more goes.</summary>
+    [Fact]
+    public async Task The_enrolment_s_Windows_Hello_closed_cancels_and_sends_nothing_more()
+    {
+        var stubs = new Stubs { EnrolHelloClosed = true };
+        Assert.Equal(new StartResult(StartOutcome.Cancelled, "Cancelled. Nothing changed."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
+        Assert.Equal(["read", "sign draft", "enrol"], stubs.Calls);
     }
 
     /// <summary>What stops Start says why, and what comes after it isn't sent: planque not set up, KIFF's refusal, an answer with no claim secret, tafs cloud's refusal.</summary>
