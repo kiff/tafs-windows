@@ -208,6 +208,26 @@ Ported from the iPad's `ExportChatsSection` (ExportChatsView.swift), `AppModel.e
     order are the same.
   - The iPad writes with iOS's file protection, which Windows has no counterpart for in the temporary folder.
 
+## Download my data (`DataExport`)
+
+Built to `design/download-my-data-mockup`, as the phones' row. tafs cloud builds the .zip (`POST`/`GET /v1/me/data-export`),
+and this PC shows what tafs cloud says.
+- **Where:** for a KIFF account, "Download my data" takes Export my chats' place once tafs cloud answers the read. A 404
+  (`data_export_off`, or a tafs cloud from before it) keeps Export my chats, and so does a first read that didn't go
+  (offline, a 500): until tafs cloud says where the download stands, Export my chats stays (`DataExport.KeepsExport`).
+  With it, Delete account says first that the data can't be downloaded once the account is deleted.
+- **The tap:** `POST /v1/me/data-export` with planque's read proofs, `{"planque_signatures": {"mine", "account"?}}`. Each is
+  signed now by this PC's TPM device key, with no Windows Hello, over planque's own request: `GET
+  /v1/accounts/{t}/export/mine` always, and `GET /v1/accounts/{t}/export` only for someone KIFF gives `account.export`. A
+  key that can't sign sends none, and tafs cloud leaves planque's part out. This PC never calls planque's export itself.
+- **The row, by status:** Preparing, with a spinner and "You can leave this screen", read again every 5 s while Account
+  shows. Ready, with its size and Save. Failed, or a ready whose link isn't plain https, says it couldn't be prepared, with
+  Try again. A status this PC doesn't know reads as none, and the tap is offered again.
+- **Save:** Windows' save dialog comes first. Then a fresh read gives the link (it lasts a minute), and the .zip streams
+  straight into the file picked: https only, no session, no redirect, never held in memory and never written anywhere
+  else first. A save that doesn't finish removes what it wrote.
+- **Differences:** there's no Share, which would write the .zip somewhere before the person picks where it goes.
+
 ## Devices (`Devices`, `DevicesPage`)
 
 Ported from the iPad's `DevicesView` and `KIFFClient.Device`, opened from **People & apps**, which shows for a KIFF account

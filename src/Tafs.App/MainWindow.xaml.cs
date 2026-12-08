@@ -465,9 +465,12 @@ public sealed partial class MainWindow : Window
         if (firstHomeShot && Pages.Content is OverviewPage firstHomeOverview) firstHomeOverview.ShowFirstHome(FirstHomeLines());
         // Coach's first start for a screenshot: Start's screen is the Card step, from setup-start.json.
         coachStartShown = page == "coach-start";
+        // Download my data's row for a screenshot (account-data-*): its state from data-export.json beside the Home file.
+        dataExportShown = homeFile is not null && page?.StartsWith("account-data-", StringComparison.Ordinal) == true
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "data-export.json") : null;
         if (page == "pair") OpenPairing();
         else if (page == "pair-why") OpenBeside(typeof(PairingPage), "why");
-        else if (page == "account") OnAccount(this, new RoutedEventArgs());
+        else if (page == "account" || dataExportShown is not null) OnAccount(this, new RoutedEventArgs());
         else if (page == "sign-in") OpenSignIn();
         else if (page is "calendar" or "calendar-week" or "calendar-month")
         {
@@ -1368,6 +1371,10 @@ public sealed partial class MainWindow : Window
     void ForgetSession()
     {
         sessions++;
+        // What's still streaming for the last session (Download my data's Save) stops with it.
+        var ended = sessionEnds;
+        sessionEnds = new();
+        ended.Cancel();
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
@@ -1437,6 +1444,7 @@ public sealed partial class MainWindow : Window
         if (needsYouRow is { } briefRow) ShowCount(briefRow, App.Words, NeedsYouTitle);
         managesCards = true;
         capabilitiesRead = null;
+        capabilities = null;
         meReadAt = null;
         (coachAgent, coachAgentReadAt) = (null, null);
         AllowDialog.Close();
@@ -1944,6 +1952,66 @@ public sealed partial class MainWindow : Window
     static CloudRead Answered(Tafs.Core.Words.WordBook w, int status, string body) => CloudRead.Answered(w, status, body);
 
     /// <summary>
+    /// "Download my data" as this session (<see cref="DataExport"/>): its read, and the tap, which carries planque's signatures
+    /// made now by this PC's TPM device key, with no prompt: the person's own part (<c>GET …/export/mine</c>), and the account's
+    /// only for someone KIFF lets export it. A key that can't sign, or no device yet, sends none, and tafs cloud leaves planque's
+    /// part out and says so in README.txt. None signed out.
+    /// </summary>
+    DataExportCalls? DataExportFor()
+    {
+        if (App.Sessions.Kept() is not { } session) return null;
+        var bearer = session.AccessToken;
+        // This session's only: once another signs in, or this one signs out, nothing is read or sent with its token or key.
+        var gen = sessions;
+        var ends = sessionEnds.Token;
+        var w = App.Words;
+        return new(() => gen == sessions ? CloudReadAsync(bearer, DataExport.Path) : Task.FromResult(CloudRead.Unreached(w)), async () =>
+        {
+            if (gen != sessions) return CloudRead.Unreached(w);
+            string? mine = null, account = null;
+            // A view-only session signs no planque proofs, as the phones': tafs cloud then leaves planque's part out.
+            if (session.Mode != ApprovalMode.View)
+            try
+            {
+                using var key = TpmKey.Open(session.KeyName);
+                async Task<string?> LoadDevice()
+                {
+                    var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), bearer);
+                    var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
+                    // A late answer never puts the last account's device on the next session's proofs.
+                    if (gen == sessions) deviceId = device;
+                    return device;
+                }
+                mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                    "GET", DataExport.MinePath(session.Tenant), []);
+                if (DataExport.ExportsAccount(capabilities))
+                    account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                        "GET", DataExport.AccountPath(session.Tenant), []);
+            }
+            catch (System.Security.Cryptography.CryptographicException) { }
+            // Checked again before it goes: a sign-in while it signed sends nothing.
+            if (gen != sessions) return CloudRead.Unreached(w);
+            return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account));
+        },
+        // The .zip streamed into the file picked, stopped the moment this session ends.
+        (link, to) => gen == sessions ? KiffHttp.DownloadToAsync(link, to, ends) : Task.FromResult(false));
+    }
+
+    /// <summary>For a screenshot of Download my data's row (account-data-*): where it stands, from data-export.json.</summary>
+    string? dataExportShown;
+
+    /// <summary>Cancelled when the session ends (a sign-out, or another account signing in), and made again for the next.</summary>
+    CancellationTokenSource sessionEnds = new();
+
+    /// <summary>Download my data from a file, for its screenshots: the read and the tap both answer what the file says.</summary>
+    static DataExportCalls DataExportFrom(string file)
+    {
+        Task<CloudRead> Answer() => Task.FromResult(File.Exists(file)
+            ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(file)) : CloudRead.Unreached(App.Words));
+        return new(Answer, Answer, (_, _) => Task.FromResult(false));
+    }
+
+    /// <summary>
     /// planque's signed read of the grants for a taf's Setup, as the iPad's <c>grantsReadProof</c>: signed with the TPM key
     /// the session is bound to, which asks no one, and this device's id in KIFF, read from KIFF's <c>GET /v1/me/devices</c>
     /// as the iPad's <c>deviceLoader</c>. None when the key isn't there or anything fails: Setup then reads without it.
@@ -2426,7 +2494,8 @@ public sealed partial class MainWindow : Window
                     return Answered(App.Words, status, answer);
                 }
                 catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
-            } : null));
+            } : null,
+            sample ? null : dataExportShown is { } shownFile ? DataExportFrom(shownFile) : DataExportFor(), KiffShown: dataExportShown is not null));
         ShowAccountChosen(true);
     }
 

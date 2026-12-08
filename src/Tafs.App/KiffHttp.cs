@@ -36,6 +36,31 @@ static class KiffHttp
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
     }
 
+    /// <summary>
+    /// For "Download my data": a .zip that can be hundreds of MB, streamed to disk with no session and no time limit of its
+    /// own, from the link tafs cloud gave and nowhere else: a redirect isn't followed, and reads as failed.
+    /// </summary>
+    static readonly HttpClient Downloads = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+
+    /// <summary>
+    /// "Download my data"'s .zip, from the minute's link tafs cloud gave (https only, no session), streamed straight into
+    /// <paramref name="to"/>, never held in memory. True once it's all written; false when it fails, and what was written is
+    /// the caller's to remove.
+    /// </summary>
+    public static async Task<bool> DownloadToAsync(Uri link, Stream to, CancellationToken cancel = default)
+    {
+        if (link.Scheme != Uri.UriSchemeHttps || link.UserInfo.Length > 0) return false;
+        try
+        {
+            using var answer = await Downloads.GetAsync(link, HttpCompletionOption.ResponseHeadersRead, cancel);
+            if (!answer.IsSuccessStatusCode) return false;
+            await using var body = await answer.Content.ReadAsStreamAsync(cancel);
+            await body.CopyToAsync(to, 81920, cancel);
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { return false; }
+    }
+
     /// <summary>A sent file's bytes, from the one-minute link tafs cloud gave (https only), with no session; none when it fails.</summary>
     public static async Task<byte[]?> DownloadAsync(Uri link, long most, CancellationToken cancel = default)
     {

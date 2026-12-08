@@ -1,0 +1,176 @@
+using System.Text;
+using System.Text.Json;
+using Tafs.Core.Account;
+using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Account;
+
+/// <summary>
+/// "Download my data" (design download-my-data-mockup): tafs cloud's status read strictly where it matters, the tap's body
+/// with planque's signatures, the paths signed for, and the row's words.
+/// </summary>
+[Part("account")]
+public class DataExportTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+
+    static CloudRead Answer(string json) => CloudRead.Of(JsonDocument.Parse(json).RootElement.Clone());
+
+    [Fact]
+    public void Each_status_reads_as_tafs_cloud_says_it()
+    {
+        Assert.Equal(new DataExportState(DataExportStatus.None), DataExport.Read(Answer("""{"status": "none"}""")).State);
+        Assert.Equal(new DataExportState(DataExportStatus.Preparing, "2026-12-08T18:00:00.000Z"),
+            DataExport.Read(Answer("""{"status": "preparing", "at": "2026-12-08T18:00:00.000Z"}""")).State);
+        Assert.Equal(DataExportStatus.Failed, DataExport.Read(Answer("""{"status": "failed"}""")).State!.Status);
+        var ready = DataExport.Read(Answer("""
+            {"status": "ready", "at": "2026-12-07T21:54:00.000Z", "size": 50331648, "url": "https://files.example/x.zip?sig=1", "expires": "2026-12-07T21:55:00Z"}
+            """)).State!;
+        Assert.Equal(DataExportStatus.Ready, ready.Status);
+        Assert.Equal(50331648, ready.Size);
+        Assert.Equal(new Uri("https://files.example/x.zip?sig=1"), ready.Url);
+        Assert.Equal("tafs-data-2026-12-07.zip", DataExport.FileName(ready));
+    }
+
+    /// <summary>Ready is only ready with an https link that carries no user; an unknown status is none, to start again.</summary>
+    [Theory]
+    [InlineData("""{"status": "ready"}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "ready", "url": "http://files.example/x.zip"}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "ready", "url": "https://me:pw@files.example/x.zip"}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "ready", "url": "files/x.zip"}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "ready", "url": 7}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "done"}""", DataExportStatus.None)]
+    [InlineData("""{"status": 1}""", DataExportStatus.None)]
+    [InlineData("""{}""", DataExportStatus.None)]
+    public void A_ready_without_a_safe_link_or_an_unknown_status_is_never_saved(string json, DataExportStatus status)
+    {
+        var state = DataExport.Read(Answer(json)).State!;
+        Assert.Equal(status, state.Status);
+        Assert.Null(state.Url);
+    }
+
+    /// <summary>A size that isn't a whole non-negative number is none, and the line then says Ready alone.</summary>
+    [Fact]
+    public void A_size_that_isn_t_a_count_of_bytes_is_left_out()
+    {
+        foreach (var size in new[] { "-1", "\"48 MB\"", "1.5" })
+        {
+            var state = DataExport.Read(Answer($$"""{"status": "ready", "url": "https://f.example/x.zip", "size": {{size}}}""")).State!;
+            Assert.Null(state.Size);
+            Assert.Equal("Ready", DataExport.Line(En, state));
+        }
+    }
+
+    /// <summary>A 404 (data_export_off, or a tafs cloud from before it) keeps Export my chats; other refusals say why.</summary>
+    [Fact]
+    public void Off_keeps_Export_my_chats_and_a_refusal_says_why()
+    {
+        var off = DataExport.Read(CloudRead.Refused(En, 404, """{"error": "data_export_off"}"""));
+        Assert.True(off.Off);
+        Assert.Null(off.State);
+
+        var refused = DataExport.Read(CloudRead.Refused(En, 500, """{"error": "boom"}"""));
+        Assert.False(refused.Off);
+        Assert.Null(refused.State);
+        Assert.Equal("boom", refused.Why);
+    }
+
+    /// <summary>The tap carries planque's signatures as given; the account's only when there is one; none at all is {}.</summary>
+    [Fact]
+    public void The_tap_carries_planque_s_signatures_as_given()
+    {
+        Assert.Equal("""{"planque_signatures":{"mine":"t=1,v1=a,d=dev_1"}}""", Encoding.UTF8.GetString(DataExport.Body("t=1,v1=a,d=dev_1")));
+        Assert.Equal("""{"planque_signatures":{"mine":"t=1,v1=a,d=dev_1","account":"t=2,v1=b,d=dev_1"}}""",
+            Encoding.UTF8.GetString(DataExport.Body("t=1,v1=a,d=dev_1", "t=2,v1=b,d=dev_1")));
+        Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body(null)));
+        Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body("", null)));
+    }
+
+    /// <summary>planque's paths, the tenant escaped; the account's part only for someone KIFF lets export the account.</summary>
+    [Fact]
+    public void planque_s_parts_are_the_person_s_own_and_the_account_s_only_for_an_admin()
+    {
+        Assert.Equal("/v1/accounts/t_01/export/mine", DataExport.MinePath("t_01"));
+        Assert.Equal("/v1/accounts/t_01/export", DataExport.AccountPath("t_01"));
+        Assert.Equal("/v1/accounts/t%2F1/export/mine", DataExport.MinePath("t/1"));
+        Assert.True(DataExport.ExportsAccount(["cards.manage", "account.export"]));
+        Assert.False(DataExport.ExportsAccount(["cards.manage", "account.exports"]));
+        Assert.False(DataExport.ExportsAccount(null));
+    }
+
+    [Fact]
+    public void The_row_says_where_it_stands_in_the_shared_words()
+    {
+        Assert.Null(DataExport.Line(En, null));
+        Assert.Null(DataExport.Line(En, new DataExportState(DataExportStatus.None)));
+        Assert.Equal(En.Get("export.download_preparing"), DataExport.Line(En, new DataExportState(DataExportStatus.Preparing)));
+        Assert.Equal(En.Get("export.download_failed"), DataExport.Line(En, new DataExportState(DataExportStatus.Failed)));
+        Assert.Equal("Ready · 48 MB", DataExport.Line(En, new DataExportState(DataExportStatus.Ready, Size: 48L * 1024 * 1024)));
+    }
+
+    [Theory]
+    [InlineData(0, "1 KB")]
+    [InlineData(512, "1 KB")]
+    [InlineData(300 * 1024, "300 KB")]
+    [InlineData(1024 * 1024, "1.0 MB")]
+    [InlineData(5 * 1024 * 1024 + 512 * 1024, "5.5 MB")]
+    [InlineData(48L * 1024 * 1024, "48 MB")]
+    [InlineData(3L * 1024 * 1024 * 1024, "3.0 GB")]
+    public void A_size_reads_as_people_read_it(long bytes, string said) => Assert.Equal(said, DataExport.Size(bytes));
+
+    [Theory]
+    [InlineData("fr", 5 * 1024 * 1024 + 512 * 1024, "5,5 MB")]
+    [InlineData("de", 3L * 1024 * 1024 * 1024, "3,0 GB")]
+    [InlineData("ja", 5 * 1024 * 1024 + 512 * 1024, "5.5 MB")]
+    [InlineData("zz", 5 * 1024 * 1024 + 512 * 1024, "5.5 MB")]
+    public void A_size_writes_its_number_as_the_language_does(string language, long bytes, string said) =>
+        Assert.Equal(said, DataExport.Size(bytes, language));
+
+    [Fact]
+    public void How_long_it_is_kept_shows_only_when_ready()
+    {
+        Assert.Equal(En.Get("export.download_kept"), DataExport.KeptLine(En, new DataExportState(DataExportStatus.Ready, Size: 1)));
+        foreach (var status in new[] { DataExportStatus.None, DataExportStatus.Preparing, DataExportStatus.Failed })
+            Assert.Null(DataExport.KeptLine(En, new DataExportState(status)));
+        Assert.Null(DataExport.KeptLine(En, null));
+    }
+
+    [Fact]
+    public void The_app_signs_nothing_view_only_and_stops_a_save_when_the_session_ends()
+    {
+        // The calls in the app, read from its source: proofs only past the view-only check, and Save's stream on the
+        // session's own token, which the session's end cancels.
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var viewOnly = window.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        var signed = window.IndexOf("\"GET\", DataExport.MinePath(session.Tenant)", StringComparison.Ordinal);
+        Assert.True(viewOnly > 0 && signed > viewOnly, $"{viewOnly} {signed}");
+        Assert.Contains("(link, to) => gen == sessions ? KiffHttp.DownloadToAsync(link, to, ends) : Task.FromResult(false)", window);
+        var forget = window.IndexOf("void ForgetSession()", StringComparison.Ordinal);
+        var cancelled = window.IndexOf("ended.Cancel();", StringComparison.Ordinal);
+        Assert.True(forget > 0 && cancelled > forget && cancelled - forget < 400, $"{forget} {cancelled}");
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("saved = await calls.Download(link, file);", page);
+        Assert.DoesNotContain("KiffHttp.DownloadToAsync", page);
+    }
+
+    [Fact]
+    public void A_download_with_no_date_is_named_plainly() =>
+        Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));
+
+    /// <summary>A first read that didn't go keeps Export my chats; once a state was read, a failed read is said under the row.</summary>
+    [Fact]
+    public void Export_my_chats_stays_until_tafs_cloud_says_where_the_download_stands()
+    {
+        var ready = new DataExportState(DataExportStatus.Ready);
+        Assert.True(DataExport.KeepsExport(false, null, null));
+        Assert.False(DataExport.KeepsExport(true, null, null));
+        Assert.False(DataExport.KeepsExport(false, ready, null));
+        Assert.False(DataExport.KeepsExport(false, null, ready));
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        var read = page[page.IndexOf("async Task ReadDataAsync()", StringComparison.Ordinal)..];
+        Assert.True(read.IndexOf("if (DataExport.KeepsExport(off, state, data)) return;", StringComparison.Ordinal)
+            < read.IndexOf("(dataOff, dataWhy) = (off, why);", StringComparison.Ordinal));
+    }
+}
