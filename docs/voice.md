@@ -32,7 +32,8 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   throughout, and End call stops it before any hello. Each failure leaves `voice_socket_failed status=… opened=…
   after_ms=…` in the debugger's output, numbers only. Then the hello first, within 5 s. An
   `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
-  moment; `consent` asks consent A again at the next tap; `signed_out` signs out.
+  moment, then the chat, landed at its newest even if it was scrolled up before Talk (`CallLanding`, once; as Android and
+  the iPhone); `consent` asks consent A again at the next tap; `signed_out` signs out.
 - **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
   call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.

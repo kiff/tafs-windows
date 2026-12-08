@@ -327,8 +327,14 @@ public sealed partial class TafPage
     {
         call = null;
         CallLayer.Visibility = Visibility.Collapsed;
+        // Back in the chat at its newest, what the call said last in view, as Android and the iPhone land.
+        landing.CallEnded();
+        Unpin();
         if (tab == TafTab.Chat) _ = LoadChatAsync();
     }
+
+    /// <summary>Where the chat lands once a call ends: at its newest, once.</summary>
+    readonly Tafs.Core.Taf.CallLanding landing = new();
 
     /// <summary>The live call's microphone and speaker, while it lasts.</summary>
     VoiceAudio? callAudio;
