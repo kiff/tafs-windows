@@ -1357,8 +1357,10 @@ public sealed partial class CoachPanel : UserControl
     void Animate(double slide, double panel, double backdrop, Action? then = null)
     {
         running?.Stop();
-        // Moving, its edge shows the shadow; where it comes to rest decides after.
-        EdgeShadow.Visibility = Visibility.Visible;
+        // Moving, its edge shows the shadow; where it comes to rest decides after. A full-screen panel that only fades
+        // (Windows' animations off) never moves, so it shows none.
+        EdgeShadow.Visibility = CoachScreen.ShadowShown(full, Slide.X) || CoachScreen.ShadowShown(full, slide)
+            ? Visibility.Visible : Visibility.Collapsed;
         var sb = new Storyboard();
         To(sb, Slide, "X", slide);
         To(sb, Panel, "Opacity", panel);
