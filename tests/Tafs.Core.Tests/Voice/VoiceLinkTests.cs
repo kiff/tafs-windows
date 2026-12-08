@@ -140,6 +140,28 @@ public class VoiceLinkTests
         Assert.Equal(2, heard.Texts.Count);
     }
 
+    /// <summary>
+    /// A text message longer than 64 KB isn't one the contract names: it ends the call, and isn't handed on. A frame that
+    /// long is only dropped, and the call goes on.
+    /// </summary>
+    [Fact]
+    public async Task ATextOver64KbEndsTheCallAndIsntHandedOn()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, heard);
+        await ReceiveAsync(relay);
+        await relay.SendAsync(new byte[VoiceLink.MaxText + 2], WebSocketMessageType.Binary, true, CancellationToken.None);
+        await SendText(relay, """{"type":"state","state":"listening"}""");
+        var head = """{"type":"state","state":"listening","pad":" """;
+        var tail = "\"}";
+        await SendText(relay, head + new string('a', VoiceLink.MaxText + 1 - head.Length - tail.Length) + tail);
+        Assert.Equal("error", await call.WaitAsync(Within));
+        Assert.Empty(heard.Played);
+        Assert.Equal(["""{"type":"state","state":"listening"}"""], heard.Texts);
+    }
+
     [Fact]
     public async Task TheRelayClosingIsAnError()
     {
