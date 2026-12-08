@@ -8,8 +8,8 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   says `voice.available` (in `GET /v1/tafs/{id}/conversation`), where a tap does something for the account
   (`GET /v1/me/voice`: voice on, and consent A's words drawable while it isn't given), and never in a trial's chat.
 - **Its face** is the taf's state, the mascot's cut-out still for it, 46 across inside the 56 (`Assets/Mascot`, tafs's
-  `docs/brand/mascot`): Working while tafs cloud says the taf runs, Needs you while it waits (or a held call of its waits),
-  else Idle. A result arriving while the chat is on screen (a run the chat showed working or waiting comes back done with
+  `docs/brand/mascot`): Working while tafs cloud says the taf runs, Needs you while it says it waits, else Idle: the
+  state as tafs cloud names it, and only that. A result arriving while the chat is on screen (a run the chat showed working or waiting comes back done with
   something to show) shows Success, one bounce, then the taf's state again; one first seen already done, or that came
   while the chat was unseen, shows none: the phones' rule (`MascotMotion.TalkFace`, `ResultArrived`).
 - **The mascot moves** as `simple`, every number from tafs's `vectors/mascot-motion.json` (`MascotMotion`, drawn by
