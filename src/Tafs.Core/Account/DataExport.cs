@@ -84,6 +84,12 @@ public static class DataExport
         }
     }
 
+    /// <summary>
+    /// Whether a read that didn't go leaves Export my chats as it is: tafs cloud hasn't said where the download stands yet (none
+    /// shown), and this read didn't say either (offline, a 500). A 404 is off, read as such; a state is drawn.
+    /// </summary>
+    public static bool KeepsExport(bool off, DataExportState? state, DataExportState? shown) => !off && state is null && shown is null;
+
     /// <summary>The row's line under it for each status, in the shared words; none when there's nothing to say.</summary>
     public static string? Line(WordBook w, DataExportState? state) => state?.Status switch
     {

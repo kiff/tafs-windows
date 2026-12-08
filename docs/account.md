@@ -213,8 +213,9 @@ Ported from the iPad's `ExportChatsSection` (ExportChatsView.swift), `AppModel.e
 Built to `design/download-my-data-mockup`, as the phones' row. tafs cloud builds the .zip (`POST`/`GET /v1/me/data-export`),
 and this PC shows what tafs cloud says.
 - **Where:** for a KIFF account, "Download my data" takes Export my chats' place once tafs cloud answers the read. A 404
-  (`data_export_off`, or a tafs cloud from before it) keeps Export my chats. With it, Delete account says first that the
-  data can't be downloaded once the account is deleted.
+  (`data_export_off`, or a tafs cloud from before it) keeps Export my chats, and so does a first read that didn't go
+  (offline, a 500): until tafs cloud says where the download stands, Export my chats stays (`DataExport.KeepsExport`).
+  With it, Delete account says first that the data can't be downloaded once the account is deleted.
 - **The tap:** `POST /v1/me/data-export` with planque's read proofs, `{"planque_signatures": {"mine", "account"?}}`. Each is
   signed now by this PC's TPM device key, with no Windows Hello, over planque's own request: `GET
   /v1/accounts/{t}/export/mine` always, and `GET /v1/accounts/{t}/export` only for someone KIFF gives `account.export`. A

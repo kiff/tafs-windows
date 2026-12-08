@@ -158,4 +158,19 @@ public class DataExportTests
     [Fact]
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));
+
+    /// <summary>A first read that didn't go keeps Export my chats; once a state was read, a failed read is said under the row.</summary>
+    [Fact]
+    public void Export_my_chats_stays_until_tafs_cloud_says_where_the_download_stands()
+    {
+        var ready = new DataExportState(DataExportStatus.Ready);
+        Assert.True(DataExport.KeepsExport(false, null, null));
+        Assert.False(DataExport.KeepsExport(true, null, null));
+        Assert.False(DataExport.KeepsExport(false, ready, null));
+        Assert.False(DataExport.KeepsExport(false, null, ready));
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        var read = page[page.IndexOf("async Task ReadDataAsync()", StringComparison.Ordinal)..];
+        Assert.True(read.IndexOf("if (DataExport.KeepsExport(off, state, data)) return;", StringComparison.Ordinal)
+            < read.IndexOf("(dataOff, dataWhy) = (off, why);", StringComparison.Ordinal));
+    }
 }

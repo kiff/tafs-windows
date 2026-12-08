@@ -92,6 +92,9 @@ public sealed partial class AccountPage : Page
         var mine = opening;
         var (off, state, why) = DataExport.Read(await calls.Read());
         if (opening != mine) return;
+        // Until tafs cloud has said where the download stands, a read that didn't go keeps Export my chats, and Delete
+        // account its export_first line.
+        if (DataExport.KeepsExport(off, state, data)) return;
         (dataOff, dataWhy) = (off, why);
         data = state ?? (off ? null : data);
         Show();
