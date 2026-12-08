@@ -947,7 +947,8 @@ public sealed partial class TafPage : Page
         }
         // What was just sent at the top, the answer growing under it; else the latest message in view, as the iPad's thread
         // opens at its end, once laid out, unless the person had scrolled up to read.
-        if (!PinSent() && atEnd) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+        // After a call, at its newest whatever the scroll was (Tafs.Core.Taf.CallLanding).
+        if (!PinSent() && landing.Take(atEnd)) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null, disableAnimation: true));
         ShowComposer();
     }
