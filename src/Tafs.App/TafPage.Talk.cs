@@ -13,11 +13,11 @@ public enum TalkScreen { Chat, Consent, Call }
 
 /// <summary>
 /// Talk, voice F (docs/voice.md, "A call"): the account's voice and consent A read (<c>GET /v1/me/voice</c>), and each post
-/// (consent A's yes, a call asked for) answered with tafs cloud's status and body as they came. Given where a call carries
-/// audio; until then a screenshot gives it, from the contracts.
+/// (consent A's yes, a call asked for) answered with tafs cloud's status and body as they came. Live, a call carries audio
+/// over the relay's socket; a screenshot's, from the contracts, opens its screen only. A call ended signed out signs out.
 /// </summary>
 public sealed record TafTalk(Func<string, Task<CloudRead>> Read, Func<string, string, Task<(int Status, string Body)>> Post,
-    TalkScreen Shows = TalkScreen.Chat);
+    TalkScreen Shows = TalkScreen.Chat, bool Live = false, Func<Task>? SignedOut = null);
 
 public sealed partial class TafPage
 {
@@ -32,6 +32,9 @@ public sealed partial class TafPage
 
     /// <summary>The call on screen, if any.</summary>
     Call? call;
+
+    /// <summary>End call for the live call: hangup sent and its socket, microphone and speaker closed.</summary>
+    CancellationTokenSource? callHangup;
 
     /// <summary>The account's voice, read with the chat; a read that doesn't come draws no Talk.</summary>
     async Task LoadVoiceAsync()
@@ -71,10 +74,30 @@ public sealed partial class TafPage
         try
         {
             if (tap is Tap.Consent consent && !await AskConsentAsync(talk, consent.Words)) return;
-            // A start refused because consent A no longer holds asks it again, once, with the words the refusal carried.
-            if (opening == mine && !await StartCallAsync(talk, id) && opening == mine && voiceAccount?.OnTap() is Tap.Consent again
-                && await AskConsentAsync(talk, again.Words) && opening == mine)
-                await StartCallAsync(talk, id);
+            // Live, the microphone first, before a call (and its minutes) is asked for: refused, or none, says so instead.
+            VoiceAudio? audio = null;
+            if (talk.Live)
+            {
+                (audio, var refused) = await VoiceAudio.OpenAsync();
+                if (audio is null)
+                {
+                    chatError = App.Words.Get(refused ? "voice.call.mic_refused" : "voice.call.unavailable");
+                    if (opening == mine) ShowChat();
+                    return;
+                }
+            }
+            try
+            {
+                // A start refused because consent A no longer holds asks it again, once, with the words the refusal carried.
+                if (opening == mine && !await StartCallAsync(talk, id, audio) && opening == mine && voiceAccount?.OnTap() is Tap.Consent again
+                    && await AskConsentAsync(talk, again.Words) && opening == mine)
+                    await StartCallAsync(talk, id, audio);
+            }
+            finally
+            {
+                // Kept by the call it opened; otherwise closed here.
+                if (audio is not null && callAudio != audio) audio.Dispose();
+            }
         }
         finally
         {
@@ -121,7 +144,7 @@ public sealed partial class TafPage
     /// one; any refusal but consent A's in tafs cloud's words under the thread. False only when refused for consent A, which
     /// is then no longer held.
     /// </summary>
-    async Task<bool> StartCallAsync(TafTalk talk, string id)
+    async Task<bool> StartCallAsync(TafTalk talk, string id, VoiceAudio? audio)
     {
         var w = App.Words;
         var (status, body) = await talk.Post(VoiceStart.SessionPath(id), VoiceStart.Body(CallLanguage(w.Language)));
@@ -129,7 +152,12 @@ public sealed partial class TafPage
         if (status is >= 200 and <= 299)
             try { start = VoiceStart.Read(JsonDocument.Parse(body).RootElement.Clone()); }
             catch (JsonException) { }
-        if (start is not null) { OpenCall(start); return true; }
+        if (start is not null)
+        {
+            OpenCall(start);
+            if (audio is not null) _ = RunCallAsync(talk, start, audio, call!);
+            return true;
+        }
         if (status is >= 200 and <= 299 || Refused.Read(body, w) is not { } refused)
             chatError = w.Get("voice.call.unavailable");
         else if (refused is Refused.Consent asked)
@@ -184,9 +212,74 @@ public sealed partial class TafPage
     /// <summary>End call: the screen closes and the chat is where the call left it, its results there as cards.</summary>
     void OnEndCall(object sender, RoutedEventArgs e)
     {
+        call?.EndHere("hangup");
+        callHangup?.Cancel();
+        CloseCall();
+    }
+
+    void CloseCall()
+    {
         call = null;
         CallLayer.Visibility = Visibility.Collapsed;
         if (tab == TafTab.Chat) _ = LoadChatAsync();
+    }
+
+    /// <summary>The live call's microphone and speaker, while it lasts.</summary>
+    VoiceAudio? callAudio;
+
+    /// <summary>
+    /// The live call, until it ends: the relay's socket opened, then its messages shown as they come (what went to the taf, or
+    /// waits, read into the thread under it). Ended, why stays on screen a moment, then the chat; consent A ended asks it
+    /// again at the next tap; signed out signs out.
+    /// </summary>
+    async Task RunCallAsync(TafTalk talk, VoiceStart start, VoiceAudio audio, Call c)
+    {
+        callAudio = audio;
+        using var hangup = new CancellationTokenSource();
+        callHangup = hangup;
+        var queue = DispatcherQueue;
+        try
+        {
+            using var socket = await VoiceLink.ConnectAsync(start);
+            if (socket is null) c.EndHere("error");
+            else
+            {
+                var why = await Task.Run(() => VoiceLink.RunAsync(socket, start, audio.Mic, audio.Play, audio.Flush,
+                    h => queue.TryEnqueue(() => OnHeard(c, h)), hangup.Token));
+                if (why is not null) c.EndHere(why);
+            }
+        }
+        finally
+        {
+            callAudio = null;
+            callHangup = null;
+            audio.Dispose();
+        }
+        // Messages still queued for the screen come first.
+        await Task.Yield();
+        if (call == c) ShowCall();
+        switch (c.After)
+        {
+            case After.SignOut when talk.SignedOut is { } signedOut:
+                await signedOut();
+                return;
+            case After.AskConsent:
+                voiceAccount = voiceAccount is { } a ? a with { Consent = null } : null;
+                _ = LoadVoiceAsync();
+                break;
+        }
+        if (call != c) return;
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        if (call == c) CloseCall();
+    }
+
+    /// <summary>A message of the relay's on the call's screen; what went to the taf, or waits, read into the thread.</summary>
+    void OnHeard(Call c, Heard heard)
+    {
+        if (call != c || heard is not Heard.Text { Message: var text }) return;
+        c.TakeText(text);
+        if (FromRelay.Read(text) is FromRelay.Sent or FromRelay.Held && tab == TafTab.Chat) _ = LoadChatAsync();
+        ShowCall();
     }
 
     /// <summary>About voice: consent A's words, to read again during the call.</summary>

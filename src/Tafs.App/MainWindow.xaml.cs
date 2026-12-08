@@ -1229,6 +1229,9 @@ public sealed partial class MainWindow : Window
     /// <summary>A change to a taf as the session (Setup's dial: a follow-up removed, every start paused, tafs' places set); none signed out.</summary>
     Func<HttpMethod, string, byte[]?, Task<CloudRead>>? cloudChange;
 
+    /// <summary>A post to tafs cloud as the session, its status and body as they came (Talk's, whose refusals it reads itself).</summary>
+    Func<string, string, Task<(int Status, string Body)>>? cloudPost;
+
     int sessions;
 
     /// <summary>
@@ -1316,6 +1319,11 @@ public sealed partial class MainWindow : Window
         haltSend = path => CloudSendAsync(bearer, path, "{}"u8.ToArray());
         cloudSend = (path, body) => CloudSendAsync(bearer, path, body);
         cloudChange = (method, path, body) => CloudChangeAsync(bearer, method, path, body);
+        cloudPost = async (path, body) =>
+        {
+            try { return await KiffHttp.PostAsync(new Uri(HomeList.Api, path), System.Text.Encoding.UTF8.GetBytes(body), bearer, App.Words.Language); }
+            catch (System.Net.Http.HttpRequestException) { return (0, ""); }
+        };
         // Streamed answers come from tafs cloud's streaming function, as the iPad's streamURL: its main host has no such route.
         cloudStream = (path, body, cancel) => KiffHttp.PostStreamAsync(new Uri(Tafs.Core.Kiff.KeptSessions.TafsCloudStream, path), body, bearer, App.Words.Language, cancel);
         // A run at work picked back up: the same stream host, as the session.
@@ -1382,6 +1390,7 @@ public sealed partial class MainWindow : Window
         FileCopies.RemoveAll();
         cloudRead = null;
         cloudReadWithProof = null;
+        cloudPost = null;
         setupProof = null;
         deviceId = null;
         kiffRead = null;
@@ -2461,6 +2470,9 @@ public sealed partial class MainWindow : Window
                 Next: new TafNextStep(next => NextSteps.Offered(next, Manages(taf), mayUseCoach), (next, fallback) => DoNextStepAsync(taf, next, fallback)),
                 Revoke: RevokeFor(taf), RevokeNeedsApprover: Manages(taf) && App.Sessions.Kept()?.Mode == ApprovalMode.View,
                 // Setup › Starts when and Results go to: when it starts and where results go, as Home says, and the changes made at once.
+                // Talk (voice F): the account's voice read, consent A and the call posted, the call's audio live; ended
+                // signed out, the session is forgotten, as a 401 on Home.
+                Talk: cloudRead is { } talkRead && cloudPost is { } talkPost ? new TafTalk(talkRead, talkPost, Live: true, SignedOut: SessionRefusedAsync) : null,
                 Change: cloudChange, Starts: taf.Starts, Paused: taf.State == "paused", Email: kiffAccount?.Email, TimeZone: kiffAccount?.TimeZone,
                 TimeZoneWords: taf.TimeZoneWords, ScheduleTimeZoneWords: taf.ScheduleTimeZoneWords,
                 // Coach on improving this taf, as the iPad's improveTaf; offered while KIFF says this person may use Coach.
