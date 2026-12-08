@@ -174,4 +174,26 @@ public class ApprovalCardTests
     [InlineData("google-sheets.com", "Google sheets")]
     [InlineData("Stripe", "Stripe")]
     public void A_vendor_s_host_reads_as_its_name(string host, string words) => Assert.Equal(words, ApprovalCard.VendorWords(host));
+
+    /// <summary>
+    /// A no-app taf's card names no grant (KIFF's Cards alone): this PC doesn't approve it yet, so it draws the gate line where
+    /// Approve would be, never "Reading the request…" for a grant that will never come. One with a grant is approved here.
+    /// </summary>
+    [Fact]
+    public void A_card_with_no_grant_is_approved_on_another_device()
+    {
+        var noApp = Thread("""{"at": "2026-11-15T09:00:05Z", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "a1", "draft": "d_01"}}""").Shown[0].Card;
+        var withApp = Thread(Approval()).Shown[0].Card;
+        Assert.Null(noApp.Grant);
+        Assert.False(ApprovalCard.ApprovedHere(noApp));
+        Assert.True(ApprovalCard.ApprovedHere(withApp));
+
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        var card = panel[panel.IndexOf("UIElement Approval(CoachThread thread, CoachCard c)", StringComparison.Ordinal)..];
+        card = card[..card.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("if (grant is null && ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
+        Assert.Contains("if (Approves && ApprovalCard.ApprovedHere(c))", card);
+        Assert.DoesNotContain("if (Approves)\n", card);
+        Assert.Contains("approval.device_can_not_approve_approve", card);
+    }
 }
