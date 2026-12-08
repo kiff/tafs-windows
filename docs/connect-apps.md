@@ -171,7 +171,10 @@ approves with its own passkey. Anyone else sees Connect dimmed.
   1. The grant is read again, approved only as shown: the same digest (else it's shown again), its digest the hash of what it
      covers, a state an approval moves.
   2. **The approval window:** the open one (`GET /v1/me/window`), else one Windows Hello opens it, this PC's passkey asserting
-     `POST /v1/me/window` (`kiff.window.v1`, 5 minutes).
+     `POST /v1/me/window` (`kiff.window.v1`, 5 minutes). The passkey signs the exact body, so its `expires` is set before Hello opens
+     (the phones set theirs after the touch, which a passkey can't). A touch with less than a minute of that left
+     (`ApprovalWindow.TouchTooLate`) sends nothing and says "That took too long. Try again."
+     (`settings.devices.passkey_too_slow`), and the card stays to approve again.
   3. **planque's approve** as a tap: the TPM key signs `planque.request.v2` with the window's id (`t,v2,w,d`), over
      `{"digest", "kiff_profile": {profile_sha256, words_sha256}}`, with `words_lang` in `kiff_profile` only when KIFF's words
      carried a `lang` (English signs none). A window that ended meanwhile (`window_required`) is opened
