@@ -47,6 +47,8 @@ public sealed partial class TafPage
     /// <summary>Each item's card, then "More" while tafs cloud has a next page.</summary>
     void ItemCards(WordBook w)
     {
+        // In the page's own theme: Account's Appearance can differ from Windows', which the app's own resources follow.
+        itemsTheme = ActualTheme;
         foreach (var item in items) WorkHost.Children.Add(ItemCardView(TafItems.Card(item)));
         if (itemsNext is null) return;
         var more = new HyperlinkButton { Content = w.Get("common.more"), Padding = new Thickness(0) };
@@ -114,7 +116,7 @@ public sealed partial class TafPage
 
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["TafsPanel"], BorderBrush = (Brush)Application.Current.Resources["TafsLine"],
+            Background = ItemBrush("TafsPanel"), BorderBrush = ItemBrush("TafsLine"),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(16), Child = body,
         };
     }
@@ -211,7 +213,7 @@ public sealed partial class TafPage
             case ItemPreview.Picture p:
                 // The picture's bytes come through tafs cloud's preview route; until it's read here, its words stand for it.
                 var picture = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                picture.Children.Add(new FontIcon { Glyph = Glyph("image"), FontSize = 13, Foreground = (Brush)Application.Current.Resources["TafsDim"] });
+                picture.Children.Add(new FontIcon { Glyph = Glyph("image"), FontSize = 13, Foreground = ItemBrush("TafsDim") });
                 picture.Children.Add(Served(p.Alt, 13, "TafsDimText"));
                 return picture;
             case ItemPreview.Products p:
@@ -244,7 +246,7 @@ public sealed partial class TafPage
         {
             var r = Words($"#{rank}", 13, "TafsInkText");
             r.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-            r.Foreground = (Brush)Application.Current.Resources["TafsBlue"];
+            r.Foreground = ItemBrush("TafsBlue");
             head.Children.Add(r);
         }
         var title = Served(product.Title.Text, 13, "TafsInkText");
@@ -264,7 +266,7 @@ public sealed partial class TafPage
         row.Children.Add(words);
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["TafsPanel"], BorderBrush = (Brush)Application.Current.Resources["TafsLine"],
+            Background = ItemBrush("TafsPanel"), BorderBrush = ItemBrush("TafsLine"),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10), Child = row,
         };
     }
@@ -314,7 +316,7 @@ public sealed partial class TafPage
         var g = new Grid { ColumnSpacing = 8 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new Border { Width = 2, CornerRadius = new CornerRadius(1), Background = (Brush)Application.Current.Resources["TafsLine"] });
+        g.Children.Add(new Border { Width = 2, CornerRadius = new CornerRadius(1), Background = ItemBrush("TafsLine") });
         Grid.SetColumn(content, 1);
         if (content is TextBlock t) t.FontStyle = Windows.UI.Text.FontStyle.Italic;
         g.Children.Add(content);
@@ -322,14 +324,20 @@ public sealed partial class TafPage
     }
 
     /// <summary>The contract's tones as the app's colours, as the Mac's; <c>neutral</c> (dim) for any other.</summary>
-    static Brush ToneBrush(string tone) => (Brush)Application.Current.Resources[tone switch
+    static Brush ToneBrush(string tone) => ItemBrush(tone switch
     {
         "done" => "TafsOk",
         "waiting_on_you" => "TafsAmber",
         "in_progress" => "TafsBlue",
         "failed" => "TafsNo",
         _ => "TafsDim",
-    }];
+    });
+
+    /// <summary>The theme the cards are drawn in: the page's, as it shows, set as they're drawn.</summary>
+    static ElementTheme itemsTheme;
+
+    /// <summary>A colour of Theme.xaml's in the page's theme, not the app's (<see cref="ChatViews.ThemeBrush"/>).</summary>
+    static Brush ItemBrush(string key) => ChatViews.ThemeBrush(itemsTheme, key);
 
     /// <summary>A tone's colour, faint, behind its state's label.</summary>
     static SolidColorBrush Wash(Brush tone) =>

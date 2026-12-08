@@ -178,6 +178,8 @@ public sealed partial class TafPage : Page
     public TafPage()
     {
         InitializeComponent();
+        // The item cards take their colours from the page's theme as they're drawn: Account's Appearance draws them again.
+        ActualThemeChanged += (_, _) => { if (items.Count > 0) ShowWork(); };
         // A resize can take the side column in or out.
         TabBody.SizeChanged += (_, _) => ShowSide(redraw: false);
         // Refreshing, as the iPad's pull to refresh on a taf: F5 or Ctrl+R reads the tab shown again, here before Home's own keys.

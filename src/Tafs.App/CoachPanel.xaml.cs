@@ -1037,7 +1037,11 @@ public sealed partial class CoachPanel : UserControl
         var eyebrow = Words(w.Get(failed ? "coach.answer.failed_short" : "coach.needs_you_approve").ToUpper(upper), 11, "TafsEyebrow");
         eyebrow.Foreground = Brush(failed ? "TafsNo" : "TafsAmber");
         box.Children.Add(eyebrow);
-        if (grant is null) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+        // A grant still being read; a card that names none (a no-app taf's Cards alone) has no request to read.
+        if (grant is null)
+        {
+            if (ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+        }
         else if ((c.ConnectionDone ?? (grant.Connected ? w.Get("coach.connected_keys_kept_sealed", ("vendor", grant.Vendor))
                      : grant.Listed ? w.Get("coach.signed_reading_what_offers", ("vendor", grant.Vendor)) : null)) is { } done)
         {
@@ -1102,7 +1106,8 @@ public sealed partial class CoachPanel : UserControl
             IsEnabled = answer is not null && !busy };
         decline.Click += (_, _) => _ = AnswerAsync(thread, c.Id, "declined");
         buttons.Children.Add(decline);
-        if (Approves)
+        // A no-app taf's card is approved on another device for now (ApprovalCard.ApprovedHere): the gate line below.
+        if (Approves && ApprovalCard.ApprovedHere(c))
         {
             // What's signed is seen first: a card with the taf's Card waits until that Card is read and drawn above.
             var connected = grant?.Connected == true;
