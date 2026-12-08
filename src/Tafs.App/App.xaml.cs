@@ -156,6 +156,11 @@ public partial class App : Application
         // Notifications for held calls, registered before the window: a click on one can be what started tafs.
         var screenshot = Option("--screenshot");
         var startedAt = screenshot is null ? Toasts.Start() : null;
+        // A screenshot draws the mascot at one moment of its state, the same on every run: the float's top unless
+        // TAFS_MASCOT_AT_MS says another.
+        if (screenshot is not null)
+            MascotView.FrozenAtMs = double.TryParse(Environment.GetEnvironmentVariable("TAFS_MASCOT_AT_MS"),
+                NumberStyles.Float, CultureInfo.InvariantCulture, out var at) ? at : Tafs.Core.Voice.MascotMotion.Timing.FloatPeriodMs / 2;
 
         window = new MainWindow(screenshot, Option("--theme"), Option("--page"), options.Contains("--view-only"),
             options.Contains("--sample"), Option("--home"), Option("--new-version"), Option("--size"));

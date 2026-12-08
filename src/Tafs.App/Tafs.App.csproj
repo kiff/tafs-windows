@@ -42,6 +42,9 @@
   <ItemGroup>
     <!-- The mascot, from the iPad's asset catalog (ios/Shared/Mascot.xcassets), at 160 px. -->
     <Content Include="Assets\mascot.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The mascot's five states, cut out (tafs's docs/brand/mascot, 512 px, transparent): the chat's Talk button and the call
+         draw them as the shared timing file moves them (Tafs.Core.Voice.MascotMotion). -->
+    <Content Include="Assets\Mascot\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- The same mascot as an icon, 16 to 160 px, made from mascot.png with Windows' high-quality scaling; no text (rule 14). -->
     <Content Include="Assets\tafs.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- The package's logos, made from the mascot. -->

@@ -226,9 +226,8 @@
       <Button x:Name="TalkButton" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,6" Padding="0" Background="Transparent"
               BorderThickness="0" Click="OnTalk" AutomationProperties.AutomationId="chat.talk">
         <StackPanel Spacing="4">
-          <Border Width="56" Height="56" CornerRadius="28" Background="{ThemeResource TafsPanel}" BorderBrush="{ThemeResource TafsLine}" BorderThickness="1">
-            <Image Source="ms-appx:///Assets/mascot.png" Width="42" Height="42" />
-          </Border>
+          <!-- The taf's face, 46 across inside the 56 (mascot-motion.json's chat_button), set by the page (TafPage.Talk.cs). -->
+          <Border x:Name="TalkFace" Width="56" Height="56" CornerRadius="28" Background="{ThemeResource TafsPanel}" BorderBrush="{ThemeResource TafsLine}" BorderThickness="1" />
           <TextBlock x:Name="TalkLabel" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TafsInk}" />
         </StackPanel>
       </Button>
@@ -271,7 +270,8 @@
       <ScrollViewer>
         <StackPanel MaxWidth="480" Spacing="14" Padding="0,24,0,16" HorizontalAlignment="Center">
           <TextBlock x:Name="CallName" FontSize="22" FontWeight="SemiBold" Foreground="#E9ECF3" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
-          <Image Source="ms-appx:///Assets/mascot.png" Width="200" Height="200" Margin="0,12,0,4" />
+          <!-- The mascot calling, 200 across in its 220 frame (mascot-motion.json's sizes), set by the page. -->
+          <Border x:Name="CallFace" Width="220" Height="220" HorizontalAlignment="Center" Margin="0,2,0,-6" />
           <TextBlock x:Name="CallStatus" FontSize="18" FontWeight="SemiBold" Foreground="#CFE9FF" HorizontalAlignment="Center" TextAlignment="Center"
                      AutomationProperties.LiveSetting="Polite" />
           <TextBlock x:Name="CallWords" FontSize="15" Foreground="#C9CEDE" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed" />
