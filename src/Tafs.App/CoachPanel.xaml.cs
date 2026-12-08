@@ -90,6 +90,9 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>tafs cloud has its own first start for this account that this PC can't sign: Start stays off.</summary>
     bool firstStart;
 
+    /// <summary>Coach talks first here: no Coach yet, the box shows, and Send starts Coach's agent alone, then sends.</summary>
+    bool talksFirst;
+
     /// <summary>Coach's own control server at this app's tafs cloud, which a tools batch must connect (shown = signed).</summary>
     public string Mcp { get; set; } = CoachStart.Mcp(global::Tafs.Core.Home.HomeList.Api);
 
@@ -347,7 +350,7 @@ public sealed partial class CoachPanel : UserControl
     public void Forget()
     {
         generation++;
-        (coach, thread) = (null, null);
+        (coach, thread, talksFirst) = (null, null, false);
         answered.Clear();
         notes.Clear();
         cards.Clear();
@@ -448,10 +451,14 @@ public sealed partial class CoachPanel : UserControl
             return r;
         }, conversation);
         if (gen != generation || mine != conversationGen) return;
-        ShowFirstStart(setup?.Answer is { } answer ? FirstStart.Read(answer) : null);
+        var first = setup?.Answer is { } answer ? FirstStart.Read(answer) : null;
+        ShowFirstStart(first);
         // Coach's tools still to give: its row over the box (P8).
         ShowTools(setup?.Answer);
         coach = loaded.Coach;
+        // Coach talks first (design/coach-talks-first-mockup, frame 2): no Coach yet, and tafs cloud's start is its agent
+        // alone, which this PC sends with no Windows Hello: the box is there from the start, and Send starts Coach.
+        talksFirst = coach is null && startCoach is not null && first is { TalksFirstStartable: true };
         session = loaded.Session ?? session;
         if (previousAsked && coach is not null)
         {

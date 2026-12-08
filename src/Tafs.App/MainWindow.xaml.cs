@@ -1328,8 +1328,10 @@ public sealed partial class MainWindow : Window
         cloudStream = (path, body, cancel) => KiffHttp.PostStreamAsync(new Uri(Tafs.Core.Kiff.KeptSessions.TafsCloudStream, path), body, bearer, App.Words.Language, cancel);
         // A run at work picked back up: the same stream host, as the session.
         cloudResume = (path, cancel) => KiffHttp.GetStreamAsync(new Uri(Tafs.Core.Kiff.KeptSessions.TafsCloudStream, path), bearer, App.Words.Language, cancel);
-        // Start, as the iPad's: off for a session that can't approve.
-        CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => StartCoachAsync(session, shown) : null;
+        // Start, as the iPad's: off for a session that can't approve. A key session may still start Coach talking first, with
+        // no Windows Hello, when tafs cloud's start is exactly that (CoachStart.TalkFirstAsync); its Start stays behind the gate.
+        CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) || session.Mode == ApprovalMode.Key
+            ? shown => StartCoachAsync(session, shown) : null;
         // Coach's tools still to give, given from its row (P8): only a session that signs with this PC's passkey.
         CoachMode.GiveTools = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => GiveToolsAsync(session, shown) : null;
         // Signed in but can't approve: the iPad's gate line where Start would be.
@@ -1527,7 +1529,8 @@ public sealed partial class MainWindow : Window
             var started = await Tafs.Core.Coach.CoachStart.StartAsync(App.Words, session, planqueReady, calls with { Shown = shown });
             // Signed out meanwhile: it's no one's.
             if (gen != sessions) return new Tafs.Core.Coach.StartResult(Tafs.Core.Coach.StartOutcome.Cancelled);
-            if (started.Started) planqueReady = true;
+            // Coach that talked first has no planque yet: that comes with its tools.
+            if (started.Started && !started.TalkedFirst) planqueReady = true;
             return started;
         });
 
@@ -1607,7 +1610,14 @@ public sealed partial class MainWindow : Window
                 if (gen == sessions) pendingAlerts = left;
             });
         // Coach's own control server at this app's tafs cloud: the one server a tools batch may connect (shown = signed).
-        calls = calls with { Mcp = Tafs.Core.Coach.CoachStart.Mcp(HomeList.Api) };
+        // Coach talking first: tafs cloud's one draft, signed by this session's TPM key with no Windows Hello, as the
+        // iPhone's signConfirmed. Only CoachStart's exact-draft check sends it.
+        calls = calls with
+        {
+            Mcp = Tafs.Core.Coach.CoachStart.Mcp(HomeList.Api),
+            SignDevice = async (body, at) => ("KIFF-Device-Signature", KiffSigning.SignatureHeaderV1(at,
+                await key.SignDerAsync(KiffSigning.RequestV1(session.Tenant, "POST", Tafs.Core.Coach.CoachStart.DraftPath, body, at)))),
+        };
         return await act(calls);
 
         async Task<string?> LoadDeviceAsync()

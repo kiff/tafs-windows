@@ -101,8 +101,8 @@ public sealed partial class CoachPanel
     /// What a read of the conversation shows: with messages, or once Coach was started here or a conversation chosen, the
     /// thread (or what Coach is for, when empty) and the box; else the intro stays, as the iPad's before Setup starts.
     /// </summary>
-    bool ShowsConversation(CoachThread? loaded) =>
-        coach is not null && (loaded is { } t && t.Drawn(Kinds).Count > 0 || begun || conversation != CoachConversation.Newest);
+    bool ShowsConversation(CoachThread? loaded) => talksFirst
+        || coach is not null && (loaded is { } t && t.Drawn(Kinds).Count > 0 || begun || conversation != CoachConversation.Newest);
 
     /// <summary>✎ and ⋯ once Coach is there; the box for someone who may use Coach.</summary>
     void ShowChatTools()
@@ -112,7 +112,8 @@ public sealed partial class CoachPanel
         // Coach takes no typing until its tools are approved: while the tools themselves are still to give, the box is one
         // locked line in tafs cloud's words that opens the step, and the row over it isn't drawn twice.
         var locked = coach is not null && answer is not null && tools is { LocksBox: true };
-        CoachComposer.Visibility = coach is not null && answer is not null && !locked ? Visibility.Visible : Visibility.Collapsed;
+        // Coach talking first: the box is there before Coach is, and its Send starts Coach.
+        CoachComposer.Visibility = (coach is not null || talksFirst) && answer is not null && !locked ? Visibility.Visible : Visibility.Collapsed;
         ToolsLocked.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
         ToolsLockedText.Text = tools is { LocksBox: true } t ? t.LockedLine(w) : "";
         AutomationProperties.SetName(ToolsLocked, ToolsLockedText.Text);
@@ -329,6 +330,33 @@ public sealed partial class CoachPanel
         _ = LoadThreadAsync();
     }
 
+    /// <summary>
+    /// Coach talking first, as the iPhone's <c>startCoachTalksFirst</c> from Send: Start's own call, which sends tafs cloud's
+    /// one draft signed by the device key with no Windows Hello, then tafs cloud's read again for Coach's tools, whose box
+    /// stays open while they're to give (<c>tools.talks_first</c>). Why it didn't start shows over the box.
+    /// </summary>
+    async Task<bool> TalkFirstAsync()
+    {
+        if (startCoach is not { } start || starting) return false;
+        var (gen, mine) = (generation, conversationGen);
+        (starting, chatError) = (true, null);
+        CoachSendButton.IsEnabled = false;
+        var result = await start(null);
+        if (gen != generation || mine != conversationGen) return false;
+        starting = false;
+        CoachSendButton.IsEnabled = true;
+        if (!result.Started || result.Coach is not { } started)
+        {
+            chatError = result.Why;
+            ShowChatTools();
+            return false;
+        }
+        (coach, begun, talksFirst) = (started, true, false);
+        if (read is { } reader && await reader(CoachStart.SetupPath) is { Answer: { } setup } && gen == generation) ShowTools(setup);
+        ShowChatTools();
+        return gen == generation && mine == conversationGen;
+    }
+
     /// <summary>Enter sends; Shift+Enter is a new line, as a taf's chat.</summary>
     void OnCoachDraftKey(object sender, KeyRoutedEventArgs e)
     {
@@ -379,6 +407,9 @@ public sealed partial class CoachPanel
     /// <param name="messageId">The id it was sent under before (Retry); none for a new message, which gets its own.</param>
     async Task<bool?> SendCoachAsync(string text, string? messageId = null)
     {
+        if (coachSending) return null;
+        // Coach talking first: its agent alone is started now, with no Windows Hello, then the words go. Not started, they stay.
+        if (coach is null && talksFirst && !await TalkFirstAsync()) return null;
         if (coachSending || coach is not { } id || answer is not { } send) return null;
         var w = App.Words;
         var (gen, mine) = (generation, conversationGen);

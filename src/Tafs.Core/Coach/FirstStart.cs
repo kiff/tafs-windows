@@ -84,6 +84,54 @@ public sealed record FirstStart(string State, string Scheme, IReadOnlyList<Start
         }
     }
 
+    /// <summary>
+    /// Coach talks before its own Cards (<c>talks_first</c>, behind tafs cloud's <c>TAFS_COACH_TALKS_FIRST</c>): a JSON
+    /// <c>true</c> only, never a string or a number.
+    /// </summary>
+    public bool TalksFirst { get; init; }
+
+    /// <summary>How many requests tafs cloud listed, read or not: one this PC couldn't read still counts.</summary>
+    public int Listed { get; init; }
+
+    /// <summary>
+    /// A talks-first start this PC may send with its device key alone, with no Windows Hello, as the iPhone's
+    /// <c>talksFirstStartable</c>: exactly one <c>kiff.request.v1</c> draft for Coach's own agent, <c>POST /v1/me/agent-drafts</c>
+    /// to KIFF's API, with no Card in KIFF's words, whose body asks for an agent with no Card (<c>no_tools</c>, a JSON
+    /// <c>true</c>) and holds nothing but its agent, its label and that. Anything more (a Card, a batch, another agent, another
+    /// key) needs an approval, so it isn't this.
+    /// </summary>
+    public bool TalksFirstStartable
+    {
+        get
+        {
+            if (!TalksFirst || State != "to_give" || Scheme != "kiff.request.v1" || Requests.Count != 1 || Listed != 1 || AgentId != CoachStart.SetupAgent)
+                return false;
+            if (Draft is not { Method: "POST", Path: CoachStart.DraftPath, Gateway: false } draft || draft.Cards.Count != 0 || draft.CardTitle is not null)
+                return false;
+            try
+            {
+                using var doc = JsonDocument.Parse(draft.Body);
+                var body = doc.RootElement;
+                if (body.ValueKind != JsonValueKind.Object) return false;
+                foreach (var field in body.EnumerateObject())
+                {
+                    var fits = field.Name switch
+                    {
+                        "agent_id" => field.Value.ValueKind == JsonValueKind.String && field.Value.GetString() == CoachStart.SetupAgent,
+                        "label" => field.Value.ValueKind == JsonValueKind.String,
+                        "no_tools" => field.Value.ValueKind == JsonValueKind.True,
+                        _ => false,
+                    };
+                    if (!fits) return false;
+                }
+                // Each once: a key said twice could be read two ways.
+                var names = body.EnumerateObject().Select(f => f.Name).ToList();
+                return names.Count == names.Distinct().Count() && names.Contains("agent_id") && names.Contains("no_tools");
+            }
+            catch (JsonException) { return false; }
+        }
+    }
+
     /// <summary>Start on its own screen, in tafs cloud's words, with what's signed drawn under them, as the iPad's <c>oneScreen</c>.</summary>
     public bool OneScreen => Startable && Words is not null;
 
@@ -108,6 +156,7 @@ public sealed record FirstStart(string State, string Scheme, IReadOnlyList<Start
         if (Lenient.Field(setup, "setup") is { ValueKind: JsonValueKind.Object }) return null;
         if (Lenient.Field(setup, "start") is not { ValueKind: JsonValueKind.Object } start) return null;
         var requests = new List<StartRequest>();
+        var listed = Lenient.Field(start, "requests") is { ValueKind: JsonValueKind.Array } all ? all.GetArrayLength() : 0;
         if (Lenient.Field(start, "requests") is { ValueKind: JsonValueKind.Array } list)
             foreach (var r in list.EnumerateArray())
                 if (r.ValueKind == JsonValueKind.Object && Lenient.Text(r, "id") is { } id && Lenient.Text(r, "method") is { } method
@@ -132,7 +181,7 @@ public sealed record FirstStart(string State, string Scheme, IReadOnlyList<Start
         }
         return new(Lenient.Text(start, "state") ?? "unknown", Lenient.Text(start, "scheme") ?? "", requests,
             step is { } st ? Lenient.Text(st, "details") ?? "" : "", step is { } st2 ? ReadGroups(st2) : [], words,
-            Lenient.Text(start, "agent_id") ?? "");
+            Lenient.Text(start, "agent_id") ?? "") { TalksFirst = Lenient.Bool(start, "talks_first"), Listed = listed };
     }
 
     static List<string> Texts(JsonElement e, string name) => Lenient.Field(e, name) is { ValueKind: JsonValueKind.Array } a
