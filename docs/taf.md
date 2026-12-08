@@ -107,10 +107,20 @@ Activity):
   quoted stays marked as quoted. An icon or tone this app doesn't know is `item` and `neutral`; a preview type it doesn't
   know is left out; an action it doesn't know draws no button (none yet).
 - **A link** opens only over https to the host the item names, with that host as its tip.
+- **Products** (`preview.type: "products"`, tafs cloud's own search for the taf; the product-cards mockup's frames 2 and
+  9): each product a light card of its own, the picks by rank (`#1`…`#8`) and the late finds after them, at most 12. A
+  card draws the shop's title, the price's `display` (`commerce.price_from` when a choice changes it), the shop's earlier
+  price only in the price's currency and as the shop's words (`commerce.price_was`, never a saving), and the shop. Its
+  picture is read through tafs cloud as the session (`TafPage.ThumbBytes`), only from a `/v1/thumbs/` path the contract
+  allows; nothing stands in for it while it loads or when it fails, and its words name it to a screen reader. tafs
+  cloud's `how` line follows the cards. No Buy button: buying is the taf's offer in the chat. A product that breaks the
+  contract (a rank and `late`, neither, a rank out of 1 to 8, a rank already drawn, no price or shop) is left out,
+  never the preview.
 - **More** (`common.more`) reads tafs cloud's next page while there is one. An item missing its id, title, state or
   source line is left out, never the page.
 - CI's `taf-items` draws the first three scenarios of `items-fixtures.json`, copied as `taf-items.json` beside the Home
-  file. Without that copy a screenshot draws none, so the other taf screens keep what they show.
+  file. Without that copy a screenshot draws none, so the other taf screens keep what they show. CI's `taf-products` copies tafs
+  cloud's `items-products.json` there instead, and draws its one item (no picture: a screenshot reads nothing).
 
 **Its Setup from tafs cloud** (`SetupRead`, ported from `AppModel.loadTafSetup`; drawn as `TafDetailView.setup`,
 `ConnectedToolsRing` and `MemorySummaryPanel`): `GET /v1/tafs/{id}/setup`, read as the page opens and on Try again.
