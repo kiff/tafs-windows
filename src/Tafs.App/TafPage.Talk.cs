@@ -366,7 +366,14 @@ public sealed partial class TafPage
     /// <summary>A message of the relay's on the call's screen; what went to the taf, or waits, read into the thread.</summary>
     void OnHeard(Call c, Heard heard)
     {
-        if (call != c || heard is not Heard.Text { Message: var text }) return;
+        if (call != c) return;
+        // How loud the voice is sets the rings' pace, in the file's three steps.
+        if (heard is Heard.Level { Loud: var loud })
+        {
+            callFace?.SetVoiceLevel(loud);
+            return;
+        }
+        if (heard is not Heard.Text { Message: var text }) return;
         c.TakeText(text);
         if (FromRelay.Read(text) is FromRelay.Sent or FromRelay.Held && tab == TafTab.Chat) _ = LoadChatAsync();
         ShowCall();
