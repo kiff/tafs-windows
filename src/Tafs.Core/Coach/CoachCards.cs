@@ -58,6 +58,59 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>Whether a confirm offers <see cref="Agree"/>.</summary>
     public bool OffersAgree => Kind == "confirm" && (Options?.Any(o => o.Value == Agree) ?? false);
 
+    /// <summary>A no-app approval's draft version, as tafs cloud read it with its words (<c>draft_version</c>).</summary>
+    public string? DraftVersion { get; init; }
+
+    /// <summary>
+    /// An approval for a taf with no app (kiff/tafs docs/api.md): it names KIFF's draft and no grant, so nothing of planque's says
+    /// what it approves. As the iPad's <c>isNoApp</c> and Android's <c>isNoAppCard</c>.
+    /// </summary>
+    public bool IsNoApp => Kind == "approval" && string.IsNullOrWhiteSpace(Grant) && !string.IsNullOrWhiteSpace(Draft);
+
+    static string? Line(string? s) => Tafs.Core.NeedsYou.KiffHeld.Visible(s ?? "").Trim() is { Length: > 0 } v ? v : null;
+
+    /// <summary>
+    /// What a no-app approval says it approves, as tafs cloud checked it: its title ("Set up …") and text, only on its mark that
+    /// this approval signs the draft (<c>signs.card: true</c>), with the draft's version it read. None, and the card offers no
+    /// Approve. As the iPad's <c>noAppWords</c>.
+    /// </summary>
+    public NoAppWords? NoAppWords =>
+        IsNoApp && Signs?.Card == true && Line(Title) is { } title && Line(Text) is { } text && Line(DraftVersion) is { } version
+            ? new NoAppWords(title, text, version) : null;
+
+    /// <summary>
+    /// The words a no-app card may be approved under: tafs cloud's checked words, and this PC's own read of KIFF's draft agreeing
+    /// with them: the card's draft, unsigned, at the very version the words were read at, holding no Card or only tafs cloud's
+    /// item Cards, each exactly as tafs cloud gives it, for the draft's own agent (<see cref="ItemCards"/>, judged on every key
+    /// KIFF sent). Two sources, so what this PC approves with no app is never vouched for by tafs cloud alone. None, and no
+    /// Approve. As the iPad's <c>noAppApprovable</c>.
+    /// </summary>
+    public NoAppWords? NoAppApprovable(Tafs.Core.Approvals.AgentDraft? draft) =>
+        NoAppWords is { } words && draft is not null && draft.Id == Draft && !draft.Signed && draft.Version == words.DraftVersion
+        && CardsRefusal(draft) is null ? words : null;
+
+    /// <summary>
+    /// Which check refuses a no-app draft's Cards, by name (<see cref="ItemCards.Refusal"/>), or none when it holds no Card or only
+    /// the item Cards; the raw and typed reads must hold as many. Never a word of the Cards. As the iPad's <c>cardsRefusal</c>.
+    /// </summary>
+    public static string? CardsRefusal(Tafs.Core.Approvals.AgentDraft draft)
+    {
+        var raw = draft.RawCards ?? [];
+        var typed = draft.Cards ?? [];
+        if (typed.Count == 0 && raw.Count == 0) return null;
+        if (ItemCards.Refusal(raw, draft.AgentId) is { } why) return why;
+        return typed.Count == raw.Count ? null : "cards_read_differently";
+    }
+
+    /// <summary>
+    /// A no-app card tafs cloud marked as nothing this PC can sign: <c>signs</c> sent, <c>card</c> false, and no checked words. It
+    /// says so at once (tafs cloud's words when it sends some), never "Reading…". As the iPad's <c>unsignableNoApp</c>.
+    /// </summary>
+    public bool UnsignableNoApp => IsNoApp && Signs?.Card == false && NoAppWords is null;
+
+    /// <summary>What an <see cref="UnsignableNoApp"/> card says: tafs cloud's words for it when it sends some.</summary>
+    public string? UnsignableWords => UnsignableNoApp ? Line(Signs?.Words) : null;
+
     /// <summary>A notice's rules (<c>rules</c>), counted: none when it carries no list (read leniently: a card of another kind may say otherwise).</summary>
     public int? Rules { get; init; }
 
@@ -88,6 +141,9 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         return notice is not null && notice.Card.ShowsRules;
     }
 }
+
+/// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
+public sealed record NoAppWords(string Title, string Text, string DraftVersion);
 
 /// <summary>
 /// What an approval's signature covers, as tafs cloud marks it (the iPad's <c>SetupComponent.Signs</c>): whether the taf's
@@ -225,6 +281,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
+            DraftVersion = Lenient.Text(c, "draft_version"),
             Agrees = Lenient.Text(c, "agrees"),
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,

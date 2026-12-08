@@ -225,6 +225,15 @@ work, where the iPad's decoder fails the thread.
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
+    - **A taf with no app** (an approval naming KIFF's draft and no grant), as the phones' (kiff/tafs `ItemCards`):
+      Approve is offered only under tafs cloud's checked words (`signs.card` true, a title, a text and `draft_version`:
+      `CoachCard.NoAppWords`). The card draws those two lines and no Card. Approve is on only once this PC's own read of
+      KIFF's draft agrees (`CoachCard.NoAppApprovable`): the same draft, unsigned, at that version, and every Card one of
+      tafs cloud's two item Cards for the draft's own agent, key for key (`ItemCards.Refusal`, the phones' refusal names
+      in their order). Until then it says it's reading KIFF's words, or that the card is out of date. The ask carries no
+      grant key and the words' version as the one shown, and only the Card is signed (`cards`): any other step is refused
+      before Windows Hello. Without the words it's approved on another device (the gate line); marked by tafs cloud as
+      nothing this PC can sign (`signs.card` false), it says so in tafs cloud's words.
   - Not yet: KIFF's words for a connection's profile (it says they aren't read), opening a folded card again, and the
     key sheet.
 - **A confirm** (as `SetupComponentView.confirm`): Coach's question and its options as capsules; a tap answers the card with
@@ -287,6 +296,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
   KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
   naming no grant, as a no-app taf's Cards alone: it reads "approve on another device", with no request being read.
+  `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of the two item Cards (`tests/fixtures/no-app`): its
+  title, its text and Approve.
 
 ## Conversations and writing to Coach (`CoachChats`, `CoachSend`)
 

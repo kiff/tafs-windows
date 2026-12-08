@@ -1,0 +1,68 @@
+{
+  "_about": "KIFF's GET /v1/me/agent-drafts/{id} for a taf with no app and tafs cloud's two item Cards, as KIFF's own handlers answer it (kiff/cloud a24a913, draftViewFor): each Card with KIFF's lines, each count with quantity_of, a grant with its tool's title. Ids made up; no tenant read.",
+  "id": "drf_01KETTLE",
+  "agent_id": "kettle-x1",
+  "label": "Kettle cleaning reminder",
+  "status": "draft",
+  "version": "v1",
+  "confirm_key": "critical",
+  "cards": [
+    {
+      "aggregates": [
+        {
+          "limit": 500,
+          "quantity": "count",
+          "quantity_of": {
+            "kind": "count"
+          },
+          "window": "calendar_day"
+        }
+      ],
+      "grants": [
+        {
+          "action": "tafs_create_item",
+          "title": "Add an item"
+        },
+        {
+          "action": "tafs_update_item"
+        }
+      ],
+      "id": "items-write",
+      "lines": [
+        "Add an item",
+        "tafs update item",
+        "500 calls a day"
+      ],
+      "on_exceed": "refuse",
+      "subject": "kettle-x1"
+    },
+    {
+      "aggregates": [
+        {
+          "limit": 2000,
+          "quantity": "count",
+          "quantity_of": {
+            "kind": "count"
+          },
+          "window": "calendar_day"
+        }
+      ],
+      "grants": [
+        {
+          "action": "tafs_list_items"
+        },
+        {
+          "action": "tafs_read_item"
+        }
+      ],
+      "id": "items-read",
+      "lines": [
+        "tafs list items",
+        "tafs read item",
+        "2000 calls a day"
+      ],
+      "on_exceed": "refuse",
+      "subject": "kettle-x1"
+    }
+  ]
+}
