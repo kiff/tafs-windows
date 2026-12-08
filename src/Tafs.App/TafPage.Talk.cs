@@ -33,16 +33,38 @@ public sealed partial class TafPage
     /// <summary>The call on screen, if any.</summary>
     Call? call;
 
+    /// <summary>The account's voice asked for on this opening: read once, and again only when a refusal says it changed.</summary>
+    bool voiceAsked;
+
+    /// <summary>
+    /// A page opened (on this taf or another): nothing of Talk carries over, the flag, the account's voice, a tap being
+    /// answered, a sheet or a call.
+    /// </summary>
+    void ResetTalk()
+    {
+        voice = null;
+        voiceAccount = null;
+        voiceAsked = false;
+        talking = false;
+        call = null;
+        consentAnswer?.TrySetResult(false);
+        consentAnswer = null;
+        ConsentLayer.Visibility = Visibility.Collapsed;
+        CallLayer.Visibility = Visibility.Collapsed;
+        TalkLayer.Visibility = Visibility.Collapsed;
+    }
+
     /// <summary>The account's voice, read with the chat; a read that doesn't come draws no Talk.</summary>
     async Task LoadVoiceAsync()
     {
-        if (opening is not { Talk: { } talk } mine) return;
+        if (voiceAsked || opening is not { Talk: { } talk } mine) return;
+        voiceAsked = true;
         var read = await talk.Read(VoiceAccount.MeVoice);
         if (opening != mine) return;
         voiceAccount = read.Answer is { } answer ? VoiceAccount.Read(answer) : null;
         ShowTalk();
         // A screenshot of consent A or the call: as a tap on Talk.
-        if (talk.Shows != TalkScreen.Chat && TalkButton.Visibility == Visibility.Visible) OnTalk(TalkButton, new RoutedEventArgs());
+        if (talk.Shows != TalkScreen.Chat && TalkLayer.Visibility == Visibility.Visible) OnTalk(TalkButton, new RoutedEventArgs());
     }
 
     /// <summary>
@@ -65,16 +87,27 @@ public sealed partial class TafPage
     /// <summary>A tap on Talk, as the account says: consent A first where it isn't given for the version in force, else the call.</summary>
     async void OnTalk(object sender, RoutedEventArgs e)
     {
-        if (talking || call is not null || voiceAccount?.OnTap() is not { } tap || opening is not { Talk: { } talk, CloudId: { } id } mine) return;
+        if (talking || call is not null || voiceAccount?.OnTap() is not { } tap || tap is Tap.Nothing
+            || opening is not { Talk: { } talk, CloudId: { } id } mine)
+            return;
         talking = true;
         ShowTalk();
         try
         {
-            if (tap is Tap.Consent consent && !await AskConsentAsync(talk, consent.Words)) return;
-            // A start refused because consent A no longer holds asks it again, once, with the words the refusal carried.
-            if (opening == mine && !await StartCallAsync(talk, id) && opening == mine && voiceAccount?.OnTap() is Tap.Consent again
-                && await AskConsentAsync(talk, again.Words) && opening == mine)
-                await StartCallAsync(talk, id);
+            if (tap is Tap.Consent consent && !await AskConsentAsync(talk, consent.Words, mine)) return;
+            if (opening != mine || await StartCallAsync(talk, id, mine) || opening != mine) return;
+            // Refused because consent A no longer holds: asked again, once, with the words the refusal carried. Refused
+            // again, or with no words to ask, it says so, and the account's voice is read afresh.
+            if (voiceAccount?.OnTap() is Tap.Consent again)
+            {
+                if (!await AskConsentAsync(talk, again.Words, mine) || opening != mine || await StartCallAsync(talk, id, mine) || opening != mine)
+                    return;
+            }
+            chatError = App.Words.Get("voice.call.unavailable");
+            ShowChat();
+            voiceAccount = null;
+            voiceAsked = false;
+            _ = LoadVoiceAsync();
         }
         finally
         {
@@ -87,13 +120,14 @@ public sealed partial class TafPage
     /// Consent A as tafs cloud serves it, word for word: its title, its words, Allow and Not now. Allow posts the yes for its
     /// version and hash; words changed since (409 <c>consent_changed</c>) are shown again, as they now are.
     /// </summary>
-    async Task<bool> AskConsentAsync(TafTalk talk, VoiceConsentWords words)
+    async Task<bool> AskConsentAsync(TafTalk talk, VoiceConsentWords words, TafOpening mine)
     {
         var w = App.Words;
-        while (opening is not null)
+        while (opening == mine)
         {
-            if (!await ConsentAsync(words, asks: true)) return false;
+            if (!await ConsentAsync(words, asks: true) || opening != mine) return false;
             var (status, body) = await talk.Post(VoiceAccount.ConsentPath, words.Yes());
+            if (opening != mine) return false;
             if (status is >= 200 and <= 299)
             {
                 voiceAccount = voiceAccount is { } a ? a with { Consent = words.Version } : null;
@@ -121,10 +155,12 @@ public sealed partial class TafPage
     /// one; any refusal but consent A's in tafs cloud's words under the thread. False only when refused for consent A, which
     /// is then no longer held.
     /// </summary>
-    async Task<bool> StartCallAsync(TafTalk talk, string id)
+    async Task<bool> StartCallAsync(TafTalk talk, string id, TafOpening mine)
     {
         var w = App.Words;
         var (status, body) = await talk.Post(VoiceStart.SessionPath(id), VoiceStart.Body(CallLanguage(w.Language)));
+        // An answer for a page since opened on another taf is dropped.
+        if (opening != mine) return true;
         VoiceStart? start = null;
         if (status is >= 200 and <= 299)
             try { start = VoiceStart.Read(JsonDocument.Parse(body).RootElement.Clone()); }
@@ -135,7 +171,8 @@ public sealed partial class TafPage
         else if (refused is Refused.Consent asked)
         {
             // Consent A no longer holds: asked again, with the words the refusal carried where it carried them.
-            voiceAccount = voiceAccount is { } a ? a with { Consent = null, Words = asked.Words ?? a.Words } : null;
+            voiceAccount = voiceAccount is { } a
+                ? a with { Consent = null, Words = asked.Words ?? a.Words, VersionInForce = asked.Words?.Version ?? a.VersionInForce } : null;
             return false;
         }
         else chatError = ((Refused.Said)refused).Line;
@@ -201,7 +238,7 @@ public sealed partial class TafPage
     TaskCompletionSource<bool>? consentAnswer;
 
     /// <summary>
-    /// Consent A's sheet, word for word: its body by paragraph, Allow and Not now to answer (asks), else only Close to read
+    /// Consent A's sheet, word for word: its body as served, Allow and Not now to answer (asks), else only Close to read
     /// it again. Answered when the person chooses.
     /// </summary>
     Task<bool> ConsentAsync(VoiceConsentWords words, bool asks)
@@ -209,10 +246,10 @@ public sealed partial class TafPage
         consentAnswer?.TrySetResult(false);
         consentAnswer = new TaskCompletionSource<bool>();
         ConsentTitle.Text = words.Title;
+        // Its body exactly as served and hashed, its line breaks and blank lines kept.
         ConsentBody.Children.Clear();
-        foreach (var paragraph in words.Body.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            ConsentBody.Children.Add(new TextBlock { Text = paragraph, TextWrapping = TextWrapping.Wrap, FontSize = 14,
-                Foreground = ChatViews.ThemeBrush(ActualTheme, "TafsSoft") });
+        ConsentBody.Children.Add(new TextBlock { Text = words.Body, TextWrapping = TextWrapping.Wrap, FontSize = 14,
+            Foreground = ChatViews.ThemeBrush(ActualTheme, "TafsSoft") });
         ConsentAllow.Content = words.Allow;
         ConsentAllow.Visibility = asks ? Visibility.Visible : Visibility.Collapsed;
         ConsentNotNow.Content = asks ? words.NotNow : App.Words.Get("common.close");
