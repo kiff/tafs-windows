@@ -21,6 +21,22 @@ public static class VoiceSocket
     /// <summary>The hello goes first, within this, or the relay ends the call.</summary>
     public static readonly TimeSpan HelloWithin = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long the socket has to open, both dials together: a relay waking from zero takes about 24 s.</summary>
+    public static readonly TimeSpan OpenWithin = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long one dial's TLS and WebSocket handshake may take.</summary>
+    public static readonly TimeSpan HandshakeWithin = TimeSpan.FromSeconds(25);
+
+    /// <summary>A first socket that fails before it opens is dialled once more, this long after.</summary>
+    public static readonly TimeSpan RedialAfter = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The line a socket's failure leaves in the log, as the phones write it: numbers only, never the address, the ticket or
+    /// the session.
+    /// </summary>
+    public static string SocketFailedLine(int status, bool opened, long afterMs) =>
+        $"voice_socket_failed status={status} opened={(opened ? "true" : "false")} after_ms={Math.Max(afterMs, 0)}";
+
     /// <summary>The first message: the start's ticket and session, never printed.</summary>
     public static string Hello(VoiceStart start) => JsonSerializer.Serialize(new Dictionary<string, string>
     {

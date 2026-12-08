@@ -24,25 +24,72 @@ public static class VoiceLink
     /// <summary>The longest text message read: anything longer isn't one the contract names.</summary>
     public const int MaxText = 64 * 1024;
 
+    /// <summary>Where a socket's failure is written: the debugger's output, as the phones write theirs to their log.</summary>
+    public static Action<string> Log { get; set; } = line => System.Diagnostics.Trace.WriteLine(line, "tafs.voice");
+
     /// <summary>
-    /// Opens the socket to the start's <c>wss://</c> address (nothing else), within the hello's 5 s. Null where it doesn't
-    /// open.
+    /// Opens the socket to the start's <c>wss://</c> address (nothing else), within <see cref="VoiceSocket.OpenWithin"/>: a
+    /// relay waking from zero takes about 24 s. A first dial that fails before it opens is dialled once more,
+    /// <see cref="VoiceSocket.RedialAfter"/> later, and never a third time; the call stays on connecting meanwhile. Each
+    /// failure leaves its line. <paramref name="cancel"/> (End call, or the screen gone) stops it, and a socket that opens as
+    /// it comes is closed before the hello, so the ticket isn't used. Null where it doesn't open.
     /// </summary>
-    public static async Task<WebSocket?> ConnectAsync(VoiceStart start, CancellationToken cancel = default)
+    public static Task<WebSocket?> ConnectAsync(VoiceStart start, CancellationToken cancel = default)
     {
-        if (!Uri.TryCreate(start.Url, UriKind.Absolute, out var url) || url.Scheme != "wss") return null;
+        var dialled = System.Diagnostics.Stopwatch.StartNew();
+        return ConnectAsync(start, DialAsync, () => dialled.Elapsed, cancel);
+    }
+
+    /// <summary>One dial, within <paramref name="within"/>: the socket, or the relay's HTTP status (0 where none came).</summary>
+    static async Task<(WebSocket? Socket, int Status)> DialAsync(Uri url, CancellationToken within)
+    {
         var socket = new ClientWebSocket();
-        using var within = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        within.CancelAfter(VoiceSocket.HelloWithin);
+        socket.Options.CollectHttpResponseDetails = true;
         try
         {
-            await socket.ConnectAsync(url, within.Token);
-            return socket;
+            await socket.ConnectAsync(url, within);
+            return (socket, 0);
         }
         catch (Exception e) when (e is WebSocketException or OperationCanceledException or HttpRequestException)
         {
+            var status = (int)socket.HttpStatusCode;
             socket.Dispose();
-            return null;
+            return (null, status);
+        }
+    }
+
+    /// <summary>
+    /// The opening with its dial and clock given: <paramref name="dialled"/> is the time since the first dial. Each dial has at
+    /// most <see cref="VoiceSocket.HandshakeWithin"/>, and never more than the open has left.
+    /// </summary>
+    internal static async Task<WebSocket?> ConnectAsync(VoiceStart start,
+        Func<Uri, CancellationToken, Task<(WebSocket? Socket, int Status)>> dial, Func<TimeSpan> dialled,
+        CancellationToken cancel)
+    {
+        if (!Uri.TryCreate(start.Url, UriKind.Absolute, out var url) || url.Scheme != "wss") return null;
+        for (var redial = false; ; redial = true)
+        {
+            if (redial)
+            {
+                try { await Task.Delay(VoiceSocket.RedialAfter, cancel); }
+                catch (OperationCanceledException) { return null; }
+            }
+            if (cancel.IsCancellationRequested) return null;
+            var left = VoiceSocket.OpenWithin - dialled();
+            if (left <= TimeSpan.Zero) return null;
+            using var within = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            within.CancelAfter(left < VoiceSocket.HandshakeWithin ? left : VoiceSocket.HandshakeWithin);
+            var (socket, status) = await dial(url, within.Token);
+            if (socket is not null)
+            {
+                if (!cancel.IsCancellationRequested) return socket;
+                // Opened as End call came: closed before the hello.
+                socket.Dispose();
+                return null;
+            }
+            if (cancel.IsCancellationRequested) return null;
+            Log(VoiceSocket.SocketFailedLine(status, false, (long)dialled().TotalMilliseconds));
+            if (redial) return null;
         }
     }
 
