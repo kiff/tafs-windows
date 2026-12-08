@@ -51,9 +51,15 @@ public static class ApprovalWindow
     /// window left sends nothing: KIFF would refuse an <c>expires</c> already past, and a window that ends as the step starts
     /// is no window. The card stays, to approve again, with "That took too long. Try again." (<c>settings.devices.passkey_too_slow</c>).
     /// </summary>
-    public static bool TouchTooLate(DateTimeOffset made, DateTimeOffset touched) => touched >= made + Length - TimeSpan.FromMinutes(1);
+    public static bool TouchTooLate(DateTimeOffset made, DateTimeOffset touched) => TouchTooLate(touched - made);
 
-    /// <summary>The words when <see cref="TouchTooLate"/>, or when KIFF refuses to open a window and gives no words of its own.</summary>
+    /// <summary>
+    /// The same check on the time Windows Hello took, as a <see cref="System.Diagnostics.Stopwatch"/> started when the body
+    /// was made counts it: it holds even when the PC's clock is set back while Hello is up.
+    /// </summary>
+    public static bool TouchTooLate(TimeSpan waited) => waited >= Length - TimeSpan.FromMinutes(1);
+
+    /// <summary>The words when <see cref="TouchTooLate(DateTimeOffset, DateTimeOffset)"/>: the card stays, to approve again.</summary>
     public const string TooLateKey = "settings.devices.passkey_too_slow";
 
     /// <summary>KIFF's <c>{"window": {…}}</c>: the window, or none (<c>null</c>, ended, or one it can't read).</summary>
