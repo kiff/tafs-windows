@@ -1041,8 +1041,8 @@ public sealed partial class CoachPanel : UserControl
                 var said = Words(noAppWords.Text, 15, "TafsInkText");
                 AutomationProperties.SetAutomationId(said, "approval.no-app-text");
                 box.Children.Add(said);
-                if (approvable is null && c.Draft is { } id && !(thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref)))
-                    box.Children.Add(draft is null ? DraftNotRead(id) : Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
+                if (approvable is null && c.Draft is { } wantedDraft && !(thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref)))
+                    box.Children.Add(draft is null ? DraftNotRead(wantedDraft) : Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
             }
             // Read, and marked by tafs cloud as nothing Windows Hello can sign here: said at once, in its words when it sends some.
             else if (c.UnsignableNoApp)
