@@ -46,16 +46,18 @@ public class AccountSettingsTests
         try
         {
             var turn = cases.First(c => c.Status == 403);
+            // The version tafs cloud serves today, read from the contract rather than written here.
+            var version = turn.Body.GetProperty("consent").GetProperty("version").GetString();
             var refused = CloudRead.Refused(en, turn.Status, turn.Body.GetRawText());
             Assert.True(refused.AsksConsent);
-            Assert.Equal(("3", "Your data and the AI"), (refused.Consent!.Version, refused.Consent.Words.Title));
+            Assert.Equal((version, "Your data and the AI"), (refused.Consent!.Version, refused.Consent.Words.Title));
             Assert.Equal("Allow AI use first: Coach and your tafs need it to answer.", refused.Why);
             Assert.Equal(new Refusal(refused.Why!, null, Consent: true, Status: 403), Refusal.Of(refused, "x"));
-            Assert.Equal("3", Assert.Single(asked, c => c == refused.Consent).Version);
+            Assert.Equal(version, Assert.Single(asked, c => c == refused.Consent).Version);
 
             var older = cases.First(c => c.Status == 409);
             var newer = CloudRead.Refused(en, older.Status, older.Body.GetRawText());
-            Assert.Equal("3", newer.Consent?.Version);
+            Assert.Equal(version, newer.Consent?.Version);
             Assert.False(newer.AsksConsent);
             Assert.DoesNotContain(newer.Consent, asked);
 

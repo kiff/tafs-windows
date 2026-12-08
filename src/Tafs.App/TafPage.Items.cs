@@ -13,6 +13,10 @@ namespace Tafs.App;
 /// </summary>
 public sealed partial class TafPage
 {
+    /// <summary>A product's picture through tafs cloud as the session (<c>/v1/thumbs/</c>); null signed out or in a screenshot,
+    /// where nothing is read and the cards stand without pictures.</summary>
+    public static Func<string, Task<(byte[]? Raw, string? Why)>>? ThumbBytes { get; set; }
+
     readonly List<TafItem> items = [];
     string? itemsNext;
     bool itemsLoading;
@@ -210,9 +214,89 @@ public sealed partial class TafPage
                 picture.Children.Add(new FontIcon { Glyph = Glyph("image"), FontSize = 13, Foreground = (Brush)Application.Current.Resources["TafsDim"] });
                 picture.Children.Add(Served(p.Alt, 13, "TafsDimText"));
                 return picture;
+            case ItemPreview.Products p:
+                var list = new StackPanel { Spacing = 8 };
+                foreach (var product in p.Items) list.Children.Add(ProductView(product));
+                // How the picks were made: tafs cloud's one line, always there, under the cards.
+                list.Children.Add(Said(p.How, 12, "TafsDimText"));
+                return list;
             default:
                 return new StackPanel();
         }
+    }
+
+    /// <summary>
+    /// One product, as the product-cards mockup's frame 2 draws it: a light card of its own with its picture, its rank, the shop's
+    /// title, the price as served ("from" when a choice changes it), the shop's earlier price as the shop's words, and the shop.
+    /// No Buy button: buying is the taf's offer in the chat.
+    /// </summary>
+    static Border ProductView(ItemProduct product)
+    {
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (product.ThumbSrc is { } src && product.ThumbAlt is { } alt) row.Children.Add(Thumb(src, alt));
+        var words = new StackPanel { Spacing = 2 };
+        var head = new Grid { ColumnSpacing = 6 };
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (product.Rank is { } rank)
+        {
+            var r = Words($"#{rank}", 13, "TafsInkText");
+            r.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+            r.Foreground = (Brush)Application.Current.Resources["TafsBlue"];
+            head.Children.Add(r);
+        }
+        var title = Served(product.Title.Text, 13, "TafsInkText");
+        title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        Grid.SetColumn(title, 1);
+        head.Children.Add(title);
+        words.Children.Add(head);
+        var w = App.Words;
+        var (price, was) = product.PriceLines((key, value) => w.Has(key) ? w.Get(key, ("price", value)) : null);
+        var priceLine = Display(price, 14, bold: true);
+        priceLine.HorizontalAlignment = HorizontalAlignment.Left;
+        priceLine.TextAlignment = TextAlignment.Left;
+        words.Children.Add(priceLine);
+        if (was is not null) words.Children.Add(Served(was, 12, "TafsDimText"));
+        words.Children.Add(Served(product.Shop, 12, "TafsDimText"));
+        Grid.SetColumn(words, 1);
+        row.Children.Add(words);
+        return new Border
+        {
+            Background = (Brush)Application.Current.Resources["TafsPanel"], BorderBrush = (Brush)Application.Current.Resources["TafsLine"],
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10), Child = row,
+        };
+    }
+
+    /// <summary>A product's picture, read through tafs cloud as the session, never from a shop's address: nothing while it loads or
+    /// when it doesn't, so no grey square stands in for it. Its words name it to a screen reader.</summary>
+    static Image Thumb(string src, string alt)
+    {
+        var image = new Image
+        {
+            Width = 64, Height = 64, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, alt);
+        if (TafItems.ThumbPath(src) && ThumbBytes is { } read) _ = DrawThumbAsync(image, read, src);
+        return image;
+    }
+
+    static async Task DrawThumbAsync(Image image, Func<string, Task<(byte[]? Raw, string? Why)>> read, string src)
+    {
+        try
+        {
+            if ((await read(src)).Raw is not { Length: > 0 } bytes) return;
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
+            stream.Seek(0);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            await bitmap.SetSourceAsync(stream);
+            image.Source = bitmap;
+            image.Visibility = Visibility.Visible;
+        }
+        // Drawn unawaited, so nothing may escape it: a picture that doesn't draw leaves the card's words alone.
+        catch (Exception) { image.Visibility = Visibility.Collapsed; }
     }
 
     /// <summary>A link: https to the host the item names opens, with the host as its tooltip; anything else is text and never opens.</summary>

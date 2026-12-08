@@ -1296,6 +1296,7 @@ public sealed partial class MainWindow : Window
             Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true;
         // Export receipts: tafs cloud's answer as it came, so KIFF's receipts are exactly as issued.
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
+        TafPage.ThumbBytes = path => CloudBytesAsync(bearer, path);
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
         // The Record's taf chips: every taf of the account's, as the iPad's.
@@ -1405,6 +1406,7 @@ public sealed partial class MainWindow : Window
         ForgetFoot();
         CalendarPage.Read = null;
         RecordPage.ReadBytes = null;
+        TafPage.ThumbBytes = null;
         RecordPage.Held = null;
         RecordPage.AccountTafs = null;
         record = [];
@@ -2082,7 +2084,11 @@ public sealed partial class MainWindow : Window
         {
             var fixtures = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-items.json");
             if (!File.Exists(fixtures)) return new CloudRead(null, w.Get("error.offline"), Status: 404);
-            var scenarios = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(fixtures))?["scenarios"]?.AsArray() ?? [];
+            var read = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(fixtures));
+            // tafs cloud's products example (items-products.json, the taf-products screenshot): its one item.
+            var scenarios = read?["served"] is { } one
+                ? new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["served"] = one.DeepClone() })
+                : read?["scenarios"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray();
             var page = new System.Text.Json.Nodes.JsonArray(scenarios.Take(3).Select(x => x?["served"]?.DeepClone()).Where(x => x is not null).ToArray());
             return CloudRead.Of(System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { ["items"] = page }.ToJsonString()).RootElement);
         }
