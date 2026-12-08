@@ -26,7 +26,8 @@ public sealed record ItemLink(string Text, string Host, string Url);
 /// <summary>A producer's action (a case's, a purchase's), from tafs cloud's own list. A taf's item never has one.</summary>
 public sealed record ItemAction(string Id, string Label);
 
-/// <summary>What an item shows under its facts: plain text, a small table, a picture the taf made, or a type this app doesn't know.</summary>
+/// <summary>What an item shows under its facts: plain text, a small table, a picture the taf made, tafs cloud's products, or a type this
+/// app doesn't know.</summary>
 public abstract record ItemPreview
 {
     public sealed record Text(ItemSaid Line) : ItemPreview;
@@ -38,7 +39,30 @@ public abstract record ItemPreview
         public override int GetHashCode() => HashCode.Combine(Columns.Count, Rows.Count, By);
     }
     public sealed record Picture(string Src, string Alt) : ItemPreview;
+    /// <summary>tafs cloud's products (a search it ran for the taf): the picks in rank order, then the late finds, and its one line on
+    /// how they were picked. No Buy button: buying is the taf's offer in the chat.</summary>
+    public sealed record Products(ItemSaid How, IReadOnlyList<ItemProduct> Items) : ItemPreview
+    {
+        public bool Equals(Products? other) => other is not null && How == other.How && Items.SequenceEqual(other.Items);
+        public override int GetHashCode() => HashCode.Combine(How, Items.Count);
+    }
     public sealed record Unknown : ItemPreview;
+}
+
+/// <summary>
+/// One product of a <c>products</c> preview, as the shop gave it: its words quoted (<c>them</c>), its price's <c>display</c> as served,
+/// and its picture only through tafs cloud (<c>/v1/thumbs/</c>), never a shop's address. <see cref="Rank"/> is 1 to 8, fixed once
+/// shown, and null for a late find. <see cref="From"/>: the price depends on a choice. <see cref="Was"/>: the shop's own earlier price,
+/// in the price's currency, drawn as the shop's words and never as a saving.
+/// </summary>
+public sealed record ItemProduct(string Id, int? Rank, ItemSaid Title, string? ThumbSrc, string? ThumbAlt, string Price, bool From,
+    string? Was, string Shop)
+{
+    /// <summary>The words under its title, in the viewer's language: the price ("from" when a choice changes it), then the shop's
+    /// earlier price as its claim. <paramref name="words"/> answers a key with its <c>{price}</c> filled, or null when it can't.</summary>
+    public (string Price, string? Was) PriceLines(Func<string, string, string?> words) => (
+        From ? words("commerce.price_from", Price) ?? Price : Price,
+        Was is { } w ? words("commerce.price_was", w) : null);
 }
 
 /// <summary>
@@ -140,6 +164,60 @@ public static class TafItems
             ? new ItemValue(label, display, Lenient.Text(v, "by"))
             : null;
 
+    /// <summary>At most 8 picks and the late finds after them (<c>maxItems</c>).</summary>
+    public const int MostProducts = 12;
+
+    /// <summary>A thumbnail's path as the contract allows it: <c>/v1/thumbs/</c> and a reference of 1 to 128 letters, digits, <c>_</c> or
+    /// <c>-</c>. Anything else is never read.</summary>
+    public static bool ThumbPath(string src) =>
+        src.StartsWith("/v1/thumbs/", StringComparison.Ordinal) && src["/v1/thumbs/".Length..] is { Length: >= 1 and <= 128 } r
+        && r.All(c => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '-');
+
+    static string? Currency(JsonElement? v) =>
+        v is { ValueKind: JsonValueKind.Object } m && Lenient.Text(m, "type") == "money" && Lenient.Long(m, "amount_minor") is not null
+            ? Lenient.Text(m, "currency")
+            : null;
+
+    static ItemProduct? ProductOf(JsonElement o)
+    {
+        if (o.ValueKind != JsonValueKind.Object) return null;
+        var rankField = Lenient.Field(o, "rank");
+        var late = Lenient.Field(o, "late");
+        int? rank;
+        if (rankField is { } && late is null)
+        {
+            if (Lenient.Int(o, "rank") is not int r || r is < 1 or > 8) return null;
+            rank = r;
+        }
+        else if (rankField is null && late is { ValueKind: JsonValueKind.True }) rank = null;
+        else return null;
+        if (Said(o, "title") is not { } title) return null;
+        if (Lenient.Field(o, "price") is not { ValueKind: JsonValueKind.Object } price) return null;
+        if (Currency(Lenient.Field(price, "value")) is not { Length: > 0 } currency) return null;
+        if (Lenient.Text(price, "display") is not { Length: > 0 } display) return null;
+        if (Lenient.Text(o, "product") is not { Length: > 0 } id || Lenient.Text(o, "shop_domain") is not { Length: > 0 } shop) return null;
+        // The shop's earlier price is drawn only in the price's own currency, as tafs cloud serves it.
+        string? was = Lenient.Field(o, "was") is { ValueKind: JsonValueKind.Object } w && Currency(Lenient.Field(w, "value")) == currency
+            ? Lenient.Text(w, "display") is { Length: > 0 } d ? d : null
+            : null;
+        string? src = null, alt = null;
+        if (Lenient.Field(o, "thumb") is { ValueKind: JsonValueKind.Object } t
+            && Lenient.Text(t, "src") is { } s && ThumbPath(s) && Lenient.Text(t, "alt") is { Length: > 0 } a)
+            (src, alt) = (s, a);
+        return new ItemProduct(id, rank, title, src, alt, display, Lenient.Bool(price, "from"), was, shop);
+    }
+
+    /// <summary>The products in the order they're drawn: the picks by rank, then the late finds as served. One that doesn't read, or a
+    /// second with a rank already drawn, is left out, never the preview.</summary>
+    static List<ItemProduct> ProductsOf(JsonElement p)
+    {
+        var read = Lenient.Array(p, "items").Take(MostProducts).Select(ProductOf).OfType<ItemProduct>().ToList();
+        var picks = new List<ItemProduct>();
+        foreach (var r in read.Where(x => x.Rank is not null))
+            if (!picks.Any(d => d.Rank == r.Rank)) picks.Add(r);
+        return picks.OrderBy(x => x.Rank).Concat(read.Where(x => x.Rank is null)).ToList();
+    }
+
     static ItemPreview? PreviewOf(JsonElement o)
     {
         if (Lenient.Field(o, "preview") is not { ValueKind: JsonValueKind.Object } p) return null;
@@ -156,6 +234,7 @@ public static class TafItems
                 by),
             "image" or "chart" when Lenient.Text(p, "src") is { Length: > 0 } src && Lenient.Text(p, "alt") is { Length: > 0 } alt
                 => new ItemPreview.Picture(src, alt),
+            "products" when Said(p, "how") is { } how && ProductsOf(p) is { Count: > 0 } items => new ItemPreview.Products(how, items),
             _ => new ItemPreview.Unknown(),
         };
     }
