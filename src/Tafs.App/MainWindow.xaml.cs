@@ -476,7 +476,7 @@ public sealed partial class MainWindow : Window
             Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.Calendar);
         }
         else if (page is "usage" or "usage-admin") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.Usage);
-        else if (page is "coach" or "coach-chats" or "coach-wide" or "coach-start")
+        else if (page is "coach" or "coach-chats" or "coach-wide" or "coach-start" or "coach-talks-first")
         {
             // Over the Overview, which stays in view beside it; with coach-chats, on Previous conversations; with coach-wide,
             // full screen, so "Taking shape" shows beside the conversation.
@@ -516,6 +516,10 @@ public sealed partial class MainWindow : Window
                 ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(beside, "kiff-draft.json"))) : CloudRead.Unreached(w)));
             // The contracts' tafs cloud is tafs.test: its Coach server is the one their batch connects. Given before the read, which draws at once.
             CoachMode.Mcp = Tafs.Core.Coach.CoachStart.Mcp(new Uri("https://tafs.test/"));
+            // Coach talking first (coach-talks-first): the box before Coach is there, as for a session that approves. Its Send
+            // signs nothing here: the start reads as changed, and the panel reads the files again.
+            if (page == "coach-talks-first")
+                CoachMode.TalkFirst = () => Task.FromResult(new Tafs.Core.Coach.StartResult(Tafs.Core.Coach.StartOutcome.Changed));
             CoachMode.Read = path => Task.FromResult(ContractRead(w, homeFile, path));
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
             if (page is "taf" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call" && home?.Tafs.FirstOrDefault() is { } first)
