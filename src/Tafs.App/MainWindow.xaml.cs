@@ -518,8 +518,12 @@ public sealed partial class MainWindow : Window
             CoachMode.Mcp = Tafs.Core.Coach.CoachStart.Mcp(new Uri("https://tafs.test/"));
             // Coach talking first (coach-talks-first): the box before Coach is there, as for a session that approves. Its Send
             // signs nothing here: the start reads as changed, and the panel reads the files again.
+            // Its box shows only with a way to answer, as a session has: here a send reaches nothing.
             if (page == "coach-talks-first")
+            {
                 CoachMode.TalkFirst = () => Task.FromResult(new Tafs.Core.Coach.StartResult(Tafs.Core.Coach.StartOutcome.Changed));
+                CoachMode.Answer = (_, _) => Task.FromResult(CloudRead.Unreached(w));
+            }
             CoachMode.Read = path => Task.FromResult(ContractRead(w, homeFile, path));
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
             if (page is "taf" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call" && home?.Tafs.FirstOrDefault() is { } first)
