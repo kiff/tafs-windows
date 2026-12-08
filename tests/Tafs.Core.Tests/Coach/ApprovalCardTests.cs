@@ -176,25 +176,32 @@ public class ApprovalCardTests
     public void A_vendor_s_host_reads_as_its_name(string host, string words) => Assert.Equal(words, ApprovalCard.VendorWords(host));
 
     /// <summary>
-    /// A no-app taf's card names no grant (KIFF's Cards alone): this PC doesn't approve it yet, so it draws the gate line where
-    /// Approve would be, never "Reading the request…" for a grant that will never come. One with a grant is approved here.
+    /// A no-app taf's card names no grant (KIFF's Cards alone): without tafs cloud's words for it, this PC draws the gate line
+    /// where Approve would be, never "Reading the request…" for a grant that will never come. With them, Approve is offered and
+    /// on only as the phones' check says (NoAppApprovalTests). One with a grant is approved here as before.
     /// </summary>
     [Fact]
-    public void A_card_with_no_grant_is_approved_on_another_device()
+    public void A_card_with_no_grant_is_approved_only_under_its_words()
     {
         var noApp = Thread("""{"at": "2026-11-15T09:00:05Z", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "a1", "draft": "d_01"}}""").Shown[0].Card;
         var withApp = Thread(Approval()).Shown[0].Card;
         Assert.Null(noApp.Grant);
-        Assert.False(ApprovalCard.ApprovedHere(noApp));
-        Assert.True(ApprovalCard.ApprovedHere(withApp));
+        Assert.False(ApprovalCard.OffersApprove(noApp));
+        Assert.True(ApprovalCard.OffersApprove(withApp));
 
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         var card = panel[panel.IndexOf("UIElement Approval(CoachThread thread, CoachCard c)", StringComparison.Ordinal)..];
         card = card[..card.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // A card with no grant never reads one: the grant's lines are drawn only once there is one.
-        Assert.Contains("if (grant is null)\n        {\n            if (ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
+        Assert.Contains("if (grant is null)\n        {\n            if (c.Grant is not null) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
         Assert.Contains("        }\n        else if ((c.ConnectionDone ?? (grant.Connected", card);
-        Assert.Contains("if (Approves && ApprovalCard.ApprovedHere(c))", card);
+        // A no-app card draws tafs cloud's words and no Card, and its Approve is on only as NoAppApprovable says.
+        Assert.Contains("else if (c.NoAppWords is { } noAppWords)", card);
+        Assert.Contains("if (!noApp && draft?.Cards is not null", card);
+        Assert.Contains("var approvable = noApp ? c.NoAppApprovable(draft) : null;", card);
+        Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
+        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
+        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
         Assert.Contains("approval.device_can_not_approve_approve", card);
     }

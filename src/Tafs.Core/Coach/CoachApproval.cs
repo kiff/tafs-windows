@@ -50,7 +50,8 @@ public static class CoachApproval
     /// <param name="words">KIFF's words for the grant's profile as the card showed them: their two digests go as <c>words</c>, with
     /// their language as <c>words_lang</c> when KIFF's answer had one, so tafs cloud builds planque's approve body with them (and
     /// <see cref="ApproveBodyShown"/> expects that language back in <c>kiff_profile</c>).</param>
-    public static byte[] AskBody(string grant, string? shownDigest, string? draft, string? shownDraft, string? session, Tafs.Core.Kiff.ProfileWords? words = null)
+    /// <param name="grant">The grant the card named; none for a no-app taf's Cards alone, so no <c>grant</c> key goes.</param>
+    public static byte[] AskBody(string? grant, string? shownDigest, string? draft, string? shownDraft, string? session, Tafs.Core.Kiff.ProfileWords? words = null)
     {
         var o = JsonNode.Parse(Encode(("grant", grant), ("shown_digest", shownDigest), ("draft", draft), ("shown_draft", shownDraft)))!.AsObject();
         if (words is not null)
@@ -171,11 +172,24 @@ public static class CoachApproval
     /// shows tafs cloud's note. The steps this PC doesn't sign (a key or an app's tools with the Card) say to approve on
     /// another device signed in to the account.
     /// Windows Hello closed sends nothing and says nothing.
+    /// A no-app taf's card (Cards alone, no grant) is approved here only as the phones do (<see cref="CoachCard.NoAppApprovable"/>):
+    /// tafs cloud's words for it, KIFF's draft it names unsigned at the words' version, and the phones' item-Card check passed on
+    /// that draft. It sends no grant and the words' version as the one shown, and signs only the Card.
     /// </summary>
+    /// <param name="noAppDraft">KIFF's draft as this PC read it, for a no-app card; ignored for a card that names a grant.</param>
     public static async Task<ApproveResult> ApproveAsync(WordBook w, string coach, CoachCard card, string tenant, string? session,
-        string? shownDigest, string? shownDraft, ApproveCalls calls, Tafs.Core.Kiff.ProfileWords? shownWords = null)
+        string? shownDigest, string? shownDraft, ApproveCalls calls, Tafs.Core.Kiff.ProfileWords? shownWords = null,
+        Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
-        if (card.Grant is not { } grant) return new(null);
+        var grant = card.Grant;
+        if (grant is null)
+        {
+            if (card.NoAppApprovable(noAppDraft) is not { } words) return new(null);
+            // What the card showed is the words' version, and nothing about an app: no digest, no profile words.
+            shownDraft = words.DraftVersion;
+            shownDigest = null;
+            shownWords = null;
+        }
         var proof = await calls.Proof();
         if (!calls.Current()) return ApproveResult.Stopped;
         var asked = await calls.Ask(Path(coach, card.Id), AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords), proof);
@@ -195,6 +209,8 @@ public static class CoachApproval
         if (decision.Ask is not { } ask) return new(null);
         // What the card said this signs must be what it signs now: else it's out of date, and read again.
         if (!StepMatchesMark(card.Signs, ask.Step)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
+        // A no-app card signs the Card and nothing else.
+        if (grant is null && ask.Step != "cards") return new(w.Get("coach.ask_not_this_cards"));
         // The last check, not a signing service: only the message this card implies, rebuilt from what this PC holds.
         if (ask.Step is "cards" or "connect" && ask.Message != ExpectedMessage(ask, grant, card.Draft, tenant, shownDigest, shownDraft))
             return new(w.Get("coach.ask_not_this_cards"));
