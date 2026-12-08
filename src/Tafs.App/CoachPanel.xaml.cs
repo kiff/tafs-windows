@@ -451,14 +451,14 @@ public sealed partial class CoachPanel : UserControl
             return r;
         }, conversation);
         if (gen != generation || mine != conversationGen) return;
-        var first = setup?.Answer is { } answer ? FirstStart.Read(answer) : null;
-        ShowFirstStart(first);
+        var served = setup?.Answer is { } answer ? FirstStart.Read(answer) : null;
+        ShowFirstStart(served);
         // Coach's tools still to give: its row over the box (P8).
         ShowTools(setup?.Answer);
         coach = loaded.Coach;
         // Coach talks first (design/coach-talks-first-mockup, frame 2): no Coach yet, and tafs cloud's start is its agent
         // alone, which this PC sends with no Windows Hello: the box is there from the start, and Send starts Coach.
-        talksFirst = coach is null && startCoach is not null && first is { TalksFirstStartable: true };
+        talksFirst = coach is null && startCoach is not null && served is { TalksFirstStartable: true };
         session = loaded.Session ?? session;
         if (previousAsked && coach is not null)
         {
