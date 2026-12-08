@@ -38,9 +38,23 @@ public static class ApprovalWindow
         Encoding.UTF8.GetBytes(new JsonObject
         {
             ["message"] = "kiff.window.v1",
-            ["expires"] = KiffSigning.Time(now.AddMinutes(5)),
+            ["expires"] = KiffSigning.Time(now + Length),
             ["nonce"] = nonce ?? KiffSigning.Base64Url(RandomNumberGenerator.GetBytes(24)),
         }.ToJsonString());
+
+    /// <summary>How long a window this PC opens lasts: KIFF's cap, counted from when its body is made.</summary>
+    public static readonly TimeSpan Length = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Whether a Windows Hello touch came too late for the body it signed. A passkey signs the exact body, so <c>expires</c> is
+    /// set before Hello opens (the phones set it after the touch, which a passkey can't). A touch with less than a minute of that
+    /// window left sends nothing: KIFF would refuse an <c>expires</c> already past, and a window that ends as the step starts
+    /// is no window. The card stays, to approve again, with "That took too long. Try again." (<c>settings.devices.passkey_too_slow</c>).
+    /// </summary>
+    public static bool TouchTooLate(DateTimeOffset made, DateTimeOffset touched) => touched >= made + Length - TimeSpan.FromMinutes(1);
+
+    /// <summary>The words when <see cref="TouchTooLate"/>, or when KIFF refuses to open a window and gives no words of its own.</summary>
+    public const string TooLateKey = "settings.devices.passkey_too_slow";
 
     /// <summary>KIFF's <c>{"window": {…}}</c>: the window, or none (<c>null</c>, ended, or one it can't read).</summary>
     public static OpenWindow? Read(JsonElement a)

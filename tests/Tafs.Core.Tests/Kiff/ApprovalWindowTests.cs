@@ -82,4 +82,35 @@ public class ApprovalWindowTests
         Assert.Null(ApprovalWindow.Approved(JsonDocument.Parse("""{"status": "approved", "sign_in_url": "http://evil.example"}""").RootElement)!.SignIn);
         Assert.Null(ApprovalWindow.Approved(JsonDocument.Parse("""{"sign_in_url": "https://x"}""").RootElement));
     }
+
+    [Fact]
+    public void A_touch_too_late_for_the_body_it_signed_sends_nothing_and_says_so()
+    {
+        var made = new DateTimeOffset(2026, 12, 8, 17, 0, 0, TimeSpan.Zero);
+        // A touch at once, or within four minutes: the window it opens still has a minute or more.
+        Assert.False(ApprovalWindow.TouchTooLate(made, made));
+        Assert.False(ApprovalWindow.TouchTooLate(made, made.AddMinutes(3).AddSeconds(59)));
+        // Hello left up four minutes or more: less than a minute would be left, or the expires already past.
+        Assert.True(ApprovalWindow.TouchTooLate(made, made.AddMinutes(4)));
+        Assert.True(ApprovalWindow.TouchTooLate(made, made.AddMinutes(5)));
+        Assert.True(ApprovalWindow.TouchTooLate(made, made.AddMinutes(30)));
+        // The body's expires is the window's length from when it was made, the same length the check counts.
+        var body = JsonDocument.Parse(ApprovalWindow.OpenBody(made, "n_0123456789abcdef")).RootElement;
+        Assert.Equal(made + ApprovalWindow.Length, DateTimeOffset.Parse(body.GetProperty("expires").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
+        // The words it says are read in every language.
+        foreach (var language in Directory.EnumerateDirectories(Strings.SharedFiles.Strings).Select(Path.GetFileName))
+            Assert.True(Words.WordBook.Load(Strings.SharedFiles.Strings, language!).Has(ApprovalWindow.TooLateKey), language);
+    }
+
+    [Fact]
+    public void The_window_opening_checks_the_touch_before_it_sends()
+    {
+        // The call in the app: the body is made once, Hello signs it, and the late touch is checked before KIFF is asked.
+        var source = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.Connect.cs"));
+        var made = source.IndexOf("var body = ApprovalWindow.OpenBody(made);", StringComparison.Ordinal);
+        var signed = source.IndexOf("passkey.ApproveAsync(session.Tenant, \"POST\", ApprovalWindow.Path, body", StringComparison.Ordinal);
+        var late = source.IndexOf("if (ApprovalWindow.TouchTooLate(made, DateTimeOffset.UtcNow)) return (null, w.Get(ApprovalWindow.TooLateKey));", StringComparison.Ordinal);
+        var sent = source.IndexOf("KiffHttp.PostAsync(new Uri(kiff, ApprovalWindow.Path), body", StringComparison.Ordinal);
+        Assert.True(made > 0 && signed > made && late > signed && sent > late, $"{made} {signed} {late} {sent}");
+    }
 }
