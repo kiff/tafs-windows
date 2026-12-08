@@ -64,6 +64,8 @@ public class VoiceLinkTests
         public int Levels;
         public readonly List<byte[]> Played = [];
         public int Flushes;
+        /// <summary>What the speaker was given, in order: <c>play N</c> (a frame of byte N) or <c>flush</c>.</summary>
+        public readonly List<string> Speaker = [];
         public void Take(Tafs.Core.Voice.Heard h)
         {
             lock (this)
@@ -75,7 +77,9 @@ public class VoiceLinkTests
     }
 
     static Task<string?> Run(WebSocket app, ChannelReader<byte[]> mic, Heard heard, CancellationToken hangup = default) =>
-        VoiceLink.RunAsync(app, ContractStart(), mic, f => { lock (heard) heard.Played.Add(f); }, () => { lock (heard) heard.Flushes++; },
+        VoiceLink.RunAsync(app, ContractStart(), mic,
+            f => { lock (heard) { heard.Played.Add(f); heard.Speaker.Add($"play {f[0]}"); } },
+            () => { lock (heard) { heard.Flushes++; heard.Speaker.Add("flush"); } },
             heard.Take, hangup);
 
     [Fact]
@@ -289,6 +293,40 @@ public class VoiceLinkTests
         var (closing, _) = await ReceiveAsync(relay);
         Assert.Equal(WebSocketMessageType.Close, closing);
         Assert.Equal("hangup", await call.WaitAsync(Within));
+    }
+
+    /// <summary>
+    /// End call while the voice plays: the speaker is flushed at the tap, and the voice the relay still sends until its
+    /// close never reaches it.
+    /// </summary>
+    [Fact]
+    public async Task TheVoiceStopsAtEndCallNotAtTheRelaysClose()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        using var hangup = new CancellationTokenSource();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, heard, hangup.Token);
+        await ReceiveAsync(relay);
+        await relay.SendAsync(Frame(5), WebSocketMessageType.Binary, true, CancellationToken.None);
+        var until = DateTime.UtcNow + Within;
+        while (true)
+        {
+            lock (heard) if (heard.Speaker.Count > 0) break;
+            Assert.True(DateTime.UtcNow < until, "the voice before End call never played");
+            await Task.Delay(5);
+        }
+        await hangup.CancelAsync();
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(said)));
+        // The relay hasn't read the hangup yet: its voice keeps coming until its close.
+        for (var i = 0; i < 3; i++) await relay.SendAsync(Frame(6), WebSocketMessageType.Binary, true, CancellationToken.None);
+        var (closing, _) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Close, closing);
+        await relay.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+        lock (heard) Assert.Equal(["play 5", "flush"], heard.Speaker);
     }
 
     [Theory]

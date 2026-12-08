@@ -50,15 +50,26 @@ public static class VoiceLink
     /// The call on an open socket until it closes: the hello, then <paramref name="mic"/>'s frames out (whole 16-bit PCM of
     /// at most 16 KB; anything else is dropped), the voice's frames to <paramref name="play"/>, a flush to
     /// <paramref name="flush"/>, and every message and level to <paramref name="heard"/>. <paramref name="hangup"/> (End
-    /// call, or the screen gone) sends <c>hangup</c> and closes. Returns why it closed where the relay didn't say:
+    /// call, or the screen gone) flushes the speaker, plays nothing more, sends <c>hangup</c> and closes. Returns why it closed where the relay didn't say:
     /// <c>hangup</c> or <c>error</c>; null after the relay's <c>ended</c>.
     /// </summary>
     public static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
         Action flush, Action<Heard> heard, CancellationToken hangup)
     {
         // Set the moment End call asks (or the screen goes): from then on, nothing from the microphone goes out, not
-        // even a frame already queued.
+        // even a frame already queued, and none of the voice plays.
         var hungUp = 0;
+        // The voice's frames reach the speaker under this lock, and End call takes it to flush: no frame checked before
+        // the tap is queued after its flush.
+        var speaking = new object();
+        void Play(byte[] frame)
+        {
+            lock (speaking)
+            {
+                if (Volatile.Read(ref hungUp) == 1) return;
+                play(frame);
+            }
+        }
         using var sending = new SemaphoreSlim(1, 1);
         async Task<bool> Send(ReadOnlyMemory<byte> bytes, WebSocketMessageType type)
         {
@@ -82,7 +93,12 @@ public static class VoiceLink
         // cancelled read would abort the socket before the hangup went, so the read is only stopped if no close comes.
         using var asked = hangup.Register(() =>
         {
-            if (Interlocked.Exchange(ref hungUp, 1) == 1) return;
+            lock (speaking)
+            {
+                if (Interlocked.Exchange(ref hungUp, 1) == 1) return;
+                // The voice stops at the tap, not at the relay's close: what the speaker holds goes now.
+                flush();
+            }
             _ = Task.Run(async () =>
             {
                 await Send(Encoding.UTF8.GetBytes(VoiceSocket.Hangup), WebSocketMessageType.Text);
@@ -93,7 +109,7 @@ public static class VoiceLink
         });
         var outward = SendMicAsync(mic, Send, heard, done.Token);
         string? why;
-        try { why = await ReadAsync(socket, play, flush, heard, done.Token); }
+        try { why = await ReadAsync(socket, Play, flush, heard, done.Token); }
         catch (OperationCanceledException) { why = "error"; }
         if (Volatile.Read(ref hungUp) == 1 && why is not null) why = "hangup";
         await done.CancelAsync();
