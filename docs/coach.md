@@ -7,7 +7,7 @@ changed, over whatever is open. The core is `Tafs.Core.Coach.CoachScreen`; the w
   - It slides in from the right, a third of the window wide, over what's open (which stays in view), the sidebar too.
     It eases out over 0.22 s, as the iPad's, and slides back out when it closes, while the backdrop fades.
     With Windows' animations off (Settings › Accessibility › Visual effects), it fades instead, as the iPad's does with Reduce Motion.
-  - It's on the background, with a soft shadow at its left edge (the iPad's: black at 18%, 24 out).
+  - It's on the background, with a soft shadow at its left edge (the iPad's: black at 18%, 24 out). Resting full screen it has none: nothing is beside it, and the shadow would only reach past the window's edge (`CoachScreen.ShadowShown`).
     A 16-wide strip down its left holds the handle. Coach's own wash is only under the intro, padded 20.
   - Behind it, a backdrop of black at 12% closes it on a tap, as Back and Escape do.
   - ⤢ makes it full screen and brings it back to the width it had, its edge moving over the same 0.22 s.

@@ -42,4 +42,20 @@ public class CoachScreenTests
         Assert.Contains(CoachScreen.Biometry, intro.Line);
         Assert.Contains(CoachScreen.Biometry, intro.Footnote);
     }
+
+    /// <summary>
+    /// Its shadow shows while anything is beside it: at a share of the window, or full screen while it moves. Resting full
+    /// screen it's off, since it would only reach past the window's edge (and widen a picture of the window).
+    /// </summary>
+    [Theory]
+    [InlineData(false, 0, true)]
+    [InlineData(false, 300, true)]
+    [InlineData(true, 0, false)]
+    [InlineData(true, 0.4, false)]
+    [InlineData(true, -0.4, false)]
+    [InlineData(true, 1, true)]
+    [InlineData(true, -240, true)]
+    [InlineData(true, 1052, true)]
+    public void The_shadow_shows_only_while_something_is_beside_it(bool full, double slide, bool shown) =>
+        Assert.Equal(shown, CoachScreen.ShadowShown(full, slide));
 }
