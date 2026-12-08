@@ -1,0 +1,194 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading.Channels;
+using Tafs.Core.Contracts;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Voice;
+
+namespace Tafs.Core.Tests.Voice;
+
+[Part("record")]
+public class VoiceLinkTests
+{
+    /// <summary>Long enough for any call here to end; a link that never ends fails, not hangs.</summary>
+    static readonly TimeSpan Within = TimeSpan.FromSeconds(10);
+
+    static VoiceStart ContractStart() =>
+        VoiceStart.Read(ContractFile.Answer(SharedFiles.Contract("voice-call.json")).GetProperty("start").GetProperty("answer"))!;
+
+    static List<string> RelayMessages() =>
+        JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("voice-call-socket.json")).GetRawText())!["from_relay"]!.AsArray()
+            .Select(m => m!.ToJsonString()).ToList();
+
+    /// <summary>The app's socket and the relay's, joined over loopback, with no handshake: the frames are the test.</summary>
+    static async Task<(WebSocket App, WebSocket Relay, IDisposable Sockets)> PairAsync()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var client = new TcpClient();
+        var accepting = listener.AcceptTcpClientAsync();
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+        var server = await accepting;
+        var app = WebSocket.CreateFromStream(client.GetStream(), new WebSocketCreationOptions { IsServer = false });
+        var relay = WebSocket.CreateFromStream(server.GetStream(), new WebSocketCreationOptions { IsServer = true });
+        return (app, relay, new Both(client, server));
+    }
+
+    sealed class Both(TcpClient a, TcpClient b) : IDisposable
+    {
+        public void Dispose() { a.Dispose(); b.Dispose(); }
+    }
+
+    static async Task<(WebSocketMessageType Type, byte[] Bytes)> ReceiveAsync(WebSocket ws)
+    {
+        var buffer = new byte[64 * 1024];
+        var all = new MemoryStream();
+        WebSocketReceiveResult got;
+        do
+        {
+            got = await ws.ReceiveAsync(buffer, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token);
+            all.Write(buffer, 0, got.Count);
+        }
+        while (!got.EndOfMessage);
+        return (got.MessageType, all.ToArray());
+    }
+
+    static Task SendText(WebSocket ws, string text) => ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, CancellationToken.None);
+
+    sealed class Heard
+    {
+        public readonly List<string> Texts = [];
+        public int Levels;
+        public readonly List<byte[]> Played = [];
+        public int Flushes;
+        public void Take(Tafs.Core.Voice.Heard h)
+        {
+            lock (this)
+            {
+                if (h is Tafs.Core.Voice.Heard.Text t) Texts.Add(t.Message);
+                else Levels++;
+            }
+        }
+    }
+
+    static Task<string?> Run(WebSocket app, ChannelReader<byte[]> mic, Heard heard, CancellationToken hangup = default) =>
+        VoiceLink.RunAsync(app, ContractStart(), mic, f => { lock (heard) heard.Played.Add(f); }, () => { lock (heard) heard.Flushes++; },
+            heard.Take, hangup);
+
+    [Fact]
+    public async Task TheHelloGoesFirstThenTheContractsCallPlaysThroughToItsEnd()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var mic = Channel.CreateUnbounded<byte[]>();
+        var call = Run(app, mic.Reader, heard);
+        var (type, hello) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        var said = JsonNode.Parse(hello)!;
+        Assert.Equal("hello", (string?)said["type"]);
+        Assert.Equal(ContractStart().Ticket, (string?)said["ticket"]);
+        Assert.Equal(ContractStart().VoiceSession, (string?)said["voice_session"]);
+        foreach (var m in RelayMessages()) await SendText(relay, m);
+        // The relay's ended: closed with no why of the app's; every message handed on, in order.
+        Assert.Null(await call.WaitAsync(Within));
+        Assert.Equal(RelayMessages(), heard.Texts);
+    }
+
+    [Fact]
+    public async Task OnlyWholeFramesOfAtMost16KbGoOutAndArePlayed()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var mic = Channel.CreateUnbounded<byte[]>();
+        var call = Run(app, mic.Reader, heard);
+        await ReceiveAsync(relay);
+        // Out: an odd frame, an empty one and one too long are dropped; a whole one goes, with its level.
+        await mic.Writer.WriteAsync(new byte[3]);
+        await mic.Writer.WriteAsync([]);
+        await mic.Writer.WriteAsync(new byte[VoiceSocket.MaxFrame + 2]);
+        await mic.Writer.WriteAsync([0x00, 0x40, 0x00, 0xC0]);
+        var (type, frame) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Binary, type);
+        Assert.Equal(new byte[] { 0x00, 0x40, 0x00, 0xC0 }, frame);
+        // In: an odd frame is dropped; a whole one is played.
+        await relay.SendAsync(new byte[] { 1, 2, 3 }, WebSocketMessageType.Binary, true, CancellationToken.None);
+        await relay.SendAsync(new byte[] { 0, 0x20 }, WebSocketMessageType.Binary, true, CancellationToken.None);
+        await SendText(relay, """{"type":"flush"}""");
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+        Assert.Equal([new byte[] { 0, 0x20 }], heard.Played);
+        Assert.Equal(1, heard.Flushes);
+        Assert.Equal(2, heard.Levels);
+    }
+
+    [Fact]
+    public async Task AMessageTheContractDoesntNameEndsTheCall()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, heard);
+        await ReceiveAsync(relay);
+        await SendText(relay, """{"type":"state","state":"listening"}""");
+        await SendText(relay, """{"type":"surprise"}""");
+        Assert.Equal("error", await call.WaitAsync(Within));
+        Assert.Equal(2, heard.Texts.Count);
+    }
+
+    [Fact]
+    public async Task TheRelayClosingIsAnError()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, new Heard());
+        await ReceiveAsync(relay);
+        await relay.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        Assert.Equal("error", await call.WaitAsync(Within));
+    }
+
+    [Fact]
+    public async Task EndCallSendsHangupThenCloses()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        using var hangup = new CancellationTokenSource();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, new Heard(), hangup.Token);
+        await ReceiveAsync(relay);
+        await hangup.CancelAsync();
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(said)));
+        var (closing, _) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Close, closing);
+        await relay.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+    }
+
+    [Fact]
+    public async Task EndCallEndsItEvenWhenTheRelayNeverCloses()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        using var hangup = new CancellationTokenSource();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, new Heard(), hangup.Token);
+        await ReceiveAsync(relay);
+        await hangup.CancelAsync();
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+    }
+
+    [Theory]
+    [InlineData("https://voice.example.test")]
+    [InlineData("ws://voice.example.test")]
+    [InlineData("not a url")]
+    public async Task OnlyAWssAddressIsOpened(string url)
+    {
+        var s = ContractStart();
+        var start = new VoiceStart { Call = s.Call, Url = url, Ticket = s.Ticket, VoiceSession = s.VoiceSession, MaxSeconds = s.MaxSeconds };
+        Assert.Null(await VoiceLink.ConnectAsync(start));
+    }
+}
