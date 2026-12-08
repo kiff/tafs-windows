@@ -1295,6 +1295,7 @@ public sealed partial class CoachPanel : UserControl
         if (Motion == CoachMotion.Fade)
         {
             Fit(Over.ActualWidth);
+            ShowShadow();
             return;
         }
         if (full)
@@ -1339,7 +1340,15 @@ public sealed partial class CoachPanel : UserControl
         Slide.X = slide;
         Panel.Opacity = panel;
         Backdrop.Opacity = backdrop;
+        ShowShadow();
     }
+
+    /// <summary>
+    /// Its shadow, while anything is beside it: off once it rests full screen, where it would only reach past the window's
+    /// edge (and a right-to-left window's picture of it would come out wider and shifted by twice its reach).
+    /// </summary>
+    void ShowShadow() =>
+        EdgeShadow.Visibility = CoachScreen.ShadowShown(full, Slide.X) ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// Moves to where it rests next, easing out over 0.22 s. A newer move takes over: the one before stops where it
@@ -1348,6 +1357,10 @@ public sealed partial class CoachPanel : UserControl
     void Animate(double slide, double panel, double backdrop, Action? then = null)
     {
         running?.Stop();
+        // Moving, its edge shows the shadow; where it comes to rest decides after. A full-screen panel that only fades
+        // (Windows' animations off) never moves, so it shows none.
+        EdgeShadow.Visibility = CoachScreen.ShadowShown(full, Slide.X) || CoachScreen.ShadowShown(full, slide)
+            ? Visibility.Visible : Visibility.Collapsed;
         var sb = new Storyboard();
         To(sb, Slide, "X", slide);
         To(sb, Panel, "Opacity", panel);

@@ -33,6 +33,7 @@ public sealed partial class CoachPanel
         chosen = chosen with { Full = true };
         ShowFull();
         Fit(WindowWidth);
+        ShowShadow();
     }
 
     void ShapeAgain()

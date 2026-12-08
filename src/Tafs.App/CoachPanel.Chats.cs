@@ -915,6 +915,8 @@ public sealed partial class CoachPanel
         if (running is not null) return;
         dragFrom = e.GetCurrentPoint(Over).Position.X;
         Handle.CapturePointer(e.Pointer);
+        // Moving, its edge shows the shadow; where it comes to rest decides after.
+        EdgeShadow.Visibility = Visibility.Visible;
         e.Handled = true;
     }
 
@@ -939,6 +941,7 @@ public sealed partial class CoachPanel
         if (dragFrom is null) return;
         dragFrom = null;
         Fit(Over.ActualWidth);
+        ShowShadow();
     }
 
     void EndDrag(double dragged)
@@ -953,6 +956,7 @@ public sealed partial class CoachPanel
         KeepWidth();
         Fit(Over.ActualWidth);
         ShowFull();
+        ShowShadow();
     }
 
     /// <summary>From the keyboard: Left widens it and Right narrows it, a tenth of the window at a time, never closing it.</summary>
@@ -967,6 +971,7 @@ public sealed partial class CoachPanel
         KeepWidth();
         Fit(Over.ActualWidth);
         ShowFull();
+        ShowShadow();
     }
 
     void OnHandleEntered(object sender, PointerRoutedEventArgs e) =>

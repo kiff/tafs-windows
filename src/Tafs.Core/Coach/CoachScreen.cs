@@ -60,6 +60,12 @@ public static class CoachScreen
     /// <summary>Never narrower than a third, the width it opens at, as the iPad's <c>narrowest</c>.</summary>
     public const double Narrowest = 1.0 / 3;
 
+    /// <summary>
+    /// Whether its shadow shows: while anything is beside it. Resting full screen (not moved off its place by more than half
+    /// a pixel), nothing is, and the shadow would only reach past the window's edge.
+    /// </summary>
+    public static bool ShadowShown(bool full, double slide) => !full || Math.Abs(slide) > 0.5;
+
     /// <summary>Its width as chosen: full screen, or a share of the window, from a third to all of it.</summary>
     public static double PanelWidth(double window, CoachWidth chosen)
     {
