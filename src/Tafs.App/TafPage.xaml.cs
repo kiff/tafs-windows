@@ -221,6 +221,7 @@ public sealed partial class TafPage : Page
         // Another taf: nothing of the last one's is pinned.
         Unpin();
         opening = e.Parameter as TafOpening;
+        ResetTalk();
         if (opening is null) return;
         var head = opening.Head;
         var colour = RecordLineView.Colour(head.Colour);
@@ -303,8 +304,9 @@ public sealed partial class TafPage : Page
             sent = TafChatSend.Merge(thread.Messages, sent, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
-        if (answered is { } conversation) voice = TafVoice.Read(conversation);
-        if (voiceAccount is null) _ = LoadVoiceAsync();
+        // Read afresh each time: no answer, no Talk.
+        voice = answered is { } conversation ? TafVoice.Read(conversation) : null;
+        _ = LoadVoiceAsync();
         // A run at work that nothing streams here: picked back up, as the iPad's resumeChat (once per run).
         if (thread?.WorkingRun is { } run && thread.Working is { } session) _ = ResumeAsync(run, session);
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
