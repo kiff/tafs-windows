@@ -1594,6 +1594,10 @@ public sealed partial class MainWindow : Window
                 async body =>
                 {
                     var path = PlanqueEnrolment.Path(session.Tenant);
+                    // A routine planque call, signed inside KIFF's approval window as a computer's must be (planque's
+                    // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it.
+                    if (session.PasskeyId is { } passkeyId)
+                        return await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, body);
                     var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDeviceAsync, key,
                         () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, body)
                         ?? throw new System.Net.Http.HttpRequestException("this device isn't listed in KIFF yet");

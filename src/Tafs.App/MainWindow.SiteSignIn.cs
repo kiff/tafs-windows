@@ -31,25 +31,37 @@ public sealed partial class MainWindow
         try
         {
             var path = SiteSignIn.Path(session.Tenant, grant);
-            using var device = TpmKey.Open(session.KeyName);
-            var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, async () =>
+            if (session.PasskeyId is { } passkeyId)
             {
-                var devices = await ReadAsync(new Uri(DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
-                var id = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
-                if (reading == sessions) deviceId = id;
-                return id;
-            }, device, () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, SiteSignIn.Body);
-            if (signature is null) why = w.Get("error.no_device_name");
+                // A routine planque call, signed inside KIFF's approval window as a computer's must be (planque's
+                // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it.
+                var (status, body) = await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, SiteSignIn.Body);
+                (view, why) = SiteSignIn.Read(w, status, body);
+            }
             else
             {
-                var (status, body) = await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), SiteSignIn.Body, signature, w.Language);
-                (view, why) = SiteSignIn.Read(w, status, body);
+                using var device = TpmKey.Open(session.KeyName);
+                var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, async () =>
+                {
+                    var devices = await ReadAsync(new Uri(DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
+                    var id = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
+                    if (reading == sessions) deviceId = id;
+                    return id;
+                }, device, () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, SiteSignIn.Body);
+                if (signature is null) why = w.Get("error.no_device_name");
+                else
+                {
+                    var (status, body) = await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), SiteSignIn.Body, signature, w.Language);
+                    (view, why) = SiteSignIn.Read(w, status, body);
+                }
             }
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException)
         {
             why = w.Get("error.offline");
         }
+        // Windows Hello closed: nothing was sent, and nothing is said.
+        catch (OperationCanceledException) { return null; }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
             or InvalidOperationException)
         {
