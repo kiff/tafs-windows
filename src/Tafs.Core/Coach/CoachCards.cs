@@ -91,12 +91,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
 
     /// <summary>
     /// Which check refuses a no-app draft's Cards, by name (<see cref="ItemCards.Refusal"/>), or none when it holds no Card or only
-    /// the item Cards; the raw and typed reads must hold as many. Never a word of the Cards. As the iPad's <c>cardsRefusal</c>.
+    /// the item Cards; the raw and typed reads must hold as many. Never a word of the Cards. As the iPad's <c>cardsRefusal</c> and
+    /// Android's: a draft whose Cards weren't read (no <c>cards</c> list) is refused, never taken as holding none; no Card is
+    /// accepted only when both reads are an empty list.
     /// </summary>
     public static string? CardsRefusal(Tafs.Core.Approvals.AgentDraft draft)
     {
-        var raw = draft.RawCards ?? [];
-        var typed = draft.Cards ?? [];
+        if (draft.Cards is not { } typed || draft.RawCards is not { } raw) return "cards_not_read";
         if (typed.Count == 0 && raw.Count == 0) return null;
         if (ItemCards.Refusal(raw, draft.AgentId) is { } why) return why;
         return typed.Count == raw.Count ? null : "cards_read_differently";

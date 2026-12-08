@@ -108,8 +108,14 @@ public class NoAppApprovalTests
         w["hold_expiry"] = "P1D";
         Assert.Equal("card_key", ItemCards.Refusal([JsonDocument.Parse(w.ToJsonString()).RootElement], "kettle-x1"));
         Assert.Equal("no_cards", ItemCards.Refusal([], "kettle-x1"));
-        // A draft with no Card at all carries nothing to refuse: the words alone say what's approved.
-        Assert.Null(CoachCard.CardsRefusal(Draft(o => o.Remove("cards"))));
+        // A draft with no Card at all (an empty list) carries nothing to refuse: the words alone say what's approved.
+        Assert.Null(CoachCard.CardsRefusal(Draft(o => o["cards"] = new JsonArray())));
+        // One whose Cards weren't read at all (no list) is refused, as both phones refuse it: never signed. A cards that isn't a
+        // list never makes a draft at all.
+        Assert.Equal("cards_not_read", CoachCard.CardsRefusal(Draft(o => o.Remove("cards"))));
+        var notList = JsonNode.Parse(FixtureText)!.AsObject();
+        notList["cards"] = "none";
+        Assert.Null(KiffDrafts.Read(JsonDocument.Parse(notList.ToJsonString()).RootElement));
     }
 
     /// <summary>
@@ -129,6 +135,8 @@ public class NoAppApprovalTests
         Assert.Null(card.NoAppApprovable(Draft(o => o["version"] = "v2")));
         Assert.Null(card.NoAppApprovable(Draft(o => o["id"] = "drf_other")));
         Assert.Null(card.NoAppApprovable(Draft(o => o["status"] = "confirmed")));
+        // KIFF's draft read with no Cards list: Approve stays off, so Windows Hello never signs tafs.cards.v1 for it.
+        Assert.Null(card.NoAppApprovable(Draft(o => o.Remove("cards"))));
         Assert.Null(card.NoAppApprovable(Draft(o => CardAt(o, 0)["on_exceed"] = "hold")));
 
         // No words, no Approve: the gate line, as before.
