@@ -52,6 +52,51 @@ public sealed partial class TafPage
         ConsentLayer.Visibility = Visibility.Collapsed;
         CallLayer.Visibility = Visibility.Collapsed;
         TalkLayer.Visibility = Visibility.Collapsed;
+        // Another taf's face starts at its own state, with no bounce carried over.
+        TalkFace.Child = talkFace = null;
+        CallFace.Child = callFace = null;
+        runsSeen = new Dictionary<string, Tafs.Core.Taf.ResultState>();
+    }
+
+    /// <summary>The call's mascot, calling.</summary>
+    MascotView? callFace;
+
+    /// <summary>Talk's face, the taf's state as the mascot shows it, made for each opening.</summary>
+    MascotView? talkFace;
+
+    /// <summary>The chat's results as last drawn, by id: a run seen working or waiting that comes back done is a Success.</summary>
+    IReadOnlyDictionary<string, Tafs.Core.Taf.ResultState> runsSeen = new Dictionary<string, Tafs.Core.Taf.ResultState>();
+
+    /// <summary>Talk's face for the taf as tafs cloud names it now (the head), or as its held calls say it waits.</summary>
+    MascotState TafFace() =>
+        MascotMotion.TalkFace(opening?.Head.State, opening?.Head.Waiting == true || (opening?.Held?.Invoke() ?? []).Count > 0);
+
+    /// <summary>
+    /// The face: the taf's state, and Success, one bounce, when a result arrives while the chat is on screen (the phones' rule).
+    /// One that came while it was unseen shows none.
+    /// </summary>
+    void ShowFace(bool drawn)
+    {
+        var results = chat?.Results ?? [];
+        var arrived = MascotMotion.ResultArrived(runsSeen, results);
+        runsSeen = results.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Last().State);
+        talkFace?.Hide(!drawn);
+        if (!drawn) return;
+        if (talkFace is null)
+        {
+            talkFace = new MascotView(MascotMotion.Timing.ButtonFacePt, MascotMotion.Timing.ButtonPt, TafFace())
+            {
+                InChat = true,
+                AfterSuccess = TafFace,
+                // Over the border's 1, so the 46 face sits in the middle of the whole 56.
+                Margin = new Thickness(-1),
+            };
+            TalkFace.Child = talkFace;
+            return;
+        }
+        if (arrived && talkFace.IsLoaded && IsLoaded) talkFace.Show(MascotState.Success);
+        // While it bounces it stays Success; it shows the taf's state again itself.
+        else if (talkFace.State != MascotState.Success) talkFace.Show(TafFace());
     }
 
     /// <summary>The account's voice, read with the chat; a read that doesn't come draws no Talk.</summary>
@@ -78,6 +123,7 @@ public sealed partial class TafPage
             && VoiceAccount.Talkable(TafVoice.TalkDrawn(voice), voiceAccount);
         TalkLayer.Visibility = drawn ? Visibility.Visible : Visibility.Collapsed;
         ChatPane.Margin = new Thickness(0, 0, 0, drawn ? 84 : 0);
+        ShowFace(drawn);
         if (!drawn) return;
         TalkLabel.Text = w.Get("voice.bubble.talk");
         AutomationProperties.SetName(TalkButton, w.Get("voice.bubble.label", ("taf", opening!.Head.Name)));
@@ -193,6 +239,8 @@ public sealed partial class TafPage
         var w = App.Words;
         call = new Call();
         CallName.Text = opening?.Head.Name ?? "";
+        // The mascot calling: the rings pulse while the call lasts.
+        CallFace.Child = callFace = new MascotView(MascotMotion.Timing.CallDrawnPt, MascotMotion.Timing.CallFramePt, MascotState.Calling);
         CallSoft.Children.Clear();
         foreach (var line in new[] { w.Get("voice.call.line"), start.MinutesLine(w), start.LanguageLine })
             if (!string.IsNullOrWhiteSpace(line))
