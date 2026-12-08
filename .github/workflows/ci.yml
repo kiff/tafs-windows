@@ -145,7 +145,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you record calendar calendar-week usage connect-apps account coach coach-wide taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you record calendar calendar-week usage connect-apps account coach coach-wide taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-talk taf-talk-consent taf-talk-call files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -176,6 +176,9 @@ jobs:
               coach-wide) python ci/coach-shape.py "$RUNNER_TEMP/coach-shape"; opts=(--home "$RUNNER_TEMP/coach-shape/home.json" --page coach-wide) ;;
               # Setup's Starts when and Results go to: the contracts, with a dial beside them.
               taf-starts|taf-results) mkdir -p "$RUNNER_TEMP/knob"; cp shared/contracts/*.json tests/fixtures/taf-knob/*.json "$RUNNER_TEMP/knob/"; opts=(--home "$RUNNER_TEMP/knob/home.json" --page "$screen") ;;
+              # Talk (voice F) on a taf's chat, consent A's first-use sheet, and the call: the contracts, with the taf's
+              # thread saying it can take a call (ci/taf-talk.py).
+              taf-talk|taf-talk-consent|taf-talk-call) python ci/taf-talk.py "$RUNNER_TEMP/talk"; opts=(--home "$RUNNER_TEMP/talk/home.json" --page "$screen") ;;
               # Files: the account's, from tafs cloud's pinned list, its first file open beside it.
               files) opts=(--home shared/contracts/home.json --page files) ;;
               # A door "From another application": its keys, today against its cap, from tafs cloud's pinned doors.

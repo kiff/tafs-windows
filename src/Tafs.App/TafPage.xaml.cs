@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -5,6 +6,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Tafs.Core.Home;
 using Tafs.Core.Record;
 using Tafs.Core.Taf;
+using Tafs.Core.Voice;
 
 namespace Tafs.App;
 
@@ -31,7 +33,7 @@ public sealed record TafOpening(TafHead Head, CardBarLine? Card, Func<string, Ac
     Func<IReadOnlyList<string>, string, Task<(int Left, string? Why, bool Stopped)>>? EndConnection = null,
     Func<IReadOnlyList<CardUnitException>>? CardUnitsListed = null,
     Func<string, Task<(Tafs.Core.Kiff.PlanqueGrant? Grant, string? LastFailed)>>? ConnectionOf = null,
-    Func<int, Task>? AnswerHeldInstall = null, string? CaseOn = null)
+    Func<int, Task>? AnswerHeldInstall = null, string? CaseOn = null, TafTalk? Talk = null)
 {
     /// <summary>
     /// Coach, improving this taf (the iPad's <c>improveTaf</c>), for someone who may use Coach as KIFF says when it's drawn:
@@ -285,7 +287,10 @@ public sealed partial class TafPage : Page
     async Task LoadChatAsync()
     {
         if (opening is not { CloudId: { } id, Read: { } read } mine) return;
-        var (thread, error) = await TafChat.LoadAsync(App.Words, id, read, mine.InTrial is null ? null : TafTrials.ConversationPath(id));
+        // Its answer kept as it came, for tafs cloud's per-taf voice flag beside the messages (Talk).
+        JsonElement? answered = null;
+        var (thread, error) = await TafChat.LoadAsync(App.Words, id, async path => { var r = await read(path); answered ??= r.Answer; return r; },
+            mine.InTrial is null ? null : TafTrials.ConversationPath(id));
         // An answer for a page since opened on another taf is dropped. A sign-out leaves for the sign-in page, and a taf's
         // page is never brought back from history, so an answer landing after it reaches a page nobody sees.
         if (opening != mine) return;
@@ -296,6 +301,8 @@ public sealed partial class TafPage : Page
             sent = TafChatSend.Merge(thread.Messages, sent, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
+        if (answered is { } conversation) voice = TafVoice.Read(conversation);
+        if (voiceAccount is null) _ = LoadVoiceAsync();
         // A run at work that nothing streams here: picked back up, as the iPad's resumeChat (once per run).
         if (thread?.WorkingRun is { } run && thread.Working is { } session) _ = ResumeAsync(run, session);
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
@@ -451,6 +458,7 @@ public sealed partial class TafPage : Page
         AttachButton.Visibility = opening.InTrial is null ? Visibility.Visible : Visibility.Collapsed;
         StopButton.Content = w.Get("chat.stop");
         StopButton.Visibility = working && opening.Manages ? Visibility.Visible : Visibility.Collapsed;
+        ShowTalk();
     }
 
     /// <summary>Enter sends; Shift+Enter is a new line.</summary>

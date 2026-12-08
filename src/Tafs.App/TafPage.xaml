@@ -220,6 +220,19 @@
       </StackPanel>
       </Grid>
     </ScrollViewer>
+    <!-- Talk, as voice F's chat: the taf's face, 56 across, just above the composer at its end side (the left in a
+         right-to-left language), with its label; the composer's mic stays dictation. Over the thread's foot, which keeps room for it. -->
+    <Grid x:Name="TalkLayer" MaxWidth="720" Visibility="Collapsed">
+      <Button x:Name="TalkButton" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,6" Padding="0" Background="Transparent"
+              BorderThickness="0" Click="OnTalk" AutomationProperties.AutomationId="chat.talk">
+        <StackPanel Spacing="4">
+          <Border Width="56" Height="56" CornerRadius="28" Background="{ThemeResource TafsPanel}" BorderBrush="{ThemeResource TafsLine}" BorderThickness="1">
+            <Image Source="ms-appx:///Assets/mascot.png" Width="42" Height="42" />
+          </Border>
+          <TextBlock x:Name="TalkLabel" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TafsInk}" />
+        </StackPanel>
+      </Button>
+    </Grid>
     <!-- Writing to the taf, under its thread, as the iPad's composer: Send, and Stop while a run of its works. -->
     <Grid x:Name="Composer" Grid.Row="1" MaxWidth="720" ColumnSpacing="8" RowSpacing="8" Margin="0,8,0,16" Visibility="Collapsed">
       <Grid.ColumnDefinitions>
@@ -246,6 +259,52 @@
       <Button x:Name="StopButton" Grid.Row="1" Grid.Column="3" Style="{StaticResource TafsOutlineNo}" VerticalAlignment="Bottom" Click="OnStop"
               Visibility="Collapsed" AutomationProperties.AutomationId="chat.stop" />
     </Grid>
+    </Grid>
+    <!-- The call, as voice F's: dark in both themes; the taf's name, its face, the status right under it and the latest words
+         under that; where the voice goes, the minutes and the language as soft lines; About voice; one End call. -->
+    <Grid x:Name="CallLayer" Grid.RowSpan="4" Background="#11131A" Visibility="Collapsed" Margin="-24,-16,-24,0" Padding="24"
+          AutomationProperties.AutomationId="voice.call">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <ScrollViewer>
+        <StackPanel MaxWidth="480" Spacing="14" Padding="0,24,0,16" HorizontalAlignment="Center">
+          <TextBlock x:Name="CallName" FontSize="22" FontWeight="SemiBold" Foreground="#E9ECF3" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+          <Image Source="ms-appx:///Assets/mascot.png" Width="200" Height="200" Margin="0,12,0,4" />
+          <TextBlock x:Name="CallStatus" FontSize="18" FontWeight="SemiBold" Foreground="#CFE9FF" HorizontalAlignment="Center" TextAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="CallWords" FontSize="15" Foreground="#C9CEDE" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed" />
+          <TextBlock x:Name="CallNote" FontSize="15" Foreground="#E9ECF3" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed" />
+          <StackPanel x:Name="CallSoft" Spacing="6" Margin="0,12,0,0" />
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="1" Spacing="10" MaxWidth="360" Padding="0,8,0,8">
+        <HyperlinkButton x:Name="CallAbout" HorizontalAlignment="Center" Foreground="#C9CEDE" MinHeight="44" Click="OnCallAbout"
+                         AutomationProperties.AutomationId="voice.call.about" />
+        <Button x:Name="CallEnd" HorizontalAlignment="Stretch" MinHeight="56" CornerRadius="28" Background="#D64545" Foreground="#FFFFFF"
+                FontSize="17" FontWeight="SemiBold" BorderThickness="0" Click="OnEndCall" AutomationProperties.AutomationId="voice.call.end" />
+      </StackPanel>
+    </Grid>
+    <!-- Consent A, voice F's first-use sheet, as tafs cloud serves it word for word: over a dimmed page, at its foot, its
+         title, its words, Allow as an ink pill and Not now as text. Read again from the call's About voice, with Close. -->
+    <Grid x:Name="ConsentLayer" Grid.RowSpan="4" Margin="-24,-16,-24,0" Visibility="Collapsed" KeyDown="OnConsentKey">
+      <Border Background="#80000000" Tapped="OnConsentScrim" />
+      <Border MaxWidth="560" VerticalAlignment="Bottom" CornerRadius="16,16,0,0" Background="{ThemeResource TafsPanel}" Padding="24,22,24,20"
+              AutomationProperties.AutomationId="voice.consent">
+        <StackPanel Spacing="14">
+          <TextBlock x:Name="ConsentTitle" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}"
+                     AutomationProperties.HeadingLevel="Level1" />
+          <ScrollViewer MaxHeight="360">
+            <StackPanel x:Name="ConsentBody" Spacing="10" />
+          </ScrollViewer>
+          <Button x:Name="ConsentAllow" HorizontalAlignment="Stretch" MinHeight="46" CornerRadius="23" Background="{ThemeResource TafsInk}"
+                  Foreground="{ThemeResource TafsOnFill}" FontSize="16" FontWeight="SemiBold" BorderThickness="0" Click="OnConsentAllow"
+                  AutomationProperties.AutomationId="voice.consent.allow" />
+          <Button x:Name="ConsentNotNow" HorizontalAlignment="Center" MinHeight="44" Background="Transparent" BorderThickness="0"
+                  Foreground="{ThemeResource TafsSoft}" FontSize="15" Click="OnConsentNotNow" AutomationProperties.AutomationId="voice.consent.not_now" />
+        </StackPanel>
+      </Border>
     </Grid>
     <!-- A taf that's gone (the iPad's LateNote): only its words, dim, in the middle, fading in after a moment. -->
     <TextBlock x:Name="GoneNote" Grid.RowSpan="4" Visibility="Collapsed" Opacity="0" FontSize="15" TextWrapping="Wrap"

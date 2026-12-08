@@ -518,11 +518,16 @@ public sealed partial class MainWindow : Window
             CoachMode.Mcp = Tafs.Core.Coach.CoachStart.Mcp(new Uri("https://tafs.test/"));
             CoachMode.Read = path => Task.FromResult(ContractRead(w, homeFile, path));
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
-            if (page is "taf" or "taf-setup" or "taf-chat" && home?.Tafs.FirstOrDefault() is { } first)
-                OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf-chat" => TafTab.Chat, _ => TafTab.Activity }) with
+            if (page is "taf" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call" && home?.Tafs.FirstOrDefault() is { } first)
+                OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf" => TafTab.Activity, _ => TafTab.Chat }) with
                 {
                     // Its composer as a session draws it; a send says it didn't reach, as offline.
                     Send = (_, _) => Task.FromResult(CloudRead.Unreached(w)),
+                    // Talk (voice F) from voice-call.json beside the Home file: on the chat, consent A asked, or the call.
+                    Talk = page.StartsWith("taf-talk", StringComparison.Ordinal) ? TalkFromFiles(homeFile, page switch
+                    {
+                        "taf-talk-consent" => TalkScreen.Consent, "taf-talk-call" => TalkScreen.Call, _ => TalkScreen.Chat,
+                    }) : null,
                 });
             // Files, the account's, from files-list.json and files-file.json beside the Home file: the list beside its first file.
             if (page == "files")
@@ -2033,6 +2038,24 @@ public sealed partial class MainWindow : Window
     /// </summary>
     /// <summary>A screenshot of Coach's first start (coach-start): <c>/v1/setup</c> reads setup-start.json.</summary>
     static bool coachStartShown;
+
+    /// <summary>
+    /// For screenshots, Talk from tafs cloud's voice-call.json beside <paramref name="homeFile"/>: the account's voice as its
+    /// <c>consent_read</c> (consent A not given yet) for the consent screen, else as <c>consent_given</c>; a yes as
+    /// <c>consent_given</c>; a call as its <c>start</c>. The call's screen opens as asked, before the relay answers.
+    /// </summary>
+    static TafTalk TalkFromFiles(string homeFile, TalkScreen shows)
+    {
+        var answers = Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "voice-call.json"));
+        System.Text.Json.JsonElement Of(string key) => answers.GetProperty(key);
+        var read = Of(shows == TalkScreen.Consent ? "consent_read" : "consent_given");
+        return new TafTalk(
+            path => Task.FromResult(path == Tafs.Core.Voice.VoiceAccount.MeVoice ? CloudRead.Of(read) : new CloudRead(null, Status: 404)),
+            (path, _) => Task.FromResult(path == Tafs.Core.Voice.VoiceAccount.ConsentPath
+                ? (200, Of("consent_given").GetRawText())
+                : (Of("start").GetProperty("status").GetInt32(), Of("start").GetProperty("answer").GetRawText())),
+            shows);
+    }
 
     static CloudRead ContractRead(Tafs.Core.Words.WordBook w, string homeFile, string path)
     {
