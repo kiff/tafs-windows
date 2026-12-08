@@ -15,7 +15,15 @@ namespace Tafs.App;
 public sealed record AccountOpening(bool Sample, ElementTheme Theme, Func<string, Task<CloudRead>>? Read = null,
     KiffAccount? Account = null, Func<string, string, byte[]?, Task<CloudRead>>? Write = null, bool Manages = false,
     Func<string, Task<(string? Zone, string? Why)>>? SetTimeZone = null, Func<Task<(Deleted Done, string? Why)>>? DeleteAccount = null,
-    Func<Task<bool>>? ChromesOffered = null, Func<Task<CloudRead>>? ReadSignIn = null, Func<Task<CloudRead>>? SignInOff = null);
+    Func<Task<bool>>? ChromesOffered = null, Func<Task<CloudRead>>? ReadSignIn = null, Func<Task<CloudRead>>? SignInOff = null,
+    DataExportCalls? Data = null, bool KiffShown = false);
+
+/// <summary>
+/// "Download my data" as the session (<see cref="DataExport"/>): where the person's download stands, and the tap that starts
+/// it, signed for planque's part with this PC's device key when it can be, and Save's stream, which stops when the session
+/// ends (a sign-out, or another account signing in).
+/// </summary>
+public sealed record DataExportCalls(Func<Task<CloudRead>> Read, Func<Task<CloudRead>> Start, Func<Uri, Stream, Task<bool>> Download);
 
 /// <summary>
 /// Account. Its rows follow where this PC stands (the sample, signed in with KIFF, or signed out). The KIFF account's name,
@@ -48,7 +56,19 @@ public sealed partial class AccountPage : Page
     string? exportWhy;
     IReadOnlyList<string>? exported;
 
-    public AccountPage() => InitializeComponent();
+    // Download my data: off until tafs cloud says it has it (then Export my chats stays); where it stands; why a read or a
+    // save didn't go; and whether a save is on its way. Read again every 5 s while it's preparing, while Account shows.
+    bool dataOff = true;
+    DataExportState? data;
+    string? dataWhy;
+    bool dataBusy;
+    DispatcherTimer? dataPoll;
+
+    public AccountPage()
+    {
+        InitializeComponent();
+        Unloaded += (_, _) => StopDataPoll();
+    }
 
     static Style Look(string key) => (Style)Application.Current.Resources[key];
 
@@ -61,6 +81,146 @@ public sealed partial class AccountPage : Page
         _ = ReadSettingsAsync();
         _ = ReadChromesAsync();
         _ = ReadSignInAsync();
+        (dataOff, data, dataWhy) = (true, null, null);
+        _ = ReadDataAsync();
+    }
+
+    /// <summary>Where the download stands, as tafs cloud says it; read every 5 s while it's preparing, while Account shows.</summary>
+    async Task ReadDataAsync()
+    {
+        if (opening.Data is not { } calls || opening.Sample) return;
+        var mine = opening;
+        var (off, state, why) = DataExport.Read(await calls.Read());
+        if (opening != mine) return;
+        // Until tafs cloud has said where the download stands, a read that didn't go keeps Export my chats, and Delete
+        // account its export_first line.
+        if (DataExport.KeepsExport(off, state, data)) return;
+        (dataOff, dataWhy) = (off, why);
+        data = state ?? (off ? null : data);
+        Show();
+        if (data?.Status == DataExportStatus.Preparing) StartDataPoll();
+        else StopDataPoll();
+    }
+
+    void StartDataPoll()
+    {
+        if (dataPoll is not null) return;
+        dataPoll = new DispatcherTimer { Interval = DataExport.Poll };
+        dataPoll.Tick += (_, _) => _ = ReadDataAsync();
+        dataPoll.Start();
+    }
+
+    void StopDataPoll()
+    {
+        dataPoll?.Stop();
+        dataPoll = null;
+    }
+
+    /// <summary>The tap: one download at a time; while one is preparing, it shows that one.</summary>
+    async Task StartDataAsync()
+    {
+        if (opening.Data is not { } calls || dataBusy || data?.Status == DataExportStatus.Preparing) return;
+        var mine = opening;
+        (dataBusy, dataWhy) = (true, null);
+        Show();
+        var answer = await calls.Start();
+        dataBusy = false;
+        if (opening != mine) return;
+        var (off, state, why) = DataExport.Read(answer);
+        (dataOff, data, dataWhy) = (off, state ?? data, why);
+        Show();
+        if (data?.Status == DataExportStatus.Preparing) StartDataPoll();
+    }
+
+    /// <summary>
+    /// Save: where the person picks first, then a fresh minute's link, then the .zip streamed there, never into memory and
+    /// never anywhere else first. One that doesn't finish is removed.
+    /// </summary>
+    async Task SaveDataAsync()
+    {
+        if (opening.Data is not { } calls || dataBusy) return;
+        var w = App.Words;
+        var mine = opening;
+        var name = DataExport.FileName(data ?? new DataExportState(DataExportStatus.Ready));
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
+        picker.FileTypeChoices.Add("ZIP", [".zip"]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+        if (await picker.PickSaveFileAsync() is not { } target || opening != mine) return;
+        var path = target.Path;
+        // The link lasts a minute: read now, after the pick.
+        var (_, state, why) = DataExport.Read(await calls.Read());
+        if (opening != mine) return;
+        if (state is not { Status: DataExportStatus.Ready, Url: { } link })
+        {
+            (data, dataWhy) = (state ?? data, why ?? (state is null ? w.Get("error.ours") : null));
+            Show();
+            return;
+        }
+        data = state;
+        (dataBusy, dataWhy) = (true, null);
+        Show();
+        var saved = false;
+        try
+        {
+            await using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                saved = await calls.Download(link, file);
+            if (!saved) File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            dataWhy = e.Message;
+            // What was written is removed, as a download that failed.
+            try { File.Delete(path); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+        }
+        dataBusy = false;
+        if (opening != mine) return;
+        if (!saved) dataWhy ??= w.Get("error.ours");
+        Show();
+    }
+
+    /// <summary>
+    /// Download my data (design download-my-data-mockup): the row, then where it stands (Preparing, with "You can leave this
+    /// screen"; Ready with its size and Save; or why it failed, to start again), and why a read or a save didn't go.
+    /// </summary>
+    List<UIElement> DataRows(WordBook w)
+    {
+        var rows = new List<UIElement>
+        {
+            Action(w.Get(data?.Status == DataExportStatus.Failed ? "common.try_again" : "export.download_row"), "TafsAccentText", () => _ = StartDataAsync()),
+        };
+        var line = DataExport.Line(w, data);
+        switch (data?.Status)
+        {
+            case DataExportStatus.Preparing:
+                var preparing = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, MinHeight = 44 };
+                preparing.Children.Add(new ProgressRing { IsActive = true, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center });
+                preparing.Children.Add(new TextBlock { Text = line, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Style = Look("TafsDimText") });
+                rows.Add(preparing);
+                break;
+            case DataExportStatus.Ready:
+                var ready = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, MinHeight = 44 };
+                ready.Children.Add(new TextBlock { Text = "✓ " + line, FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Style = Look("TafsOkText") });
+                if (dataBusy) ready.Children.Add(new ProgressRing { IsActive = true, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center });
+                else
+                {
+                    // Save only: the .zip goes where the person picks, and nowhere before (no Share, which would write it elsewhere first).
+                    var save = new Button { Content = w.Get("common.save") };
+                    AutomationProperties.SetAutomationId(save, "settings.download_my_data.save");
+                    save.Click += (_, _) => _ = SaveDataAsync();
+                    ready.Children.Add(save);
+                }
+                rows.Add(ready);
+                // How long it's kept, and that a new one replaces it: only once it's ready, as the phones'.
+                if (DataExport.KeptLine(w, data) is { } kept)
+                    rows.Add(new TextBlock { Text = kept, FontSize = 13, TextWrapping = TextWrapping.Wrap, Style = Look("TafsSoftText"), Margin = new Thickness(0, 0, 0, 8) });
+                break;
+            case DataExportStatus.Failed:
+                rows.Add(new TextBlock { Text = line, FontSize = 13, TextWrapping = TextWrapping.Wrap, Style = Look("TafsNoText"), Margin = new Thickness(0, 8, 0, 8) });
+                break;
+        }
+        if (dataWhy is { } why)
+            rows.Add(new TextBlock { Text = why, FontSize = 13, TextWrapping = TextWrapping.Wrap, Style = Look("TafsNoText"), Margin = new Thickness(0, 8, 0, 8) });
+        return rows;
     }
 
     /// <summary>Account › Sign-in, the email-code setting, as KIFF reads it; none until read, or for a session without it.</summary>
@@ -211,7 +371,8 @@ public sealed partial class AccountPage : Page
         Heading.Text = w.Get("settings.title");
         while (Sections.Children.Count > 1) Sections.Children.RemoveAt(1);
         var kept = opening.Sample ? null : App.Sessions.Kept();
-        var mode = AccountScreen.ModeOf(opening.Sample, kept);
+        // A screenshot of Download my data's row draws a KIFF account from files, with no session.
+        var mode = opening.KiffShown ? AccountMode.Kiff : AccountScreen.ModeOf(opening.Sample, kept);
 
         var account = new List<UIElement> { Row(w.Get("settings.mode"), AccountScreen.ModeWords(w, mode)) };
         // The KIFF account, as the iPad's Your account and AccountView: its name, its id when it differs, who is signed in
@@ -307,7 +468,17 @@ public sealed partial class AccountPage : Page
             Action(w.Get("settings.change_language"), "TafsAmberWords", () => _ = ChooseLanguageAsync()),
         ]);
         // Their own copy, for their rights of access and portability, for a KIFF account, as the iPad's.
-        if (mode == AccountMode.Kiff)
+        // Download my data, in Export my chats' place once tafs cloud has it (design download-my-data-mockup).
+        if (mode == AccountMode.Kiff && !dataOff)
+        {
+            Section(null, DataRows(w));
+            // Its screenshot shows the row, wherever it falls on the page.
+            if (opening.KiffShown && Sections.Children[^1] is FrameworkElement dataSection)
+                DispatcherQueue.TryEnqueue(() => dataSection.StartBringIntoView());
+            Footer(w.Get("export.download_about"));
+            if (data?.Status == DataExportStatus.Preparing) Footer(w.Get("export.download_leave"));
+        }
+        else if (mode == AccountMode.Kiff)
         {
             Section(null, ExportRows(w));
             Footer(w.Get("export.own_chats_each_taf_coach"));
@@ -668,6 +839,13 @@ public sealed partial class AccountPage : Page
         var w = App.Words;
         var lines = new StackPanel { Spacing = 8 };
         lines.Children.Add(new TextBlock { Text = w.Get("settings.delete_account.warning"), TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        // Download my data first, as the mockup's Delete account: its line here, and its row in Account above this one.
+        // With no download offered, Export my chats' own line, as the phones'.
+        lines.Children.Add(new TextBlock
+        {
+            Text = w.Get(dataOff ? "settings.delete_account.export_first" : "settings.delete_account.download_first"),
+            TextWrapping = TextWrapping.Wrap, Style = Look("TafsSoftText"),
+        });
         lines.Children.Add(new TextBlock { Text = w.Get("settings.delete_account.what_goes"), Style = Look("TafsEyebrow") });
         foreach (var key in new[] { "settings.delete_account.goes_tafs", "settings.delete_account.goes_cards", "settings.delete_account.goes_sign_ins", "settings.delete_account.goes_records" })
             lines.Children.Add(new TextBlock { Text = "• " + w.Get(key), TextWrapping = TextWrapping.Wrap });
