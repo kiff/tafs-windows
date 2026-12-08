@@ -56,6 +56,9 @@ public static class VoiceLink
     public static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
         Action flush, Action<Heard> heard, CancellationToken hangup)
     {
+        // Set the moment End call asks (or the screen goes): from then on, nothing from the microphone goes out, not
+        // even a frame already queued.
+        var hungUp = 0;
         using var sending = new SemaphoreSlim(1, 1);
         async Task<bool> Send(ReadOnlyMemory<byte> bytes, WebSocketMessageType type)
         {
@@ -63,6 +66,7 @@ public static class VoiceLink
             catch (ObjectDisposedException) { return false; }
             try
             {
+                if (type == WebSocketMessageType.Binary && Volatile.Read(ref hungUp) == 1) return false;
                 await socket.SendAsync(bytes, type, true, CancellationToken.None);
                 return true;
             }
@@ -71,10 +75,11 @@ public static class VoiceLink
         }
 
         if (!await Send(Encoding.UTF8.GetBytes(VoiceSocket.Hello(start)), WebSocketMessageType.Text)) return "error";
+        // What the microphone heard before the call's socket opened isn't the call's: what goes out starts here.
+        while (mic.TryRead(out _)) { }
         using var done = new CancellationTokenSource();
         // End call: hangup sent and the socket closed on this side, while the read goes on to the relay's close. A
         // cancelled read would abort the socket before the hangup went, so the read is only stopped if no close comes.
-        var hungUp = 0;
         using var asked = hangup.Register(() =>
         {
             if (Interlocked.Exchange(ref hungUp, 1) == 1) return;

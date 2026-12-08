@@ -203,6 +203,72 @@ public class VoiceLinkTests
         Assert.Empty(heard.Texts);
     }
 
+    /// <summary>A whole 100 ms frame (16-bit PCM at 24 kHz), every byte <paramref name="b"/>, so the relay can tell which went out.</summary>
+    static byte[] Frame(byte b) => Enumerable.Repeat(b, 4800).ToArray();
+
+    /// <summary>
+    /// The page left while the socket was still opening, with the microphone's frames waiting: the relay gets the hello and
+    /// the hangup, then the close, and no audio at all.
+    /// </summary>
+    [Fact]
+    public async Task ACallLeftBeforeItsSocketOpenedSendsNoneOfTheMicrophonesFrames()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var mic = Channel.CreateUnbounded<byte[]>();
+        for (var i = 0; i < 5; i++) mic.Writer.TryWrite(Frame(1));
+        using var hangup = new CancellationTokenSource();
+        await hangup.CancelAsync();
+        var call = Run(app, mic.Reader, new Heard(), hangup.Token);
+        var (first, _) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, first);
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(said)));
+        var (closing, _) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Close, closing);
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+    }
+
+    /// <summary>What the microphone heard before the socket opened isn't sent: the first audio out is the call's own.</summary>
+    [Fact]
+    public async Task FramesHeardBeforeTheSocketOpenedAreDropped()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var mic = Channel.CreateUnbounded<byte[]>();
+        for (var i = 0; i < 5; i++) mic.Writer.TryWrite(Frame(1));
+        using var hangup = new CancellationTokenSource();
+        var call = Run(app, mic.Reader, new Heard(), hangup.Token);
+        await ReceiveAsync(relay);
+        mic.Writer.TryWrite(Frame(2));
+        var (type, audio) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Binary, type);
+        Assert.Equal(Frame(2), audio);
+        await hangup.CancelAsync();
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+    }
+
+    /// <summary>Once End call has asked, nothing more from the microphone goes out: the hangup, then the close.</summary>
+    [Fact]
+    public async Task NoAudioGoesOutAfterEndCall()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var mic = Channel.CreateUnbounded<byte[]>();
+        using var hangup = new CancellationTokenSource();
+        var call = Run(app, mic.Reader, new Heard(), hangup.Token);
+        await ReceiveAsync(relay);
+        await hangup.CancelAsync();
+        for (var i = 0; i < 5; i++) mic.Writer.TryWrite(Frame(3));
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(said)));
+        var (closing, _) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Close, closing);
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+    }
+
     [Theory]
     [InlineData("https://voice.example.test")]
     [InlineData("ws://voice.example.test")]
