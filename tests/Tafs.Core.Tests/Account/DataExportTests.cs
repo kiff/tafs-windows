@@ -120,6 +120,23 @@ public class DataExportTests
     [InlineData(3L * 1024 * 1024 * 1024, "3.0 GB")]
     public void A_size_reads_as_people_read_it(long bytes, string said) => Assert.Equal(said, DataExport.Size(bytes));
 
+    [Theory]
+    [InlineData("fr", 5 * 1024 * 1024 + 512 * 1024, "5,5 MB")]
+    [InlineData("de", 3L * 1024 * 1024 * 1024, "3,0 GB")]
+    [InlineData("ja", 5 * 1024 * 1024 + 512 * 1024, "5.5 MB")]
+    [InlineData("zz", 5 * 1024 * 1024 + 512 * 1024, "5.5 MB")]
+    public void A_size_writes_its_number_as_the_language_does(string language, long bytes, string said) =>
+        Assert.Equal(said, DataExport.Size(bytes, language));
+
+    [Fact]
+    public void How_long_it_is_kept_shows_only_when_ready()
+    {
+        Assert.Equal(En.Get("export.download_kept"), DataExport.KeptLine(En, new DataExportState(DataExportStatus.Ready, Size: 1)));
+        foreach (var status in new[] { DataExportStatus.None, DataExportStatus.Preparing, DataExportStatus.Failed })
+            Assert.Null(DataExport.KeptLine(En, new DataExportState(status)));
+        Assert.Null(DataExport.KeptLine(En, null));
+    }
+
     [Fact]
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));

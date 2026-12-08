@@ -206,6 +206,9 @@ public sealed partial class AccountPage : Page
                     ready.Children.Add(save);
                 }
                 rows.Add(ready);
+                // How long it's kept, and that a new one replaces it: only once it's ready, as the phones'.
+                if (DataExport.KeptLine(w, data) is { } kept)
+                    rows.Add(new TextBlock { Text = kept, FontSize = 13, TextWrapping = TextWrapping.Wrap, Style = Look("TafsSoftText"), Margin = new Thickness(0, 0, 0, 8) });
                 break;
             case DataExportStatus.Failed:
                 rows.Add(new TextBlock { Text = line, FontSize = 13, TextWrapping = TextWrapping.Wrap, Style = Look("TafsNoText"), Margin = new Thickness(0, 8, 0, 8) });
@@ -833,7 +836,12 @@ public sealed partial class AccountPage : Page
         var lines = new StackPanel { Spacing = 8 };
         lines.Children.Add(new TextBlock { Text = w.Get("settings.delete_account.warning"), TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         // Download my data first, as the mockup's Delete account: its line here, and its row in Account above this one.
-        if (!dataOff) lines.Children.Add(new TextBlock { Text = w.Get("settings.delete_account.download_first"), TextWrapping = TextWrapping.Wrap, Style = Look("TafsSoftText") });
+        // With no download offered, Export my chats' own line, as the phones'.
+        lines.Children.Add(new TextBlock
+        {
+            Text = w.Get(dataOff ? "settings.delete_account.export_first" : "settings.delete_account.download_first"),
+            TextWrapping = TextWrapping.Wrap, Style = Look("TafsSoftText"),
+        });
         lines.Children.Add(new TextBlock { Text = w.Get("settings.delete_account.what_goes"), Style = Look("TafsEyebrow") });
         foreach (var key in new[] { "settings.delete_account.goes_tafs", "settings.delete_account.goes_cards", "settings.delete_account.goes_sign_ins", "settings.delete_account.goes_records" })
             lines.Children.Add(new TextBlock { Text = "• " + w.Get(key), TextWrapping = TextWrapping.Wrap });

@@ -88,19 +88,27 @@ public static class DataExport
     public static string? Line(WordBook w, DataExportState? state) => state?.Status switch
     {
         DataExportStatus.Preparing => w.Get("export.download_preparing"),
-        DataExportStatus.Ready => w.Get("export.download_ready", ("size", state.Size is { } n ? Size(n) : "")).TrimEnd(' ', '·'),
+        DataExportStatus.Ready => w.Get("export.download_ready", ("size", state.Size is { } n ? Size(n, w.Language) : "")).TrimEnd(' ', '·'),
         DataExportStatus.Failed => w.Get("export.download_failed"),
         _ => null,
     };
 
-    /// <summary>A download's size as people read it: KB under a megabyte, MB under a gigabyte, then GB.</summary>
-    public static string Size(long bytes)
+    /// <summary>Under Ready only: how long the download is kept, and that a new one replaces it.</summary>
+    public static string? KeptLine(WordBook w, DataExportState? state) =>
+        state?.Status == DataExportStatus.Ready ? w.Get("export.download_kept") : null;
+
+    /// <summary>
+    /// A download's size as people read it: KB under a megabyte, MB under a gigabyte, then GB, its number written as the
+    /// app's language writes numbers ("5,5 MB" in French).
+    /// </summary>
+    public static string Size(long bytes, string language = "en")
     {
         const double K = 1024, M = K * 1024, G = M * 1024;
-        static string One(double v) => v < 10 ? v.ToString("0.0", CultureInfo.InvariantCulture) : Math.Round(v).ToString(CultureInfo.InvariantCulture);
+        var culture = Locale.Culture(language);
+        string One(double v) => v < 10 ? v.ToString("0.0", culture) : Math.Round(v).ToString(culture);
         return bytes switch
         {
-            < (long)M => $"{Math.Max(1, (long)Math.Round(bytes / K))} KB",
+            < (long)M => $"{Math.Max(1, (long)Math.Round(bytes / K)).ToString(culture)} KB",
             < (long)G => $"{One(bytes / M)} MB",
             _ => $"{One(bytes / G)} GB",
         };

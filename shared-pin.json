@@ -1,5 +1,5 @@
 {
   "repo": "kiff/tafs",
-  "commit": "83528864a77712f63c0fa377f778444ebf8240d4",
+  "commit": "fc36e22f030019c2e188e0b89548deda9f103504",
   "paths": ["app/strings", "contracts", "vectors"]
 }
