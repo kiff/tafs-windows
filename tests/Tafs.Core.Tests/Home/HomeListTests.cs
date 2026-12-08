@@ -104,8 +104,40 @@ public class HomeListTests
     [InlineData(""", "card": {"active": true}""", false)]
     [InlineData(""", "card": {}""", false)]
     [InlineData("", false)]
+    [InlineData(""", "card": {"active": false, "issued": true}""", true)]
+    [InlineData(""", "card": {"active": false, "issued": false}""", false)]
     public void A_taf_whose_Card_isn_t_active_is_revoked(string card, bool revoked) =>
         Assert.Equal(revoked, Home($$"""{"tafs": [{"id": "t", "name": "T"{{card}} }]}""", TimeZoneInfo.Utc).Tafs[0].Revoked);
+
+    /// <summary>
+    /// A taf that never had a Card (card.issued false: no ids, not active) has no Card to draw and isn't revoked, as the
+    /// phone's; an issued one that isn't active, or one from a tafs cloud that leaves issued out, still draws its Card,
+    /// revoked.
+    /// </summary>
+    [Fact]
+    public void A_taf_that_never_had_a_Card_draws_none_and_isn_t_revoked()
+    {
+        HomeTaf With(string issued) => Home($$$"""
+            {"tafs": [{"id": "t", "name": "T", "card": {"ids": [], "active": false, "tools": [], "used": {}, "usage_unknown": [], "cards": [],
+              "rules": [{"action": "pay", "label": "Payments", "per_window": {"amount": 100, "unit": "EUR", "scale": 2}, "window": "day"}]{{{issued}}} }}]}
+            """, TimeZoneInfo.Utc).Tafs[0];
+        var never = With(""", "issued": false""");
+        Assert.Empty(never.Cards);
+        Assert.False(never.Revoked);
+        Assert.False(never.Issued);
+        foreach (var issued in new[] { """, "issued": true""", "" })
+        {
+            var taf = With(issued);
+            var card = Assert.Single(taf.Cards);
+            Assert.False(card.Active);
+            Assert.True(taf.Revoked);
+            Assert.True(taf.Issued);
+        }
+        // The contract's own taf: an issued Card in force, drawn, and not revoked.
+        var rae = Home("home.json").Tafs[0];
+        Assert.NotEmpty(rae.Cards);
+        Assert.False(rae.Revoked);
+    }
 
     /// <summary>With no job from Coach, as the iPad's: an agent tafs doesn't run is described by its Cards.</summary>
     [Fact]

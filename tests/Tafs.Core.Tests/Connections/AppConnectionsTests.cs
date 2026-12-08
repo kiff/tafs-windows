@@ -169,8 +169,8 @@ public class AppConnectionsTests
     [Fact]
     public void Also_on_names_the_other_tafs_whose_Card_draws_on_a_connection_s_tools()
     {
-        Tafs.Core.Home.HomeTaf Taf(string name, string agent, IReadOnlyList<string> draws, string state = "running", bool revoked = false) =>
-            new($"t_{name}", name, 0, state, "", null, [], 0, null, null, Agent: agent, Revoked: revoked, Draws: draws);
+        Tafs.Core.Home.HomeTaf Taf(string name, string agent, IReadOnlyList<string> draws, string state = "running", bool revoked = false, bool issued = true) =>
+            new($"t_{name}", name, 0, state, "", null, [], 0, null, null, Agent: agent, Revoked: revoked, Draws: draws, Issued: issued);
         var grant = new PlanqueGrant("g", "connected", "t", "d", new GrantRequest("stripe", "rae", [new GrantTool("refund"), new GrantTool("read", SetupReads: true)]), []);
         var tafs = new[]
         {
@@ -179,6 +179,7 @@ public class AppConnectionsTests
             Taf("Bo", "bo", ["read"]),                      // only Setup's read, not a taf's tool
             Taf("Cy", "cy", ["refund"], revoked: true),     // its Card revoked
             Taf("Di", "di", ["refund"], state: "revoked"),
+            Taf("Fy", "fy", ["refund"], issued: false),     // never had a Card: its rules draw on nothing
             Taf("Ed", "ed", ["refund"]),
         };
         Assert.Equal(["Ana", "Ed"], AppConnections.AlsoStops(grant, tafs));

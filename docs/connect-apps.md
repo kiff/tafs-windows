@@ -107,7 +107,8 @@ The iPad's `AppConnectionsView` and its model (`refreshConnections`, `connection
 - **The other tafs whose Card draws on a connection's tools** (the iPad's `alsoOnCards`, `tafsUsing`), from Home's Cards
   (`card.tools` and each rule's action, `HomeTaf.CardDraws`): "Also on Ana's Card", or "Also on the Cards of Ana and Bo",
   under the connection's name. Its tools are planque's `tools`, else the request's tafs' tools (not Setup's reads). The taf
-  it was made for, and a revoked one, are left out (`AppConnections.AlsoStops`). Remove access's question and its Windows
+  it was made for, a revoked one, and one that never had a Card (Home's `card.issued` false, `HomeTaf.Issued`), are left
+  out (`AppConnections.AlsoStops`). Remove access's question and its Windows
   Hello name them too ("…It also stops Ana."), as the iPad's `DisconnectWords`.
 - **Ending one,** for whoever manages Cards (KIFF's `cards.manage`):
   - **Remove access** asks first, naming the taf it ends ("Remove access to Stripe for Rae?") and what stops and stays

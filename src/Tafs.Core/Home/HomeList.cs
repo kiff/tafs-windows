@@ -20,7 +20,8 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     IReadOnlyList<TafCard> Cards, int Waiting, DateTimeOffset? LastRun, DateTimeOffset? LastChange, string Job = "", string? Agent = null,
     bool Revoked = false, IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? CardIdList = null, TafStarts? Starts = null,
     Tafs.Core.Taf.TafHealth? Health = null, Tafs.Core.Taf.OpenTrial? Trial = null, bool? RelevantNow = null,
-    string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, int Knocks = 0)
+    string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, int Knocks = 0,
+    bool Issued = true)
 {
     /// <summary>
     /// The actions its live Card draws on (<c>card.tools</c> and each of <c>card.rules</c>' action), as the iPad's
@@ -116,18 +117,28 @@ public static class HomeList
                 words is { Button.Length: > 0, Yes.Length: > 0 } ? words : null, cards);
         }).Where(s => s.Name.Length > 0).ToList();
 
+    /// <summary>
+    /// Whether KIFF lists any Card for the taf at all, revoked or ended included (tafs cloud's <c>card.issued</c>): only
+    /// <c>false</c> says it never had one. Left out, by a tafs cloud before it, it's issued, as before.
+    /// </summary>
+    static bool Issued(JsonElement card) => Lenient.Field(card, "issued") is not { ValueKind: JsonValueKind.False };
+
     static HomeTaf Taf(WordBook w, JsonElement t, TimeZoneInfo zone)
     {
         var state = Lenient.Text(t, "state") ?? "";
         var health = Lenient.Field(t, "health") ?? default;
         return new(Lenient.Text(t, "id")!, Lenient.Text(t, "name")!, Lenient.Int(t, "color") ?? 0, state, Now(w, t, state, zone),
             Attention(t, Lenient.Text(health, "level") is not null and not "healthy" && Lenient.Array(health, "lines").Any()),
-            Lenient.Field(t, "card") is { } card ? TafCards.Shown(w, card, Lenient.Text(t, "name")!) : [],
+            // A taf that never had a Card (card.issued false) has none to draw, as the phone's.
+            Lenient.Field(t, "card") is { } card && Issued(card) ? TafCards.Shown(w, card, Lenient.Text(t, "name")!) : [],
             Lenient.Int(t, "waiting") ?? 0, Lenient.At(t, "last_run"), Lenient.At(t, "last_change"),
             // Its job as Coach said it, else as the iPad's: an agent tafs doesn't run is described by its Cards.
             Lenient.Text(t, "job_summary") ?? w.Count("taf.works_under_cards", (Lenient.Field(t, "card") is { } c ? Lenient.Array(c, "ids").Count() : 0)), Lenient.Text(t, "kiff_agent"),
-            // Its Card revoked, as the iPad's card.revoked (!card.active): every Card on its page reads Revoked and fades.
-            Revoked: Lenient.Field(t, "card") is { } held && Lenient.Field(held, "active") is { ValueKind: JsonValueKind.False },
+            // Its Card revoked, as the iPad's card.revoked (!card.active): every Card on its page reads Revoked and fades. Only an
+            // issued one: a taf that never had a Card isn't revoked.
+            Revoked: Lenient.Field(t, "card") is { } held && Issued(held) && Lenient.Field(held, "active") is { ValueKind: JsonValueKind.False },
+            // Whether it ever had a Card: one that never did draws on nothing, wherever its rules say it would.
+            Issued: Lenient.Field(t, "card") is not { } issued || Issued(issued),
             LabelIds: LabelChips.Ids(t),
             CardIdList: Lenient.Field(t, "card") is { } ids ? Lenient.Array(ids, "ids").Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).ToList() : null,
             Starts: new TafStarts(Lenient.At(t, "next_run"), Lenient.Text(t, "next_run_words"), Lenient.Bool(t, "unscheduled"),
