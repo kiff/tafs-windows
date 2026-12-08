@@ -38,6 +38,7 @@ public class CoachTalksFirstTests
         public byte[]? DraftSent;
         public (string, string) Signature;
         public bool Devices = true;
+        public bool TalksFirstOnly;
         public string? SignOutAfter;
         bool current = true;
 
@@ -69,6 +70,7 @@ public class CoachTalksFirstTests
                 ? (body, at) => { Did("sign with the device key"); return Task.FromResult(("KIFF-Device-Signature", $"device {Encoding.UTF8.GetString(body)} at {at}")); }
                 : null,
             Mcp = "https://tafs.test/v1/mcp",
+            TalksFirstOnly = TalksFirstOnly,
         };
 
         public Task<StartResult> Run(KeptSession session, bool planqueReady = false) =>
@@ -184,6 +186,32 @@ public class CoachTalksFirstTests
         var passkey = new Stubs(setup);
         Assert.False((await passkey.Run(Session(ApprovalMode.Passkey, "AQI"))).TalkedFirst, why);
         Assert.DoesNotContain("sign with the device key", passkey.Calls);
+    }
+
+    /// <summary>
+    /// Send in the talks-first box starts only the talks-first way: when tafs cloud's read changed since the box was drawn (no
+    /// start any more, the usual start, a Card step, Coach already there), nothing is signed or asked, for a key or a passkey
+    /// session, and it comes back Changed to be read and drawn again. The served start still starts from Send.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"setup": null, "tools": null}""")]
+    [InlineData("""{"setup": null, "start": {"state": "to_give", "scheme": "kiff.request.v1", "agent_id": "setup", "requests": [{"id": "draft", "method": "POST", "path": "/v1/me/agent-drafts", "cards": [{"title": "Coach's tools"}], "body": {"agent_id": "setup", "label": "Coach", "cards": []}}]}}""")]
+    [InlineData("""{"setup": {"id": "taf_coach"}, "tools": null}""")]
+    [InlineData(Served + " ")]
+    public async Task Send_starts_only_the_talks_first_way_and_a_changed_read_signs_nothing(string changed)
+    {
+        foreach (var session in new[] { Session(ApprovalMode.Key), Session(ApprovalMode.Passkey, "AQI") })
+        {
+            var stubs = new Stubs(changed) { TalksFirstOnly = true };
+            var started = await stubs.Run(session);
+            if (changed.Trim() == Served.Trim())
+            {
+                Assert.True(started.TalkedFirst);
+                continue;
+            }
+            Assert.Equal(StartOutcome.Changed, started.Outcome);
+            Assert.Equal(["read"], stubs.Calls);
+        }
     }
 
     /// <summary>Coach's box stays open while its tools are to give only when tafs cloud's read says <c>talks_first: true</c>, a JSON true.</summary>

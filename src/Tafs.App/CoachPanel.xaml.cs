@@ -93,6 +93,12 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>Coach talks first here: no Coach yet, the box shows, and Send starts Coach's agent alone, then sends.</summary>
     bool talksFirst;
 
+    /// <summary>
+    /// Coach's start from Send, for a key or passkey session: only the talks-first way (<c>StartCalls.TalksFirstOnly</c>), so a
+    /// start that changed since the box was drawn signs nothing and comes back to be read again. None, and there's no box first.
+    /// </summary>
+    public Func<Task<StartResult>>? TalkFirst { get; set; }
+
     /// <summary>Coach's own control server at this app's tafs cloud, which a tools batch must connect (shown = signed).</summary>
     public string Mcp { get; set; } = CoachStart.Mcp(global::Tafs.Core.Home.HomeList.Api);
 
@@ -458,7 +464,7 @@ public sealed partial class CoachPanel : UserControl
         coach = loaded.Coach;
         // Coach talks first (design/coach-talks-first-mockup, frame 2): no Coach yet, and tafs cloud's start is its agent
         // alone, which this PC sends with no Windows Hello: the box is there from the start, and Send starts Coach.
-        talksFirst = coach is null && startCoach is not null && served is { TalksFirstStartable: true };
+        talksFirst = coach is null && TalkFirst is not null && served is { TalksFirstStartable: true };
         session = loaded.Session ?? session;
         if (previousAsked && coach is not null)
         {

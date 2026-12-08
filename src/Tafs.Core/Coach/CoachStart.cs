@@ -52,6 +52,13 @@ public sealed record StartCalls(
     /// doesn't talk first on this PC.
     /// </summary>
     public Func<byte[], string, Task<(string Header, string Value)>>? SignDevice { get; init; }
+
+    /// <summary>
+    /// Started from Send in Coach's talks-first box, as the iPhone's <c>startCoachTalksFirst</c>: only the talks-first way.
+    /// When tafs cloud's start isn't that any more, nothing is signed or asked, and Start comes back <see cref="StartOutcome.Changed"/>
+    /// to be read and drawn again: a Send never raises Windows Hello for a screen that wasn't shown.
+    /// </summary>
+    public bool TalksFirstOnly { get; init; }
 }
 
 /// <summary>
@@ -150,6 +157,7 @@ public static class CoachStart
         // Coach talks first: its agent alone, signed by the device key with no Windows Hello, and nothing else.
         if (coach is null && MayTalkFirst(session, calls) && FirstStart.Read(setup) is { TalksFirstStartable: true } talk)
             return await TalkFirstAsync(w, talk, calls);
+        if (calls.TalksFirstOnly) return new(StartOutcome.Changed, w.Get("version.out_of_date_card"));
         if (!MayStart(session)) return cant;
         if (coach is not null && planqueReady) return new(StartOutcome.Started, Coach: coach);
         var first = coach is null && FirstStart.Read(setup) is { Startable: true } f ? f : null;

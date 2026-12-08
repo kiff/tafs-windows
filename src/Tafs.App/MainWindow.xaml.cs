@@ -1330,8 +1330,10 @@ public sealed partial class MainWindow : Window
         cloudResume = (path, cancel) => KiffHttp.GetStreamAsync(new Uri(Tafs.Core.Kiff.KeptSessions.TafsCloudStream, path), bearer, App.Words.Language, cancel);
         // Start, as the iPad's: off for a session that can't approve. A key session may still start Coach talking first, with
         // no Windows Hello, when tafs cloud's start is exactly that (CoachStart.TalkFirstAsync); its Start stays behind the gate.
-        CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) || session.Mode == ApprovalMode.Key
-            ? shown => StartCoachAsync(session, shown) : null;
+        CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => StartCoachAsync(session, shown) : null;
+        // Coach talking first, from Send in its box: only the talks-first way, never Start's Windows Hello (a key session too).
+        CoachMode.TalkFirst = Tafs.Core.Coach.CoachStart.MayStart(session) || session.Mode == ApprovalMode.Key
+            ? () => StartCoachAsync(session, talksFirstOnly: true) : null;
         // Coach's tools still to give, given from its row (P8): only a session that signs with this PC's passkey.
         CoachMode.GiveTools = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => GiveToolsAsync(session, shown) : null;
         // Signed in but can't approve: the iPad's gate line where Start would be.
@@ -1466,6 +1468,7 @@ public sealed partial class MainWindow : Window
         ForgetSiteSignIn();
         ShowHaltAll();
         CoachMode.StartCoach = null;
+        CoachMode.TalkFirst = null;
         CoachMode.GiveTools = null;
         CoachMode.StartGate = false;
         planqueReady = false;
@@ -1508,12 +1511,12 @@ public sealed partial class MainWindow : Window
     /// <c>setUpPlanque</c> and <c>enrolPlanque</c>; then Setup's draft, signed by the device key or, in a passkey session, by
     /// this PC's passkey (its one Windows Hello), sent to KIFF; then tafs cloud claims its key.
     /// </summary>
-    async Task<Tafs.Core.Coach.StartResult> StartCoachAsync(KeptSession session, Tafs.Core.Coach.FirstStart? shown = null)
+    async Task<Tafs.Core.Coach.StartResult> StartCoachAsync(KeptSession session, Tafs.Core.Coach.FirstStart? shown = null, bool talksFirstOnly = false)
     {
         var w = App.Words;
         var bearer = session.AccessToken;
         var gen = sessions;
-        try { return await StartCoachWithKeyAsync(session, bearer, gen, shown); }
+        try { return await StartCoachWithKeyAsync(session, bearer, gen, shown, talksFirstOnly); }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException)
         {
             // The TPM key gone or refusing, or a kept passkey id that can't be read, as the iPad's catch covers every error:
@@ -1522,11 +1525,13 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    async Task<Tafs.Core.Coach.StartResult> StartCoachWithKeyAsync(KeptSession session, string bearer, int gen, Tafs.Core.Coach.FirstStart? shown) =>
+    async Task<Tafs.Core.Coach.StartResult> StartCoachWithKeyAsync(KeptSession session, string bearer, int gen, Tafs.Core.Coach.FirstStart? shown,
+        bool talksFirstOnly) =>
         await WithStartCallsAsync(session, bearer, gen, async calls =>
         {
             // After a Card step, only what it showed is signed.
-            var started = await Tafs.Core.Coach.CoachStart.StartAsync(App.Words, session, planqueReady, calls with { Shown = shown });
+            var started = await Tafs.Core.Coach.CoachStart.StartAsync(App.Words, session, planqueReady,
+                calls with { Shown = shown, TalksFirstOnly = talksFirstOnly });
             // Signed out meanwhile: it's no one's.
             if (gen != sessions) return new Tafs.Core.Coach.StartResult(Tafs.Core.Coach.StartOutcome.Cancelled);
             // Coach that talked first has no planque yet: that comes with its tools.

@@ -337,11 +337,11 @@ public sealed partial class CoachPanel
     /// </summary>
     async Task<bool> TalkFirstAsync()
     {
-        if (startCoach is not { } start || starting) return false;
+        if (TalkFirst is not { } start || starting) return false;
         var (gen, mine) = (generation, conversationGen);
         (starting, chatError) = (true, null);
         CoachSendButton.IsEnabled = false;
-        var result = await start(null);
+        var result = await start();
         if (gen != generation || mine != conversationGen) return false;
         starting = false;
         CoachSendButton.IsEnabled = true;
@@ -349,6 +349,8 @@ public sealed partial class CoachPanel
         {
             chatError = result.Why;
             ShowChatTools();
+            // Not talks-first any more: nothing was signed; read again and draw what's there now.
+            if (result.Outcome == StartOutcome.Changed) _ = LoadThreadAsync();
             return false;
         }
         (coach, begun, talksFirst) = (started, true, false);
