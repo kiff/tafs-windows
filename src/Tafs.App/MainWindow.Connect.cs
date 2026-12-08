@@ -128,6 +128,8 @@ public sealed partial class MainWindow
             {
                 // One Windows Hello: this PC's own passkey approves opening the window, over exactly this request.
                 var made = DateTimeOffset.UtcNow;
+                // Hello's time, counted apart from the clock, which can be set back while it's up.
+                var waited = System.Diagnostics.Stopwatch.StartNew();
                 var body = ApprovalWindow.OpenBody(made);
                 string header;
                 try
@@ -141,7 +143,8 @@ public sealed partial class MainWindow
                     return (null, e is PasskeyRefusedException ? e.Message : SessionStore.Why(e));
                 }
                 // A touch that came too late for the body it signed sends nothing, and the card stays to approve again.
-                if (ApprovalWindow.TouchTooLate(made, DateTimeOffset.UtcNow)) return (null, w.Get(ApprovalWindow.TooLateKey));
+                if (ApprovalWindow.TouchTooLate(waited.Elapsed) || ApprovalWindow.TouchTooLate(made, DateTimeOffset.UtcNow))
+                    return (null, w.Get(ApprovalWindow.TooLateKey));
                 try
                 {
                     var (status, answer) = await KiffHttp.PostAsync(new Uri(kiff, ApprovalWindow.Path), body, bearer, w.Language, signature: (PasskeyApprover.HeaderName, header));

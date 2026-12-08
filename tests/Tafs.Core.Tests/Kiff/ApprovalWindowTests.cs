@@ -94,6 +94,12 @@ public class ApprovalWindowTests
         Assert.True(ApprovalWindow.TouchTooLate(made, made.AddMinutes(4)));
         Assert.True(ApprovalWindow.TouchTooLate(made, made.AddMinutes(5)));
         Assert.True(ApprovalWindow.TouchTooLate(made, made.AddMinutes(30)));
+        // Counted by a stopwatch from when the body was made: the same edges, whatever the clock says.
+        Assert.False(ApprovalWindow.TouchTooLate(TimeSpan.Zero));
+        Assert.False(ApprovalWindow.TouchTooLate(TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(59)));
+        Assert.True(ApprovalWindow.TouchTooLate(TimeSpan.FromMinutes(4)));
+        // The clock set back an hour while Hello was up for four minutes: the wall clock says it's early, the stopwatch holds.
+        Assert.False(ApprovalWindow.TouchTooLate(made, made.AddMinutes(4).AddHours(-1)));
         // The body's expires is the window's length from when it was made, the same length the check counts.
         var body = JsonDocument.Parse(ApprovalWindow.OpenBody(made, "n_0123456789abcdef")).RootElement;
         Assert.Equal(made + ApprovalWindow.Length, DateTimeOffset.Parse(body.GetProperty("expires").GetString()!, System.Globalization.CultureInfo.InvariantCulture));
@@ -107,10 +113,12 @@ public class ApprovalWindowTests
     {
         // The call in the app: the body is made once, Hello signs it, and the late touch is checked before KIFF is asked.
         var source = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.Connect.cs"));
+        var counted = source.IndexOf("var waited = System.Diagnostics.Stopwatch.StartNew();", StringComparison.Ordinal);
         var made = source.IndexOf("var body = ApprovalWindow.OpenBody(made);", StringComparison.Ordinal);
         var signed = source.IndexOf("passkey.ApproveAsync(session.Tenant, \"POST\", ApprovalWindow.Path, body", StringComparison.Ordinal);
-        var late = source.IndexOf("if (ApprovalWindow.TouchTooLate(made, DateTimeOffset.UtcNow)) return (null, w.Get(ApprovalWindow.TooLateKey));", StringComparison.Ordinal);
+        // Checked both ways: by the stopwatch, which a clock set back can't move, and by the clock.
+        var late = source.IndexOf("if (ApprovalWindow.TouchTooLate(waited.Elapsed) || ApprovalWindow.TouchTooLate(made, DateTimeOffset.UtcNow))", StringComparison.Ordinal);
         var sent = source.IndexOf("KiffHttp.PostAsync(new Uri(kiff, ApprovalWindow.Path), body", StringComparison.Ordinal);
-        Assert.True(made > 0 && signed > made && late > signed && sent > late, $"{made} {signed} {late} {sent}");
+        Assert.True(counted > 0 && made > counted && signed > made && late > signed && sent > late, $"{counted} {made} {signed} {late} {sent}");
     }
 }
