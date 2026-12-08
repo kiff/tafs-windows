@@ -161,7 +161,9 @@ public sealed partial class TafPage
             if (!string.IsNullOrWhiteSpace(line))
                 CallSoft.Children.Add(new TextBlock { Text = line, FontSize = 13, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
                     Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xC9, 0xCE, 0xDE)) });
-        CallAbout.Content = w.Get("voice.call.about");
+        // Underlined, as the mockup's link.
+        CallAbout.Content = new TextBlock { Text = w.Get("voice.call.about"), TextDecorations = Windows.UI.Text.TextDecorations.Underline };
+        AutomationProperties.SetName(CallAbout, w.Get("voice.call.about"));
         CallEnd.Content = w.Get("voice.call.end_call");
         AutomationProperties.SetName(CallEnd, w.Get("voice.call.end_call"));
         ShowCall();
