@@ -1025,7 +1025,10 @@ public sealed partial class CoachPanel : UserControl
         eyebrow.Foreground = Brush(failed ? "TafsNo" : "TafsAmber");
         box.Children.Add(eyebrow);
         // A grant still being read; a card that names none (a no-app taf's Cards alone) has no request to read.
-        if (grant is null && ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+        if (grant is null)
+        {
+            if (ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+        }
         else if ((c.ConnectionDone ?? (grant.Connected ? w.Get("coach.connected_keys_kept_sealed", ("vendor", grant.Vendor))
                      : grant.Listed ? w.Get("coach.signed_reading_what_offers", ("vendor", grant.Vendor)) : null)) is { } done)
         {

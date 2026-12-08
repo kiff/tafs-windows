@@ -191,7 +191,9 @@ public class ApprovalCardTests
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         var card = panel[panel.IndexOf("UIElement Approval(CoachThread thread, CoachCard c)", StringComparison.Ordinal)..];
         card = card[..card.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        Assert.Contains("if (grant is null && ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
+        // A card with no grant never reads one: the grant's lines are drawn only once there is one.
+        Assert.Contains("if (grant is null)\n        {\n            if (ApprovalCard.ApprovedHere(c)) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
+        Assert.Contains("        }\n        else if ((c.ConnectionDone ?? (grant.Connected", card);
         Assert.Contains("if (Approves && ApprovalCard.ApprovedHere(c))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
         Assert.Contains("approval.device_can_not_approve_approve", card);
