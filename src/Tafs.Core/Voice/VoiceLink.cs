@@ -1,0 +1,180 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading.Channels;
+
+namespace Tafs.Core.Voice;
+
+/// <summary>What the call screen hears from the link.</summary>
+public abstract record Heard
+{
+    /// <summary>A message of the relay's, as sent.</summary>
+    public sealed record Text(string Message) : Heard;
+
+    /// <summary>How loud the voice or the person is, 0 to 1.</summary>
+    public sealed record Level(double Loud) : Heard;
+}
+
+/// <summary>
+/// A call's socket with the relay (<c>contracts/voice-call-socket.json</c>): the hello first, then the microphone's frames out
+/// and the voice's frames in, and the relay's messages handed on as they come. An <c>ended</c>, or a message the contract
+/// doesn't name, closes it. The ticket and the session go only in the hello.
+/// </summary>
+public static class VoiceLink
+{
+    /// <summary>The longest text message read: anything longer isn't one the contract names.</summary>
+    public const int MaxText = 64 * 1024;
+
+    /// <summary>
+    /// Opens the socket to the start's <c>wss://</c> address (nothing else), within the hello's 5 s. Null where it doesn't
+    /// open.
+    /// </summary>
+    public static async Task<WebSocket?> ConnectAsync(VoiceStart start, CancellationToken cancel = default)
+    {
+        if (!Uri.TryCreate(start.Url, UriKind.Absolute, out var url) || url.Scheme != "wss") return null;
+        var socket = new ClientWebSocket();
+        using var within = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        within.CancelAfter(VoiceSocket.HelloWithin);
+        try
+        {
+            await socket.ConnectAsync(url, within.Token);
+            return socket;
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException or HttpRequestException)
+        {
+            socket.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The call on an open socket until it closes: the hello, then <paramref name="mic"/>'s frames out (whole 16-bit PCM of
+    /// at most 16 KB; anything else is dropped), the voice's frames to <paramref name="play"/>, a flush to
+    /// <paramref name="flush"/>, and every message and level to <paramref name="heard"/>. <paramref name="hangup"/> (End
+    /// call, or the screen gone) flushes the speaker, plays nothing more, sends <c>hangup</c> and closes. Returns why it closed where the relay didn't say:
+    /// <c>hangup</c> or <c>error</c>; null after the relay's <c>ended</c>.
+    /// </summary>
+    public static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+        Action flush, Action<Heard> heard, CancellationToken hangup)
+    {
+        // Set the moment End call asks (or the screen goes): from then on, nothing from the microphone goes out, not
+        // even a frame already queued, and none of the voice plays.
+        var hungUp = 0;
+        // The voice's frames reach the speaker under this lock, and End call takes it to flush: no frame checked before
+        // the tap is queued after its flush.
+        var speaking = new object();
+        void Play(byte[] frame)
+        {
+            lock (speaking)
+            {
+                if (Volatile.Read(ref hungUp) == 1) return;
+                play(frame);
+            }
+        }
+        using var sending = new SemaphoreSlim(1, 1);
+        async Task<bool> Send(ReadOnlyMemory<byte> bytes, WebSocketMessageType type)
+        {
+            try { await sending.WaitAsync(CancellationToken.None); }
+            catch (ObjectDisposedException) { return false; }
+            try
+            {
+                if (type == WebSocketMessageType.Binary && Volatile.Read(ref hungUp) == 1) return false;
+                await socket.SendAsync(bytes, type, true, CancellationToken.None);
+                return true;
+            }
+            catch (Exception e) when (e is WebSocketException or ObjectDisposedException or InvalidOperationException) { return false; }
+            finally { sending.Release(); }
+        }
+
+        if (!await Send(Encoding.UTF8.GetBytes(VoiceSocket.Hello(start)), WebSocketMessageType.Text)) return "error";
+        // What the microphone heard before the call's socket opened isn't the call's: what goes out starts here.
+        while (mic.TryRead(out _)) { }
+        using var done = new CancellationTokenSource();
+        // End call: hangup sent and the socket closed on this side, while the read goes on to the relay's close. A
+        // cancelled read would abort the socket before the hangup went, so the read is only stopped if no close comes.
+        using var asked = hangup.Register(() =>
+        {
+            lock (speaking)
+            {
+                if (Interlocked.Exchange(ref hungUp, 1) == 1) return;
+                // The voice stops at the tap, not at the relay's close: what the speaker holds goes now.
+                flush();
+            }
+            _ = Task.Run(async () =>
+            {
+                await Send(Encoding.UTF8.GetBytes(VoiceSocket.Hangup), WebSocketMessageType.Text);
+                await CloseAsync(socket);
+                try { done.CancelAfter(TimeSpan.FromSeconds(1)); }
+                catch (ObjectDisposedException) { }
+            });
+        });
+        var outward = SendMicAsync(mic, Send, heard, done.Token);
+        string? why;
+        try { why = await ReadAsync(socket, Play, flush, heard, done.Token); }
+        catch (OperationCanceledException) { why = "error"; }
+        if (Volatile.Read(ref hungUp) == 1 && why is not null) why = "hangup";
+        await done.CancelAsync();
+        try { await outward; }
+        catch (OperationCanceledException) { }
+        await CloseAsync(socket);
+        return why;
+    }
+
+    /// <summary>What the microphone heard, frame by frame, with its level, until the call ends or a send fails.</summary>
+    static async Task SendMicAsync(ChannelReader<byte[]> mic, Func<ReadOnlyMemory<byte>, WebSocketMessageType, Task<bool>> send,
+        Action<Heard> heard, CancellationToken done)
+    {
+        await foreach (var frame in mic.ReadAllAsync(done))
+        {
+            if (!VoiceSocket.AudioOk(frame)) continue;
+            if (!await send(frame, WebSocketMessageType.Binary)) return;
+            heard(new Heard.Level(VoiceSocket.Level(frame)));
+        }
+    }
+
+    /// <summary>The relay's side, message by message, until it ends the call, says something the contract doesn't name, or closes.</summary>
+    static async Task<string?> ReadAsync(WebSocket socket, Action<byte[]> play, Action flush, Action<Heard> heard, CancellationToken done)
+    {
+        var buffer = new byte[16 * 1024];
+        var message = new MemoryStream();
+        while (true)
+        {
+            message.SetLength(0);
+            WebSocketReceiveResult got;
+            var tooLong = false;
+            do
+            {
+                try { got = await socket.ReceiveAsync(buffer, done); }
+                catch (WebSocketException) { return "error"; }
+                if (got.MessageType == WebSocketMessageType.Close) return "error";
+                if (message.Length + got.Count > MaxText) tooLong = true;
+                else message.Write(buffer, 0, got.Count);
+            }
+            while (!got.EndOfMessage);
+            if (got.MessageType == WebSocketMessageType.Binary)
+            {
+                // Anything that isn't whole 16-bit PCM of at most 16 KB is dropped.
+                var frame = message.ToArray();
+                if (tooLong || !VoiceSocket.AudioOk(frame)) continue;
+                heard(new Heard.Level(VoiceSocket.Level(frame)));
+                play(frame);
+                continue;
+            }
+            if (tooLong) return "error";
+            var text = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
+            var read = FromRelay.Read(text);
+            if (read is FromRelay.Flush) flush();
+            heard(new Heard.Text(text));
+            // The relay said why; a message the contract doesn't name ends it here.
+            if (read is FromRelay.Ended) return null;
+            if (read is null) return "error";
+        }
+    }
+
+    static async Task CloseAsync(WebSocket socket)
+    {
+        if (socket.State is not (WebSocketState.Open or WebSocketState.CloseReceived)) return;
+        using var briefly = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        try { await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, briefly.Token); }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) { }
+    }
+}

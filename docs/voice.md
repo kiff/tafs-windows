@@ -23,7 +23,12 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   that, then three soft lines: where the voice goes (`voice.call.line`), the minutes (`voice.call.minutes_left` or
   `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again; one End call.
   Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`.
-- **Not yet:** the relay's socket, the microphone and the speaker. Until a call carries audio, only screenshots give a
-  page Talk (`TafOpening.Talk`), so a live chat never draws it.
+- **The call's audio** (`VoiceAudio`, `VoiceLink`): the microphone is opened before a call is asked for, so a refused or
+  missing one says so (`voice.call.mic_refused`) and spends no minutes. One audio graph at 24 kHz mono, for
+  communications; the microphone goes out in 100 ms frames of 16-bit PCM; the voice is played as it comes, and a flush
+  drops what's queued. The relay's socket opens only the start's `wss://` address, the hello first, within 5 s. An
+  `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
+  moment; `consent` asks consent A again at the next tap; `signed_out` signs out.
+- **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
   call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.

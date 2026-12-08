@@ -208,6 +208,8 @@ public sealed partial class TafPage : Page
             resumeCancel?.Cancel();
             // So does a result being read aloud.
             ReadAloud.Stop();
+            // And Talk: a start on its way opens nothing, and a call is hung up.
+            LeaveTalk();
         };
     }
 
