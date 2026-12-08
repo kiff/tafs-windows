@@ -40,6 +40,10 @@ public class MascotMotionTests
         Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Stopped)]), "stopped isn't a result");
         Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: null)]), "done with nothing to show");
         Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Working)]), "still working");
+        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: "")]), "an empty answer is nothing to show");
+        Assert.True(MascotMotion.ResultArrived(working,
+            [Run(ResultState.Done, answer: null) with { Result = new TafResult("Mail", "Three new mails.", null, null) }]),
+            "done with a result card and no answer");
     }
 
     [Fact]
