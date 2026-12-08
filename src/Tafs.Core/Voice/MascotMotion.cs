@@ -270,6 +270,6 @@ public static class MascotMotion
     /// isn't one: nothing says it arrived while the chat was open. The same rule as the phones', so it reads the same everywhere.
     /// </summary>
     public static bool ResultArrived(IReadOnlyDictionary<string, Taf.ResultState> before, IEnumerable<Taf.RunResult> now) =>
-        now.Any(r => r.State == Taf.ResultState.Done && (r.Result is not null || !string.IsNullOrEmpty(r.Answer))
+        now.Any(r => r.State == Taf.ResultState.Done && (r.Result is not null || !string.IsNullOrWhiteSpace(r.Answer))
             && before.TryGetValue(r.Id, out var was) && was is Taf.ResultState.Working or Taf.ResultState.Waiting);
 }
