@@ -285,7 +285,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   edge and "A draft until you approve it in the conversation." until confirmed, then KIFF's green.
 - It's drawn again with the thread, when the panel crosses 780, and in the panel's theme when that changes.
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
-  KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`).
+  KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
+  naming no grant, as a no-app taf's Cards alone: it reads "approve on another device", with no request being read.
 
 ## Conversations and writing to Coach (`CoachChats`, `CoachSend`)
 

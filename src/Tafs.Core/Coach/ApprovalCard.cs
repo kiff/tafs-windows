@@ -30,6 +30,14 @@ public static class ApprovalCard
         return (ApprovalState.NeedsYou, null);
     }
 
+    /// <summary>
+    /// Whether this PC approves the card: only one that names planque's grant, the connection and its Card approved together.
+    /// A no-app taf's card names none (KIFF's Cards alone). The phones approve that one only after checking its item Cards
+    /// against terms they hold (kiff/tafs <c>ItemCards</c>), which this PC doesn't do yet, so it draws the gate line where
+    /// Approve would be, never "Reading the request…" for a grant that will never come.
+    /// </summary>
+    public static bool ApprovedHere(CoachCard c) => c.Grant is not null;
+
     /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
     public static bool Replaced(CoachThread thread, string id)
     {
