@@ -16,7 +16,7 @@ public sealed record AccountOpening(bool Sample, ElementTheme Theme, Func<string
     KiffAccount? Account = null, Func<string, string, byte[]?, Task<CloudRead>>? Write = null, bool Manages = false,
     Func<string, Task<(string? Zone, string? Why)>>? SetTimeZone = null, Func<Task<(Deleted Done, string? Why)>>? DeleteAccount = null,
     Func<Task<bool>>? ChromesOffered = null, Func<Task<CloudRead>>? ReadSignIn = null, Func<Task<CloudRead>>? SignInOff = null,
-    DataExportCalls? Data = null);
+    DataExportCalls? Data = null, bool KiffShown = false);
 
 /// <summary>
 /// "Download my data" as the session (<see cref="DataExport"/>): where the person's download stands, and the tap that starts
@@ -364,7 +364,8 @@ public sealed partial class AccountPage : Page
         Heading.Text = w.Get("settings.title");
         while (Sections.Children.Count > 1) Sections.Children.RemoveAt(1);
         var kept = opening.Sample ? null : App.Sessions.Kept();
-        var mode = AccountScreen.ModeOf(opening.Sample, kept);
+        // A screenshot of Download my data's row draws a KIFF account from files, with no session.
+        var mode = opening.KiffShown ? AccountMode.Kiff : AccountScreen.ModeOf(opening.Sample, kept);
 
         var account = new List<UIElement> { Row(w.Get("settings.mode"), AccountScreen.ModeWords(w, mode)) };
         // The KIFF account, as the iPad's Your account and AccountView: its name, its id when it differs, who is signed in
@@ -464,6 +465,9 @@ public sealed partial class AccountPage : Page
         if (mode == AccountMode.Kiff && !dataOff)
         {
             Section(null, DataRows(w));
+            // Its screenshot shows the row, wherever it falls on the page.
+            if (opening.KiffShown && Sections.Children[^1] is FrameworkElement dataSection)
+                DispatcherQueue.TryEnqueue(() => dataSection.StartBringIntoView());
             Footer(w.Get("export.download_about"));
             if (data?.Status == DataExportStatus.Preparing) Footer(w.Get("export.download_leave"));
         }

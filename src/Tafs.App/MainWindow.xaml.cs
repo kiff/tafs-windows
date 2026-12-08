@@ -465,9 +465,12 @@ public sealed partial class MainWindow : Window
         if (firstHomeShot && Pages.Content is OverviewPage firstHomeOverview) firstHomeOverview.ShowFirstHome(FirstHomeLines());
         // Coach's first start for a screenshot: Start's screen is the Card step, from setup-start.json.
         coachStartShown = page == "coach-start";
+        // Download my data's row for a screenshot (account-data-*): its state from data-export.json beside the Home file.
+        dataExportShown = homeFile is not null && page?.StartsWith("account-data-", StringComparison.Ordinal) == true
+            ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "data-export.json") : null;
         if (page == "pair") OpenPairing();
         else if (page == "pair-why") OpenBeside(typeof(PairingPage), "why");
-        else if (page == "account") OnAccount(this, new RoutedEventArgs());
+        else if (page == "account" || dataExportShown is not null) OnAccount(this, new RoutedEventArgs());
         else if (page == "sign-in") OpenSignIn();
         else if (page is "calendar" or "calendar-week" or "calendar-month")
         {
@@ -1951,13 +1954,16 @@ public sealed partial class MainWindow : Window
     {
         if (App.Sessions.Kept() is not { } session) return null;
         var bearer = session.AccessToken;
-        return new(() => CloudReadAsync(bearer, DataExport.Path), async () =>
+        // This session's only: once another signs in, or this one signs out, nothing is read or sent with its token or key.
+        var gen = sessions;
+        var w = App.Words;
+        return new(() => gen == sessions ? CloudReadAsync(bearer, DataExport.Path) : Task.FromResult(CloudRead.Unreached(w)), async () =>
         {
+            if (gen != sessions) return CloudRead.Unreached(w);
             string? mine = null, account = null;
             try
             {
                 using var key = TpmKey.Open(session.KeyName);
-                var gen = sessions;
                 async Task<string?> LoadDevice()
                 {
                     var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), bearer);
@@ -1968,13 +1974,26 @@ public sealed partial class MainWindow : Window
                 }
                 mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
                     "GET", DataExport.MinePath(session.Tenant), []);
-                if (DataExport.ExportsAccount(capabilitiesRead))
+                if (DataExport.ExportsAccount(capabilities))
                     account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
                         "GET", DataExport.AccountPath(session.Tenant), []);
             }
             catch (System.Security.Cryptography.CryptographicException) { }
+            // Checked again before it goes: a sign-in while it signed sends nothing.
+            if (gen != sessions) return CloudRead.Unreached(w);
             return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account));
         });
+    }
+
+    /// <summary>For a screenshot of Download my data's row (account-data-*): where it stands, from data-export.json.</summary>
+    string? dataExportShown;
+
+    /// <summary>Download my data from a file, for its screenshots: the read and the tap both answer what the file says.</summary>
+    static DataExportCalls DataExportFrom(string file)
+    {
+        Task<CloudRead> Answer() => Task.FromResult(File.Exists(file)
+            ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(file)) : CloudRead.Unreached(App.Words));
+        return new(Answer, Answer);
     }
 
     /// <summary>
@@ -2457,7 +2476,7 @@ public sealed partial class MainWindow : Window
                 }
                 catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
             } : null,
-            sample ? null : DataExportFor()));
+            sample ? null : dataExportShown is { } shownFile ? DataExportFrom(shownFile) : DataExportFor(), KiffShown: dataExportShown is not null));
         ShowAccountChosen(true);
     }
 
