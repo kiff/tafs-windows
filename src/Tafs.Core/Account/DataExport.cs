@@ -1,0 +1,113 @@
+using System.Globalization;
+using System.Text.Json;
+using Tafs.Core.Taf;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Account;
+
+/// <summary>Where a person's download stands, as tafs cloud says it.</summary>
+public enum DataExportStatus { None, Preparing, Ready, Failed }
+
+/// <summary>
+/// tafs cloud's answer for the person's download (<c>GET</c> or <c>POST /v1/me/data-export</c>): its status, when it was
+/// asked, its size once ready, and a minute's link that only the person's session gets.
+/// </summary>
+public sealed record DataExportState(DataExportStatus Status, string? At = null, long? Size = null, Uri? Url = null, string? Expires = null);
+
+/// <summary>
+/// "Download my data" (design download-my-data-mockup, tafs cloud's <c>data-export-job.ts</c>, Android's
+/// <c>DataExport</c>): one tap asks tafs cloud for one .zip with everything tafs, KIFF and planque keep about the person.
+/// tafs cloud builds it; this PC only starts it, reads where it stands and saves it. planque's part is read by tafs cloud
+/// with this device's own signatures, made at the tap: the person's own, and the account's only for an admin.
+/// </summary>
+public static class DataExport
+{
+    public const string Path = "/v1/me/data-export";
+
+    /// <summary>How often the row reads again while it's preparing, as Android's.</summary>
+    public static readonly TimeSpan Poll = TimeSpan.FromSeconds(5);
+
+    /// <summary>KIFF's capability that lets an admin export the account (its export today), and planque's account part.</summary>
+    public const string AccountExport = "account.export";
+
+    /// <summary>planque's export of the person's own part, which tafs cloud reads with this device's signature.</summary>
+    public static string MinePath(string tenant) => $"/v1/accounts/{CloudRead.PathPart(tenant)}/export/mine";
+
+    /// <summary>planque's export of the account, for an admin only.</summary>
+    public static string AccountPath(string tenant) => $"/v1/accounts/{CloudRead.PathPart(tenant)}/export";
+
+    /// <summary>Whether the account's planque part is signed for too: only for a person KIFF lets export the account.</summary>
+    public static bool ExportsAccount(IEnumerable<string>? capabilities) => capabilities?.Contains(AccountExport) == true;
+
+    /// <summary>
+    /// The tap's body: planque's signatures, each a <c>Planque-Device-Signature</c> value (<c>t=…,v1=…,d=…</c>). With none,
+    /// an empty object: tafs cloud then leaves planque's part out and README.txt says so.
+    /// </summary>
+    public static byte[] Body(string? mine, string? account = null)
+    {
+        var signatures = new Dictionary<string, string>();
+        if (mine is { Length: > 0 }) signatures["mine"] = mine;
+        if (account is { Length: > 0 }) signatures["account"] = account;
+        return signatures.Count == 0 ? "{}"u8.ToArray()
+            : JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["planque_signatures"] = signatures });
+    }
+
+    /// <summary>
+    /// What a read said: none when tafs cloud has no download for this account (a 404: <c>data_export_off</c>, or a tafs cloud
+    /// from before it), and then the row stays Export my chats; else where it stands, or why it couldn't be read.
+    /// </summary>
+    public static (bool Off, DataExportState? State, string? Why) Read(CloudRead read)
+    {
+        if (read.Status == 404) return (true, null, null);
+        if (read.Answer is not { ValueKind: JsonValueKind.Object } a) return (false, null, read.Why);
+        return (false, State(a), null);
+    }
+
+    /// <summary>
+    /// tafs cloud's status, read strictly where it matters: ready only with an https link, else it isn't ready to save; an
+    /// unknown status is none, so the row offers to start again.
+    /// </summary>
+    public static DataExportState State(JsonElement answer)
+    {
+        var at = Lenient.Text(answer, "at");
+        switch (Lenient.Text(answer, "status"))
+        {
+            case "preparing": return new(DataExportStatus.Preparing, at);
+            case "failed": return new(DataExportStatus.Failed, at);
+            case "ready":
+                var link = Lenient.Text(answer, "url");
+                if (link is null || !Uri.TryCreate(link, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.UserInfo.Length > 0)
+                    return new(DataExportStatus.Failed, at);
+                long? size = Lenient.Field(answer, "size") is { ValueKind: JsonValueKind.Number } s && s.TryGetInt64(out var n) && n >= 0 ? n : null;
+                return new(DataExportStatus.Ready, at, size, url, Lenient.Text(answer, "expires"));
+            default: return new(DataExportStatus.None, at);
+        }
+    }
+
+    /// <summary>The row's line under it for each status, in the shared words; none when there's nothing to say.</summary>
+    public static string? Line(WordBook w, DataExportState? state) => state?.Status switch
+    {
+        DataExportStatus.Preparing => w.Get("export.download_preparing"),
+        DataExportStatus.Ready => w.Get("export.download_ready", ("size", state.Size is { } n ? Size(n) : "")).TrimEnd(' ', '·'),
+        DataExportStatus.Failed => w.Get("export.download_failed"),
+        _ => null,
+    };
+
+    /// <summary>A download's size as people read it: KB under a megabyte, MB under a gigabyte, then GB.</summary>
+    public static string Size(long bytes)
+    {
+        const double K = 1024, M = K * 1024, G = M * 1024;
+        static string One(double v) => v < 10 ? v.ToString("0.0", CultureInfo.InvariantCulture) : Math.Round(v).ToString(CultureInfo.InvariantCulture);
+        return bytes switch
+        {
+            < (long)M => $"{Math.Max(1, (long)Math.Round(bytes / K))} KB",
+            < (long)G => $"{One(bytes / M)} MB",
+            _ => $"{One(bytes / G)} GB",
+        };
+    }
+
+    /// <summary>The file's name, as tafs cloud names the download: <c>tafs-data-{date}.zip</c>, from when it was asked.</summary>
+    public static string FileName(DataExportState state) =>
+        DateTimeOffset.TryParse(state.At, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+            ? $"tafs-data-{at.UtcDateTime:yyyy-MM-dd}.zip" : "tafs-data.zip";
+}

@@ -1942,6 +1942,42 @@ public sealed partial class MainWindow : Window
     static CloudRead Answered(Tafs.Core.Words.WordBook w, int status, string body) => CloudRead.Answered(w, status, body);
 
     /// <summary>
+    /// "Download my data" as this session (<see cref="DataExport"/>): its read, and the tap, which carries planque's signatures
+    /// made now by this PC's TPM device key, with no prompt: the person's own part (<c>GET …/export/mine</c>), and the account's
+    /// only for someone KIFF lets export it. A key that can't sign, or no device yet, sends none, and tafs cloud leaves planque's
+    /// part out and says so in README.txt. None signed out.
+    /// </summary>
+    DataExportCalls? DataExportFor()
+    {
+        if (App.Sessions.Kept() is not { } session) return null;
+        var bearer = session.AccessToken;
+        return new(() => CloudReadAsync(bearer, DataExport.Path), async () =>
+        {
+            string? mine = null, account = null;
+            try
+            {
+                using var key = TpmKey.Open(session.KeyName);
+                var gen = sessions;
+                async Task<string?> LoadDevice()
+                {
+                    var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), bearer);
+                    var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
+                    // A late answer never puts the last account's device on the next session's proofs.
+                    if (gen == sessions) deviceId = device;
+                    return device;
+                }
+                mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                    "GET", DataExport.MinePath(session.Tenant), []);
+                if (DataExport.ExportsAccount(capabilitiesRead))
+                    account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                        "GET", DataExport.AccountPath(session.Tenant), []);
+            }
+            catch (System.Security.Cryptography.CryptographicException) { }
+            return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account));
+        });
+    }
+
+    /// <summary>
     /// planque's signed read of the grants for a taf's Setup, as the iPad's <c>grantsReadProof</c>: signed with the TPM key
     /// the session is bound to, which asks no one, and this device's id in KIFF, read from KIFF's <c>GET /v1/me/devices</c>
     /// as the iPad's <c>deviceLoader</c>. None when the key isn't there or anything fails: Setup then reads without it.
@@ -2420,7 +2456,8 @@ public sealed partial class MainWindow : Window
                     return Answered(App.Words, status, answer);
                 }
                 catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
-            } : null));
+            } : null,
+            sample ? null : DataExportFor()));
         ShowAccountChosen(true);
     }
 
