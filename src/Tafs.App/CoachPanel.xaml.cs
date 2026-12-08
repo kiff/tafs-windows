@@ -1309,7 +1309,7 @@ public sealed partial class CoachPanel : UserControl
     /// edge (and a right-to-left window's picture of it would come out wider and shifted by twice its reach).
     /// </summary>
     void ShowShadow() =>
-        Shadow.Visibility = CoachScreen.ShadowShown(full, Slide.X) ? Visibility.Visible : Visibility.Collapsed;
+        EdgeShadow.Visibility = CoachScreen.ShadowShown(full, Slide.X) ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// Moves to where it rests next, easing out over 0.22 s. A newer move takes over: the one before stops where it
@@ -1319,7 +1319,7 @@ public sealed partial class CoachPanel : UserControl
     {
         running?.Stop();
         // Moving, its edge shows the shadow; where it comes to rest decides after.
-        Shadow.Visibility = Visibility.Visible;
+        EdgeShadow.Visibility = Visibility.Visible;
         var sb = new Storyboard();
         To(sb, Slide, "X", slide);
         To(sb, Panel, "Opacity", panel);

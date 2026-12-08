@@ -19,7 +19,7 @@
       </Grid.RenderTransform>
       <!-- The iPad's shadow (black at 18%, radius 24, 4 to the left), as a soft edge. Off while the panel rests full
            screen: nothing is beside it, and the shadow would reach past the window's edge. -->
-      <Rectangle x:Name="Shadow" Width="24" Margin="-24,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False">
+      <Rectangle x:Name="EdgeShadow" Width="24" Margin="-24,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False">
         <Rectangle.Fill>
           <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
             <GradientStop Color="#00000000" Offset="0" />
