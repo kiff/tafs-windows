@@ -31,5 +31,25 @@ def name_draft(node):
             name_draft(value)
 
 
+
+
+def open_approval(node):
+    """With --no-app, the approval waits for the person (no answer, no result after it), so its card is drawn open."""
+    if isinstance(node, dict):
+        if isinstance(node.get("component"), dict) and node["component"].get("type") == "approval":
+            node.pop("answer", None)
+        for value in node.values():
+            open_approval(value)
+    elif isinstance(node, list):
+        node[:] = [v for v in node if not (isinstance(v, dict) and (
+            (isinstance(v.get("component"), dict) and v["component"].get("type") == "result")
+            or (isinstance(v.get("card"), dict) and isinstance(v["card"].get("component"), dict)
+                and v["card"]["component"].get("type") == "result")))]
+        for value in node:
+            open_approval(value)
+
+
 name_draft(answer)
+if no_app:
+    open_approval(answer)
 conversation.write_text(json.dumps(answer, ensure_ascii=False, indent=2), encoding="utf-8")
