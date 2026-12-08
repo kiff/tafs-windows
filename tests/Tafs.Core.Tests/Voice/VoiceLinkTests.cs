@@ -329,6 +329,74 @@ public class VoiceLinkTests
         lock (heard) Assert.Equal(["play 5", "flush"], heard.Speaker);
     }
 
+    /// <summary>
+    /// End call tapped while the microphone's frames wait to go: the frame already sent stays sent, and none of the waiting
+    /// ones follows it, only the hangup and the close.
+    /// </summary>
+    [Fact]
+    public async Task FramesWaitingAtEndCallNeverGoOut()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var mic = Channel.CreateUnbounded<byte[]>();
+        using var hangup = new CancellationTokenSource();
+        var tapped = 0;
+        // The first frame's level is told once it has gone: right then, more frames wait and End call is tapped, on the
+        // sending side's own turn, so nothing can go between the two.
+        void Take(Tafs.Core.Voice.Heard h)
+        {
+            if (h is not Tafs.Core.Voice.Heard.Level || Interlocked.Exchange(ref tapped, 1) == 1) return;
+            for (var i = 0; i < 5; i++) mic.Writer.TryWrite(Frame(7));
+            hangup.Cancel();
+        }
+        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, _ => { }, () => { }, Take, hangup.Token);
+        await ReceiveAsync(relay);
+        // Frames heard before the hello's drain are dropped; keep the microphone going until one is sent.
+        using var feeding = new CancellationTokenSource();
+        var feed = Task.Run(async () =>
+        {
+            while (Volatile.Read(ref tapped) == 0 && !feeding.IsCancellationRequested)
+            {
+                mic.Writer.TryWrite(Frame(1));
+                await Task.Delay(20);
+            }
+        });
+        var sent = new List<(WebSocketMessageType Type, byte[] Bytes)>();
+        while (true)
+        {
+            var m = await ReceiveAsync(relay);
+            sent.Add(m);
+            if (m.Type == WebSocketMessageType.Close) break;
+        }
+        await feeding.CancelAsync();
+        await feed;
+        await relay.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+        var kinds = sent.Select(m => m.Type == WebSocketMessageType.Binary ? $"audio {m.Bytes[0]}" : m.Type.ToString()).ToList();
+        Assert.Equal(["audio 1", "Text", "Close"], kinds);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(sent[1].Bytes)));
+    }
+
+    /// <summary>
+    /// A <c>ws://</c> address of a listener that is really there: it's refused before anything is dialled, so the listener
+    /// never sees a connection.
+    /// </summary>
+    [Fact]
+    public async Task AWsAddressIsNeverDialled()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var s = ContractStart();
+        foreach (var url in new[] { $"ws://127.0.0.1:{port}/v1/call", $"http://127.0.0.1:{port}/v1/call" })
+        {
+            var start = new VoiceStart { Call = s.Call, Url = url, Ticket = s.Ticket, VoiceSession = s.VoiceSession, MaxSeconds = s.MaxSeconds };
+            Assert.Null(await VoiceLink.ConnectAsync(start));
+        }
+        await Task.Delay(200);
+        Assert.False(listener.Pending(), "an address that isn't wss:// was dialled");
+    }
+
     [Theory]
     [InlineData("https://voice.example.test")]
     [InlineData("ws://voice.example.test")]
