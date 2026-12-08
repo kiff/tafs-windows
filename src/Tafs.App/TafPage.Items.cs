@@ -246,7 +246,7 @@ public sealed partial class TafPage
         {
             var r = Words($"#{rank}", 13, "TafsInkText");
             r.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-            r.Foreground = (Brush)Application.Current.Resources["TafsBlue"];
+            r.Foreground = ItemBrush("TafsBlue");
             head.Children.Add(r);
         }
         var title = Served(product.Title.Text, 13, "TafsInkText");
@@ -266,7 +266,7 @@ public sealed partial class TafPage
         row.Children.Add(words);
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["TafsPanel"], BorderBrush = (Brush)Application.Current.Resources["TafsLine"],
+            Background = ItemBrush("TafsPanel"), BorderBrush = ItemBrush("TafsLine"),
             BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 10, 12, 10), Child = row,
         };
     }
