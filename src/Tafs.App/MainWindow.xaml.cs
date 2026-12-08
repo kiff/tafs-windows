@@ -148,7 +148,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The view the Calendar opens on: Week; Day or Month for `--page calendar` or `calendar-month`.</summary>
     CalendarMode calendarOpensOn = CalendarMode.Week;
 
-    /// <param name="page">A screen to open first: "pair" for Add this computer, "sign-in", "needs-you", "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
+    /// <param name="page">A screen to open first: "pair" for Add this computer, "sign-in", "needs-you", "needs-you-refusal" (with --home), "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
     /// <param name="viewOnly">The session can't approve yet: show the View only notice above every screen.</param>
     /// <param name="sample">Show the iPad's sample held calls and Record: for screenshots.</param>
     /// <param name="homeFile">Home's list from a contract file (contracts/home.json) in place of tafs cloud: for screenshots.</param>
@@ -492,7 +492,7 @@ public sealed partial class MainWindow : Window
         else if (page is "gallery" or "gallery-job" or "new-taf") galleryAsked = page;
         else if (page == "connect-apps") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.ConnectApps);
         else if (page is "record" or "record-search") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.Record);
-        else if (page == "needs-you") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.NeedsYou);
+        else if (page is "needs-you" or "needs-you-refusal") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.NeedsYou);
         else if (page is "taf" or "taf-setup" or "taf-card" or "taf-chat" && sample)
             OpenBeside(typeof(TafPage), SampleTaf(w, page switch
             {
@@ -509,6 +509,8 @@ public sealed partial class MainWindow : Window
             // And a line's receipt from kiff-receipt.json, as KIFF writes it.
             var receipt = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-receipt.json");
             ReceiptSheet.Read = _ => Task.FromResult<(byte[]?, string?)>(File.Exists(receipt) ? (File.ReadAllBytes(receipt), null) : (null, CloudRead.Unreached(w).Why));
+            // Needs you's refusal card (needs-you-refusal) is drawn for someone who may use Coach, as its button opens Coach.
+            if (page == "needs-you-refusal") mayUseCoach = true;
             _ = ReadHomeAsync(path => Task.FromResult(ContractRead(w, homeFile, path)));
             // An approval card's grants and draft from stand-ins beside it, if there are any: planque-grants.json, as planque
             // writes it, and kiff-draft.json. Given before Coach's read, which reads them as it draws.
