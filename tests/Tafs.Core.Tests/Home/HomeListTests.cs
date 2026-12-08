@@ -124,12 +124,14 @@ public class HomeListTests
         var never = With(""", "issued": false""");
         Assert.Empty(never.Cards);
         Assert.False(never.Revoked);
+        Assert.False(never.Issued);
         foreach (var issued in new[] { """, "issued": true""", "" })
         {
             var taf = With(issued);
             var card = Assert.Single(taf.Cards);
             Assert.False(card.Active);
             Assert.True(taf.Revoked);
+            Assert.True(taf.Issued);
         }
         // The contract's own taf: an issued Card in force, drawn, and not revoked.
         var rae = Home("home.json").Tafs[0];

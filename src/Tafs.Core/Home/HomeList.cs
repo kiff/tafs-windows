@@ -20,7 +20,8 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     IReadOnlyList<TafCard> Cards, int Waiting, DateTimeOffset? LastRun, DateTimeOffset? LastChange, string Job = "", string? Agent = null,
     bool Revoked = false, IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? CardIdList = null, TafStarts? Starts = null,
     Tafs.Core.Taf.TafHealth? Health = null, Tafs.Core.Taf.OpenTrial? Trial = null, bool? RelevantNow = null,
-    string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, int Knocks = 0)
+    string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, int Knocks = 0,
+    bool Issued = true)
 {
     /// <summary>
     /// The actions its live Card draws on (<c>card.tools</c> and each of <c>card.rules</c>' action), as the iPad's
@@ -136,6 +137,8 @@ public static class HomeList
             // Its Card revoked, as the iPad's card.revoked (!card.active): every Card on its page reads Revoked and fades. Only an
             // issued one: a taf that never had a Card isn't revoked.
             Revoked: Lenient.Field(t, "card") is { } held && Issued(held) && Lenient.Field(held, "active") is { ValueKind: JsonValueKind.False },
+            // Whether it ever had a Card: one that never did draws on nothing, wherever its rules say it would.
+            Issued: Lenient.Field(t, "card") is not { } issued || Issued(issued),
             LabelIds: LabelChips.Ids(t),
             CardIdList: Lenient.Field(t, "card") is { } ids ? Lenient.Array(ids, "ids").Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).ToList() : null,
             Starts: new TafStarts(Lenient.At(t, "next_run"), Lenient.Text(t, "next_run_words"), Lenient.Bool(t, "unscheduled"),

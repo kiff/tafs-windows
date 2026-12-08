@@ -151,13 +151,14 @@ public static class AppConnections
     /// <summary>
     /// The other tafs whose live Card draws on a connection's tools, as the iPad's <c>alsoStops</c> and <c>tafsUsing</c>: a Card
     /// rule or a tool on one of the actions it connects (planque's <c>tools</c>, else the request's tafs' tools), leaving out
-    /// the taf it was made for and any revoked one. KIFF's tools are the account's, so another taf can draw on it.
+    /// the taf it was made for, any revoked one, and one that never had a Card (Home's <c>card.issued</c> false, as the phone's
+    /// <c>tafsUsing</c>). KIFF's tools are the account's, so another taf can draw on it.
     /// </summary>
     public static IReadOnlyList<string> AlsoStops(PlanqueGrant g, IReadOnlyList<Home.HomeTaf> tafs)
     {
         var actions = (g.Tools ?? g.Request.Tools.Where(t => t.Tafs).Select(t => t.Action).ToList()).ToHashSet();
         if (actions.Count == 0) return [];
-        return tafs.Where(t => t.Agent != g.Request.Agent && t.State != "revoked" && !t.Revoked && t.CardDraws.Any(actions.Contains))
+        return tafs.Where(t => t.Agent != g.Request.Agent && t.State != "revoked" && !t.Revoked && t.Issued && t.CardDraws.Any(actions.Contains))
             .Select(t => t.Name).ToList();
     }
 
