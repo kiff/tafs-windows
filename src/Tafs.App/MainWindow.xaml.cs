@@ -1371,6 +1371,10 @@ public sealed partial class MainWindow : Window
     void ForgetSession()
     {
         sessions++;
+        // What's still streaming for the last session (Download my data's Save) stops with it.
+        var ended = sessionEnds;
+        sessionEnds = new();
+        ended.Cancel();
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
@@ -1440,6 +1444,7 @@ public sealed partial class MainWindow : Window
         if (needsYouRow is { } briefRow) ShowCount(briefRow, App.Words, NeedsYouTitle);
         managesCards = true;
         capabilitiesRead = null;
+        capabilities = null;
         meReadAt = null;
         (coachAgent, coachAgentReadAt) = (null, null);
         AllowDialog.Close();
@@ -1958,11 +1963,14 @@ public sealed partial class MainWindow : Window
         var bearer = session.AccessToken;
         // This session's only: once another signs in, or this one signs out, nothing is read or sent with its token or key.
         var gen = sessions;
+        var ends = sessionEnds.Token;
         var w = App.Words;
         return new(() => gen == sessions ? CloudReadAsync(bearer, DataExport.Path) : Task.FromResult(CloudRead.Unreached(w)), async () =>
         {
             if (gen != sessions) return CloudRead.Unreached(w);
             string? mine = null, account = null;
+            // A view-only session signs no planque proofs, as the phones': tafs cloud then leaves planque's part out.
+            if (session.Mode != ApprovalMode.View)
             try
             {
                 using var key = TpmKey.Open(session.KeyName);
@@ -1984,18 +1992,23 @@ public sealed partial class MainWindow : Window
             // Checked again before it goes: a sign-in while it signed sends nothing.
             if (gen != sessions) return CloudRead.Unreached(w);
             return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account));
-        });
+        },
+        // The .zip streamed into the file picked, stopped the moment this session ends.
+        (link, to) => gen == sessions ? KiffHttp.DownloadToAsync(link, to, ends) : Task.FromResult(false));
     }
 
     /// <summary>For a screenshot of Download my data's row (account-data-*): where it stands, from data-export.json.</summary>
     string? dataExportShown;
+
+    /// <summary>Cancelled when the session ends (a sign-out, or another account signing in), and made again for the next.</summary>
+    CancellationTokenSource sessionEnds = new();
 
     /// <summary>Download my data from a file, for its screenshots: the read and the tap both answer what the file says.</summary>
     static DataExportCalls DataExportFrom(string file)
     {
         Task<CloudRead> Answer() => Task.FromResult(File.Exists(file)
             ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(file)) : CloudRead.Unreached(App.Words));
-        return new(Answer, Answer);
+        return new(Answer, Answer, (_, _) => Task.FromResult(false));
     }
 
     /// <summary>

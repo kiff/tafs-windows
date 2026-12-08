@@ -20,9 +20,10 @@ public sealed record AccountOpening(bool Sample, ElementTheme Theme, Func<string
 
 /// <summary>
 /// "Download my data" as the session (<see cref="DataExport"/>): where the person's download stands, and the tap that starts
-/// it, signed for planque's part with this PC's device key when it can be.
+/// it, signed for planque's part with this PC's device key when it can be, and Save's stream, which stops when the session
+/// ends (a sign-out, or another account signing in).
 /// </summary>
-public sealed record DataExportCalls(Func<Task<CloudRead>> Read, Func<Task<CloudRead>> Start);
+public sealed record DataExportCalls(Func<Task<CloudRead>> Read, Func<Task<CloudRead>> Start, Func<Uri, Stream, Task<bool>> Download);
 
 /// <summary>
 /// Account. Its rows follow where this PC stands (the sample, signed in with KIFF, or signed out). The KIFF account's name,
@@ -159,7 +160,7 @@ public sealed partial class AccountPage : Page
         try
         {
             await using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-                saved = await KiffHttp.DownloadToAsync(link, file);
+                saved = await calls.Download(link, file);
             if (!saved) File.Delete(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

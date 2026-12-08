@@ -58,7 +58,7 @@ static class KiffHttp
             await body.CopyToAsync(to, 81920, cancel);
             return true;
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException) { return false; }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { return false; }
     }
 
     /// <summary>A sent file's bytes, from the one-minute link tafs cloud gave (https only), with no session; none when it fails.</summary>

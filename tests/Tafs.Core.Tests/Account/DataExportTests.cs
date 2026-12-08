@@ -138,6 +138,24 @@ public class DataExportTests
     }
 
     [Fact]
+    public void The_app_signs_nothing_view_only_and_stops_a_save_when_the_session_ends()
+    {
+        // The calls in the app, read from its source: proofs only past the view-only check, and Save's stream on the
+        // session's own token, which the session's end cancels.
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var viewOnly = window.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        var signed = window.IndexOf("\"GET\", DataExport.MinePath(session.Tenant)", StringComparison.Ordinal);
+        Assert.True(viewOnly > 0 && signed > viewOnly, $"{viewOnly} {signed}");
+        Assert.Contains("(link, to) => gen == sessions ? KiffHttp.DownloadToAsync(link, to, ends) : Task.FromResult(false)", window);
+        var forget = window.IndexOf("void ForgetSession()", StringComparison.Ordinal);
+        var cancelled = window.IndexOf("ended.Cancel();", StringComparison.Ordinal);
+        Assert.True(forget > 0 && cancelled > forget && cancelled - forget < 400, $"{forget} {cancelled}");
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("saved = await calls.Download(link, file);", page);
+        Assert.DoesNotContain("KiffHttp.DownloadToAsync", page);
+    }
+
+    [Fact]
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));
 }
