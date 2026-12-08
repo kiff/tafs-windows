@@ -181,6 +181,28 @@ public class VoiceLinkTests
         Assert.Equal("hangup", await call.WaitAsync(Within));
     }
 
+    /// <summary>
+    /// The page left while the relay's socket was still opening (the chat no longer on screen, as leaving the app): the
+    /// call it opens is hung up at once, the hello then the hangup, and never listens.
+    /// </summary>
+    [Fact]
+    public async Task ACallLeftBeforeItsSocketOpenedHangsUpAtOnce()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        using var hangup = new CancellationTokenSource();
+        await hangup.CancelAsync();
+        var heard = new Heard();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, heard, hangup.Token);
+        var (_, hello) = await ReceiveAsync(relay);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hello(ContractStart())), JsonNode.Parse(hello)));
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(said)));
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+        Assert.Empty(heard.Texts);
+    }
+
     [Theory]
     [InlineData("https://voice.example.test")]
     [InlineData("ws://voice.example.test")]

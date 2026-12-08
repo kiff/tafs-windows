@@ -36,6 +36,24 @@ public sealed partial class TafPage
     /// <summary>End call for the live call: hangup sent and its socket, microphone and speaker closed.</summary>
     CancellationTokenSource? callHangup;
 
+    /// <summary>The page left (Back, or another page opened beside): its chat no longer on screen, as leaving the app.</summary>
+    bool talkLeft;
+
+    /// <summary>
+    /// A tap's answers still count: the same opening, and its chat still on screen. A page left while a start is on its way
+    /// opens nothing, no call screen, no relay, no microphone, as on the phones.
+    /// </summary>
+    bool Here(TafOpening mine) => opening == mine && !talkLeft;
+
+    /// <summary>The page left: a start on its way opens nothing, a consent sheet is answered Not now, and an open call ends.</summary>
+    void LeaveTalk()
+    {
+        talkLeft = true;
+        consentAnswer?.TrySetResult(false);
+        call?.EndHere("hangup");
+        callHangup?.Cancel();
+    }
+
     /// <summary>The account's voice asked for on this opening: read once, and again only when a refusal says it changed.</summary>
     bool voiceAsked;
 
@@ -108,7 +126,7 @@ public sealed partial class TafPage
         if (voiceAsked || opening is not { Talk: { } talk } mine) return;
         voiceAsked = true;
         var read = await talk.Read(VoiceAccount.MeVoice);
-        if (opening != mine) return;
+        if (!Here(mine)) return;
         voiceAccount = read.Answer is { } answer ? VoiceAccount.Read(answer) : null;
         ShowTalk();
         // A screenshot of consent A or the call: as a tap on Talk.
@@ -151,7 +169,7 @@ public sealed partial class TafPage
                 (audio, var refused) = await VoiceAudio.OpenAsync();
                 if (audio is null)
                 {
-                    if (opening != mine) return;
+                    if (!Here(mine)) return;
                     chatError = App.Words.Get(refused ? "voice.call.mic_refused" : "voice.call.unavailable");
                     ShowChat();
                     return;
@@ -159,12 +177,12 @@ public sealed partial class TafPage
             }
             try
             {
-                if (opening != mine || await StartCallAsync(talk, id, mine, audio) || opening != mine) return;
+                if (!Here(mine) || await StartCallAsync(talk, id, mine, audio) || !Here(mine)) return;
                 // Refused because consent A no longer holds: asked again, once, with the words the refusal carried. Refused
                 // again, or with no words to ask, it says so, and the account's voice is read afresh.
                 if (voiceAccount?.OnTap() is Tap.Consent again)
                 {
-                    if (!await AskConsentAsync(talk, again.Words, mine) || opening != mine || await StartCallAsync(talk, id, mine, audio) || opening != mine)
+                    if (!await AskConsentAsync(talk, again.Words, mine) || !Here(mine) || await StartCallAsync(talk, id, mine, audio) || !Here(mine))
                         return;
                 }
                 chatError = App.Words.Get("voice.call.unavailable");
@@ -182,7 +200,7 @@ public sealed partial class TafPage
         finally
         {
             talking = false;
-            if (opening == mine) ShowTalk();
+            if (Here(mine)) ShowTalk();
         }
     }
 
@@ -193,11 +211,11 @@ public sealed partial class TafPage
     async Task<bool> AskConsentAsync(TafTalk talk, VoiceConsentWords words, TafOpening mine)
     {
         var w = App.Words;
-        while (opening == mine)
+        while (Here(mine))
         {
-            if (!await ConsentAsync(words, asks: true) || opening != mine) return false;
+            if (!await ConsentAsync(words, asks: true) || !Here(mine)) return false;
             var (status, body) = await talk.Post(VoiceAccount.ConsentPath, words.Yes());
-            if (opening != mine) return false;
+            if (!Here(mine)) return false;
             if (status is >= 200 and <= 299)
             {
                 voiceAccount = voiceAccount is { } a ? a with { Consent = words.Version } : null;
@@ -230,7 +248,7 @@ public sealed partial class TafPage
         var w = App.Words;
         var (status, body) = await talk.Post(VoiceStart.SessionPath(id), VoiceStart.Body(CallLanguage(w.Language)));
         // An answer for a page since opened on another taf is dropped.
-        if (opening != mine) return true;
+        if (!Here(mine)) return true;
         VoiceStart? start = null;
         if (status is >= 200 and <= 299)
             try { start = VoiceStart.Read(JsonDocument.Parse(body).RootElement.Clone()); }
