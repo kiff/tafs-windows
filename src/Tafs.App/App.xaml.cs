@@ -6,7 +6,7 @@ namespace Tafs.App;
 
 /// <summary>
 /// tafs for Windows. It draws what tafs cloud sends; this first shell has no network yet.
-/// Options: --lang &lt;code&gt; to speak a shipped language, --theme light|dark, --page pair|pair-why|sign-in|needs-you|record|calendar|calendar-week|calendar-month|usage|usage-admin|connect-apps|account|coach|coach-wide|taf|taf-starts|taf-results|taf-versions|taf-usage|taf-setup|taf-card|taf-chat to open a screen,
+/// Options: --lang &lt;code&gt; to speak a shipped language, --theme light|dark, --page pair|pair-why|sign-in|needs-you|record|calendar|calendar-week|calendar-month|usage|usage-admin|connect-apps|account|coach|coach-wide|taf|taf-starts|taf-results|taf-versions|taf-usage|taf-setup|taf-card|taf-chat|taf-talk|taf-talk-consent|taf-talk-call to open a screen,
 /// --view-only to show the session as view-only, --sample for the iPad's sample held calls and Record, --home &lt;contract.json&gt; for Home's list from a file in place of tafs cloud, --new-version &lt;v1.0.2&gt; for the sidebar's "a new version is out" line without reading GitHub, and --screenshot &lt;file.png&gt; to save the window and quit.
 /// </summary>
 public partial class App : Application
@@ -156,6 +156,11 @@ public partial class App : Application
         // Notifications for held calls, registered before the window: a click on one can be what started tafs.
         var screenshot = Option("--screenshot");
         var startedAt = screenshot is null ? Toasts.Start() : null;
+        // A screenshot draws the mascot at one moment of its state, the same on every run: the float's top unless
+        // TAFS_MASCOT_AT_MS says another.
+        if (screenshot is not null)
+            MascotView.FrozenAtMs = double.TryParse(Environment.GetEnvironmentVariable("TAFS_MASCOT_AT_MS"),
+                NumberStyles.Float, CultureInfo.InvariantCulture, out var at) ? at : Tafs.Core.Voice.MascotMotion.Timing.FloatPeriodMs / 2;
 
         window = new MainWindow(screenshot, Option("--theme"), Option("--page"), options.Contains("--view-only"),
             options.Contains("--sample"), Option("--home"), Option("--new-version"), Option("--size"));

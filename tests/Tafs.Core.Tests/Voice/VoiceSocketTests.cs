@@ -1,0 +1,174 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Tafs.Core.Contracts;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Voice;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Voice;
+
+[Part("record")]
+public class VoiceSocketTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+
+    static JsonNode Contract() => JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("voice-call-socket.json")).GetRawText())!;
+
+    static VoiceStart ContractStart()
+    {
+        var start = ContractFile.Answer(SharedFiles.Contract("voice-call.json")).GetProperty("start").GetProperty("answer");
+        return VoiceStart.Read(start)!;
+    }
+
+    [Fact]
+    public void TheAppsMessagesAreTheContracts()
+    {
+        var a = Contract();
+        var s = ContractStart();
+        var hello = JsonNode.Parse(VoiceSocket.Hello(s))!.AsObject();
+        var want = a["from_app"]![0]!.AsObject();
+        Assert.Equal((string?)want["type"], (string?)hello["type"]);
+        Assert.Equal(want.Select(p => p.Key).Order(), hello.Select(p => p.Key).Order());
+        Assert.Equal(s.Ticket, (string?)hello["ticket"]);
+        Assert.Equal(s.VoiceSession, (string?)hello["voice_session"]);
+        Assert.True(JsonNode.DeepEquals(a["from_app"]![1], JsonNode.Parse(VoiceSocket.Stop)));
+        Assert.True(JsonNode.DeepEquals(a["from_app"]![2], JsonNode.Parse(VoiceSocket.Hangup)));
+    }
+
+    [Fact]
+    public void TheContractsCallPlaysThrough()
+    {
+        var call = new Call();
+        Assert.Equal("Connecting…", call.Status(En));
+        var seen = new List<(string Status, Then Then)>();
+        foreach (var m in Contract()["from_relay"]!.AsArray())
+        {
+            var then = call.TakeText(m!.ToJsonString());
+            seen.Add((call.Status(En), then));
+        }
+        Assert.Equal("Listening…", seen[0].Status);
+        Assert.Equal("Thinking…", seen[1].Status);
+        Assert.Equal("Book the dentist", call.Words);
+        Assert.Single(call.Sent);
+        Assert.Equal(Then.End, seen[^1].Then);
+        Assert.Equal("The call ended.", call.EndedLine(En));
+        // Once ended, nothing more is taken.
+        Assert.Equal(Then.End, call.TakeText("""{"type":"state","state":"speaking"}"""));
+        Assert.Equal(Doing.Listening, call.Doing!.Doing);
+    }
+
+    [Theory]
+    [InlineData("hello")]
+    [InlineData("{}")]
+    [InlineData("""{"type":"state","state":"dancing"}""")]
+    [InlineData("""{"type":"state","state":"sending"}""")]
+    [InlineData("""{"type":"words","text":"no turn"}""")]
+    [InlineData("""{"type":"open_url","url":"https://example.test"}""")]
+    [InlineData("""{"type":"held","id":"c-1"}""")]
+    public void WhatTheContractDoesntNameEndsTheCall(string bad)
+    {
+        var call = new Call();
+        Assert.Equal(Then.End, call.TakeText(bad));
+        Assert.Equal("error", call.Ended);
+    }
+
+    [Fact]
+    public void AFlushStopsPlayingAndSendingKeepsItsWindow()
+    {
+        var call = new Call();
+        Assert.Equal(Then.StopPlaying, call.TakeText("""{"type":"flush"}"""));
+        Assert.Equal(Then.Show, call.TakeText("""{"type":"state","state":"sending","window_ms":2500}"""));
+        Assert.Equal(new FromRelay.State(Doing.Sending, 2500), call.Doing);
+    }
+
+    [Fact]
+    public void ANoteShowsUntilNewWordsCome()
+    {
+        var call = new Call();
+        call.TakeText("""{"type":"note","text":"I'll read it back first."}""");
+        Assert.Equal("I'll read it back first.", call.Note);
+        call.TakeText("""{"type":"words","turn":"i2","text":"  yes  "}""");
+        Assert.Equal(("yes", (string?)null), (call.Words, call.Note));
+        // Blank words leave the latest ones.
+        call.TakeText("""{"type":"words","turn":"i3","text":" "}""");
+        Assert.Equal("yes", call.Words);
+    }
+
+    [Fact]
+    public void AudioIsWhole16BitFramesOfAtMost16Kb()
+    {
+        Assert.True(VoiceSocket.AudioOk(new byte[2]));
+        Assert.True(VoiceSocket.AudioOk(new byte[VoiceSocket.MaxFrame]));
+        Assert.False(VoiceSocket.AudioOk([]));
+        Assert.False(VoiceSocket.AudioOk(new byte[3]));
+        Assert.False(VoiceSocket.AudioOk(new byte[VoiceSocket.MaxFrame + 2]));
+        Assert.Equal(0, VoiceSocket.Level(new byte[480]));
+        var loud = Enumerable.Range(0, 240).SelectMany(i => BitConverter.GetBytes(i % 2 == 0 ? short.MaxValue : short.MinValue)).ToArray();
+        Assert.Equal(1, VoiceSocket.Level(loud));
+        var soft = Enumerable.Range(0, 240).SelectMany(_ => BitConverter.GetBytes((short)1638)).ToArray();
+        Assert.InRange(VoiceSocket.Level(soft), 0.09, 0.11);
+        Assert.Equal(0, VoiceSocket.Level([1, 2, 3]));
+    }
+
+    [Fact]
+    public void AHeldCallNamesItsCardAndACancelChangesNothingShown()
+    {
+        var call = new Call();
+        Assert.Equal(Then.Show, call.TakeText("""{"type":"held","card":"c-1"}"""));
+        Assert.Equal(["c-1"], call.Held);
+        Assert.Equal(Then.Show, call.TakeText("""{"type":"cancelled"}"""));
+    }
+
+    [Theory]
+    [InlineData("hangup")]
+    [InlineData("quiet")]
+    [InlineData("time")]
+    [InlineData("day")]
+    [InlineData("credits")]
+    [InlineData("consent")]
+    [InlineData("signed_out")]
+    [InlineData("error")]
+    public void EveryEndedReasonHasWords(string reason)
+    {
+        var call = new Call();
+        call.Take(new FromRelay.Ended(reason));
+        Assert.False(string.IsNullOrEmpty(call.EndedLine(En)));
+    }
+
+    [Fact]
+    public void AReasonTheContractDoesntNameEndsWithThePlainLine()
+    {
+        var call = new Call();
+        Assert.Equal(Then.End, call.TakeText("""{"type":"ended","reason":"meteor"}"""));
+        Assert.Equal("meteor", call.Ended);
+        Assert.Equal(En.Get("voice.call.ended"), call.EndedLine(En));
+        Assert.Equal(After.Nothing, call.After);
+    }
+
+    [Fact]
+    public void ConsentAsksAgainAndSignedOutSignsOut()
+    {
+        After AfterEnd(string r)
+        {
+            var call = new Call();
+            call.Take(new FromRelay.Ended(r));
+            return call.After;
+        }
+        Assert.Equal(After.AskConsent, AfterEnd("consent"));
+        Assert.Equal(After.SignOut, AfterEnd("signed_out"));
+        foreach (var r in new[] { "hangup", "quiet", "time", "day", "credits", "error" }) Assert.Equal(After.Nothing, AfterEnd(r));
+        Assert.Equal(After.Nothing, new Call().After);
+    }
+
+    [Fact]
+    public void TheAppsOwnEndKeepsTheRelaysReason()
+    {
+        var call = new Call();
+        call.EndHere("hangup");
+        Assert.Equal("hangup", call.Ended);
+        var said = new Call();
+        said.TakeText("""{"type":"ended","reason":"time"}""");
+        said.EndHere("error");
+        Assert.Equal("time", said.Ended);
+    }
+}

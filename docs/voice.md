@@ -1,0 +1,29 @@
+# Talk (voice F)
+
+A call to a taf, as tafs' `docs/voice.md` ("A call") and the voice F mockup (`design/voice-f-mockup`, 6 Dec 01:31) draw
+it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.Talk.cs`.
+
+- **Talk** sits over the chat's foot, 56 across, at the composer's end side (the left in a right-to-left language), with
+  its label (`voice.bubble.talk`). The composer's mic stays dictation. It is drawn only where tafs cloud's per-taf flag
+  says `voice.available` (in `GET /v1/tafs/{id}/conversation`), where a tap does something for the account
+  (`GET /v1/me/voice`: voice on, and consent A's words drawable while it isn't given), and never in a trial's chat.
+- **Its face** is the taf's state, the mascot's cut-out still for it, 46 across inside the 56 (`Assets/Mascot`, tafs's
+  `docs/brand/mascot`): Working while tafs cloud says the taf runs, Needs you while it says it waits, else Idle: the
+  state as tafs cloud names it, and only that. A result arriving while the chat is on screen (a run the chat showed working or waiting comes back done with
+  something to show) shows Success, one bounce, then the taf's state again; one first seen already done, or that came
+  while the chat was unseen, shows none: the phones' rule (`MascotMotion.TalkFace`, `ResultArrived`).
+- **The mascot moves** as `simple`, every number from tafs's `vectors/mascot-motion.json` (`MascotMotion`, drawn by
+  `MascotView`): it floats and breathes (Idle three loops, then rests), and the call's mascot, 200 in its 220 frame, is
+  Calling, two rings pulsing. It moves only while it's on screen and Windows animates; with Windows' animation effects
+  off it's the still. Screenshots draw it at the float's top (`TAFS_MASCOT_AT_MS` for another moment).
+- **Consent A** is tafs cloud's sheet, word for word: its title, its body by paragraph, Allow as an ink pill and Not now
+  as text. Allow posts `{version, sha256}` to `/v1/me/voice/consent`; a 409 `consent_changed` shows the words now in
+  force. A start refused with `consent_a` asks it again, once.
+- **The call** is dark in both themes: the taf's name, its face, the status right under it and the latest words under
+  that, then three soft lines: where the voice goes (`voice.call.line`), the minutes (`voice.call.minutes_left` or
+  `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again; one End call.
+  Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`.
+- **Not yet:** the relay's socket, the microphone and the speaker. Until a call carries audio, only screenshots give a
+  page Talk (`TafOpening.Talk`), so a live chat never draws it.
+- CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
+  call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.

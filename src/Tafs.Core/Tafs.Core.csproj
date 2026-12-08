@@ -25,6 +25,12 @@
                       Condition="Exists('..\..\shared\contracts\unicode\bidi-r-al.json')" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The mascot's simple motion, the one timing file every app reads (tafs's vectors/mascot-motion.json), carried once
+         shared/ is synced; the tests read it, so they don't pass without it. -->
+    <EmbeddedResource Include="..\..\shared\vectors\mascot-motion.json" LogicalName="mascot-motion.json"
+                      Condition="Exists('..\..\shared\vectors\mascot-motion.json')" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.5.1]" />
   </ItemGroup>
   <ItemGroup>

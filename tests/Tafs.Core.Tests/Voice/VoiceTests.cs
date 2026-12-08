@@ -1,0 +1,203 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Tafs.Core.Contracts;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Voice;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Voice;
+
+[Part("record")]
+public class VoiceTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+
+    static JsonNode Contract() => JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("voice-call.json")).GetRawText())!;
+
+    static JsonElement El(JsonNode? n) => JsonDocument.Parse(n?.ToJsonString() ?? "null").RootElement.Clone();
+
+    static VoiceAccount? Account(JsonNode n) => VoiceAccount.Read(El(n));
+
+    static VoiceStart? Start(JsonNode n) => VoiceStart.Read(El(n));
+
+    [Fact]
+    public void TheContractsWordsHashAsTafsCloudHashesThem()
+    {
+        var a = Contract();
+        var read = Account(a["consent_read"]!)!;
+        var words = read.Words ?? throw new Xunit.Sdk.XunitException("not drawable");
+        Assert.Equal((string?)a["consent_read"]!["words"]!["sha256"], words.Hash());
+        Assert.True(read.On);
+        Assert.Null(read.Consent);
+        Assert.False(read.Consented);
+        Assert.Equal(new Tap.Consent(words), read.OnTap());
+        var yes = JsonNode.Parse(words.Yes())!;
+        Assert.True(JsonNode.DeepEquals(new JsonObject { ["version"] = words.Version, ["sha256"] = words.Sha256 }, yes));
+        var given = Account(a["consent_given"]!)!;
+        Assert.True(given.Consented);
+        Assert.IsType<Tap.Start>(given.OnTap());
+        Assert.True(VoiceAccount.Talkable(true, read) && VoiceAccount.Talkable(true, given));
+        Assert.False(VoiceAccount.Talkable(false, given));
+        Assert.False(VoiceAccount.Talkable(true, null));
+    }
+
+    [Theory]
+    [InlineData("title", "\"Talk to your taf\"")]
+    [InlineData("body", "\"Your voice stays here.\"")]
+    [InlineData("allow", "\"Allow\"")]
+    [InlineData("not_now", "\"\"")]
+    [InlineData("sha256", "\"0000000000000000000000000000000000000000000000000000000000000000\"")]
+    [InlineData("allow", "null")]
+    public void WordsAreDrawnOnlyWhole(string key, string to)
+    {
+        var v = Contract()["consent_read"]!.DeepClone();
+        v["words"]![key] = JsonNode.Parse(to);
+        var read = Account(v) ?? throw new Xunit.Sdk.XunitException("the read stands without its words");
+        Assert.Null(read.Words);
+        Assert.IsType<Tap.Nothing>(read.OnTap());
+        Assert.False(VoiceAccount.Talkable(true, read));
+    }
+
+    [Fact]
+    public void AYesThatStandsNeedsNoWords()
+    {
+        var v = Contract()["consent_given"]!.DeepClone();
+        v["words"] = null;
+        Assert.IsType<Tap.Start>(Account(v)!.OnTap());
+    }
+
+    [Fact]
+    public void CallsOffOrAnOldYesNeverStart()
+    {
+        var a = Contract();
+        var off = a["consent_given"]!.DeepClone();
+        off["on"] = false;
+        Assert.IsType<Tap.Nothing>(Account(off)!.OnTap());
+        // A yes to an earlier version asks again, with the words in force.
+        var old = a["consent_given"]!.DeepClone();
+        old["consent"]!["version"] = "2026-12-05.2";
+        var oldRead = Account(old)!;
+        Assert.False(oldRead.Consented);
+        Assert.IsType<Tap.Consent>(oldRead.OnTap());
+        // Words of another version than the one in force are never asked.
+        var other = a["consent_read"]!.DeepClone();
+        other["version_in_force"] = "2026-12-07";
+        Assert.IsType<Tap.Nothing>(Account(other)!.OnTap());
+    }
+
+    [Theory]
+    [InlineData("on", "\"true\"")]
+    [InlineData("on", "null")]
+    [InlineData("version_in_force", "null")]
+    [InlineData("consent", "\"2026-12-06\"")]
+    public void TheReadIsStrictWhereItDecides(string key, string to)
+    {
+        var v = Contract()["consent_given"]!.DeepClone();
+        v[key] = JsonNode.Parse(to);
+        Assert.Null(Account(v));
+        Assert.Null(VoiceAccount.Read(El(new JsonArray())));
+    }
+
+    [Fact]
+    public void AChangedConsentShowsTheWordsInForce()
+    {
+        var words = Contract()["consent_read"]!["words"]!.DeepClone();
+        var body = new JsonObject { ["code"] = "consent_changed", ["message"] = "read them again", ["words"] = words };
+        Assert.True(VoiceAccount.ConsentChanged(El(body))!.Drawable);
+        Assert.Null(VoiceAccount.ConsentChanged(El(new JsonObject { ["code"] = "consent_changed" })));
+        Assert.Null(VoiceAccount.ConsentChanged(El(new JsonObject { ["code"] = "consent_a", ["words"] = words.DeepClone() })));
+    }
+
+    [Fact]
+    public void TheTafsFlagIsReadLenientlyAndOnlyAvailableDrawsTalk()
+    {
+        Assert.True(TafVoice.TalkDrawn(TafVoice.Read(El(JsonNode.Parse("""{"messages":[],"voice":{"available":true}}""")))));
+        var off = TafVoice.Read(El(JsonNode.Parse("""{"voice":{"available":false,"why":"coach"}}""")))!;
+        Assert.Equal("coach", off.Why);
+        Assert.False(TafVoice.TalkDrawn(off));
+        foreach (var bad in new[] { """{"messages":[]}""", """{"voice":true}""", """{"voice":{"available":"yes"}}""", "[]" })
+            Assert.False(TafVoice.TalkDrawn(TafVoice.Read(El(JsonNode.Parse(bad)))), bad);
+    }
+
+    [Fact]
+    public void AStartOpensOnlyOnWssWithItsTicketAndSessionNeverPrinted()
+    {
+        var a = Contract();
+        var s = Start(a["start"]!["answer"]!) ?? throw new Xunit.Sdk.XunitException("the contract's start");
+        Assert.Equal(600, s.MaxSeconds);
+        Assert.Null(s.LanguageLine);
+        var shown = s.ToString();
+        Assert.DoesNotContain(s.Ticket, shown);
+        Assert.DoesNotContain(s.VoiceSession, shown);
+        Assert.Equal("/v1/tafs/taf%2F1%20x/voice/session", VoiceStart.SessionPath("taf/1 x"));
+        Assert.True(JsonNode.DeepEquals(a["start"]!["request"], JsonNode.Parse(VoiceStart.Body("en-GB"))));
+        foreach (var (key, to) in new[]
+                 {
+                     ("url", "\"ws://voice.example.test\""), ("url", "\"https://voice.example.test\""), ("url", "\"wss://\""),
+                     ("ticket", "\" \""), ("voice_session", "null"), ("max_seconds", "0"), ("call", "3"),
+                 })
+        {
+            var v = a["start"]!["answer"]!.DeepClone();
+            v[key] = JsonNode.Parse(to);
+            Assert.True(Start(v) is null, $"{key} {to}");
+        }
+    }
+
+    [Fact]
+    public void TheMinutesLineIsWholeMinutesElseCreditsElseNone()
+    {
+        var v = Contract()["start"]!["answer"]!.DeepClone();
+        Assert.Equal("Included minutes left this month: 10", Start(v)!.MinutesLine(En));
+        v["included_seconds_left"] = 119;
+        Assert.EndsWith(": 1", Start(v)!.MinutesLine(En));
+        v["included_seconds_left"] = 59;
+        Assert.Equal("This call uses credits: 20 a minute.", Start(v)!.MinutesLine(En));
+        v["credits_per_minute"] = null;
+        Assert.Null(Start(v)!.MinutesLine(En));
+        // The day's cap is never the minutes left.
+        var d = Contract()["start"]!["answer"]!.DeepClone();
+        d["included_seconds_left"] = null;
+        d["credits_per_minute"] = null;
+        Assert.Null(Start(d)!.MinutesLine(En));
+    }
+
+    [Fact]
+    public void ALanguageLineIsKeptAsWrittenAndABlankOneIsNone()
+    {
+        var a = Contract();
+        var line = (string?)a["start_language_line"]!["language_line"];
+        Assert.False(string.IsNullOrWhiteSpace(line));
+        var v = a["start"]!["answer"]!.DeepClone();
+        v["language_line"] = line;
+        Assert.Equal(line, Start(v)!.LanguageLine);
+        v["language_line"] = "  ";
+        Assert.Null(Start(v)!.LanguageLine);
+    }
+
+    [Fact]
+    public void ARefusalSaysTafsCloudsWordsAndConsentAAsksAgain()
+    {
+        var a = Contract();
+        foreach (var r in a["refused"]!.AsArray())
+        {
+            var got = Refused.Read(r!.ToJsonString(), En);
+            if ((string?)r["code"] == "consent_a") Assert.Equal(new Refused.Consent(null), got);
+            else Assert.Equal(new Refused.Said((string)r["line"]!), got);
+        }
+        var with = new JsonObject { ["code"] = "consent_a", ["words"] = a["consent_read"]!["words"]!.DeepClone() };
+        Assert.IsType<VoiceConsentWords>(Assert.IsType<Refused.Consent>(Refused.Read(with.ToJsonString(), En)).Words);
+        // An older tafs cloud's message, then the app's own line for none.
+        Assert.Equal(new Refused.Said("A call is already open."),
+            Refused.Read("""{"code":"voice_open","message":"A call is already open."}""", En));
+        Assert.Equal(new Refused.Said("Voice isn't available right now. Try again in a moment."), Refused.Read("<html>", En));
+    }
+
+    [Fact]
+    public void AnEndedCallSaysWhy()
+    {
+        Assert.Contains("ran out", VoiceEnded.Line("credits", En));
+        Assert.Equal("The call reached its time limit.", VoiceEnded.Line("time", En));
+        Assert.Equal("No voice minutes left today.", VoiceEnded.Line("day", En));
+        Assert.Equal("The call ended.", VoiceEnded.Line("meteor", En));
+    }
+}
