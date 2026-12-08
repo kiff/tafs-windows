@@ -256,11 +256,11 @@ public static class MascotMotion
     public static MascotState WhenSeenAgain(MascotState missed) => missed == MascotState.Success ? MascotState.Idle : missed;
 
     /// <summary>
-    /// Talk's face for a taf in <paramref name="state"/>, as tafs cloud names it (the page's head): Working while it runs,
-    /// Needs you while it waits, else Idle, as the phones draw it. Success is apart: <see cref="ResultArrived"/>.
+    /// Talk's face for a taf in <paramref name="state"/>, as tafs cloud names it (the head's key), and only that: Working
+    /// while it runs, Needs you while it waits, else Idle, as the phones draw it. Success is apart: <see cref="ResultArrived"/>.
     /// </summary>
-    public static MascotState TalkFace(string? state, bool waiting) =>
-        waiting || state == "waiting" ? MascotState.NeedsYou
+    public static MascotState TalkFace(string? state) =>
+        state == "waiting" ? MascotState.NeedsYou
         : state == "working" ? MascotState.Working
         : MascotState.Idle;
 

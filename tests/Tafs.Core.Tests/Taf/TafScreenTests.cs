@@ -21,7 +21,7 @@ public class TafScreenTests
 
     [Fact]
     public void The_sample_head_is_Support_replies_working() =>
-        Assert.Equal(new TafHead("Support replies", "S", 4, "Working"), TafScreen.SampleHead(En));
+        Assert.Equal(new TafHead("Support replies", "S", 4, "Working", StateKey: "working"), TafScreen.SampleHead(En));
 
     [Theory]
     [InlineData("refunds", "R")]

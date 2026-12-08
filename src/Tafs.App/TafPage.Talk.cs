@@ -67,9 +67,8 @@ public sealed partial class TafPage
     /// <summary>The chat's results as last drawn, by id: a run seen working or waiting that comes back done is a Success.</summary>
     IReadOnlyDictionary<string, Tafs.Core.Taf.ResultState> runsSeen = new Dictionary<string, Tafs.Core.Taf.ResultState>();
 
-    /// <summary>Talk's face for the taf as tafs cloud names it now (the head), or as its held calls say it waits.</summary>
-    MascotState TafFace() =>
-        MascotMotion.TalkFace(opening?.Head.State, opening?.Head.Waiting == true || (opening?.Held?.Invoke() ?? []).Count > 0);
+    /// <summary>Talk's face for the taf as tafs cloud names its state (the head's key), and only that, as the phones'.</summary>
+    MascotState TafFace() => MascotMotion.TalkFace(opening?.Head.StateKey);
 
     /// <summary>
     /// The face: the taf's state, and Success, one bounce, when a result arrives while the chat is on screen (the phones' rule).

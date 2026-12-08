@@ -12,12 +12,15 @@ public class MascotMotionTests
     [Fact]
     public void TalksFaceIsTheTafsStateAsTafsCloudNamesIt()
     {
-        Assert.Equal(Working, MascotMotion.TalkFace("working", false));
-        Assert.Equal(MascotState.NeedsYou, MascotMotion.TalkFace("waiting", false));
-        Assert.Equal(Idle, MascotMotion.TalkFace("paused", false));
-        Assert.Equal(Idle, MascotMotion.TalkFace(null, false));
-        // Waiting for the person comes first, whatever else is true.
-        Assert.Equal(MascotState.NeedsYou, MascotMotion.TalkFace("working", true));
+        Assert.Equal(Working, MascotMotion.TalkFace("working"));
+        Assert.Equal(MascotState.NeedsYou, MascotMotion.TalkFace("waiting"));
+        Assert.Equal(Idle, MascotMotion.TalkFace("paused"));
+        Assert.Equal(Idle, MascotMotion.TalkFace(null));
+        // The key, never the chip's words: a page's head carries both.
+        var head = Tafs.Core.Taf.TafScreen.Head(Tafs.Core.Words.WordBook.Load(Tafs.Core.Tests.Strings.SharedFiles.Strings, "fr"),
+            "Rae", 1, "working");
+        Assert.Equal(Working, MascotMotion.TalkFace(head.StateKey));
+        Assert.NotEqual("working", head.State);
     }
 
     static RunResult Run(ResultState state, string? answer = "Three new mails.") =>
