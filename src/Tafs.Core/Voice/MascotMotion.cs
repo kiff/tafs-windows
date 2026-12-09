@@ -88,6 +88,13 @@ public static class MascotMotion
     public static Motion Shown(this Motion motion, bool animationsOn) =>
         !animationsOn || motion == Motion.Still ? Motion.Still : Motion.Simple;
 
+    /// <summary>
+    /// What's drawn under a screenshot's frozen clock (<c>TAFS_MASCOT_AT_MS</c>): a mascot that moves is drawn as simple at
+    /// that moment, whatever the machine's animation setting, so every shot is the same; one asked to stay still (a taf's
+    /// row) stays still, so a shot never shows a frame the app doesn't draw.
+    /// </summary>
+    public static Motion ShownFrozen(this Motion motion) => motion == Motion.Still ? Motion.Still : Motion.Simple;
+
     public static readonly MascotState[] All =
         [MascotState.Idle, MascotState.Calling, MascotState.Working, MascotState.NeedsYou, MascotState.Success];
 
