@@ -30,31 +30,9 @@ public sealed partial class MainWindow
         SiteSignInView? view = null;
         try
         {
-            var path = SiteSignIn.Path(session.Tenant, grant);
-            if (session.PasskeyId is { } passkeyId)
-            {
-                // A routine planque call, signed inside KIFF's approval window as a computer's must be (planque's
-                // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it.
-                var (status, body) = await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, SiteSignIn.Body);
-                (view, why) = SiteSignIn.Read(w, status, body);
-            }
-            else
-            {
-                using var device = TpmKey.Open(session.KeyName);
-                var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, async () =>
-                {
-                    var devices = await ReadAsync(new Uri(DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
-                    var id = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
-                    if (reading == sessions) deviceId = id;
-                    return id;
-                }, device, () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, SiteSignIn.Body);
-                if (signature is null) why = w.Get("error.no_device_name");
-                else
-                {
-                    var (status, body) = await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), SiteSignIn.Body, signature, w.Language);
-                    (view, why) = SiteSignIn.Read(w, status, body);
-                }
-            }
+            var answer = await PlanqueDevicePostAsync(session, SiteSignIn.Path(session.Tenant, grant), SiteSignIn.Body);
+            if (answer is not { } said) why = w.Get("error.no_device_name");
+            else (view, why) = SiteSignIn.Read(w, said.Status, said.Body);
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException)
         {
@@ -83,6 +61,29 @@ public sealed partial class MainWindow
         signInNeedProblem[key] = why;
         ShowSignInNeeds();
         return why;
+    }
+
+    /// <summary>
+    /// A POST to one of planque's grant routes as this device (Sign in again, Watch the run): with a passkey, signed inside
+    /// KIFF's approval window as a computer's must be (planque's PLANQUE_COMPUTER_WINDOW_REQUIRED), the open window, else one
+    /// Windows Hello opens it; else signed by this PC's TPM key. planque's answer; none when planque has no name for this PC.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">Windows Hello was closed: nothing was sent.</exception>
+    async Task<(int Status, string Body)?> PlanqueDevicePostAsync(KeptSession session, string path, byte[] body)
+    {
+        if (session.PasskeyId is { } passkeyId)
+            return await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, body);
+        var reading = sessions;
+        using var device = TpmKey.Open(session.KeyName);
+        var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, async () =>
+        {
+            var devices = await ReadAsync(new Uri(DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
+            var id = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
+            if (reading == sessions) deviceId = id;
+            return id;
+        }, device, () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, body);
+        if (signature is null) return null;
+        return await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), body, signature, App.Words.Language);
     }
 
     /// <summary>Shows the view over the window. False when its web view couldn't start (and it's taken away again).</summary>

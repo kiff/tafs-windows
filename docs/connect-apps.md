@@ -17,6 +17,7 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
   initials, its health line and who uses it in one line (amber when it needs the person soon, red when it stopped), Why?
   when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent when the sign-in needs the person.
   Sign in again opens planque's live view (see below). Why it didn't open shows under the row.
+  Watch, beside it, opens the run watch (see below).
 
 ## planque's live sign-in view (`SiteSignIn`, `SiteSignInSheet`, `MainWindow.SiteSignIn.cs`)
 
@@ -36,6 +37,21 @@ Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
   are refused. No script is added and nothing of the app is offered to the page.
 - Without the WebView2 Runtime, or when its web view can't start, it says so under the row. On a PC planque doesn't know
   yet, it says to start connected tools here first.
+
+## Watch a hosted run (`RunWatch`, `RunWatchSheet`, `MainWindow.RunWatch.cs`)
+
+Watch, on a saved sign-in's row, as the Mac's `RunWatchSheet`: the cloud browser's page, as pictures, while a taf works in it.
+- **Asked for fresh each time** as this device: `POST https://planque.kiff.dev/v1/accounts/{tenant}/grants/{grant}/watch`
+  with `{}`, signed as Sign in again's is (inside the approval window with a passkey, else by the TPM key). KIFF's token
+  never goes to planque.
+- **planque answers** `{watch, words}`. A link that isn't planque's own `/browser/watch/{token}` (one token, on planque's
+  https origin, no query or fragment) is never asked and reads as planque down.
+- **Each look** is `GET {watch}/frame`, unsigned, with no cookies, no redirects and no cache: a JPEG of at most 300 KB with
+  the step in `Watch-Step` (base64 UTF-8, read as `BrowserWays.Shown`) and its time in `Watch-At`; a bigger picture, or
+  one that isn't a JPEG, isn't drawn. planque's held, idle and ended answers say so; 404 is ended.
+- **Every 1.5 s**, and only while tafs is in front: behind another window the sheet is covered and nothing is fetched.
+  Three failed looks in a row say why, with Try again; ended offers Watch again. The window is kept out of screen
+  capture while the sheet is open. Done or Escape closes it.
 - **Yours, then Discover.**
   - Yours holds the person's own apps: connected, signed in, or to sign in again. Discover holds the rest.
   - An app under Yours isn't under Discover in another catalog form (`stripe@3` beside `connector:composio:stripe`).

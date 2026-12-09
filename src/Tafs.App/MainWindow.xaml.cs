@@ -1494,6 +1494,7 @@ public sealed partial class MainWindow : Window
         ForgetSignInNeeds();
         ForgetRefusals();
         ForgetSiteSignIn();
+        ForgetRunWatch();
         ShowHaltAll();
         CoachMode.StartCoach = null;
         CoachMode.TalkFirst = null;
@@ -2476,6 +2477,8 @@ public sealed partial class MainWindow : Window
             {
                 // Sign in again on a saved sign-in: planque's live view, as from Needs you.
                 SignIn = sample ? null : grant => OpenSiteSignInAsync(grant, "connect|" + grant),
+                // Watch the run on a saved sign-in: its hosted browser run, view only.
+                Watch = sample ? null : grant => OpenRunWatch(grant),
                 // No Chrome paired: Account › Chrome, where Account offers it, to pair one.
                 ChromesOffered = ChromesCallsFor() is { } offered ? async () => (await offered.Load()).Status is >= 200 and <= 299 : null,
                 PairChrome = () => { if (ChromesCallsFor() is { } chromes) _ = ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); },
