@@ -200,7 +200,7 @@ public static class HomeList
     public static IReadOnlyList<OverviewRow> Rows(WordBook w, HomeAnswer home, TimeZoneInfo zone, IReadOnlyDictionary<string, LatestRun>? reports = null) =>
         home.Tafs.Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Now, CardLine(w, t),
             TafRuns.LastResult(w, reports?.GetValueOrDefault(t.Id), t.LastRun, zone), t.Labels,
-            LabelChips.TafChips(LabelChips.Of(t.Labels, home.Labels)))).ToList();
+            LabelChips.TafChips(LabelChips.Of(t.Labels, home.Labels)), State: t.State)).ToList();
 
     /// <summary>
     /// Your tafs: those relevant now, as tafs cloud says (<c>relevant_now</c>: a call of its waits, a step it handed over, a
@@ -210,5 +210,5 @@ public static class HomeList
     /// </summary>
     public static IReadOnlyList<OverviewRow> YourTafs(WordBook w, HomeAnswer home, DateTimeOffset now) =>
         home.Tafs.Where(t => t.RelevantNow ?? Sidebar.RelevantNow(t.Waiting > 0 || t.State == "waiting", false, false, t.LastRun, t.LastChange, now))
-            .Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Attention ?? t.Now, CardLine(w, t), "–")).ToList();
+            .Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Attention ?? t.Now, CardLine(w, t), "–", State: t.State)).ToList();
 }

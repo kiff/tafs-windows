@@ -2276,7 +2276,7 @@ public sealed partial class MainWindow : Window
     sealed record TafRow(string Key);
 
     /// <summary>
-    /// Under YOUR TAFS, the tafs relevant now, as the iPad's sidebar: the avatar (34), the name in 15 semibold, and what
+    /// Under YOUR TAFS, the tafs relevant now, as the iPad's sidebar: the mascot for its state (34), the name in 15 semibold, and what
     /// it's doing in 13 soft, on one line each. A row opens its taf's page.
     /// </summary>
     /// <summary>
@@ -2302,13 +2302,8 @@ public sealed partial class MainWindow : Window
             var content = new Grid { ColumnSpacing = 12 };
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             content.ColumnDefinitions.Add(new ColumnDefinition());
-            content.Children.Add(new Border
-            {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = RecordLineView.Colour(taf.Colour),
-                Child = new TextBlock { Text = TafScreen.Initial(taf.Taf), FontSize = 17, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            });
+            // The mascot's still for its state, as the phones' rows (TafRowFace): the coloured initial stays on other screens.
+            content.Children.Add(TafRowFace.Of(taf.Face, 34));
             var lines = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             // The name takes what's left and trims with "…"; an open trial's badge keeps its own column at the row's top right, so
             // a long name never pushes it out of the sidebar (a horizontal stack gave the name unlimited width and cropped it).

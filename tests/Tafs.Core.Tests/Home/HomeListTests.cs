@@ -78,6 +78,39 @@ public class HomeListTests
         Assert.StartsWith("€800 ", row.Card);
     }
 
+    /// <summary>
+    /// Each row in a list leads with the mascot's still for its taf's state, as the voice design's "Home, ten tafs" draws it:
+    /// Working while it runs, Needs you while it waits, else Idle, on the Overview and in Your tafs alike.
+    /// </summary>
+    [Fact]
+    public void A_tafs_row_shows_the_mascot_for_its_state()
+    {
+        var home = Home("""
+            {"tafs": [{"id": "t1", "name": "Invoices", "state": "working", "color": 0, "waiting": 0, "relevant_now": true},
+             {"id": "t2", "name": "Refunds", "state": "waiting", "color": 1, "waiting": 1, "relevant_now": true},
+             {"id": "t3", "name": "Inbox", "state": "idle", "color": 2, "waiting": 0, "relevant_now": true},
+             {"id": "t4", "name": "Report", "state": "paused", "color": 3, "waiting": 0, "relevant_now": true},
+             {"id": "t5", "name": "Old", "state": "halted", "color": 4, "waiting": 0, "relevant_now": true}]}
+            """, TimeZoneInfo.Utc);
+        Tafs.Core.Voice.MascotState[] faces =
+            [Tafs.Core.Voice.MascotState.Working, Tafs.Core.Voice.MascotState.NeedsYou, Tafs.Core.Voice.MascotState.Idle,
+             Tafs.Core.Voice.MascotState.Idle, Tafs.Core.Voice.MascotState.Idle];
+        Assert.Equal(faces, HomeList.Rows(En, home, TimeZoneInfo.Utc).Select(r => r.Face));
+        Assert.Equal(faces, HomeList.YourTafs(En, home, SameDay).Select(r => r.Face));
+        // A row with no state (a trial's own row) rests.
+        Assert.Equal(Tafs.Core.Voice.MascotState.Idle, new OverviewRow("k", "Rae", 0, "", "", "").Face);
+    }
+
+    /// <summary>The sample's rows: the taf waiting on its held call shows Needs you; the others rest.</summary>
+    [Fact]
+    public void The_samples_rows_show_Needs_you_only_for_the_taf_that_waits()
+    {
+        var rows = OverviewScreen.SampleRows(En, SameDay);
+        var held = Tafs.Core.NeedsYou.NeedsYouScreen.Sample(En, SameDay).Select(h => h.Taf).ToHashSet();
+        Assert.Contains(rows, r => r.Face == Tafs.Core.Voice.MascotState.NeedsYou);
+        Assert.All(rows, r => Assert.Equal(held.Contains(r.Taf) ? Tafs.Core.Voice.MascotState.NeedsYou : Tafs.Core.Voice.MascotState.Idle, r.Face));
+    }
+
     /// <summary>Your tafs: changed in the last 24 hours, with what went wrong where its next run would be; not two days on.</summary>
     [Fact]
     public void Your_tafs_lists_those_relevant_now_with_what_went_wrong()

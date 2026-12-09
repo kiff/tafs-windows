@@ -52,8 +52,14 @@ From the top:
     - While it goes, the button reads Loading… and is off. A sign-out ends it quietly.
     - tafs cloud reads `KIFF-Passkey-Assertion` on this route, and asks KIFF whether this PC's
       passkey signed it.
-  - **Each row:** the avatar (34), the name in 15 semibold, and what it's doing in 13 soft, on one line each. A row
-    opens its taf's page.
+  - **Each row:** the mascot for its state (34), the name in 15 semibold, and what it's doing in 13 soft, on one line
+    each. A row opens its taf's page.
+  - **The mascot** is its state's cut-out still on a soft round panel, as the voice design's "Home, ten tafs" and the
+    phones' rows draw it (`TafRowFace`, `OverviewRow.Face`): Working while tafs cloud says the taf runs, Needs you while
+    it says it waits, else Idle, the same mapping as Talk's face (`MascotMotion.TalkFace`). It never moves in a list: the
+    open taf's Talk and the call are the mascots that move. A taf being set up shows Idle. Narrator skips it, since the
+    row says the taf's name and what it's doing. Other screens (Needs you, the brief, a taf's page) keep the coloured
+    initial. Success in a list is a follow-up for every app.
   - **The sample's** are Deploys and Bill pay, the two a call waits on, as overview.png.
 - **Coach and Account at the foot**, always in sight:
   - Coach is the ink button (light in dark, with the dark ground's colour on it), 44 high, corners
@@ -83,7 +89,7 @@ Today across the tafs, one line each, each line opening its taf:
 
 **A taf's line** (`OverviewScreen.SampleRows` for the sample), as the iPad's grid. The whole line opens its taf's
 page, and Narrator reads it as one:
-- **TAF:** the avatar (30, corners of 9) and the name in 15 semibold;
+- **TAF:** the mascot for its state (30, as Your tafs' rows) and the name in 15 semibold;
 - **NOW:** "Waiting for you · Run migration 0042_orders_index" while a call of its waits, else what it did last;
 - **CARD:** its Card's figure and words, "9 calls left today of 10", "€23,760 left this week of €25,000";
 - **LAST RESULT:** in the soft colour, two lines at most (`TafRuns.LastResult`, ported from `OverviewView.lastResult` in
