@@ -188,7 +188,9 @@ above with a negative test. The Windows WebAuthn calls themselves come in the ap
 
 The protect-the-job design's J3, J4 and J5, drawn from what tafs cloud serves for a held act (kiff/tafs
 `vectors/protect-ask.json`, `ServedAsk` and `AskSheet` in `Tafs.Core/Protect`). The app draws what's served and decides
-nothing: which answers there are, which are signed and which values are masked all come from tafs cloud.
+nothing: which answers there are, in which order, which are signed and which values are masked all come from tafs cloud,
+so every app gives the same answer. Until tafs cloud's answer route can hold For this job and Always, it may serve Just this
+and Not this alone, and the sheet draws those two with no change here.
 
 - **J3, reading or searching:** "Should it do this step?", the act as `protect.ask.what_no_fields` ("Open a page on
   {site}."), and Just this, For this job, Always and Not this, each with its line under it.
@@ -199,10 +201,10 @@ nothing: which answers there are, which are signed and which values are masked a
   {recipient}." with its host and path.
 - **J5:** a step outside the job is `protect.refused.outside_job`, with no retry; an uncertain step with nobody there is
   `protect.ask.nobody_there`, and the question goes to Needs you. Past the job is Carry on (signed) or Stop.
-- **Signed:** every answer that lets a step go ahead takes this device's signature, even one served unsigned; Not this and
-  Stop don't.
+- **Signed:** an answer served as signed takes this device's signature when pressed.
 - **What can't be read is handed**, as tafs cloud hands what it can't read: an unknown kind, a category with no
-  `protect.action` word (sign-in and money are always handed), no site, a field or recipient with a part missing, or an
-  ask with no way to say no. An answer this app doesn't know isn't drawn, and Always isn't drawn for a send.
+  `protect.action` word (sign-in and money are always handed), no site, a field or recipient with a part missing, or a
+  question with no answer this app can draw. An answer this app has no words for isn't drawn, and one served twice is drawn
+  once.
 - Until a run's held step is served to this app, the sheet is drawn for screenshots alone (`--page protect-ask`,
   `protect-send` and `protect-stopped`, with `--sample`).

@@ -9,9 +9,8 @@ namespace Tafs.App;
 /// <summary>
 /// A held step's ask, as tafs cloud serves it (the protect-the-job design's J3 and J4, and past the job): "Should it do this
 /// step?", the act in words, the request as it would go behind See what it sends, the new-recipient line, and the answers
-/// served, each with its line under it. An answer that lets the step go ahead is signed by this device (Windows Hello) by
-/// whoever handles <see cref="Answered"/>; Not this and Stop are not. Everything drawn is <see cref="AskSheet"/>'s: this view
-/// decides nothing.
+/// served, in the order served, each with its line under it. An answer served as signed is signed by this device (Windows
+/// Hello) by whoever handles <see cref="Answered"/>. Everything drawn is <see cref="AskSheet"/>'s: this view decides nothing.
 /// </summary>
 public sealed partial class AskSheetView : UserControl
 {
@@ -67,7 +66,7 @@ public sealed partial class AskSheetView : UserControl
                 Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(12, 8, 12, 8),
             };
-            // The first answer that lets the step go ahead is the window's default; a refusal never is.
+            // The first signed answer is drawn as the main one; an unsigned one never is.
             if (answer == sheet.Answers.FirstOrDefault(a => a.Signed)
                 && Application.Current.Resources.TryGetValue("AccentButtonStyle", out var accent) && accent is Style style)
                 button.Style = style;

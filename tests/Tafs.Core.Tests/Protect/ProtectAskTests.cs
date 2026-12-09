@@ -75,10 +75,12 @@ public class ProtectAskTests
             .Select(c => c["served"]!["category"]!.GetValue<string>()).Distinct();
         Assert.All(asked, c => Assert.Contains(c, ServedAsk.Asked));
         Assert.All(ServedAsk.Asked, c => Assert.True(En.Has("protect.action." + c), c));
-        // "Always" is served for reading and searching alone, and the app draws it for those alone.
+        // The contract serves "Always" for reading and searching alone; the app draws whatever is served.
         foreach (var (category, answers) in Vector["answers"]!.AsObject())
-            Assert.Equal(ServedAsk.SendNothing.Contains(category),
-                answers!.AsArray().Any(a => a!["id"]!.GetValue<string>() == "always"));
+            Assert.Equal(category is "read" or "search", answers!.AsArray().Any(a => a!["id"]!.GetValue<string>() == "always"));
+        // Every answer the contract serves has its words here.
+        foreach (var (_, answers) in Vector["answers"]!.AsObject())
+            Assert.All(answers!.AsArray(), a => Assert.Contains(a!["id"]!.GetValue<string>(), ServedAsk.AskAnswers));
     }
 
     [Fact]
@@ -184,11 +186,11 @@ public class ProtectAskTests
     [InlineData("""{"kind":"ask","category":"sign_in","site":"a.example","answers":[{"id":"just_this","signed":true},{"id":"not_this","signed":false}]}""")]
     [InlineData("""{"kind":"ask","category":"read","answers":[{"id":"just_this","signed":true},{"id":"not_this","signed":false}]}""")]
     [InlineData("""{"kind":"ask","category":"read","site":"a.example","answers":[]}""")]
-    [InlineData("""{"kind":"ask","category":"read","site":"a.example","answers":[{"id":"just_this","signed":true}]}""")]
+    [InlineData("""{"kind":"ask","category":"read","site":"a.example","answers":[{"id":"every_site","signed":true}]}""")]
     [InlineData("""{"kind":"ask","category":"send","site":"a.example","fields":[{"name":"m"}],"answers":[{"id":"just_this","signed":true},{"id":"not_this","signed":false}]}""")]
     [InlineData("""{"kind":"ask","category":"send","site":"a.example","fields":"m=hi","answers":[{"id":"just_this","signed":true},{"id":"not_this","signed":false}]}""")]
     [InlineData("""{"kind":"ask","category":"send","site":"a.example","recipient":{"host":"b.example"},"answers":[{"id":"just_this","signed":true},{"id":"not_this","signed":false}]}""")]
-    [InlineData("""{"kind":"past_the_job","category":"change","site":"a.example","answers":[{"id":"carry_on","signed":true}]}""")]
+    [InlineData("""{"kind":"past_the_job","category":"change","site":"a.example","answers":[]}""")]
     public void What_cant_be_read_is_handed(string json)
     {
         var read = Read(json);
@@ -198,17 +200,34 @@ public class ProtectAskTests
     }
 
     [Fact]
-    public void Nothing_is_drawn_wider_than_served()
+    public void The_answers_are_drawn_exactly_as_served()
     {
-        // "Always" on a send isn't drawn, an answer this app doesn't know isn't drawn, and a twice-served answer is drawn once.
-        var send = Read("""{"kind":"ask","category":"send","site":"a.example","answers":[{"id":"always","signed":true},{"id":"just_this","signed":true},{"id":"just_this","signed":true},{"id":"every_site","signed":true},{"id":"not_this","signed":false}]}""");
-        Assert.Equal(["just_this", "not_this"], send.Answers.Select(a => a.Id));
-        // An answer that lets an act go ahead always takes this device's signature, even when served unsigned.
-        var unsigned = Read("""{"kind":"ask","category":"read","site":"a.example","answers":[{"id":"not_this","signed":false},{"id":"for_this_job","signed":false},{"id":"just_this"}]}""");
-        Assert.Equal([("just_this", true), ("for_this_job", true), ("not_this", false)], unsigned.Answers.Select(a => (a.Id, a.Signed)));
-        // A past-the-job question offers only Carry on and Stop.
+        // In the order served, signed as served: which answers a step has is tafs cloud's alone, so no app filters or adds.
+        var reordered = Read("""{"kind":"ask","category":"send","site":"a.example","answers":[{"id":"not_this","signed":false},{"id":"always","signed":true},{"id":"just_this","signed":true}]}""");
+        Assert.Equal([("not_this", false), ("always", true), ("just_this", true)], reordered.Answers.Select(a => (a.Id, a.Signed)));
+        var unsigned = Read("""{"kind":"ask","category":"read","site":"a.example","answers":[{"id":"just_this","signed":false},{"id":"for_this_job"}]}""");
+        Assert.Equal([("just_this", false), ("for_this_job", false)], unsigned.Answers.Select(a => (a.Id, a.Signed)));
+        // An answer this app has no words for isn't drawn, and one served twice is drawn once.
+        var odd = Read("""{"kind":"ask","category":"read","site":"a.example","answers":[{"id":"just_this","signed":true},{"id":"just_this","signed":true},{"id":"every_site","signed":true},{"id":"not_this","signed":false}]}""");
+        Assert.Equal(["just_this", "not_this"], odd.Answers.Select(a => a.Id));
+        // A past-the-job question draws only its own answers.
         var past = Read("""{"kind":"past_the_job","category":"change","site":"a.example","answers":[{"id":"always","signed":true},{"id":"stop","signed":false}]}""");
         Assert.Equal(["stop"], past.Answers.Select(a => a.Id));
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Two_answers_served_are_two_drawn(string name)
+    {
+        // Until its answer route holds For this job and Always, tafs cloud may serve Just this and Not this alone: the sheet
+        // then draws those two, from the same case, with no change here.
+        var served = Case(name)["served"]!.DeepClone();
+        if (served["kind"]!.GetValue<string>() != "ask") return;
+        served["answers"] = new JsonArray(
+            new JsonObject { ["id"] = "just_this", ["signed"] = true }, new JsonObject { ["id"] = "not_this", ["signed"] = false });
+        var sheet = AskSheet.Of(En, Read(served))!;
+        Assert.Equal(["Just this", "Not this"], sheet.Answers.Select(a => a.Label));
+        Assert.Equal(AskSheet.Of(En, Read(Case(name)["served"]!))!.Line, sheet.Line);
     }
 
     [Fact]

@@ -35,9 +35,10 @@ public sealed record AskRecipient(string Host, string Path)
 /// <summary>
 /// The ask a held act is served as, as tafs cloud's <c>serveAsk</c> answers it (kiff/tafs
 /// <c>runtime/src/cloud/protect-ask.ts</c>, walked by <c>vectors/protect-ask.json</c>). The app draws what's served and decides
-/// nothing: which answers there are, which are signed, and which values are masked all come from tafs cloud. Reading is
-/// strict the other way only: anything this app can't read lands where tafs cloud puts what it can't read, handed to the
-/// person, so an answer the app doesn't know is never drawn and nothing is drawn wider than served.
+/// nothing: which answers there are, in which order, which are signed, and which values are masked all come from tafs
+/// cloud, so every app gives the same answer. Reading is strict only where something can't be drawn: what this app can't
+/// read lands where tafs cloud puts what it can't read, handed to the person, and an answer this app has no words for isn't
+/// drawn.
 /// </summary>
 public sealed record ServedAsk(
     AskKind Kind,
@@ -50,17 +51,11 @@ public sealed record ServedAsk(
     /// <summary>The categories an ask names its act by (<c>protect.action.*</c>); sign-in and money are always handed.</summary>
     public static readonly IReadOnlyList<string> Asked = ["read", "search", "change", "send", "data_leaving"];
 
-    /// <summary>The categories that send nothing, the only ones "Always" can be drawn for.</summary>
-    public static readonly IReadOnlyList<string> SendNothing = ["read", "search"];
-
-    /// <summary>An ask's answers, in the order drawn.</summary>
+    /// <summary>An ask's answers this app has words for (<c>protect.ask.*</c>).</summary>
     public static readonly IReadOnlyList<string> AskAnswers = ["just_this", "for_this_job", "always", "not_this"];
 
-    /// <summary>Past the job's answers, in the order drawn.</summary>
+    /// <summary>Past the job's answers this app has words for.</summary>
     public static readonly IReadOnlyList<string> PastAnswers = ["carry_on", "stop"];
-
-    /// <summary>The answers that refuse: never signed, as served.</summary>
-    public static readonly IReadOnlyList<string> Refusals = ["not_this", "stop"];
 
     static readonly ServedAsk HandedUnread = new(AskKind.Handed, null, null, [], null, []);
 
@@ -109,8 +104,8 @@ public sealed record ServedAsk(
 
         var known = kind switch
         {
-            AskKind.Ask => AskAnswers.Where(a => a != "always" || SendNothing.Contains(category)).ToList(),
-            AskKind.PastTheJob => PastAnswers.ToList(),
+            AskKind.Ask => AskAnswers,
+            AskKind.PastTheJob => PastAnswers,
             _ => [],
         };
         var answers = new List<AskAnswer>();
@@ -118,15 +113,13 @@ public sealed record ServedAsk(
         {
             foreach (var answer in a.EnumerateArray())
             {
+                // As served, in the order served; one this app has no words for, or a second of the same, isn't drawn.
                 if (Text(answer, "id") is not { } id || !known.Contains(id) || answers.Any(x => x.Id == id)) continue;
-                // Every answer that lets an act go ahead is signed, whatever came; a refusal is signed only if served so.
-                var signed = answer.TryGetProperty("signed", out var s) && s.ValueKind == JsonValueKind.True;
-                answers.Add(new(id, signed || !Refusals.Contains(id)));
+                answers.Add(new(id, answer.TryGetProperty("signed", out var s) && s.ValueKind == JsonValueKind.True));
             }
         }
-        answers.Sort((x, y) => known.IndexOf(x.Id).CompareTo(known.IndexOf(y.Id)));
-        // An ask or a past-the-job question must be answerable, and answerable with no: else it's the person's own step.
-        if (kind is AskKind.Ask or AskKind.PastTheJob && !answers.Any(x => Refusals.Contains(x.Id))) return HandedUnread;
+        // A question with no answer it can draw can't be asked here: it's the person's own step.
+        if (kind is AskKind.Ask or AskKind.PastTheJob && answers.Count == 0) return HandedUnread;
 
         return new(kind.Value, category, site, fields, recipient, answers);
     }
