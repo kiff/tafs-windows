@@ -219,13 +219,8 @@ public sealed partial class OverviewPage : Page
             var cells = new Grid { ColumnSpacing = 16 };
             for (var i = 0; i < 4; i++) cells.ColumnDefinitions.Add(new ColumnDefinition());
             var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            name.Children.Add(new Border
-            {
-                Width = 30, Height = 30, CornerRadius = new CornerRadius(9), Background = RecordLineView.Colour(row.Colour),
-                Child = new TextBlock { Text = Tafs.Core.Taf.TafScreen.Initial(row.Taf), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            });
+            // The mascot's still for its state, as Your tafs and the phones' rows (TafRowFace).
+            name.Children.Add(TafRowFace.Of(row.Face, 30));
             // A name or an email reads in its own direction (DetectFromContent): in Arabic, a Latin "Unpaid Qonto invoices" was
             // laid out right to left and lost its start ("…npaid Qonto invoices"); now it trims at its own end.
             var title = new TextBlock { Text = row.Taf, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,

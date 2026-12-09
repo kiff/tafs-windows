@@ -66,13 +66,8 @@ public sealed partial class MainWindow
             var content = new Grid { ColumnSpacing = 12 };
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             content.ColumnDefinitions.Add(new ColumnDefinition());
-            content.Children.Add(new Border
-            {
-                Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = RecordLineView.Colour(taf.Colour),
-                Child = new TextBlock { Text = Tafs.Core.Taf.TafScreen.Initial(taf.Name), FontSize = 17, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White),
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            });
+            // Among Your tafs, it leads with the mascot as they do: Idle, since a taf being set up doesn't run yet.
+            content.Children.Add(TafRowFace.Of(Tafs.Core.Voice.MascotState.Idle, 34));
             var lines = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             lines.Children.Add(new TextBlock { Text = App.Drawn(taf.Name), TextReadingOrder = App.ReadingOrder(taf.Name), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             if (taf.Line is { } line)
