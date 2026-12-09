@@ -15,7 +15,8 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
 - **The mascot moves** as `simple`, every number from tafs's `vectors/mascot-motion.json` (`MascotMotion`, drawn by
   `MascotView`): it floats and breathes (Idle three loops, then rests), and the call's mascot, 200 in its 220 frame, is
   Calling, two rings pulsing. It moves only while it's on screen and Windows animates; with Windows' animation effects
-  off it's the still. Screenshots draw it at the float's top (`TAFS_MASCOT_AT_MS` for another moment).
+  off it's the still. Screenshots draw it at the float's top (`TAFS_MASCOT_AT_MS` for another moment); a mascot asked to
+  stay still, a taf's row, stays still in them (`Motion.ShownFrozen`).
 - **Consent A** is tafs cloud's sheet, word for word: its title, its body by paragraph, Allow as an ink pill and Not now
   as text. Allow posts `{version, sha256}` to `/v1/me/voice/consent`; a 409 `consent_changed` shows the words now in
   force. A start refused with `consent_a` asks it again, once.

@@ -103,6 +103,23 @@ public class MascotMotionTests
             Assert.Same(MascotFrame.Rest, MascotMotion.Frame(s, Motion.Still, 46, 1234, 1600));
     }
 
+    /// <summary>
+    /// Under a screenshot's frozen clock a mascot that moves is drawn as simple, so every shot is the same, and one asked to
+    /// stay still (a taf's row) stays still: a shot never draws a Needs-you glow the row doesn't have.
+    /// </summary>
+    [Fact]
+    public void A_frozen_clock_keeps_a_still_mascot_still()
+    {
+        Assert.Equal(Motion.Still, Motion.Still.ShownFrozen());
+        Assert.Equal(Motion.Simple, Motion.Simple.ShownFrozen());
+        Assert.Equal(Motion.Simple, Motion.Rich.ShownFrozen());
+        // Still's frame has no glow, rings or dots, where a frozen simple Needs you has its glow.
+        var t = MascotMotion.Timing;
+        var still = MascotMotion.Frame(MascotState.NeedsYou, Motion.Still.ShownFrozen(), 34, 0, t.RingPeriodMs);
+        Assert.Null(still.Glow);
+        Assert.NotNull(MascotMotion.Frame(MascotState.NeedsYou, Motion.Simple.ShownFrozen(), 34, 0, t.RingPeriodMs).Glow);
+    }
+
     [Fact]
     public void IdleFloatsThreeLoopsThenRests()
     {

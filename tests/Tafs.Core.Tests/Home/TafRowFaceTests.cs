@@ -39,6 +39,14 @@ public class TafRowFaceTests
     }
 
     [Fact]
+    public void A_screenshots_frozen_clock_draws_a_row_still()
+    {
+        // The frozen clock (TAFS_MASCOT_AT_MS) decides by the mascot's own motion, so a row's still stays still in the shots.
+        var view = Code(App("MascotView.cs"));
+        Assert.Contains("FrozenAtMs is null ? motion.Shown(AnimationsOn) : motion.ShownFrozen()", view);
+    }
+
+    [Fact]
     public void Every_taf_row_leads_with_the_still()
     {
         Assert.Contains("TafRowFace.Of(taf.Face, 34)", Method(Code(App("MainWindow.xaml.cs")), "void AddYourTafs("));
