@@ -112,7 +112,10 @@ Activity):
 - **The whole card opens the item** (frame 3), over the taf's page: all of it, the picture, the headline, every fact,
   every step with its time, its links and its source, with Close (and Esc). A picture is read through tafs cloud as the
   session (`TafPage.PreviewBytes`), only from the path it serves (`/v1/tafs/{taf}/items/{item}/preview`,
-  `TafItems.PreviewPath`); its words stand for it while it loads or when it fails, and name it to a screen reader.
+  `TafItems.PreviewPath`). tafs cloud answers where its bytes are for a minute (`{url, url_expires}`,
+  `TafItems.PreviewUrl`: https with a host and no credentials), and they're read there bare, as a sent file is
+  (`TafPage.PreviewFetch`): no bearer, no redirect. Its words stand for it while it loads or when it fails, and name it to
+  a screen reader.
 - **As served:** every display is drawn character for character, in the reading order its words take. What the taf
   quoted stays marked as quoted. An icon or tone this app doesn't know is `item` and `neutral`; a preview type it doesn't
   know is left out; an action it doesn't know draws no button (none yet).

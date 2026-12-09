@@ -376,6 +376,22 @@ public static class TafItems
             && Decoded(item) is { } d && d is not "." and not ".." && !d.Any(c => "/\\?#".Contains(c) || char.IsControl(c));
     }
 
+    /// <summary>
+    /// Where tafs cloud's answer for a preview (<c>{url, url_expires}</c>) says the picture is, for a minute: https with a host and
+    /// no credentials in it (<see cref="Files.DeliveredFiles.ReadDownload"/>), else none. It's read bare, as a sent file is: no
+    /// bearer goes to it, and no redirect is followed.
+    /// </summary>
+    public static Uri? PreviewUrl(byte[]? answer)
+    {
+        if (answer is not { Length: > 0 }) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(answer);
+            return Files.DeliveredFiles.ReadDownload(doc.RootElement);
+        }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>A path segment with its <c>%XX</c> escapes decoded, or null when a <c>%</c> isn't followed by two hex digits or the
     /// bytes aren't UTF-8.</summary>
     static string? Decoded(string segment)

@@ -145,8 +145,25 @@ public class TafItemLayoutTests
     [InlineData("/v1/tafs/taf-a/items/a%2/preview", false)]
     [InlineData("/v1/tafs/taf-a/items/a%zzb/preview", false)]
     [InlineData("/v1/tafs/taf-a/items/%ff/preview", false)]
+    [InlineData("/v1/tafs/taf-a/items/a%+fb/preview", false)]
     public void A_picture_is_read_only_from_tafs_clouds_preview_path(string src, bool read) =>
         Assert.Equal(read, TafItems.PreviewPath(src));
+
+    /// <summary>tafs cloud answers a preview with where its bytes are for a minute (<c>itemsRoute</c>): its url is read only when it's
+    /// https with a host and no credentials, and an answer of bytes, a path or no url reads nothing.</summary>
+    [Theory]
+    [InlineData("""{"url":"https://s3.test/delivered/fil_1?signed","url_expires":"2026-11-19T08:00:00.000Z"}""", "https://s3.test/delivered/fil_1?signed")]
+    [InlineData("""{"url":"http://s3.test/delivered/fil_1"}""", null)]
+    [InlineData("""{"url":"https://user:pw@s3.test/fil_1"}""", null)]
+    [InlineData("""{"url":"https://user@s3.test/fil_1"}""", null)]
+    [InlineData("""{"url":"file:///etc/passwd"}""", null)]
+    [InlineData("""{"url":"/v1/files/fil_1"}""", null)]
+    [InlineData("""{"url":7}""", null)]
+    [InlineData("""{"url_expires":"2026-11-19T08:00:00.000Z"}""", null)]
+    [InlineData("\u0089PNG", null)]
+    [InlineData("", null)]
+    public void A_pictures_bytes_are_read_where_tafs_clouds_answer_says(string answer, string? url) =>
+        Assert.Equal(url, TafItems.PreviewUrl(System.Text.Encoding.UTF8.GetBytes(answer))?.ToString());
 
     /// <summary>
     /// The card and the opened item are drawn from the layout alone, each with its own, and the app chooses no cut of the facts
@@ -162,7 +179,21 @@ public class TafItemLayoutTests
         Assert.Contains("PartsInto(body, card, TafItems.Layout(card, opened: true));", code);
         Assert.Contains("layout.Outlined", code);
         Assert.Equal(3, code.Split("PartsInto(").Length - 1);
-        Assert.Contains("if (TafItems.PreviewPath(p.Src) && PreviewBytes is { } read)", code);
+        Assert.Contains("if (TafItems.PreviewPath(p.Src) && PreviewBytes is { } read && PreviewFetch is { } fetch)", code);
+        // The bearer goes once, to tafs cloud's preview path; the picture's bytes are read bare where its answer says.
+        Assert.Contains("if (TafItems.PreviewUrl((await read(p.Src)).Raw) is not { } url) return;", code);
+        Assert.Contains("if (await fetch(url) is not { Length: > 0 } bytes) return;", code);
+        var draw = code[code.IndexOf("static async Task DrawPictureAsync(", StringComparison.Ordinal)..];
+        draw = draw[..draw.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Equal(1, draw.Split("await read(").Length - 1);
+        Assert.Equal(1, draw.Split("await fetch(").Length - 1);
+        var main = File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("TafPage.PreviewFetch = FetchFileAsync;", main);
+        var bare = main[main.IndexOf("static async Task<byte[]?> FetchFileAsync(Uri url)", StringComparison.Ordinal)..];
+        bare = bare[..bare.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        foreach (var never in new[] { "bearer", "Authorization", "Cookie", "KiffHttp" })
+            Assert.DoesNotContain(never, bare);
+        Assert.Contains("static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false })", main);
         foreach (var never in new[] { "Facts.Take(", ".Take(4)", "OrderBy", ".Sort(", "Reverse(" })
             Assert.DoesNotContain(never, code);
     }

@@ -1320,6 +1320,7 @@ public sealed partial class MainWindow : Window
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
         TafPage.ThumbBytes = path => CloudBytesAsync(bearer, path);
         TafPage.PreviewBytes = path => CloudBytesAsync(bearer, path);
+        TafPage.PreviewFetch = FetchFileAsync;
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
         // The Record's taf chips: every taf of the account's, as the iPad's.

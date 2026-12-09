@@ -451,6 +451,9 @@ public sealed partial class TafPage
     /// <summary>A picture preview through tafs cloud as the session; null signed out or in a screenshot, where its words stand for it.</summary>
     public static Func<string, Task<(byte[]? Raw, string? Why)>>? PreviewBytes { get; set; }
 
+    /// <summary>A picture's bytes where tafs cloud's answer says they are for a minute, read bare: no bearer, no redirect.</summary>
+    public static Func<Uri, Task<byte[]?>>? PreviewFetch { get; set; }
+
     /// <summary>A picture preview: its words, with the picture's icon, until tafs cloud's bytes are read, then the picture alone at the
     /// card's full width, named by its words to a screen reader. Only a path <see cref="TafItems.PreviewPath"/> allows is read.</summary>
     static Grid PictureView(ItemPreview.Picture p)
@@ -460,15 +463,18 @@ public sealed partial class TafPage
         words.Children.Add(new FontIcon { Glyph = Glyph("image"), FontSize = 13, Foreground = ItemBrush("TafsDim") });
         words.Children.Add(Served(p.Alt, 13, "TafsDimText"));
         holder.Children.Add(words);
-        if (TafItems.PreviewPath(p.Src) && PreviewBytes is { } read) _ = DrawPictureAsync(holder, words, read, p);
+        if (TafItems.PreviewPath(p.Src) && PreviewBytes is { } read && PreviewFetch is { } fetch) _ = DrawPictureAsync(holder, words, read, fetch, p);
         return holder;
     }
 
-    static async Task DrawPictureAsync(Grid holder, StackPanel words, Func<string, Task<(byte[]? Raw, string? Why)>> read, ItemPreview.Picture p)
+    static async Task DrawPictureAsync(Grid holder, StackPanel words, Func<string, Task<(byte[]? Raw, string? Why)>> read,
+        Func<Uri, Task<byte[]?>> fetch, ItemPreview.Picture p)
     {
         try
         {
-            if ((await read(p.Src)).Raw is not { Length: > 0 } bytes) return;
+            // tafs cloud answers where the picture is for a minute; it's read there bare, so the bearer only goes to tafs cloud.
+            if (TafItems.PreviewUrl((await read(p.Src)).Raw) is not { } url) return;
+            if (await fetch(url) is not { Length: > 0 } bytes) return;
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
             stream.Seek(0);
