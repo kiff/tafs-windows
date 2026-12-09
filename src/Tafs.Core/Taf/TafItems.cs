@@ -96,6 +96,48 @@ public sealed record ItemCard(string Icon, string Tone, ItemSaid KindLabel, Item
     public override int GetHashCode() => HashCode.Combine(Icon, Tone, Title, Source);
 }
 
+/// <summary>One part of a card, in the order it's drawn. Which parts a card has, and where, comes from the fields its item
+/// fills (<see cref="TafItems.Layout"/>), never from its kind.</summary>
+public enum ItemPart
+{
+    /// <summary>The icon, the kind's label and the state's pill.</summary>
+    Head,
+    Title,
+    /// <summary>The state's note, under the title.</summary>
+    Note,
+    /// <summary>A money, date or count, drawn large: its label small over its <c>display</c>.</summary>
+    Headline,
+    /// <summary>The quote, the table, the picture or the products, at the card's full width.</summary>
+    Preview,
+    /// <summary>The steps folded into a bar, one segment each in its tone, with <c>steps_line</c> and the current step: on the card.</summary>
+    Progress,
+    /// <summary>The facts in two columns, each label small over its <c>display</c>.</summary>
+    Facts,
+    /// <summary>Every step with its time: once the item is opened.</summary>
+    Steps,
+    /// <summary>Its links: once the item is opened.</summary>
+    Links,
+    /// <summary>The source line, last and small.</summary>
+    Source,
+}
+
+/// <summary>How a card is laid out: its parts in order, and whether it's outlined because it waits on the person. Made from the
+/// card alone, so two items that differ only in their kind or look are laid out the same (the typed items mockup: "the card's
+/// layout follows its fields, never its kind").</summary>
+public sealed record ItemLayout(IReadOnlyList<ItemPart> Parts, bool Outlined)
+{
+    public bool Equals(ItemLayout? o) => o is not null && Outlined == o.Outlined && Parts.SequenceEqual(o.Parts);
+    public override int GetHashCode() => HashCode.Combine(Parts.Count, Outlined);
+}
+
+/// <summary>The steps folded into a bar: each segment's tone as drawn (<see cref="TafItems.DrawnTone"/>), in the served order, and
+/// the words under it, tafs cloud's <c>steps_line</c> then the current step's.</summary>
+public sealed record ItemProgress(IReadOnlyList<string> Segments, string? Line, ItemSaid? Current)
+{
+    public bool Equals(ItemProgress? o) => o is not null && Line == o.Line && Current == o.Current && Segments.SequenceEqual(o.Segments);
+    public override int GetHashCode() => HashCode.Combine(Segments.Count, Line, Current);
+}
+
 /// <summary>A taf's items as tafs cloud serves them (<c>GET /v1/tafs/{id}/items</c>), and the generic card each one makes.</summary>
 public static class TafItems
 {
@@ -277,6 +319,79 @@ public static class TafItems
         DrawnIcon(item.Icon), DrawnTone(item.State.Tone), item.KindLabel, item.Title, item.State.Label, item.State.Note,
         item.SourceLine, item.Headline, item.Facts, item.Preview is ItemPreview.Unknown ? null : item.Preview, item.Steps,
         item.StepsLine, item.Links, item.Actions.Where(a => KnownActions.Contains(a.Id)).ToList());
+
+    /// <summary>
+    /// The card's parts in the mockup's order (<c>design/typed-items-mockup</c>, frames 2 and 3), only the ones its item fills. A
+    /// picture leads, right under the title and note, as a file's first page does; any other preview comes after the headline. On
+    /// the card the steps fold into a bar and the links wait for the opened item; <paramref name="opened"/> draws every step with
+    /// its time, then the links. Every fact is on the card until tafs cloud serves which ones the card shows; the order is the one
+    /// served. An item that fills only a title and a state is drawn with its head, its title and its source line, as before.
+    /// </summary>
+    public static ItemLayout Layout(ItemCard card, bool opened)
+    {
+        var parts = new List<ItemPart> { ItemPart.Head, ItemPart.Title };
+        if (card.Note is not null) parts.Add(ItemPart.Note);
+        var picture = card.Preview is ItemPreview.Picture;
+        if (picture) parts.Add(ItemPart.Preview);
+        if (card.Headline is not null) parts.Add(ItemPart.Headline);
+        if (card.Preview is not null && !picture) parts.Add(ItemPart.Preview);
+        if (opened)
+        {
+            if (card.Facts.Count > 0) parts.Add(ItemPart.Facts);
+            if (card.Steps.Count > 0) parts.Add(ItemPart.Steps);
+            if (card.Links.Count > 0) parts.Add(ItemPart.Links);
+        }
+        else
+        {
+            if (card.Steps.Count > 0) parts.Add(ItemPart.Progress);
+            if (card.Facts.Count > 0) parts.Add(ItemPart.Facts);
+        }
+        parts.Add(ItemPart.Source);
+        return new ItemLayout(parts, card.Tone == "waiting_on_you");
+    }
+
+    /// <summary>The card's bar, or null with no steps. The current step is the first that isn't done; when every step is done,
+    /// <c>steps_line</c> says so alone.</summary>
+    public static ItemProgress? Progress(ItemCard card)
+    {
+        if (card.Steps.Count == 0) return null;
+        var current = card.Steps.FirstOrDefault(s => DrawnTone(s.State.Tone) != "done") is { } c ? new ItemSaid(c.Text, c.By) : null;
+        return new ItemProgress(card.Steps.Select(s => DrawnTone(s.State.Tone)).ToList(), card.StepsLine, current);
+    }
+
+    /// <summary>
+    /// A picture preview's path, as tafs cloud serves it: <c>/v1/tafs/{taf}/items/{item}/preview</c>, the taf's id in letters,
+    /// digits and <c>-</c>, the item's id percent-encoded (letters, digits, <c>%</c>, <c>_</c>, <c>.</c>, <c>~</c>, <c>-</c>). The
+    /// item's id is read decoded too, as a URL parser reads it: one that decodes to <c>.</c> or <c>..</c>, holds a <c>/</c>,
+    /// <c>\</c>, <c>?</c>, <c>#</c> or a control character, or has a <c>%</c> not followed by two hex digits, is refused, so the
+    /// path can never step out of the item. Anything else is never read: its words stand for it.
+    /// </summary>
+    public static bool PreviewPath(string src)
+    {
+        if (!src.StartsWith("/v1/tafs/", StringComparison.Ordinal)) return false;
+        var parts = src["/v1/tafs/".Length..].Split('/');
+        if (parts is not [var taf, "items", var item, "preview"]) return false;
+        return taf.Length is >= 1 and <= 64 && taf.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')
+            && item.Length is >= 1 and <= 512 && item.All(c => char.IsAsciiLetterOrDigit(c) || "%_.~-".Contains(c))
+            && Decoded(item) is { } d && d is not "." and not ".." && !d.Any(c => "/\\?#".Contains(c) || char.IsControl(c));
+    }
+
+    /// <summary>A path segment with its <c>%XX</c> escapes decoded, or null when a <c>%</c> isn't followed by two hex digits or the
+    /// bytes aren't UTF-8.</summary>
+    static string? Decoded(string segment)
+    {
+        var bytes = new List<byte>(segment.Length);
+        for (var i = 0; i < segment.Length; i++)
+        {
+            if (segment[i] != '%') { bytes.Add((byte)segment[i]); continue; }
+            if (i + 2 >= segment.Length || !byte.TryParse(segment.AsSpan(i + 1, 2), System.Globalization.NumberStyles.AllowHexSpecifier,
+                    System.Globalization.CultureInfo.InvariantCulture, out var b)) return null;
+            bytes.Add(b);
+            i += 2;
+        }
+        try { return new System.Text.UTF8Encoding(false, true).GetString(bytes.ToArray()); }
+        catch (System.Text.DecoderFallbackException) { return null; }
+    }
 
     /// <summary>
     /// Whether a link opens: https, to exactly the host the item names, with no userinfo or port. Anything else is drawn as

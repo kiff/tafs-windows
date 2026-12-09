@@ -100,9 +100,19 @@ Activity):
 
 **What the taf made** (`TafItems`, `TafPage.Items.cs`; the Mac's `TafItemsPanel`): `GET /v1/tafs/{id}/items?cursor=`
 (`contracts/taf-item.json`), read with the work. A 404 means the taf has none, and nothing is drawn.
-- **One generic card each,** drawn before the work, the same for every kind: its icon and kind, the state as a pill in
-  its tone, the title, the note, the headline and facts, the preview, the steps, the links, and the source line last.
-  No drawing is chosen by an item's kind or look; the tests read the sources to keep it so.
+- **Each card laid out by the fields its item fills,** drawn before the work, never by its kind or look
+  (`design/typed-items-mockup`, frame 2; `TafItems.Layout`): the head (its icon and kind, the state as a pill in its tone),
+  the title, the note; a picture preview leads here, as a file's first page; then the headline drawn large (its label
+  small over its `display`), any other preview at the card's full width, the steps folded into a bar (one segment per
+  step in its tone, with tafs cloud's `steps_line` and the first step that isn't done), the facts in two columns, and the
+  source line last. An item that waits on the person (`waiting_on_you`) is outlined in the amber. An item that fills only
+  a title and a state draws its head, its title and its source line, as before. Every fact is on the card, in the order
+  served, until tafs cloud marks which ones the card shows; the items keep tafs cloud's order. The tests read the sources
+  to keep the kind out, and plant a card with each field missing.
+- **The whole card opens the item** (frame 3), over the taf's page: all of it, the picture, the headline, every fact,
+  every step with its time, its links and its source, with Close (and Esc). A picture is read through tafs cloud as the
+  session (`TafPage.PreviewBytes`), only from the path it serves (`/v1/tafs/{taf}/items/{item}/preview`,
+  `TafItems.PreviewPath`); its words stand for it while it loads or when it fails, and name it to a screen reader.
 - **As served:** every display is drawn character for character, in the reading order its words take. What the taf
   quoted stays marked as quoted. An icon or tone this app doesn't know is `item` and `neutral`; a preview type it doesn't
   know is left out; an action it doesn't know draws no button (none yet).
@@ -120,7 +130,9 @@ Activity):
   source line is left out, never the page.
 - CI's `taf-items` draws the first three scenarios of `items-fixtures.json`, copied as `taf-items.json` beside the Home
   file. Without that copy a screenshot draws none, so the other taf screens keep what they show. CI's `taf-products` copies tafs
-  cloud's `items-products.json` there instead, and draws its one item (no picture: a screenshot reads nothing).
+  cloud's `items-products.json` there instead, and draws its one item (no picture: a screenshot reads nothing). CI's
+  `taf-items-typed` draws the mockup's frame 2 items (a case waiting on you, a purchase, a week's sales) from
+  `tests/fixtures/taf-items-typed`, and `taf-item-opened` opens frame 3's invoice from `tests/fixtures/taf-item-opened`.
 
 **Its Setup from tafs cloud** (`SetupRead`, ported from `AppModel.loadTafSetup`; drawn as `TafDetailView.setup`,
 `ConnectedToolsRing` and `MemorySummaryPanel`): `GET /v1/tafs/{id}/setup`, read as the page opens and on Try again.

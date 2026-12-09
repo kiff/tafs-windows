@@ -536,8 +536,10 @@ public sealed partial class MainWindow : Window
             }
             CoachMode.Read = path => Task.FromResult(ContractRead(w, homeFile, path));
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
-            if (page is "taf" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call" && home?.Tafs.FirstOrDefault() is { } first)
-                OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf" => TafTab.Activity, _ => TafTab.Chat }) with
+            // taf-item-opened: the first item of taf-items.json beside it opened once drawn (the typed items mockup's frame 3).
+            if (page == "taf-item-opened") TafPage.OpenItemShot = "invoice:INV-2026-118";
+            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call" && home?.Tafs.FirstOrDefault() is { } first)
+                OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf" or "taf-item-opened" => TafTab.Activity, _ => TafTab.Chat }) with
                 {
                     // Its composer as a session draws it; a send says it didn't reach, as offline.
                     Send = (_, _) => Task.FromResult(CloudRead.Unreached(w)),
@@ -1317,6 +1319,7 @@ public sealed partial class MainWindow : Window
         // Export receipts: tafs cloud's answer as it came, so KIFF's receipts are exactly as issued.
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
         TafPage.ThumbBytes = path => CloudBytesAsync(bearer, path);
+        TafPage.PreviewBytes = path => CloudBytesAsync(bearer, path);
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
         // The Record's taf chips: every taf of the account's, as the iPad's.
@@ -1435,6 +1438,7 @@ public sealed partial class MainWindow : Window
         CalendarPage.Read = null;
         RecordPage.ReadBytes = null;
         TafPage.ThumbBytes = null;
+        TafPage.PreviewBytes = null;
         RecordPage.Held = null;
         RecordPage.AccountTafs = null;
         record = [];
