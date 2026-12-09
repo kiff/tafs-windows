@@ -54,8 +54,8 @@ From the top:
       passkey signed it.
   - **Each row:** the mascot for its state (34), the name in 15 semibold, and what it's doing in 13 soft, on one line
     each. A row opens its taf's page.
-  - **The mascot** is its state's cut-out still on a soft round panel, as the voice design's "Home, ten tafs" and the
-    phones' rows draw it (`TafRowFace`, `OverviewRow.Face`): Working while tafs cloud says the taf runs, Needs you while
+  - **The mascot** is its state's cut-out still, bare: no panel, tile or line behind it, as the voice design's validated
+    "Home, ten tafs" frame draws each row (`TafRowFace`, `OverviewRow.Face`): Working while tafs cloud says the taf runs, Needs you while
     it says it waits, else Idle, the same mapping as Talk's face (`MascotMotion.TalkFace`). It never moves in a list: the
     open taf's Talk and the call are the mascots that move. A taf being set up shows Idle. Narrator skips it, since the
     row says the taf's name and what it's doing. Other screens (Needs you, the brief, a taf's page) keep the coloured

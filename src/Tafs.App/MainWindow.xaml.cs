@@ -2302,7 +2302,7 @@ public sealed partial class MainWindow : Window
             var content = new Grid { ColumnSpacing = 12 };
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             content.ColumnDefinitions.Add(new ColumnDefinition());
-            // The mascot's still for its state, as the phones' rows (TafRowFace): the coloured initial stays on other screens.
+            // The mascot's still for its state, bare, as the validated frame (TafRowFace): the coloured initial stays on other screens.
             content.Children.Add(TafRowFace.Of(taf.Face, 34));
             var lines = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             // The name takes what's left and trims with "…"; an open trial's badge keeps its own column at the row's top right, so
