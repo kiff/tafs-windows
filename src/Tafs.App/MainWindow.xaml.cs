@@ -148,7 +148,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The view the Calendar opens on: Week; Day or Month for `--page calendar` or `calendar-month`.</summary>
     CalendarMode calendarOpensOn = CalendarMode.Week;
 
-    /// <param name="page">A screen to open first: "pair" for Add this computer, "sign-in", "needs-you", "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
+    /// <param name="page">A screen to open first: "pair" for Add this computer, "sign-in", "needs-you", "needs-you-refusal" (with --home), "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
     /// <param name="viewOnly">The session can't approve yet: show the View only notice above every screen.</param>
     /// <param name="sample">Show the iPad's sample held calls and Record: for screenshots.</param>
     /// <param name="homeFile">Home's list from a contract file (contracts/home.json) in place of tafs cloud: for screenshots.</param>
@@ -181,7 +181,11 @@ public sealed partial class MainWindow : Window
         Activated += OnReturned;
         // --theme for CI's screenshots, else the one chosen in Account last time, else the system's.
         Root.RequestedTheme = Element(ThemeChoices.AtLaunch(theme, screenshot is not null, () => ThemeChoices.Read(ThemeFile)));
-        // What code draws takes its colours from the window's theme as it shows, kept as it changes.
+        // What code draws takes its colours from the window's theme as it shows, kept as it changes. Set here too, not only once
+        // the window has loaded: a page drawn before that (Needs you from --home) takes the theme it will show in.
+        ChatViews.WindowTheme = Root.RequestedTheme is ElementTheme.Default
+            ? Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Dark : ElementTheme.Light
+            : Root.RequestedTheme;
         Root.ActualThemeChanged += (_, _) => ChatViews.WindowTheme = Root.ActualTheme;
         Root.Loaded += (_, _) => ChatViews.WindowTheme = Root.ActualTheme;
         this.sample = sample;
@@ -303,6 +307,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
+        NeedsYouPage.RefusalChosen += AskCoachAbout;
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
         // A payment reported from a receipt halts its taf: Home is read again to show it.
@@ -491,7 +496,7 @@ public sealed partial class MainWindow : Window
         else if (page is "gallery" or "gallery-job" or "new-taf") galleryAsked = page;
         else if (page == "connect-apps") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.ConnectApps);
         else if (page is "record" or "record-search") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.Record);
-        else if (page == "needs-you") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.NeedsYou);
+        else if (page is "needs-you" or "needs-you-refusal") Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.NeedsYou);
         else if (page is "taf" or "taf-setup" or "taf-card" or "taf-chat" && sample)
             OpenBeside(typeof(TafPage), SampleTaf(w, page switch
             {
@@ -508,6 +513,8 @@ public sealed partial class MainWindow : Window
             // And a line's receipt from kiff-receipt.json, as KIFF writes it.
             var receipt = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-receipt.json");
             ReceiptSheet.Read = _ => Task.FromResult<(byte[]?, string?)>(File.Exists(receipt) ? (File.ReadAllBytes(receipt), null) : (null, CloudRead.Unreached(w).Why));
+            // Needs you's refusal card (needs-you-refusal) is drawn for someone who may use Coach, as its button opens Coach.
+            if (page == "needs-you-refusal") mayUseCoach = true;
             _ = ReadHomeAsync(path => Task.FromResult(ContractRead(w, homeFile, path)));
             // An approval card's grants and draft from stand-ins beside it, if there are any: planque-grants.json, as planque
             // writes it, and kiff-draft.json. Given before Coach's read, which reads them as it draws.
@@ -687,6 +694,8 @@ public sealed partial class MainWindow : Window
         ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         ReadSignInNeeds(answer);
+        // A fill and click refused because it's closed on its Card, on Needs you.
+        ReadRefusals(answer);
         ShowHaltAll();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
@@ -1483,6 +1492,7 @@ public sealed partial class MainWindow : Window
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
         ForgetSignInNeeds();
+        ForgetRefusals();
         ForgetSiteSignIn();
         ShowHaltAll();
         CoachMode.StartCoach = null;
@@ -1684,6 +1694,8 @@ public sealed partial class MainWindow : Window
         CoachMode.Delete = path => CloudChangeAsync(bearer, HttpMethod.Delete, path, null);
         // Someone who may use Coach starts tafs: Start a new taf, above Coach.
         ShowNewTaf();
+        // And asks Coach to add a refused fill and click to its taf's Card.
+        ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft);

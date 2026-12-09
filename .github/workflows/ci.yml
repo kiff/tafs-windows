@@ -145,7 +145,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you record calendar calendar-week usage connect-apps account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-products taf-talk taf-talk-consent taf-talk-call files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-products taf-talk taf-talk-consent taf-talk-call files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -165,6 +165,8 @@ jobs:
               pair) opts=(--page pair) ;;
               pair-why) opts=(--page pair-why) ;;
               needs-you) opts=(--page needs-you --sample) ;;
+              # A refusal card on Needs you (design/refusal-actions-mockup, frame 4): the contracts, with Home's refusals.
+              needs-you-refusal) python ci/needs-you-refusal.py "$RUNNER_TEMP/refusal"; opts=(--home "$RUNNER_TEMP/refusal/home.json" --page needs-you-refusal) ;;
               record) opts=(--page record --sample) ;;
               calendar) opts=(--page calendar --sample) ;;
               calendar-week) opts=(--page calendar-week --sample) ;;

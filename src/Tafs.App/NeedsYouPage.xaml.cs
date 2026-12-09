@@ -414,7 +414,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with no held call and no call to say about, as the iPad's.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
+        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && refusalsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -562,6 +562,40 @@ public sealed partial class NeedsYouPage : Page
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.sign-in-need");
             SignInNeedCards.Children.Add(card);
+        }
+        ShowEmpty();
+    }
+
+    /// <summary>Add it to its Card on a refusal card: Coach about its taf, with tafs cloud's message in the box.</summary>
+    public static event Action<Tafs.Core.NeedsYou.Refusal>? RefusalChosen;
+
+    int refusalsShown;
+
+    /// <summary>
+    /// A taf's fill and click refused because it's closed on its Card, as the phones' <c>RefusalPanel</c>, every word but the
+    /// eyebrow tafs cloud's: Needs you in amber, the title, the line, and Add it to its Card, on the panel with an amber edge.
+    /// </summary>
+    internal void ShowRefusals(IReadOnlyList<Tafs.Core.NeedsYou.Refusal> refusals)
+    {
+        refusalsShown = refusals.Count;
+        RefusalCards.Children.Clear();
+        foreach (var refusal in refusals)
+        {
+            var lines = new StackPanel { Spacing = 10 };
+            lines.Children.Add(Words(NeedsYouScreen.Title(App.Words).ToUpper(Tafs.Core.Words.Locale.Culture(App.Words.Language)), 12, "TafsAmberText", semibold: true));
+            lines.Children.Add(Words(refusal.Words.Title, 15, "TafsInk", semibold: true));
+            lines.Children.Add(Words(refusal.Words.Body, 14, "TafsInk"));
+            var add = Button(refusal.Words.Add, "TafsPrimary", sending: false);
+            add.Click += (_, _) => RefusalChosen?.Invoke(refusal);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(add, "needs-you.refusal.add");
+            lines.Children.Add(add);
+            var card = new Border
+            {
+                Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.refusal." + refusal.Id);
+            RefusalCards.Children.Add(card);
         }
         ShowEmpty();
     }
