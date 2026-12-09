@@ -25,7 +25,7 @@ public sealed partial class AskSheetView : UserControl
         {
             var title = new TextBlock
             {
-                Text = heading, FontSize = 17, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = themed("TafsInk"),
+                Text = App.Drawn(heading), TextReadingOrder = App.ReadingOrder(heading), FontSize = 17, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = themed("TafsInk"),
                 TextWrapping = TextWrapping.Wrap,
             };
             AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
@@ -41,8 +41,8 @@ public sealed partial class AskSheetView : UserControl
             sent.Children.Add(Line(sheet.SentTo, themed("TafsDim"), 12.5, "protect.ask.sent_to"));
             foreach (var field in sheet.Sent)
             {
-                sent.Children.Add(new TextBlock { Text = field.Name, FontSize = 12, Foreground = themed("TafsDim"), TextWrapping = TextWrapping.Wrap });
-                sent.Children.Add(new TextBlock { Text = field.Value, FontSize = 13.5, Foreground = themed("TafsInk"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+                sent.Children.Add(new TextBlock { Text = App.Drawn(field.Name), TextReadingOrder = App.ReadingOrder(field.Name), FontSize = 12, Foreground = themed("TafsDim"), TextWrapping = TextWrapping.Wrap });
+                sent.Children.Add(new TextBlock { Text = App.Drawn(field.Value), TextReadingOrder = App.ReadingOrder(field.Value), FontSize = 13.5, Foreground = themed("TafsInk"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
             }
             var expander = new Expander
             {
@@ -58,9 +58,9 @@ public sealed partial class AskSheetView : UserControl
         foreach (var answer in sheet.Answers)
         {
             var label = new StackPanel { Spacing = 2 };
-            label.Children.Add(new TextBlock { Text = answer.Label, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            label.Children.Add(new TextBlock { Text = App.Drawn(answer.Label), TextReadingOrder = App.ReadingOrder(answer.Label), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             if (answer.Hint is { } hint)
-                label.Children.Add(new TextBlock { Text = hint, FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
+                label.Children.Add(new TextBlock { Text = App.Drawn(hint), TextReadingOrder = App.ReadingOrder(hint), FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap });
             var button = new Button
             {
                 Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
@@ -84,7 +84,7 @@ public sealed partial class AskSheetView : UserControl
 
     static TextBlock Line(string text, Brush ink, double size, string id)
     {
-        var line = new TextBlock { Text = text, FontSize = size, Foreground = ink, TextWrapping = TextWrapping.Wrap };
+        var line = new TextBlock { Text = App.Drawn(text), TextReadingOrder = App.ReadingOrder(text), FontSize = size, Foreground = ink, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(line, id);
         return line;
     }
