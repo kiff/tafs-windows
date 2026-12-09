@@ -196,7 +196,7 @@ public sealed class MascotView : Grid
 
     double Elapsed => FrozenAtMs ?? played + clock.Elapsed.TotalMilliseconds;
 
-    Motion Shown => FrozenAtMs is null ? motion.Shown(AnimationsOn) : Motion.Simple;
+    Motion Shown => FrozenAtMs is null ? motion.Shown(AnimationsOn) : motion.ShownFrozen();
 
     MascotFrame Now() => MascotMotion.Frame(state, Shown, drawn, Elapsed, ringPeriod);
 
