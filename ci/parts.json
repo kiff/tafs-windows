@@ -11,7 +11,7 @@
   "code_roots": ["src/", "tests/", "tools/"],
   "parts": {
     "pairing": ["src/*/Pairing/**", "tests/*/Pairing/**", "src/*/SignIn/**", "tests/*/SignIn/**", "src/*/Kiff/**", "tests/*/Kiff/**"],
-    "approvals": ["src/*/Approvals/**", "tests/*/Approvals/**", "src/*/NeedsYou/**", "tests/*/NeedsYou/**", "src/*/Kiff/**", "tests/*/Kiff/**",
+    "approvals": ["src/*/Approvals/**", "tests/*/Approvals/**", "src/*/Protect/**", "tests/*/Protect/**", "src/*/NeedsYou/**", "tests/*/NeedsYou/**", "src/*/Kiff/**", "tests/*/Kiff/**",
       "src/*/Coach/CoachApproval*", "tests/*/Coach/CoachApproval*", "src/*/Coach/CoachStart*", "tests/*/Coach/CoachStart*", "tests/*/Coach/CoachTalksFirst*",
       "src/*/Coach/FirstStart*", "tests/*/Coach/PasskeyPair*"],
     "home": ["src/*/Home/**", "tests/*/Home/**", "src/*/Missions/**", "tests/*/Missions/**"],

@@ -45,7 +45,7 @@ int XamlKeysCheck()
 }
 
 // The CLDR data the iPad's formatters read (RelativeDateTimeFormatter, ListFormatter) and .NET has no API for: each
-// language's past relative times in full and its "and" list, written to src/Tafs.Core/Words/Cldr.g.cs, which is kept in
+// language's past relative times in full, its "and" list and its quotation marks, written to src/Tafs.Core/Words/Cldr.g.cs, which is kept in
 // git, so no build or test fetches anything. Run again when CLDR_VERSION or the languages change.
 async Task<int> Cldr()
 {
@@ -79,6 +79,7 @@ async Task<int> Cldr()
     o.AppendLine("    public static readonly Dictionary<string, Dictionary<string, Dictionary<string, string>>> Past = new()");
     o.AppendLine("    {");
     var lists = new System.Text.StringBuilder();
+    var quotes = new System.Text.StringBuilder();
     foreach (var (code, locale) in languages)
     {
         var fields = (await Get("cldr-dates-full", locale, "dateFields.json")).GetProperty("dates").GetProperty("fields");
@@ -94,6 +95,8 @@ async Task<int> Cldr()
         o.AppendLine("        },");
         var and = (await Get("cldr-misc-full", locale, "listPatterns.json")).GetProperty("listPatterns").GetProperty("listPattern-type-standard");
         lists.AppendLine($"        [{Lit(code)}] = ({Lit(and.GetProperty("2").GetString()!)}, {Lit(and.GetProperty("start").GetString()!)}, {Lit(and.GetProperty("middle").GetString()!)}, {Lit(and.GetProperty("end").GetString()!)}),");
+        var marks = (await Get("cldr-misc-full", locale, "delimiters.json")).GetProperty("delimiters");
+        quotes.AppendLine($"        [{Lit(code)}] = ({Lit(marks.GetProperty("quotationStart").GetString()!)}, {Lit(marks.GetProperty("quotationEnd").GetString()!)}),");
     }
     o.AppendLine("    };");
     o.AppendLine();
@@ -101,6 +104,12 @@ async Task<int> Cldr()
     o.AppendLine("    public static readonly Dictionary<string, (string Two, string Start, string Middle, string End)> And = new()");
     o.AppendLine("    {");
     o.Append(lists);
+    o.AppendLine("    };");
+    o.AppendLine();
+    o.AppendLine("    /// <summary>Each language's own quotation marks, as its locale data gives them: \"„\" and \"“\" in German.</summary>");
+    o.AppendLine("    public static readonly Dictionary<string, (string Start, string End)> Quotes = new()");
+    o.AppendLine("    {");
+    o.Append(quotes);
     o.AppendLine("    };");
     o.AppendLine("}");
     var path = Path.Combine(root, "src", "Tafs.Core", "Words", "Cldr.g.cs");
