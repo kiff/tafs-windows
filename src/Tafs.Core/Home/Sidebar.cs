@@ -74,10 +74,18 @@ public sealed record OverviewLines(string Title, string Subtitle, IReadOnlyList<
 
 /// <summary>
 /// One line of the Overview's table: its taf (key, name, colour), what it's doing now, its Card, and its last result; its
-/// label ids, which the chips filter by, and the chips under its name; for whoever manages it, who uses it.
+/// label ids, which the chips filter by, and the chips under its name; for whoever manages it, who uses it; and its state
+/// as tafs cloud names it (<paramref name="State"/>), which the mascot at the row's start shows (<see cref="Face"/>).
 /// </summary>
 public sealed record OverviewRow(string Key, string Taf, int Colour, string Now, string Card, string LastResult,
-    IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? Chips = null, string? UsedBy = null);
+    IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? Chips = null, string? UsedBy = null, string? State = null)
+{
+    /// <summary>
+    /// The mascot's still at the row's start, as the voice design's "Home, ten tafs" draws a taf in a list: Working while it
+    /// runs, Needs you while it waits, else Idle. The same mapping as Talk's face and the phones' rows; a row never moves.
+    /// </summary>
+    public Voice.MascotState Face => Voice.MascotMotion.TalkFace(State);
+}
 
 public static class OverviewScreen
 {
@@ -95,8 +103,8 @@ public static class OverviewScreen
                 ? w.Get("taf.now.waiting_on", ("summary", h.Summary))
                 : record.Where(e => e.Taf == t.Name).OrderByDescending(e => e.At).FirstOrDefault()?.Title ?? "";
             var card = t.Card.Hero(w) is { } hero ? $"{hero.Figure} {hero.Words}" : "–";
-            // As the iPad's lastResult for a taf tafs cloud doesn't run.
-            return new OverviewRow(t.Key, t.Name, t.Colour, doing, card, "–");
+            // As the iPad's lastResult for a taf tafs cloud doesn't run; waiting on its held call, its face is Needs you.
+            return new OverviewRow(t.Key, t.Name, t.Colour, doing, card, "–", State: held.Any(h => h.Taf == t.Name) ? "waiting" : "idle");
         }).ToList();
     }
 
