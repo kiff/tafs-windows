@@ -101,6 +101,12 @@ public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, st
     public Func<string, Task<string?>>? SignIn { get; init; }
 
     /// <summary>
+    /// Watch the run on a saved sign-in (its grant): its hosted browser run, view only, over the app. With none, Watch the run
+    /// isn't offered.
+    /// </summary>
+    public Action<string>? Watch { get; init; }
+
+    /// <summary>
     /// Whether Account offers Chrome: only once planque lists the account's Chromes (its switch decides, never the app). With
     /// none, or false, the Chrome way's card offers no pairing.
     /// </summary>
@@ -408,6 +414,18 @@ public sealed partial class ConnectAppsPage : Page
         Grid.SetColumn(words, 1);
         top.Children.Add(words);
 
+        // Its buttons, at the row's end: Watch the run, then Sign in again.
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(actions, 2);
+        top.Children.Add(actions);
+        // Watch the run: a saved sign-in is a hosted browser connection's, and planque answers its owner alone.
+        if (opening?.Watch is { } watch)
+        {
+            var watching = new HyperlinkButton { Content = App.Words.Get("watch_run.open"), VerticalAlignment = VerticalAlignment.Center };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(watching, "connect.site.watch");
+            watching.Click += (_, _) => watch(sign.Grant);
+            actions.Children.Add(watching);
+        }
         if (sign.SignIn is { } title && opening?.SignIn is { } signIn)
         {
             var button = new Button { Content = title, VerticalAlignment = VerticalAlignment.Center };
@@ -422,8 +440,7 @@ public sealed partial class ConnectAppsPage : Page
                 if (problem is not null) signInProblem[sign.Id] = problem;
                 ShowSavedSignIns(shown?.SavedSignIns ?? []);
             };
-            Grid.SetColumn(button, 2);
-            top.Children.Add(button);
+            actions.Children.Add(button);
         }
         row.Children.Add(top);
 
