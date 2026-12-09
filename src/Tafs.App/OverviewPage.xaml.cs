@@ -219,7 +219,7 @@ public sealed partial class OverviewPage : Page
             var cells = new Grid { ColumnSpacing = 16 };
             for (var i = 0; i < 4; i++) cells.ColumnDefinitions.Add(new ColumnDefinition());
             var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            // The mascot's still for its state, as Your tafs and the phones' rows (TafRowFace).
+            // The mascot's still for its state, bare, as Your tafs and the validated frame (TafRowFace).
             name.Children.Add(TafRowFace.Of(row.Face, 30));
             // A name or an email reads in its own direction (DetectFromContent): in Arabic, a Latin "Unpaid Qonto invoices" was
             // laid out right to left and lost its start ("…npaid Qonto invoices"); now it trims at its own end.
