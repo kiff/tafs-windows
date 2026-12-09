@@ -288,4 +288,49 @@ public class RunWatchTests
         Assert.Equal(2, polls);
         Assert.DoesNotContain(shown, p => p is RunWatchPhase.Failed or RunWatchPhase.Ended);
     }
+
+    /// <summary>
+    /// The client every look goes through follows no redirect and keeps no cookie: a 302 comes back as the answer, and a
+    /// <c>Set-Cookie</c> is never sent back. Over loopback, so it's <see cref="RunWatch.NewClient"/>'s own handler that's held to it.
+    /// </summary>
+    [Fact]
+    public async Task The_watchs_client_follows_no_redirect_and_sends_back_no_cookie()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var asked = new List<string>();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var serving = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var conn = await listener.AcceptTcpClientAsync(stop.Token);
+                var stream = conn.GetStream();
+                var head = new StringBuilder();
+                var buffer = new byte[1];
+                while (!head.ToString().EndsWith("\r\n\r\n") && await stream.ReadAsync(buffer, stop.Token) == 1)
+                    head.Append((char)buffer[0]);
+                lock (asked) asked.Add(head.ToString());
+                var answer = head.ToString().StartsWith("GET /set ")
+                    ? "HTTP/1.1 302 Found\r\nLocation: /next\r\nSet-Cookie: watch=1; Path=/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    : "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                await stream.WriteAsync(Encoding.ASCII.GetBytes(answer), stop.Token);
+            }
+        });
+        using var client = RunWatch.NewClient("tafs-test");
+        using (var first = await client.GetAsync($"http://127.0.0.1:{port}/set", stop.Token))
+            Assert.Equal(HttpStatusCode.Found, first.StatusCode);
+        using (var second = await client.GetAsync($"http://127.0.0.1:{port}/again", stop.Token))
+            Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        stop.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => serving);
+        lock (asked)
+        {
+            Assert.Equal(2, asked.Count);
+            Assert.StartsWith("GET /set ", asked[0]);
+            Assert.StartsWith("GET /again ", asked[1]);
+            Assert.DoesNotContain("cookie:", asked[1].ToLowerInvariant());
+        }
+    }
 }
