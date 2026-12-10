@@ -439,7 +439,13 @@ public sealed partial class TafPage
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
             stream.Seek(0);
+            // Decoded at the size it's shown, read from its header first: a large picture never takes its full size in memory.
+            var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            var decode = Tafs.Core.Files.PictureSize.DecodeWidth(header.OrientedPixelWidth, header.OrientedPixelHeight,
+                Tafs.Core.Files.PictureSize.ThumbSide, Tafs.Core.Files.PictureSize.ThumbSide);
+            stream.Seek(0);
             var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            if (decode > 0) bitmap.DecodePixelWidth = decode;
             await bitmap.SetSourceAsync(stream);
             image.Source = bitmap;
             image.Visibility = Visibility.Visible;
@@ -478,9 +484,14 @@ public sealed partial class TafPage
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
             stream.Seek(0);
+            var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            var decode = Tafs.Core.Files.PictureSize.DecodeWidth(header.OrientedPixelWidth, header.OrientedPixelHeight,
+                Tafs.Core.Files.PictureSize.BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight);
+            stream.Seek(0);
             var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            if (decode > 0) bitmap.DecodePixelWidth = decode;
             await bitmap.SetSourceAsync(stream);
-            var image = new Image { Source = bitmap, Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var image = new Image { Source = bitmap, Stretch = Stretch.Uniform, MaxHeight = Tafs.Core.Files.PictureSize.BoxHeight, HorizontalAlignment = HorizontalAlignment.Stretch };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, p.Alt);
             holder.Children.Remove(words);
             holder.Children.Add(image);

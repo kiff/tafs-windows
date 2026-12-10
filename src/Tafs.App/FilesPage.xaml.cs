@@ -283,7 +283,7 @@ public sealed partial class FilesPage : Page
                 break;
             case { Kind: PreviewKind.Copy, Bytes: { } bytes }:
                 // A picture with no text start: drawn on this PC from its own bytes; nothing goes to a viewer service.
-                var image = new Image { MaxHeight = 320, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
+                var image = new Image { MaxWidth = Tafs.Core.Files.PictureSize.BoxWidth, MaxHeight = Tafs.Core.Files.PictureSize.BoxHeight, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left };
                 _ = Draw(image, bytes);
                 AutomationProperties.SetName(image, file.Name);
                 Detail.Children.Add(image);
@@ -371,7 +371,13 @@ public sealed partial class FilesPage : Page
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
             stream.Seek(0);
+            // Decoded at the size it's shown, read from its header first: a large picture never takes its full size in memory.
+            var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            var decode = Tafs.Core.Files.PictureSize.DecodeWidth(header.OrientedPixelWidth, header.OrientedPixelHeight,
+                Tafs.Core.Files.PictureSize.BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight);
+            stream.Seek(0);
             var bitmap = new BitmapImage();
+            if (decode > 0) bitmap.DecodePixelWidth = decode;
             await bitmap.SetSourceAsync(stream);
             image.Source = bitmap;
         }
