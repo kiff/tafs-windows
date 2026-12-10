@@ -16,9 +16,11 @@ public sealed record SlackChannel(string Id, string Name = "", bool Private = fa
 /// <summary>
 /// What a Slack door needs (the iPad's <c>addSlackDoor</c>): planque's calls for the connection, its grants and the window
 /// Windows Hello opens; taking a subscription back (<c>DELETE …/triggers/{id}</c>, signed by this PC's key, which asks no one);
-/// and tafs cloud making the door.
+/// a fresh signed grants read for tafs cloud (<c>Planque-Device-Signature</c>, none when this PC can't sign one); and tafs cloud
+/// making the door with it.
 /// </summary>
-public sealed record SlackDoorCalls(ConnectCalls Planque, Func<string, Task<(int Status, string Body)>> Unsubscribe, Func<byte[], Task<CloudRead>> AddDoor);
+public sealed record SlackDoorCalls(ConnectCalls Planque, Func<string, Task<(int Status, string Body)>> Unsubscribe,
+    Func<Task<string?>> GrantsProof, Func<byte[], string?, Task<CloudRead>> AddDoor);
 
 /// <summary>What adding came to: added, or why not. Neither: Windows Hello closed, or another session since.</summary>
 public sealed record SlackDoorResult(bool Added, string? Why = null);
@@ -105,7 +107,12 @@ public static class SlackDoor
         catch (OperationCanceledException) { return none; }
         catch (Exception e) { return new(false, w.Get("door.slack_did_not_subscribe", ("where_", channel.Place), ("why", planque.Why(e)))); }
 
-        var door = await calls.AddDoor(DoorBody(app, grant.Id, channel.Id, trigger));
+        // tafs cloud makes a Slack door only on the taf's own Slack bot connection, which it reads with this PC's grants proof:
+        // signed fresh, as planque takes each once. With no key to sign one, the door goes without it, as before.
+        string? proof;
+        try { proof = await calls.GrantsProof(); }
+        catch (Exception) { proof = null; }
+        var door = await calls.AddDoor(DoorBody(app, grant.Id, channel.Id, trigger), proof);
         if (door.Answer is not null) return new(true);
         // Nothing listens without a door: the subscription goes back, as far as planque takes it.
         try { await calls.Unsubscribe(UnsubscribePath(tenant, grant.Id, trigger)); }
