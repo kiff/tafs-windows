@@ -193,4 +193,33 @@ public sealed partial class WordBook
     }
 
     sealed record Line(string? Text, Dictionary<string, string>? Forms);
+
+    /// <summary>A built-in line as <see cref="ServedWords.Check"/> compares it: its text, or its plural forms.</summary>
+    public sealed record Shape(string? Text, IReadOnlyDictionary<string, string>? Forms);
+
+    /// <summary>The built-in line's shape, or null when this book has no such key.</summary>
+    public Shape? ShapeOf(string key) => lines.TryGetValue(key, out var l) ? new Shape(l.Text, l.Forms) : null;
+
+    /// <summary>
+    /// This book with tafs cloud's served <paramref name="served"/> lines (the answer's <c>lines</c>) laid over it, one key at
+    /// a time: a line is taken only when <see cref="ServedWords.Check"/> says so, and every other key keeps this book's line.
+    /// A served key the build doesn't have adds nothing. <paramref name="verdicts"/> says what happened to each served key.
+    /// </summary>
+    public WordBook WithServed(JsonElement served, IReadOnlySet<string> held, out IReadOnlyDictionary<string, ServedWords.Verdict> verdicts)
+    {
+        var taken = new Dictionary<string, Line>(lines);
+        var said = new Dictionary<string, ServedWords.Verdict>(StringComparer.Ordinal);
+        if (served.ValueKind == JsonValueKind.Object)
+            foreach (var p in served.EnumerateObject())
+            {
+                var v = ServedWords.Check(p.Name, p.Value, ShapeOf(p.Name), held);
+                said[p.Name] = v;
+                if (v != ServedWords.Verdict.Taken) continue;
+                taken[p.Name] = p.Value.ValueKind == JsonValueKind.String
+                    ? new Line(p.Value.GetString()!, null)
+                    : new Line(null, p.Value.EnumerateObject().ToDictionary(f => f.Name, f => f.Value.GetString()!));
+            }
+        verdicts = said;
+        return new WordBook(Language, taken);
+    }
 }

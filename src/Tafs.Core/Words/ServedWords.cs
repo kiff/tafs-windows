@@ -1,0 +1,116 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Tafs.Core.Words;
+
+/// <summary>
+/// Words tafs cloud serves for one language (<c>GET /v1/app/words?lang=</c>: <c>{lang, version, lines}</c>), laid over the
+/// built-in lines one key at a time. A served line is taken only when it has the built-in line's shape: the same key, the
+/// same placeholders token for token, the same plural forms, and nothing the built-in line doesn't have (a control, format
+/// or direction character, markup, a link, an address or a phone number). Anything else keeps the built-in line for that
+/// key alone, and a held key (<c>held.json</c>) is never taken, whatever is served. The built-in lines are the floor.
+/// </summary>
+public static partial class ServedWords
+{
+    /// <summary>Why a served line wasn't taken; <see cref="Taken"/> when it was.</summary>
+    public enum Verdict
+    {
+        Taken,
+        NotInBuild,
+        Held,
+        WrongShape,
+        Empty,
+        WrongPlaceholders,
+        WrongForms,
+        NewControl,
+        NewMarkup,
+        NewAddress,
+    }
+
+    /// <summary>`{name}` or `{name|form}`: the whole token, modifier included, is what's compared.</summary>
+    [GeneratedRegex(@"\{\w+(?:\|\w+)?\}")]
+    private static partial Regex Token();
+
+    /// <summary>A markdown link, a tag (opening or closing), or an entity.</summary>
+    [GeneratedRegex(@"\[[^\]]*\]\([^)]*\)|</?[A-Za-z][^>]*>|&#?\w+;")]
+    private static partial Regex Markup();
+
+    /// <summary>A URL, a web or mail address, a domain, or a phone number.</summary>
+    [GeneratedRegex(@"[a-z][a-z0-9+.-]*://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\+?\d[\d ().-]{6,}\d",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    /// <summary>
+    /// The served line for <paramref name="key"/> checked against the build's: <see cref="Verdict.Taken"/> and the line when
+    /// it may be used, else why not. <paramref name="built"/> is null when the build has no such key.
+    /// </summary>
+    public static Verdict Check(string key, JsonElement served, WordBook.Shape? built, IReadOnlySet<string> held)
+    {
+        if (built is null) return Verdict.NotInBuild;
+        if (held.Contains(key)) return Verdict.Held;
+
+        if (built.Text is not null)
+        {
+            if (served.ValueKind != JsonValueKind.String) return Verdict.WrongShape;
+            return Compare(built.Text, served.GetString()!);
+        }
+
+        if (served.ValueKind != JsonValueKind.Object) return Verdict.WrongShape;
+        var forms = new Dictionary<string, string>();
+        foreach (var f in served.EnumerateObject())
+        {
+            if (f.Value.ValueKind != JsonValueKind.String) return Verdict.WrongShape;
+            forms[f.Name] = f.Value.GetString()!;
+        }
+        if (!forms.Keys.ToHashSet().SetEquals(built.Forms!.Keys)) return Verdict.WrongForms;
+        foreach (var (form, text) in built.Forms!)
+        {
+            var v = Compare(text, forms[form]);
+            if (v != Verdict.Taken) return v;
+        }
+        return Verdict.Taken;
+    }
+
+    static Verdict Compare(string built, string served)
+    {
+        // Blank, or only spaces and direction marks: a label or a refusal is never served empty.
+        if (served.All(c => char.IsWhiteSpace(c) || Invisible(c))) return Verdict.Empty;
+        if (!SameBag(Tokens(built), Tokens(served))) return Verdict.WrongPlaceholders;
+        if (!served.Where(Invisible).ToHashSet().IsSubsetOf(built.Where(Invisible))) return Verdict.NewControl;
+        if (!Matches(Markup(), served).IsSubsetOf(Matches(Markup(), built))) return Verdict.NewMarkup;
+        if (!Matches(Address(), served).IsSubsetOf(Matches(Address(), built))) return Verdict.NewAddress;
+        return Verdict.Taken;
+    }
+
+    /// <summary>A control, format (direction marks, zero widths) or separator character.</summary>
+    static bool Invisible(char c) => CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
+        or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+    static List<string> Tokens(string text) => Token().Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
+
+    static bool SameBag(List<string> a, List<string> b) => a.SequenceEqual(b, StringComparer.Ordinal);
+
+    static HashSet<string> Matches(Regex r, string text) =>
+        r.Matches(text).Select(m => m.Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The held keys from a <c>held.json</c>: <c>files</c> (every key in those files) and <c>keys</c>.</summary>
+    public static IReadOnlySet<string> Held(string stringsRoot, WordBook book)
+    {
+        var file = Path.Combine(stringsRoot, "held.json");
+        if (!File.Exists(file)) return new HashSet<string>(StringComparer.Ordinal);
+        using var doc = JsonDocument.Parse(File.ReadAllText(file));
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        var files = doc.RootElement.TryGetProperty("files", out var f) ? f.EnumerateArray().Select(e => e.GetString()!).ToHashSet() : [];
+        foreach (var name in files)
+        {
+            var path = Path.Combine(stringsRoot, "en", name + ".json");
+            if (!File.Exists(path)) continue;
+            using var words = JsonDocument.Parse(File.ReadAllText(path));
+            foreach (var p in words.RootElement.EnumerateObject()) held.Add(p.Name);
+        }
+        if (doc.RootElement.TryGetProperty("keys", out var k))
+            foreach (var e in k.EnumerateArray()) held.Add(e.GetString()!);
+        return held;
+    }
+}
