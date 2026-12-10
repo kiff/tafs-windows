@@ -79,14 +79,24 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
   key once. Anything more (a Card, a batch, another agent, another key, a second request, even one this PC can't read)
   isn't this: a key session starts nothing, and a passkey session goes the usual way, behind Windows Hello.
 - **How:** signed by the session's TPM device key (`KIFF-Device-Signature`) with no Windows Hello, then claimed by tafs
-  cloud as ever. It grants nothing: KIFF's gateway offers an agent only the tools a Card of its own covers. No planque
+  cloud. It grants nothing: KIFF's gateway offers an agent only the tools a Card of its own covers. No planque
   and no alerts here: those come with Coach's tools, under their own approval (`planqueReady` stays as it was).
-- **Who:** a key or passkey session (`CoachStart.MayTalkFirst`). KIFF refuses every draft from a view session
-  (`view_only`), and tafs cloud serves this start only to sessions that approve.
+- **The claim:** KIFF answers a session that approves with `claim_secret`, and a PC that approves nothing (a view session)
+  with `sealed_claim`, sealed to tafs cloud (kiff/tafs docs/coach.md, "A device that approves nothing starts Coach too").
+  Exactly one of them goes on to `POST /v1/setup`, as it came (`ClaimBody`, `SealedClaimBody`): this PC never opens a
+  sealed claim, so it never holds what mints Coach's key. Both, or neither, is "KIFF didn't answer as expected", and
+  nothing is claimed. Start's own way, behind Windows Hello, takes only a claim secret.
+- **Who:** any session with a device key to sign the draft (`CoachStart.MayTalkFirst`), a view session too: talking to
+  Coach is no act. Whether it's offered is tafs cloud's: it serves this start to a view session only while it holds the key
+  KIFF seals that session's claim to. Without it, a view session keeps "This device can't approve" where Start would be.
 - **The panel:** the box is there from the start, with no Start button. Send starts Coach's agent alone, then sends the
   words; not started, they go back in the box with why over it.
 - **After:** Coach's box stays open while its tools are to give when tafs cloud's read says `tools.talks_first: true` (a
   JSON `true`, on this read only, never remembered): `CoachTools.LocksBox` is false then.
+- **Tools another device gives:** when tafs cloud's read says `tools.approves_here: false` (a JSON `false` only), as it does
+  for a view session, the tools row is the app's own line, "This device can't approve. Approve on another device signed in
+  to your account." (`approval.device_can_not_approve_approve`, `CoachTools.ElsewhereLine`). It opens nothing, and no Give
+  is offered here.
 
 **tafs cloud's first start** (`FirstStart`, from `/v1/setup`'s `start` before Coach exists), as the iPad's
 `TafsCloud.CoachStart`, `startCoachTogether` and `sendTogether`, with `RequestsTogether`:

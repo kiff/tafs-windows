@@ -1359,9 +1359,10 @@ public sealed partial class MainWindow : Window
         // Start, as the iPad's: off for a session that can't approve. A key session may still start Coach talking first, with
         // no Windows Hello, when tafs cloud's start is exactly that (CoachStart.TalkFirstAsync); its Start stays behind the gate.
         CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => StartCoachAsync(session, shown) : null;
-        // Coach talking first, from Send in its box: only the talks-first way, never Start's Windows Hello (a key session too).
-        CoachMode.TalkFirst = Tafs.Core.Coach.CoachStart.MayStart(session) || session.Mode == ApprovalMode.Key
-            ? () => StartCoachAsync(session, talksFirstOnly: true) : null;
+        // Coach talking first, from Send in its box: only the talks-first way, never Start's Windows Hello. Any session, a view
+        // session too (talking to Coach is no act): tafs cloud offers it to a view session only while it can open the claim KIFF
+        // seals for it, and the box shows only when it's served (CoachPanel's talksFirst).
+        CoachMode.TalkFirst = () => StartCoachAsync(session, talksFirstOnly: true);
         // Coach's tools still to give, given from its row (P8): only a session that signs with this PC's passkey.
         CoachMode.GiveTools = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => GiveToolsAsync(session, shown) : null;
         // Signed in but can't approve: the iPad's gate line where Start would be.

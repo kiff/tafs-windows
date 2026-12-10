@@ -3,6 +3,7 @@ using System.Text.Json;
 using Tafs.Core.Coach;
 using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -40,6 +41,9 @@ public class CoachTalksFirstTests
         public bool Devices = true;
         public bool TalksFirstOnly;
         public string? SignOutAfter;
+        /// <summary>KIFF's answer to the draft: a claim secret, as to a session that approves, unless a test says otherwise.</summary>
+        public string DraftAnswer = """{"id": "drf_1", "agent_id": "setup", "status": "confirmed", "claim_secret": "cs_1"}""";
+        public byte[]? ClaimSent;
         bool current = true;
 
         void Did(string call)
@@ -59,9 +63,9 @@ public class CoachTalksFirstTests
             {
                 Did("draft");
                 (DraftSent, Signature) = (body, signature);
-                return Task.FromResult((201, """{"id": "drf_1", "agent_id": "setup", "status": "confirmed", "claim_secret": "cs_1"}"""));
+                return Task.FromResult((201, DraftAnswer));
             },
-            _ => { Did("claim"); return Task.FromResult(CloudRead.Of(Read("""{"setup": {"id": "taf_coach"}}"""))); },
+            body => { Did("claim"); ClaimSent = body; return Task.FromResult(CloudRead.Of(Read("""{"setup": {"id": "taf_coach"}}"""))); },
             () => "2026-12-08T18:00:00.123Z",
             () => current,
             () => { Did("alerts"); return Task.CompletedTask; })
@@ -115,17 +119,108 @@ public class CoachTalksFirstTests
         Assert.Equal(["read", "sign with the device key", "draft", "claim"], stubs.Calls);
     }
 
-    /// <summary>A view session is refused every draft by KIFF, and a session with no device key to sign can't: nothing is read or sent.</summary>
+    /// <summary>
+    /// A PC that approves nothing (a view session) starts Coach talking first too, since talking to Coach is no act
+    /// (kiff/tafs docs/coach.md): tafs cloud's draft as served, signed by the device key with no Windows Hello. KIFF answers it
+    /// with the claim sealed to tafs cloud, and that goes to <c>POST /v1/setup</c> exactly as it came, never opened here.
+    /// </summary>
     [Fact]
-    public async Task A_view_session_or_one_with_no_device_signer_starts_nothing()
+    public async Task A_view_session_talks_first_and_sends_KIFF_s_sealed_claim_as_it_came()
     {
-        var view = new Stubs(Served);
-        Assert.Equal(StartOutcome.CantApprove, (await view.Run(Session(ApprovalMode.View))).Outcome);
-        Assert.Empty(view.Calls);
+        const string sealedClaim = "kid1.c2VhbGVkLWJ5LWtpZmYtZm9yLXRhZnMtY2xvdWQ";
+        var stubs = new Stubs(Served)
+        {
+            DraftAnswer = """{"id": "drf_1", "agent_id": "setup", "status": "confirmed", "sealed_claim": "kid1.c2VhbGVkLWJ5LWtpZmYtZm9yLXRhZnMtY2xvdWQ"}""",
+        };
+        var started = await stubs.Run(Session(ApprovalMode.View));
+        Assert.Equal(StartOutcome.Started, started.Outcome);
+        Assert.True(started.TalkedFirst);
+        Assert.Equal(["read", "sign with the device key", "draft", "claim"], stubs.Calls);
+        Assert.Equal($$"""{"draft_id":"drf_1","sealed_claim":"{{sealedClaim}}"}""", Encoding.UTF8.GetString(stubs.ClaimSent!));
+        // A session that approves still sends its claim secret, and never a sealed claim.
+        var key = new Stubs(Served);
+        Assert.True((await key.Run(Session(ApprovalMode.Key))).TalkedFirst);
+        Assert.Equal("""{"draft_id":"drf_1","claim_secret":"cs_1"}""", Encoding.UTF8.GetString(key.ClaimSent!));
+    }
 
-        var unsigned = new Stubs(Served) { Devices = false };
-        Assert.Equal(StartOutcome.CantApprove, (await unsigned.Run(Session(ApprovalMode.Key))).Outcome);
-        Assert.Empty(unsigned.Calls);
+    /// <summary>Both a claim secret and a sealed claim, or neither, isn't KIFF's answer: nothing is claimed, for any session.</summary>
+    [Theory]
+    [InlineData("""{"id": "drf_1", "claim_secret": "cs_1", "sealed_claim": "kid1.c2VhbGVk"}""")]
+    [InlineData("""{"id": "drf_1"}""")]
+    [InlineData("""{"id": "drf_1", "claim_secret": "", "sealed_claim": ""}""")]
+    [InlineData("""{"id": "drf_1", "sealed_claim": 7}""")]
+    [InlineData("""{"sealed_claim": "kid1.c2VhbGVk"}""")]
+    public async Task Both_claims_or_neither_claims_nothing(string answer)
+    {
+        foreach (var mode in new[] { ApprovalMode.View, ApprovalMode.Key })
+        {
+            var stubs = new Stubs(Served) { DraftAnswer = answer };
+            var started = await stubs.Run(Session(mode));
+            Assert.Equal(StartOutcome.Failed, started.Outcome);
+            Assert.Contains(En.Get("kiff.kiff_did_not_answer_expected"), started.Why);
+            Assert.DoesNotContain("claim", stubs.Calls);
+        }
+    }
+
+    /// <summary>
+    /// Start's own way, behind Windows Hello, is a passkey session's, which KIFF answers with a claim secret: a sealed claim there
+    /// isn't KIFF's answer to it, so nothing is claimed.
+    /// </summary>
+    [Fact]
+    public async Task Start_s_own_way_never_sends_a_sealed_claim()
+    {
+        var stubs = new Stubs("""{"setup": null, "tools": null}""") { DraftAnswer = """{"id": "drf_1", "sealed_claim": "kid1.c2VhbGVk"}""" };
+        var started = await stubs.Run(Session(ApprovalMode.Passkey, "AQI"), planqueReady: true);
+        Assert.False(started.Started);
+        Assert.DoesNotContain("claim", stubs.Calls);
+    }
+
+    /// <summary>
+    /// A view session that isn't offered talks-first keeps the start as before: tafs cloud offers it only while it holds the key
+    /// KIFF seals to, and without it Start says this PC can't approve, reading and sending nothing past tafs cloud's read.
+    /// </summary>
+    [Fact]
+    public async Task A_view_session_not_offered_talks_first_starts_nothing()
+    {
+        var view = new Stubs("""{"setup": null, "tools": null}""");
+        var started = await view.Run(Session(ApprovalMode.View));
+        Assert.Equal(StartOutcome.CantApprove, started.Outcome);
+        Assert.Equal(["read"], view.Calls);
+    }
+
+    /// <summary>A session with no device key to sign can't talk first: nothing is read or sent.</summary>
+    [Fact]
+    public async Task A_session_with_no_device_signer_starts_nothing()
+    {
+        foreach (var mode in new[] { ApprovalMode.View, ApprovalMode.Key })
+        {
+            var unsigned = new Stubs(Served) { Devices = false };
+            Assert.Equal(StartOutcome.CantApprove, (await unsigned.Run(Session(mode))).Outcome);
+            Assert.Empty(unsigned.Calls);
+        }
+    }
+
+    /// <summary>
+    /// tafs cloud's <c>approves_here: false</c>, a JSON false only, says Coach's tools are another device's: the row is the app's
+    /// own "approve on another device" line, with no Give. Missing, true or anything else reads as before.
+    /// </summary>
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    [InlineData("\"false\"", true)]
+    [InlineData("0", true)]
+    [InlineData("null", true)]
+    [InlineData(null, true)]
+    public void Tools_given_elsewhere_only_when_tafs_cloud_says_false(string? flag, bool here)
+    {
+        var field = flag is null ? "" : $"\"approves_here\": {flag}, ";
+        var tools = CoachTools.Read(Read("{\"setup\": {\"id\": \"taf_coach\"}, \"tools\": {" + field
+            + "\"talks_first\": true, \"state\": \"to_give\", \"connect\": {\"body\": {\"connections\": []}, \"lines\": [\"Watch your tafs\"]}}}"))!;
+        Assert.Equal(here, tools.ApprovesHere);
+        Assert.Equal(here ? null : En.Get("approval.device_can_not_approve_approve"), tools.ElsewhereLine(En));
+        // Given, there's no line either way.
+        var given = CoachTools.Read(Read("{\"setup\": {\"id\": \"taf_coach\"}, \"tools\": {\"approves_here\": false, \"state\": \"given\"}}"))!;
+        Assert.Null(given.ElsewhereLine(En));
     }
 
     /// <summary>Signed out once the device key signed: nothing is sent.</summary>
@@ -212,6 +307,28 @@ public class CoachTalksFirstTests
             Assert.Equal(StartOutcome.Changed, started.Outcome);
             Assert.Equal(["read"], stubs.Calls);
         }
+    }
+
+    static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
+
+    /// <summary>
+    /// The app builds on CI only, so its wiring is read here: Send in the talks-first box starts Coach for any session, a view
+    /// session too, and its box shows only when tafs cloud serves the talks-first start; tools another device gives are the
+    /// "approve on another device" line, which opens nothing.
+    /// </summary>
+    [Fact]
+    public void The_app_lets_any_session_talk_first_and_draws_tools_given_elsewhere_as_a_line()
+    {
+        var main = App("MainWindow.xaml.cs");
+        Assert.Contains("CoachMode.TalkFirst = () => StartCoachAsync(session, talksFirstOnly: true);", main);
+        Assert.DoesNotContain("session.Mode == ApprovalMode.Key\n            ? () => StartCoachAsync(session, talksFirstOnly: true)", main);
+        // Start's own way, behind Windows Hello, stays a passkey session's.
+        Assert.Contains("CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => StartCoachAsync(session, shown) : null;", main);
+        Assert.Contains("talksFirst = coach is null && TalkFirst is not null && served is { TalksFirstStartable: true };", App("CoachPanel.xaml.cs"));
+        var tools = App("CoachPanel.Tools.cs");
+        Assert.Contains("var elsewhere = tools?.ElsewhereLine(App.Words);", tools);
+        Assert.Contains("ToolsRow.IsEnabled = elsewhere is null;", tools);
+        Assert.Contains("if (tools is not { ToGive: true, ApprovesHere: true } shown || GiveTools is not { } give) return;", tools);
     }
 
     /// <summary>Coach's box stays open while its tools are to give only when tafs cloud's read says <c>talks_first: true</c>, a JSON true.</summary>

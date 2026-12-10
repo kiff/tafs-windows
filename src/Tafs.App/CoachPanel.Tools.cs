@@ -26,8 +26,13 @@ public sealed partial class CoachPanel
 
     void ShowToolsRow()
     {
-        var row = GiveTools is null ? null : tools?.Row(App.Words);
+        // Another device's to give (tafs cloud's approves_here: false): the app's "approve on another device" line in the row's
+        // place, which opens nothing and offers no Give here.
+        var elsewhere = tools?.ElsewhereLine(App.Words);
+        var row = elsewhere ?? (GiveTools is null ? null : tools?.Row(App.Words));
         ToolsRow.Content = row ?? "";
+        ToolsRow.IsEnabled = elsewhere is null;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ToolsRow, row ?? "");
         ToolsRow.Visibility = row is null ? Visibility.Collapsed : Visibility.Visible;
         // The box locks, or opens again, with what's still to give.
         ShowChatTools();
@@ -35,7 +40,7 @@ public sealed partial class CoachPanel
 
     async void OnToolsRow(object sender, RoutedEventArgs e)
     {
-        if (tools is not { ToGive: true } shown || GiveTools is not { } give) return;
+        if (tools is not { ToGive: true, ApprovesHere: true } shown || GiveTools is not { } give) return;
         var w = App.Words;
         // Why it wasn't given, above the step: a refusal in KIFF's words, or that tafs cloud's pair changed and the step was redrawn.
         var why = Words("", 13, "TafsNoText");
