@@ -22,13 +22,14 @@ public class ServedWordsTests : IDisposable
               "home.hello": "Hello {name}",
               "home.whose": "{name|possessive} tafs",
               "home.plain": "Your tafs",
+              "home.secret_code": "Your code",
               "home.help": "See [the guide](https://tafs.bot/help)",
               "home.mail": "Write to help@tafs.bot",
               "home.count": { "one": "{count} taf", "other": "{count} tafs" }
             }
             """);
         File.WriteAllText(Path.Combine(root, "en", "approval.json"), """{ "approval.sign": "Approve this Card" }""");
-        File.WriteAllText(Path.Combine(root, "held.json"), """{ "files": ["approval"], "keys": ["home.plain"] }""");
+        File.WriteAllText(Path.Combine(root, "held.json"), """{ "files": ["approval"], "prefixes": ["home.secret_"], "keys": ["home.plain"] }""");
         book = WordBook.Load(root, "en");
     }
 
@@ -37,7 +38,7 @@ public class ServedWordsTests : IDisposable
     (WordBook Book, IReadOnlyDictionary<string, ServedWords.Verdict> Said) Serve(string lines)
     {
         using var doc = JsonDocument.Parse(lines);
-        var served = book.WithServed(doc.RootElement.Clone(), ServedWords.Held(root, book), out var said);
+        var served = book.WithServed(doc.RootElement.Clone(), ServedWords.HeldList.Read(root), out var said);
         return (served, said);
     }
 
@@ -74,6 +75,7 @@ public class ServedWordsTests : IDisposable
     [InlineData("home.count", "{ \"one\": \"one taf\", \"other\": \"{count} tafs\" }", nameof(WrongPlaceholders))]
     [InlineData("home.plain", "\"Your jobs\"", nameof(Held))]
     [InlineData("approval.sign", "\"Approve\"", nameof(Held))]
+    [InlineData("home.secret_code", "\"The code\"", nameof(Held))]
     [InlineData("home.new", "\"Brand new\"", nameof(NotInBuild))]
     public void A_line_that_isnt_the_builds_shape_keeps_the_builds_line(string key, string line, string verdict)
     {
@@ -96,10 +98,10 @@ public class ServedWordsTests : IDisposable
     [Fact]
     public void Markup_or_an_address_the_built_line_already_has_may_stay()
     {
-        var (b, said) = Serve("""{ "home.help": "Read [the guide](https://tafs.bot/help)", "home.mail": "Mail help@tafs.bot" }""");
+        var (b, said) = Serve("""{ "home.help": "Read [the guide](https://tafs.bot/help)", "home.mail": "Mail HELP@Tafs.bot" }""");
         Assert.Equal(Taken, said["home.help"]);
         Assert.Equal(Taken, said["home.mail"]);
-        Assert.Equal("Mail help@tafs.bot", b.Get("home.mail"));
+        Assert.Equal("Mail HELP@Tafs.bot", b.Get("home.mail"));
     }
 
     [Fact]

@@ -205,7 +205,7 @@ public sealed partial class WordBook
     /// a time: a line is taken only when <see cref="ServedWords.Check"/> says so, and every other key keeps this book's line.
     /// A served key the build doesn't have adds nothing. <paramref name="verdicts"/> says what happened to each served key.
     /// </summary>
-    public WordBook WithServed(JsonElement served, IReadOnlySet<string> held, out IReadOnlyDictionary<string, ServedWords.Verdict> verdicts)
+    public WordBook WithServed(JsonElement served, ServedWords.HeldList held, out IReadOnlyDictionary<string, ServedWords.Verdict> verdicts)
     {
         var taken = new Dictionary<string, Line>(lines);
         var said = new Dictionary<string, ServedWords.Verdict>(StringComparer.Ordinal);

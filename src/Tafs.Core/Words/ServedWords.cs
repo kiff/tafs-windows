@@ -45,10 +45,10 @@ public static partial class ServedWords
     /// The served line for <paramref name="key"/> checked against the build's: <see cref="Verdict.Taken"/> and the line when
     /// it may be used, else why not. <paramref name="built"/> is null when the build has no such key.
     /// </summary>
-    public static Verdict Check(string key, JsonElement served, WordBook.Shape? built, IReadOnlySet<string> held)
+    public static Verdict Check(string key, JsonElement served, WordBook.Shape? built, HeldList held)
     {
         if (built is null) return Verdict.NotInBuild;
-        if (held.Contains(key)) return Verdict.Held;
+        if (held.Holds(key)) return Verdict.Held;
 
         if (built.Text is not null)
         {
@@ -78,8 +78,9 @@ public static partial class ServedWords
         if (served.All(c => char.IsWhiteSpace(c) || Invisible(c))) return Verdict.Empty;
         if (!SameBag(Tokens(built), Tokens(served))) return Verdict.WrongPlaceholders;
         if (!served.Where(Invisible).ToHashSet().IsSubsetOf(built.Where(Invisible))) return Verdict.NewControl;
-        if (!Matches(Markup(), served).IsSubsetOf(Matches(Markup(), built))) return Verdict.NewMarkup;
-        if (!Matches(Address(), served).IsSubsetOf(Matches(Address(), built))) return Verdict.NewAddress;
+        if (!Markup().Matches(served).Select(m => m.Value).ToHashSet(StringComparer.Ordinal)
+                .IsSubsetOf(Markup().Matches(built).Select(m => m.Value))) return Verdict.NewMarkup;
+        if (!Addresses(served).IsSubsetOf(Addresses(built))) return Verdict.NewAddress;
         return Verdict.Taken;
     }
 
@@ -91,26 +92,37 @@ public static partial class ServedWords
 
     static bool SameBag(List<string> a, List<string> b) => a.SequenceEqual(b, StringComparer.Ordinal);
 
-    static HashSet<string> Matches(Regex r, string text) =>
-        r.Matches(text).Select(m => m.Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+    /// <summary>Each address as compared: a phone number by its digits, anything else in lower case.</summary>
+    static HashSet<string> Addresses(string text) => Address().Matches(text)
+        .Select(m => Phone().IsMatch(m.Value) ? "tel:" + new string(m.Value.Where(char.IsAsciiDigit).ToArray()) : m.Value.ToLowerInvariant())
+        .ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>The held keys from a <c>held.json</c>: <c>files</c> (every key in those files) and <c>keys</c>.</summary>
-    public static IReadOnlySet<string> Held(string stringsRoot, WordBook book)
+    [GeneratedRegex(@"^\+?\d[\d ().-]{6,}\d$")]
+    private static partial Regex Phone();
+
+    /// <summary>
+    /// Whether <paramref name="key"/> is held by a <c>held.json</c> (<c>{files, prefixes, keys}</c>): its feature (the part
+    /// before the first dot) in <c>files</c>, a start in <c>prefixes</c>, or the key itself in <c>keys</c>.
+    /// </summary>
+    public sealed record HeldList(IReadOnlySet<string> Files, IReadOnlyList<string> Prefixes, IReadOnlySet<string> Keys)
     {
-        var file = Path.Combine(stringsRoot, "held.json");
-        if (!File.Exists(file)) return new HashSet<string>(StringComparer.Ordinal);
-        using var doc = JsonDocument.Parse(File.ReadAllText(file));
-        var held = new HashSet<string>(StringComparer.Ordinal);
-        var files = doc.RootElement.TryGetProperty("files", out var f) ? f.EnumerateArray().Select(e => e.GetString()!).ToHashSet() : [];
-        foreach (var name in files)
+        public static readonly HeldList None = new(new HashSet<string>(), [], new HashSet<string>());
+
+        public bool Holds(string key)
         {
-            var path = Path.Combine(stringsRoot, "en", name + ".json");
-            if (!File.Exists(path)) continue;
-            using var words = JsonDocument.Parse(File.ReadAllText(path));
-            foreach (var p in words.RootElement.EnumerateObject()) held.Add(p.Name);
+            var dot = key.IndexOf('.');
+            return (dot > 0 && Files.Contains(key[..dot])) || Prefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal)) || Keys.Contains(key);
         }
-        if (doc.RootElement.TryGetProperty("keys", out var k))
-            foreach (var e in k.EnumerateArray()) held.Add(e.GetString()!);
-        return held;
+
+        /// <summary>The build's own <c>held.json</c> in <paramref name="stringsRoot"/>; none when the build has no such file.</summary>
+        public static HeldList Read(string stringsRoot)
+        {
+            var file = Path.Combine(stringsRoot, "held.json");
+            if (!File.Exists(file)) return None;
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            HashSet<string> Set(string name) => doc.RootElement.TryGetProperty(name, out var a)
+                ? a.EnumerateArray().Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
+            return new HeldList(Set("files"), Set("prefixes").Order(StringComparer.Ordinal).ToList(), Set("keys"));
+        }
     }
 }
