@@ -193,6 +193,9 @@ public class TafItemLayoutTests
         bare = bare[..bare.IndexOf("\n    }\n", StringComparison.Ordinal)];
         foreach (var never in new[] { "bearer", "Authorization", "Cookie", "KiffHttp" })
             Assert.DoesNotContain(never, bare);
+        // Read through the one capped read: never more than a sent file may weigh (BareReadTests).
+        Assert.Contains("DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Coach.Attachments.MostDownloaded)", bare);
+        Assert.DoesNotContain("ReadAsByteArrayAsync", bare);
         Assert.Contains("static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false })", main);
         foreach (var never in new[] { "Facts.Take(", ".Take(4)", "OrderBy", ".Sort(", "Reverse(" })
             Assert.DoesNotContain(never, code);

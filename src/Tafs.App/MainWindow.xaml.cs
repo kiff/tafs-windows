@@ -1034,18 +1034,11 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// A file's bytes from the URL tafs cloud gives for a minute, as the iPad's ephemeral session: nothing cached on disk, no
-    /// bearer sent (the URL carries its own signature); none on any failure.
+    /// bearer sent (the URL carries its own signature), at most what a sent file may weigh; none on any failure.
     /// </summary>
     static async Task<byte[]?> FetchFileAsync(Uri url)
     {
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoStore = true, NoCache = true };
-            using var answer = await FileFetch.SendAsync(request);
-            return answer.IsSuccessStatusCode ? await answer.Content.ReadAsByteArrayAsync() : null;
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return null; }
+        return await Tafs.Core.Files.DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Coach.Attachments.MostDownloaded);
     }
 
     static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };

@@ -112,6 +112,38 @@ public static class DeliveredFiles
             && u.Scheme == Uri.UriSchemeHttps && u.UserInfo.Length == 0 && u.Host.Length > 0 ? u : null;
 
     /// <summary>
+    /// A file's or a picture's bytes from the address tafs cloud gave for a minute, read bare through <paramref name="client"/>
+    /// (the caller's has no session and follows no redirect), with nothing cached, and never more than <paramref name="most"/>:
+    /// an answer that says it's longer isn't read, and one that turns out longer stops there. Those, a refusal and any failure
+    /// all read as none, so a wrong address can't fill memory. The whole read, its body included, keeps the client's own
+    /// time limit, so a body that trickles in can't hold it open.
+    /// </summary>
+    public static async Task<byte[]?> ReadBareAsync(HttpClient client, Uri url, long most, CancellationToken cancel = default)
+    {
+        using var within = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        within.CancelAfter(client.Timeout);
+        cancel = within.Token;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoStore = true, NoCache = true };
+            using var answer = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
+            if (!answer.IsSuccessStatusCode || answer.Content.Headers.ContentLength > most) return null;
+            await using var body = await answer.Content.ReadAsStreamAsync(cancel);
+            using var kept = new MemoryStream();
+            var buffer = new byte[81920];
+            int n;
+            while ((n = await body.ReadAsync(buffer, cancel)) > 0)
+            {
+                if (kept.Length + n > most) return null;
+                kept.Write(buffer, 0, n);
+            }
+            return kept.ToArray();
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { return null; }
+    }
+
+    /// <summary>
     /// Every file, page by page (at most <see cref="Pages"/>), newest first; null with why when a page couldn't be read, so a
     /// failed read keeps nothing it had.
     /// </summary>

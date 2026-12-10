@@ -114,8 +114,9 @@ Activity):
   session (`TafPage.PreviewBytes`), only from the path it serves (`/v1/tafs/{taf}/items/{item}/preview`,
   `TafItems.PreviewPath`). tafs cloud answers where its bytes are for a minute (`{url, url_expires}`,
   `TafItems.PreviewUrl`: https with a host and no credentials), and they're read there bare, as a sent file is
-  (`TafPage.PreviewFetch`): no bearer, no redirect. Its words stand for it while it loads or when it fails, and name it to
-  a screen reader.
+  (`TafPage.PreviewFetch`): no bearer, no redirect, nothing cached, and never more than a sent file may weigh
+  (`DeliveredFiles.ReadBareAsync` with `Attachments.MostDownloaded`, as a file on Files is read). Its words stand for it
+  while it loads or when it fails, and name it to a screen reader.
 - **As served:** every display is drawn character for character, in the reading order its words take. What the taf
   quoted stays marked as quoted. An icon or tone this app doesn't know is `item` and `neutral`; a preview type it doesn't
   know is left out; an action it doesn't know draws no button (none yet).
