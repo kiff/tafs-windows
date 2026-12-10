@@ -166,6 +166,28 @@ public class TafItemLayoutTests
         Assert.Equal(url, TafItems.PreviewUrl(System.Text.Encoding.UTF8.GetBytes(answer))?.ToString());
 
     /// <summary>
+    /// The picture preview as every app reads it (tafs's <c>vectors/item-preview.json</c>): each path is read or not as the vector
+    /// says, each answer gives the vector's address or none, and a picture's own cap is the vector's <c>most_bytes</c>, never the
+    /// file cap.
+    /// </summary>
+    [Fact]
+    public void A_picture_preview_keeps_the_shared_vector()
+    {
+        var v = TafItems.PreviewVector;
+        foreach (var path in v.GetProperty("paths").EnumerateArray())
+            Assert.True(path.GetProperty("fetch").GetBoolean() == TafItems.PreviewPath(path.GetProperty("src").GetString()!),
+                path.GetProperty("id").GetString());
+        foreach (var answer in v.GetProperty("answers").EnumerateArray())
+        {
+            var url = answer.GetProperty("url") is { ValueKind: JsonValueKind.String } u ? u.GetString() : null;
+            var body = System.Text.Encoding.UTF8.GetBytes(answer.GetProperty("body").GetString()!);
+            Assert.True(url == TafItems.PreviewUrl(body)?.ToString(), answer.GetProperty("id").GetString());
+        }
+        Assert.Equal(v.GetProperty("most_bytes").GetInt64(), TafItems.PreviewMostBytes);
+        Assert.NotEqual(Tafs.Core.Coach.Attachments.MostDownloaded, TafItems.PreviewMostBytes);
+    }
+
+    /// <summary>
     /// The card and the opened item are drawn from the layout alone, each with its own, and the app chooses no cut of the facts
     /// and never reorders the items, which come in tafs cloud's order. The picture is read only through the path check.
     /// </summary>
@@ -188,14 +210,25 @@ public class TafItemLayoutTests
         Assert.Equal(1, draw.Split("await read(").Length - 1);
         Assert.Equal(1, draw.Split("await fetch(").Length - 1);
         var main = File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
-        Assert.Contains("TafPage.PreviewFetch = FetchFileAsync;", main);
-        var bare = main[main.IndexOf("static async Task<byte[]?> FetchFileAsync(Uri url)", StringComparison.Ordinal)..];
-        bare = bare[..bare.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        foreach (var never in new[] { "bearer", "Authorization", "Cookie", "KiffHttp" })
+        Assert.Contains("TafPage.PreviewFetch = FetchPictureAsync;", main);
+        Assert.DoesNotContain("TafPage.PreviewFetch = FetchFileAsync;", main);
+        static string Body(string main, string head)
+        {
+            var at = main[main.IndexOf(head, StringComparison.Ordinal)..];
+            return at[..at.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        }
+        var bare = Body(main, "static async Task<byte[]?> FetchFileAsync(Uri url)");
+        var picture = Body(main, "static async Task<byte[]?> FetchPictureAsync(Uri url)");
+        foreach (var never in new[] { "bearer", "Authorization", "Cookie", "KiffHttp", "ReadAsByteArrayAsync" })
+        {
             Assert.DoesNotContain(never, bare);
-        // Read through the one capped read: never more than a sent file may weigh (BareReadTests).
+            Assert.DoesNotContain(never, picture);
+        }
+        // Read through the one capped read: a file never more than a sent file may weigh (BareReadTests), a picture never more
+        // than its own cap from the shared vector, never the file cap.
         Assert.Contains("DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Coach.Attachments.MostDownloaded)", bare);
-        Assert.DoesNotContain("ReadAsByteArrayAsync", bare);
+        Assert.Contains("DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Taf.TafItems.PreviewMostBytes)", picture);
+        Assert.DoesNotContain("MostDownloaded", picture);
         Assert.Contains("static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false })", main);
         foreach (var never in new[] { "Facts.Take(", ".Take(4)", "OrderBy", ".Sort(", "Reverse(" })
             Assert.DoesNotContain(never, code);

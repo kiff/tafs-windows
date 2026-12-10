@@ -29,6 +29,10 @@
          shared/ is synced; the tests read it, so they don't pass without it. -->
     <EmbeddedResource Include="..\..\shared\vectors\mascot-motion.json" LogicalName="mascot-motion.json"
                       Condition="Exists('..\..\shared\vectors\mascot-motion.json')" />
+    <!-- A picture preview's own cap, the same in every app (tafs's vectors/item-preview.json most_bytes); the tests read its
+         paths and answers too. -->
+    <EmbeddedResource Include="..\..\shared\vectors\item-preview.json" LogicalName="item-preview.json"
+                      Condition="Exists('..\..\shared\vectors\item-preview.json')" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.5.1]" />
