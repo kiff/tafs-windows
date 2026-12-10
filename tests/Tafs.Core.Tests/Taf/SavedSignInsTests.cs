@@ -23,6 +23,19 @@ public class SavedSignInsTests
     static string Text(JsonElement o, params string[] path) =>
         path.Aggregate(o, (e, name) => e.GetProperty(name)).GetString()!;
 
+    /// <summary>Connect apps' sites go under the cloud browser's way; with none sent, after the ways (none), never dropped.</summary>
+    [Fact]
+    public void Saved_sign_ins_go_under_the_cloud_browsers_way()
+    {
+        static BrowserWay Way(string way) => new(way, way, "", [], null);
+        Assert.Equal(0, BrowserWays.SignInsAfter([Way("cloud"), Way("chrome")]));
+        Assert.Equal(1, BrowserWays.SignInsAfter([Way("chrome"), Way("cloud")]));
+        Assert.Null(BrowserWays.SignInsAfter([Way("chrome")]));
+        Assert.Null(BrowserWays.SignInsAfter([]));
+        // The contract's ways, as tafs cloud sends them with its sites: the cloud browser first.
+        Assert.Equal(0, BrowserWays.SignInsAfter(ConnectAppsScreen.Read(Contract("connect-apps-saved-sign-ins.json").GetRawText()).Ways));
+    }
+
     /// <summary>Connect apps with <c>saved_sign_ins</c> as tafs cloud sends it (connect-apps-saved-sign-ins.json).</summary>
     [Fact]
     public void Connect_apps_reads_the_contracts_saved_sign_ins_in_tafs_clouds_words()

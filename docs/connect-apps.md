@@ -3,8 +3,10 @@
 Connect apps is the iPad's `ConnectAppsView`, at its full width and, in a narrow window, as on a phone. It lists what tafs cloud offers to connect, in its
 order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` only draws it.
 
-- **The two ways a taf can use websites** (`ways`, the iPad's `BrowserWayRow`; `BrowserWays.Ways`,
-  `ConnectAppsPage.ShowWays`), first, as on the iPad: the cloud browser and the person's Chrome, each with tafs cloud's
+- **Browsers**, first, as the Connect apps mockup groups it: "Browsers", its line "Where your tafs browse." (`connect.v2.browsers`,
+  `connect.v2.browsers_subtitle`), then one panel with the ways and the sites under their browser (`ConnectAppsPage.ShowBrowsers`).
+  It's drawn whenever tafs cloud sends a way or a saved sign-in.
+- **The two ways a taf can use websites** (`ways`, the iPad's `BrowserWayRow`; `BrowserWays.Ways`), in Browsers: the cloud browser and the person's Chrome, each with tafs cloud's
   title, its state on this account as a pill when sent, its line and its facts. A way this app doesn't know, or one
   without its title and line, is left out.
   - **The cloud browser not offered** on this account (`available: false`): tafs cloud's `words.reason` under its facts,
@@ -13,7 +15,9 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
     only where Account offers Chrome (planque lists the account's Chromes). When tafs cloud leaves `paired` out (it couldn't
     read the pairing, or is a tafs cloud before it), nothing is offered on a guess.
 - **The saved sign-ins** (`saved_sign_ins`, the iPad's `SavedSignInRow`; `BrowserWays.SavedSignIns`,
-  `ConnectAppsPage.ShowSavedSignIns`), under the ways: each site signed in to on a cloud browser connection, with its
+  `ConnectAppsPage.SavedSignInRow`), set in under the cloud browser's way, each once (`BrowserWays.SignInsAfter`: tafs cloud
+  lists only cloud connections' sites, so that's their browser); with no cloud way sent, after the ways, never dropped. Each
+  site signed in to on a cloud browser connection, with its
   initials, its health line and who uses it in one line (amber when it needs the person soon, red when it stopped), Why?
   when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent when the sign-in needs the person.
   Sign in again opens planque's live view (see below). Why it didn't open shows under the row.
