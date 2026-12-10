@@ -60,4 +60,15 @@ public class ConnectBrowsersTests
         Assert.DoesNotContain("ShowSavedSignIns", Code);
         Assert.DoesNotContain("ShowWays", Code);
     }
+
+    [Fact]
+    public void Its_card_takes_every_brush_from_the_theme_it_shows_and_is_drawn_again_when_it_changes()
+    {
+        // The app-level entry is the default theme's: in dark it drew dark ink on the dark card (connect-browsers-*-dark.png).
+        Assert.DoesNotContain("Media.Brush)Application.Current.Resources", Code);
+        Assert.DoesNotContain("(Brush)Application.Current.Resources", Code);
+        Assert.Contains("Microsoft.UI.Xaml.Media.Brush Look(string key) => ChatViews.ThemeBrush(ActualTheme, key);", Code);
+        Assert.Contains("Foreground = Look(ink),", Code);
+        Assert.Contains("ActualThemeChanged += (_, _) => ShowBrowsers();", Body(Code, "public ConnectAppsPage()"));
+    }
 }

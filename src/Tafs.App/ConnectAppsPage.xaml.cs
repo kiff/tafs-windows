@@ -134,7 +134,12 @@ public sealed partial class ConnectAppsPage : Page
     /// <summary>Ask Coach on an app no taf needs: a new conversation, so Coach sets one up from a clean start (the owner's test).</summary>
     public static event Action? AskCoachAnew;
 
-    public ConnectAppsPage() => InitializeComponent();
+    public ConnectAppsPage()
+    {
+        InitializeComponent();
+        // The Browsers card is drawn in code with the theme's brushes (Look): drawn again when the theme changes.
+        ActualThemeChanged += (_, _) => ShowBrowsers();
+    }
 
     void OnBackToAccount(object sender, RoutedEventArgs e) => opening?.Back?.Invoke();
 
@@ -360,12 +365,12 @@ public sealed partial class ConnectAppsPage : Page
         var initials = new Border
         {
             Width = 28, Height = 28, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center,
-            Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsSoftWash"],
+            Background = Look("TafsSoftWash"),
             Child = new TextBlock
             {
                 Text = sign.Initials, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsSoft"],
+                Foreground = Look("TafsSoft"),
             },
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(initials, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
@@ -392,7 +397,7 @@ public sealed partial class ConnectAppsPage : Page
                 {
                     Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
                     Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsDim"],
+                    Foreground = Look("TafsDim"),
                 };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(info, why);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(info, "connect.site.why");
@@ -485,7 +490,7 @@ public sealed partial class ConnectAppsPage : Page
                 head.Children.Add(new Border
                 {
                     CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center,
-                    Background = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsSoftWash"],
+                    Background = Look("TafsSoftWash"),
                     Child = Text(status, 11, "TafsSoft", semibold: true),
                 });
             row.Children.Add(head);
@@ -517,10 +522,16 @@ public sealed partial class ConnectAppsPage : Page
         BrowsersTitle.Visibility = BrowsersLine.Visibility = WaysPanel.Visibility = Seen(ways.Count > 0 || saved.Count > 0);
     }
 
-    static TextBlock Text(string text, double size, string ink, bool semibold = false) => new()
+    /// <summary>
+    /// A brush of the page's theme as it shows (Light or Dark, the window's choice): the app-level entry is the default theme's,
+    /// which in dark drew dark ink on the dark card. The cards are drawn again when the theme changes.
+    /// </summary>
+    Microsoft.UI.Xaml.Media.Brush Look(string key) => ChatViews.ThemeBrush(ActualTheme, key);
+
+    TextBlock Text(string text, double size, string ink, bool semibold = false) => new()
     {
         Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap,
-        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[ink],
+        Foreground = Look(ink),
         FontWeight = semibold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
     };
 
