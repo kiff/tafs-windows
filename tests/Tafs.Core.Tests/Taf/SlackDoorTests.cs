@@ -28,6 +28,7 @@ public class SlackDoorTests
         public (int, string) Tap { get; set; } = (201, """{"id": "trg_9"}""");
         public CloudRead Door { get; set; } = CloudRead.Of(JsonDocument.Parse("""{"id": "door_1"}""").RootElement);
         public (int, string) Unsubscribed { get; set; } = (204, "");
+        public Func<string?> Proof { get; set; } = () => "proof_1";
 
         public SlackDoorCalls Make() => new(
             new ConnectCalls(
@@ -42,7 +43,8 @@ public class SlackDoorTests
                 (window, path, body) => { Said.Add($"tap {path} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(Tap); },
                 (page, grant) => Task.FromResult<string?>(null), () => true, e => e.Message),
             path => { Said.Add($"unsubscribe {path}"); return Task.FromResult(Unsubscribed); },
-            body => { Said.Add($"door {Encoding.UTF8.GetString(body)}"); return Task.FromResult(Door); });
+            () => { Said.Add("proof"); return Task.FromResult(Proof()); },
+            (body, proof) => { Said.Add($"door {proof ?? "(no proof)"} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(Door); });
     }
 
     /// <summary>Only the taf's own connected Slack bots: its catalog entry, or with none, its toolkit.</summary>
@@ -82,8 +84,30 @@ public class SlackDoorTests
         [
             "grants", "hello",
             """tap /v1/accounts/t1/grants/grt_s/triggers {"account":"acc_s","slug":"SLACKBOT_CHANNEL_MESSAGE_RECEIVED","channels":["C042"]}""",
-            """door {"app":"slack","grant":"grt_s","channel":"C042","trigger":"trg_9"}""",
+            "proof",
+            """door proof_1 {"app":"slack","grant":"grt_s","channel":"C042","trigger":"trg_9"}""",
         ], calls.Said);
+    }
+
+    /// <summary>
+    /// tafs cloud reads the door's connection with this PC's grants proof, signed after the subscription, just before the door.
+    /// A PC that can't sign one sends the door without it, and a signing that fails is no proof, never a door left unmade.
+    /// </summary>
+    [Fact]
+    public async Task The_door_carries_a_fresh_grants_proof_and_goes_without_one_when_none_is_signed()
+    {
+        var calls = new Calls { Proof = () => null };
+        Assert.Equal(new SlackDoorResult(true), await SlackDoor.AddAsync(En, "t1", "help-k3", "slack", "grt_s", Support, calls.Make()));
+        Assert.Equal(["proof", """door (no proof) {"app":"slack","grant":"grt_s","channel":"C042","trigger":"trg_9"}"""], calls.Said[^2..]);
+
+        calls = new Calls { Proof = () => throw new InvalidOperationException("the key is gone") };
+        Assert.Equal(new SlackDoorResult(true), await SlackDoor.AddAsync(En, "t1", "help-k3", "slack", "grt_s", Support, calls.Make()));
+        Assert.StartsWith("door (no proof) ", calls.Said[^1]);
+
+        // Nothing subscribed, nothing signed: a refused subscription asks for no proof.
+        calls = new Calls { Tap = (403, "{}") };
+        await SlackDoor.AddAsync(En, "t1", "help-k3", "slack", "grt_s", Support, calls.Make());
+        Assert.DoesNotContain("proof", calls.Said);
     }
 
     [Fact]

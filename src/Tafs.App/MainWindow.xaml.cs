@@ -1972,6 +1972,22 @@ public sealed partial class MainWindow : Window
         return Answered(w, status, answer);
     }
 
+    /// <summary>
+    /// A Slack door made (<c>POST /v1/tafs/{id}/doors</c>) with this PC's grants proof as <c>Planque-Device-Signature</c>, which
+    /// tafs cloud reads the account's connections with to see the door's connection is the taf's own Slack bot.
+    /// </summary>
+    static async Task<CloudRead> DoorWithProofAsync(string bearer, string taf, byte[] body, string proof)
+    {
+        var w = App.Words;
+        try
+        {
+            var (status, answer) = await KiffHttp.PostAsync(new Uri(HomeList.Api, TafDoors.Path(taf)), body, bearer, w.Language,
+                signature: ("Planque-Device-Signature", proof));
+            return Answered(w, status, answer);
+        }
+        catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
+    }
+
     /// <summary>A stand-in Home (<c>--home</c>) shows Export receipts, answered from its own file.</summary>
     bool standInSeesEveryTaf;
 
@@ -2787,7 +2803,8 @@ public sealed partial class MainWindow : Window
             {
                 if (await PlanqueFirstAsync(session) is { } notReady) return new(false, notReady);
                 var calls = new SlackDoorCalls(ConnectCallsFor(session, id), path => Device(HttpMethod.Delete, path),
-                    body => change(HttpMethod.Post, TafDoors.Path(taf.Id), body));
+                    async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },
+                    (body, proof) => proof is null ? change(HttpMethod.Post, TafDoors.Path(taf.Id), body) : DoorWithProofAsync(session.AccessToken, taf.Id, body, proof));
                 return await SlackDoor.AddAsync(w, session.Tenant, agent, app, grant, channel, calls);
             },
             door => SlackDoor.StopAsync(w, session.Tenant, door, path => Device(HttpMethod.Delete, path)));
