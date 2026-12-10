@@ -73,6 +73,36 @@ public class TafRunsTests
         Assert.Equal(new[] { "/v1/tafs/taf-1/runs", "/v1/tafs/taf-1/runs/sess3" }, asked);
     }
 
+    /// <summary>
+    /// The contract's run that stopped on an error, newest: its report is terminated with no answer, so its card says why it
+    /// stopped (tafs cloud's words), not only when it last ran. A failed run is never silent.
+    /// </summary>
+    [Fact]
+    public async Task A_run_that_stopped_on_an_error_says_why_on_its_card()
+    {
+        var stopped = Answer("taf-runs.json").GetProperty("runs")[1];
+        var runs = JsonDocument.Parse($$"""{"runs": [{{stopped.GetRawText()}}]}""").RootElement;
+        var asked = new List<string>();
+        var latest = await TafRuns.LoadReportAsync(En, "taf-1", path =>
+        {
+            asked.Add(path);
+            return Task.FromResult(CloudRead.Of(path.EndsWith("/runs") ? runs : Answer("taf-run-report-terminated.json")));
+        });
+
+        Assert.Equal(new LatestRun("sess1", Runs[1].At, "terminated", "", "The taf stopped before it finished: the app didn't answer."), latest);
+        Assert.Equal(new[] { "/v1/tafs/taf-1/runs", "/v1/tafs/taf-1/runs/sess1" }, asked);
+        Assert.Equal("The taf stopped before it finished: the app didn't answer.", TafRuns.LastResult(En, latest, LastRun, TimeZoneInfo.Utc));
+    }
+
+    /// <summary>A run with an answer shows its answer, even where tafs cloud also gave an error; one with neither, when it ran.</summary>
+    [Fact]
+    public void Its_answer_comes_before_its_error_and_neither_reads_when_it_ran()
+    {
+        var utc = TimeZoneInfo.Utc;
+        Assert.Equal("Done: 3 refunds", TafRuns.LastResult(En, new LatestRun("s", Status: "idle", Text: "Done: 3 refunds", Error: "Stopped"), LastRun, utc));
+        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, new LatestRun("s", Status: "terminated"), LastRun, utc));
+    }
+
     /// <summary>With no run that started, the first run's time and error, and no report is asked for.</summary>
     [Fact]
     public async Task With_no_run_started_it_keeps_the_first_run_s_time_and_error()

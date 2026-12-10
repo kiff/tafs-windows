@@ -34,8 +34,9 @@ public static class TafRuns
 
     /// <summary>
     /// A taf's latest run, as the iPad's <c>AppModel.loadReport</c>, read through <paramref name="read"/>: its runs, then the
-    /// report of the newest that started. With none started, the first run's time and error. Runs or a report that can't be
-    /// read say so, "Its runs couldn't be loaded." and why.
+    /// report of the newest that started, with why that run stopped when tafs cloud says, so a run that stopped on an error
+    /// with no answer says why on its card, not only when it ran. With none started, the first run's time and error. Runs
+    /// or a report that can't be read say so, "Its runs couldn't be loaded." and why.
     /// </summary>
     public static async Task<LatestRun> LoadReportAsync(WordBook w, string taf, Func<string, Task<CloudRead>> read)
     {
@@ -46,7 +47,7 @@ public static class TafRuns
         var reported = await read(ReportPath(taf, session));
         if (reported.Answer is not { } r) return NotLoaded(w, reported);
         var report = ReadReport(r);
-        return new(session, latest.At, report?.Status, report?.Text ?? "");
+        return new(session, latest.At, report?.Status, report?.Text ?? "", latest.Error);
     }
 
     static LatestRun NotLoaded(WordBook w, CloudRead failed) => new(Error: w.Get("report.runs_not_loaded", ("why", failed.Why ?? "")));
