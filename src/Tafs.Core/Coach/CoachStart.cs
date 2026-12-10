@@ -65,7 +65,8 @@ public sealed record StartCalls(
 /// Starting Coach, as the iPad's <c>AppModel.startSetup</c> from Start (<c>SetupChatView.introBefore</c>): planque first, as
 /// its <c>setUpPlanque</c>, then Setup from a draft with no tools, whose key tafs cloud claims, so the key never reaches this
 /// PC. Behind one Windows Hello, as the iPad's one Face ID: only a passkey session that knows its passkey starts Coach. A key
-/// session's device key asks no one, so it never gives the authority Start gives; a view session can't approve.
+/// session's device key asks no one, so it never gives the authority Start gives; a view session can't approve. Any of them may
+/// start Coach talking first (<see cref="MayTalkFirst"/>): talking to Coach is no act.
 /// </summary>
 public static class CoachStart
 {
@@ -101,6 +102,14 @@ public static class CoachStart
     /// <summary>tafs cloud's claim of the draft's key, as the iPad's <c>TafsCloud.startSetup</c>.</summary>
     public static byte[] ClaimBody(string draftId, string claimSecret) =>
         JsonSerializer.SerializeToUtf8Bytes(new { draft_id = draftId, claim_secret = claimSecret });
+
+    /// <summary>
+    /// tafs cloud's claim from a session that approves nothing (kiff/tafs docs/coach.md, "A device that approves nothing starts
+    /// Coach too"): KIFF's <c>sealed_claim</c>, sealed to tafs cloud, sent exactly as it came. Only tafs cloud opens it; this PC
+    /// never reads what's inside, so it never holds what mints Coach's key.
+    /// </summary>
+    public static byte[] SealedClaimBody(string draftId, string sealedClaim) =>
+        JsonSerializer.SerializeToUtf8Bytes(new { draft_id = draftId, sealed_claim = sealedClaim });
 
     /// <summary>
     /// Setup's draft signed as an approval, as the iPad's under its biometric Face ID: <c>KIFF-Passkey-Assertion</c> by this
@@ -248,9 +257,9 @@ public static class CoachStart
         if (!calls.Current()) return new(StartOutcome.Cancelled);
         if (status is < 200 or > 299) return Failed(w, KiffRefused(w, status, body));
         // No claim secret: tafs cloud's first start wraps it in "Couldn't start.", as the iPad's catch; Setup's own draft says it bare.
-        if (Drafted(body) is not { } made)
+        if (Drafted(body) is not { Secret: { } secret } made)
             return first is null ? new(StartOutcome.Failed, w.Get("kiff.kiff_did_not_answer_expected")) : Failed(w, w.Get("kiff.kiff_did_not_answer_expected"));
-        var claimed = await calls.Claim(ClaimBody(made.Id, made.Secret));
+        var claimed = await calls.Claim(ClaimBody(made.Id, secret));
         if (claimed.Answer is not { } c) return Failed(w, claimed.Why);
         return Lenient.Text(Lenient.Field(c, "setup") ?? default, "id") is { } started
             ? new(StartOutcome.Started, Coach: started)
@@ -258,11 +267,12 @@ public static class CoachStart
     }
 
     /// <summary>
-    /// Whether this session may start Coach talking first: one KIFF takes a draft from (a key or passkey session; a view
-    /// session is refused <c>view_only</c>), with a device key to sign it. It needs no Windows Hello.
+    /// Whether this session may start Coach talking first: any session with a device key to sign the draft, a view session
+    /// too, since talking to Coach is no act (kiff/tafs docs/coach.md). Whether it's offered is tafs cloud's: it serves the
+    /// talks-first start to a view session only while it holds the key KIFF seals that session's claim to. It needs no
+    /// Windows Hello.
     /// </summary>
-    public static bool MayTalkFirst(KeptSession session, StartCalls calls) =>
-        session.Mode is ApprovalMode.Key or ApprovalMode.Passkey && calls.SignDevice is not null;
+    public static bool MayTalkFirst(KeptSession session, StartCalls calls) => calls.SignDevice is not null;
 
     /// <summary>
     /// Coach talks before its own Cards, as the iPhone's <c>startCoachTalksFirst</c>: tafs cloud's one draft, exactly as served
@@ -282,7 +292,9 @@ public static class CoachStart
         if (!calls.Current()) return new(StartOutcome.Cancelled);
         if (status is < 200 or > 299) return Failed(w, KiffRefused(w, status, body));
         if (Drafted(body) is not { } made) return Failed(w, w.Get("kiff.kiff_did_not_answer_expected"));
-        var claimed = await calls.Claim(ClaimBody(made.Id, made.Secret));
+        // KIFF answers a session that approves with the claim secret, and one that approves nothing with the claim sealed to
+        // tafs cloud: exactly one of them goes on, as it came.
+        var claimed = await calls.Claim(made.Secret is { } s ? ClaimBody(made.Id, s) : SealedClaimBody(made.Id, made.Sealed!));
         if (!calls.Current()) return new(StartOutcome.Cancelled);
         if (claimed.Answer is not { } c) return Failed(w, claimed.Why);
         return Lenient.Text(Lenient.Field(c, "setup") ?? default, "id") is { } started
@@ -292,14 +304,19 @@ public static class CoachStart
 
     static StartResult Failed(WordBook w, string? why) => new(StartOutcome.Failed, w.Get("coach.couldnt_start", ("why", why ?? "")));
 
-    /// <summary>The draft's id and its claim secret, shown once in KIFF's answer to the submit.</summary>
-    static (string Id, string Secret)? Drafted(string body)
+    /// <summary>
+    /// The draft's id and its claim, shown once in KIFF's answer to the submit: its <c>claim_secret</c>, or, from a session that
+    /// approves nothing, its <c>sealed_claim</c>. Exactly one: both, or neither, isn't KIFF's answer, and nothing is claimed.
+    /// </summary>
+    static (string Id, string? Secret, string? Sealed)? Drafted(string body)
     {
         try
         {
             using var doc = JsonDocument.Parse(body);
-            return Lenient.Text(doc.RootElement, "id") is { Length: > 0 } id && Lenient.Text(doc.RootElement, "claim_secret") is { Length: > 0 } secret
-                ? (id, secret) : null;
+            if (Lenient.Text(doc.RootElement, "id") is not { Length: > 0 } id) return null;
+            var secret = Lenient.Text(doc.RootElement, "claim_secret") is { Length: > 0 } s ? s : null;
+            var sealedClaim = Lenient.Text(doc.RootElement, "sealed_claim") is { Length: > 0 } c ? c : null;
+            return (secret is null) != (sealedClaim is null) ? (id, secret, sealedClaim) : null;
         }
         catch (JsonException) { return null; }
     }

@@ -33,6 +33,19 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
     public bool TalksFirst { get; init; }
     public bool Given => State == "given";
 
+    /// <summary>
+    /// Whether Coach's tools and Cards are given on this device (<c>approves_here</c>): tafs cloud says <c>false</c>, a JSON false
+    /// only, to a session that approves nothing, whose tools are another device's (kiff/tafs docs/coach.md). Missing, or anything
+    /// else, reads as before.
+    /// </summary>
+    public bool ApprovesHere { get; init; } = true;
+
+    /// <summary>
+    /// While the tools are to give and they're another device's: the line in place of their row, which offers no Give here
+    /// (<c>approval.device_can_not_approve_approve</c>, the app's own words). None otherwise.
+    /// </summary>
+    public string? ElsewhereLine(WordBook w) => ToGive && !ApprovesHere ? w.Get("approval.device_can_not_approve_approve") : null;
+
     /// <summary>Read from <c>GET /v1/setup</c>'s answer; none from a tafs cloud that sends no <c>tools</c>.</summary>
     public static CoachTools? Read(JsonElement setup)
     {
@@ -56,6 +69,7 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
             card, together, Lenient.Field(t, "coach_tools_step") is { ValueKind: JsonValueKind.Object } s ? ReadStep(s) : null)
         {
             TalksFirst = Lenient.Bool(t, "talks_first"),
+            ApprovesHere = !(t.TryGetProperty("approves_here", out var here) && here.ValueKind == JsonValueKind.False),
         };
     }
 
