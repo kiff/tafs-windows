@@ -68,9 +68,14 @@ public sealed partial class AccountPage : Page
     {
         InitializeComponent();
         Unloaded += (_, _) => StopDataPoll();
+        // The rows' chevrons take this page's theme as it shows: drawn again when it changes (Account › Appearance, or Windows').
+        ActualThemeChanged += (_, _) => Show();
     }
 
     static Style Look(string key) => (Style)Application.Current.Resources[key];
+
+    /// <summary>The theme the rows are drawn in: this page's, as it showed when <see cref="Show"/> last ran.</summary>
+    static ElementTheme rowTheme = ElementTheme.Light;
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -369,6 +374,7 @@ public sealed partial class AccountPage : Page
     {
         var w = App.Words;
         Heading.Text = w.Get("settings.title");
+        rowTheme = ActualTheme;
         while (Sections.Children.Count > 1) Sections.Children.RemoveAt(1);
         var kept = opening.Sample ? null : App.Sessions.Kept();
         // A screenshot of Download my data's row draws a KIFF account from files, with no session.
@@ -621,7 +627,7 @@ public sealed partial class AccountPage : Page
         // The chevron is a FontIcon, so it points left in a right-to-left language; a TextBlock in the icon font never turns.
         FrameworkElement right = chevron
             ? new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 13,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsDim"] }
+                Foreground = ChatViews.ThemeBrush(rowTheme, "TafsDim") }
             : new TextBlock { Text = value, FontSize = 17, Style = Look("TafsDimText") };
         right.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(right, 1);
@@ -657,7 +663,7 @@ public sealed partial class AccountPage : Page
         var line = Row(label, value);
         // A FontIcon, so it points left in a right-to-left language as every row's chevron does.
         var chevron = new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true, FontSize = 13,
-            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsDim"], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            Foreground = ChatViews.ThemeBrush(rowTheme, "TafsDim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetColumn(chevron, 2);
         line.Children.Add(chevron);

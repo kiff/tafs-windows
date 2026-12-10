@@ -39,7 +39,7 @@ public class UnusedConnectionTests
         var unused = sent.Single(c => c.GetProperty("id").GetString() == "g_old").GetProperty("unused");
         Assert.Equal(new UnusedOffer(unused.GetProperty("words").GetString()!, unused.GetProperty("remove").GetString()!,
             unused.GetProperty("confirm").GetProperty("title").GetString()!, unused.GetProperty("confirm").GetProperty("body").GetString()), offered.Unused);
-        Assert.Equal(new UnusedOffer("No version of Rae uses this connection.", "Disconnect", "Disconnect Qonto?",
+        Assert.Equal(new UnusedOffer("No version of Rae uses this connection.", "Disconnect", "Disconnect GitHub?",
             "No version of Rae uses it. You can connect it again later."), offered.Unused);
     }
 
