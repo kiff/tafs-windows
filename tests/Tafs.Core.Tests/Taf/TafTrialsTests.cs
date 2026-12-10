@@ -89,7 +89,7 @@ public class TafTrialsTests
         // An older tafs cloud: no guidance, its own words.
         var plain = TafTrials.Read(JsonDocument.Parse("""{"trial": {"id": "tr_1", "n": 3, "draft": "d_03"}}""").RootElement)!;
         Assert.Equal("Trying version 3", plain.Line(En, TimeZoneInfo.Utc));
-        Assert.Equal("Give it a task that uses the change, as you would the live Rae.", plain.Guide(En, "Rae", TimeZoneInfo.Utc)[0]);
+        Assert.Equal("Give it a task that uses the change, the kind the live Rae gets.", plain.Guide(En, "Rae", TimeZoneInfo.Utc)[0]);
         Assert.Null(TafTrials.Read(JsonDocument.Parse("""{"trial": null}""").RootElement));
         Assert.Null(TafTrials.Read(JsonDocument.Parse("""{"trial": {"n": 2}}""").RootElement));
     }

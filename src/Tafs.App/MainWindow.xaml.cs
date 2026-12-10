@@ -1041,6 +1041,16 @@ public sealed partial class MainWindow : Window
         return await Tafs.Core.Files.DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Coach.Attachments.MostDownloaded);
     }
 
+    /// <summary>
+    /// A picture preview's bytes from the URL tafs cloud's answer gives for a minute, read as a file is (nothing cached, no bearer,
+    /// no redirect), but never more than a picture may weigh (<see cref="Tafs.Core.Taf.TafItems.PreviewMostBytes"/>); none on any
+    /// failure, so its words stand for it.
+    /// </summary>
+    static async Task<byte[]?> FetchPictureAsync(Uri url)
+    {
+        return await Tafs.Core.Files.DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Taf.TafItems.PreviewMostBytes);
+    }
+
     static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
 
     /// <summary>
@@ -1313,7 +1323,7 @@ public sealed partial class MainWindow : Window
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
         TafPage.ThumbBytes = path => CloudBytesAsync(bearer, path);
         TafPage.PreviewBytes = path => CloudBytesAsync(bearer, path);
-        TafPage.PreviewFetch = FetchFileAsync;
+        TafPage.PreviewFetch = FetchPictureAsync;
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
         // The Record's taf chips: every taf of the account's, as the iPad's.

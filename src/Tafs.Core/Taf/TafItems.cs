@@ -392,6 +392,26 @@ public static class TafItems
         catch (JsonException) { return null; }
     }
 
+    /// <summary>
+    /// The most a picture preview's bytes may weigh where <see cref="PreviewUrl"/> says they are: <c>most_bytes</c> in tafs's
+    /// <c>vectors/item-preview.json</c>, the same in every app. It's the picture's own cap, never the file cap
+    /// (<see cref="Coach.Attachments.MostDownloaded"/>), so a picture past it reads as none and its words stand for it.
+    /// </summary>
+    public static long PreviewMostBytes => previewMostBytes.Value;
+
+    static readonly Lazy<long> previewMostBytes = new(() => PreviewVector.GetProperty("most_bytes").GetInt64());
+
+    /// <summary>tafs's <c>vectors/item-preview.json</c>, carried in the library once shared/ is synced.</summary>
+    internal static JsonElement PreviewVector => previewVector.Value;
+
+    static readonly Lazy<JsonElement> previewVector = new(() =>
+    {
+        using var stream = typeof(TafItems).Assembly.GetManifestResourceStream("item-preview.json")
+            ?? throw new InvalidOperationException("item-preview.json isn't in the library: build with shared/ synced");
+        using var json = JsonDocument.Parse(stream);
+        return json.RootElement.Clone();
+    });
+
     /// <summary>A path segment with its <c>%XX</c> escapes decoded, or null when a <c>%</c> isn't followed by two hex digits or the
     /// bytes aren't UTF-8.</summary>
     static string? Decoded(string segment)
