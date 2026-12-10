@@ -39,4 +39,30 @@ public class ThemeBrushTests
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "if (shownPasskeys is { } p) ShowPasskeys(p);")]
     public void A_page_drawing_themed_brushes_redraws_when_its_theme_changes(string file, string redraw) =>
         Assert.Contains(redraw, RepoFiles.Read(file));
+
+    static string Body(string file, string signature)
+    {
+        var code = RepoFiles.Read(file).Replace("\r\n", "\n");
+        var at = code.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(at >= 0, signature);
+        return code[at..code.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+    }
+
+    /// <summary>A redraw only helps if the page draws in the theme it now has, and still holds what it drew.</summary>
+    [Theory]
+    [InlineData("src/Tafs.App/AccountPage.xaml.cs", "    void Show()\n", "rowTheme = ActualTheme;")]
+    [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "void Show(IReadOnlyList<Device> devices)", "shownDevices = devices;")]
+    [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "void ShowPasskeys(IReadOnlyList<AccountPasskey> passkeys)", "shownPasskeys = passkeys;")]
+    public void A_redraw_takes_the_pages_theme_and_keeps_what_it_drew(string file, string signature, string line) =>
+        Assert.Contains(line, Body(file, signature));
+
+    [Fact]
+    public void No_themed_brush_is_taken_in_a_fixed_theme()
+    {
+        var found = new List<string>();
+        foreach (var file in Directory.GetFiles(Path.Combine(RepoFiles.Root, "src", "Tafs.App"), "*.cs"))
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), @"ThemeBrush\(\s*(Microsoft\.UI\.Xaml\.)?ElementTheme\.[A-Za-z]+"))
+                found.Add($"{Path.GetFileName(file)}: {m.Value}");
+        Assert.Empty(found);
+    }
 }

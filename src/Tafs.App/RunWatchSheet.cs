@@ -178,7 +178,9 @@ public sealed partial class RunWatchSheet : UserControl
         }
     }
 
-    /// <summary>A step's JPEG drawn into the picture; a newer step's, asked meanwhile, wins. One that won't decode draws nothing.</summary>
+    /// <summary>A step's JPEG drawn into the picture; a newer step's, asked meanwhile, wins. One that won't decode draws nothing, and
+    /// so does one whose header claims more than a step's picture may be (<see cref="Tafs.Core.Kiff.ChromeShots.Fits"/>): its size
+    /// is read first, with no pixels decoded, as the receipt's is.</summary>
     async Task PictureAsync(byte[] jpeg)
     {
         pictured = jpeg;
@@ -187,6 +189,9 @@ public sealed partial class RunWatchSheet : UserControl
         {
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(jpeg));
+            stream.Seek(0);
+            var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            if (!Tafs.Core.Kiff.ChromeShots.Fits(header.PixelWidth, header.PixelHeight)) return;
             stream.Seek(0);
             var bitmap = new BitmapImage();
             await bitmap.SetSourceAsync(stream);
