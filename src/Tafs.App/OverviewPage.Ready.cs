@@ -112,20 +112,20 @@ public sealed partial class OverviewPage
     }
 
     /// <summary>The bar: the line colour, with what's done in green over it.</summary>
-    static Grid Progress(double fraction)
+    Grid Progress(double fraction)
     {
         var bar = new Grid { Height = 5 };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(fraction, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - fraction, GridUnitType.Star) });
-        var track = new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = (Brush)Application.Current.Resources["TafsLine"] };
+        var track = new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = ThemeBrush("TafsLine") };
         Grid.SetColumnSpan(track, 2);
         bar.Children.Add(track);
-        bar.Children.Add(new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = (Brush)Application.Current.Resources["TafsOk"] });
+        bar.Children.Add(new Rectangle { RadiusX = 2.5, RadiusY = 2.5, Fill = ThemeBrush("TafsOk") });
         return bar;
     }
 
     /// <summary>A step: done ticked, to do (unknown too) an open circle; its title and why; its button, or the line in its place.</summary>
-    static Grid Step(ReadyLine line)
+    Grid Step(ReadyLine line)
     {
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -133,7 +133,7 @@ public sealed partial class OverviewPage
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var mark = line.Step.Done
             ? (FrameworkElement)new FontIcon { Glyph = "", FontSize = 14, Style = Look("TafsOkIcon") }
-            : new Ellipse { Width = 14, Height = 14, StrokeThickness = 1.5, Stroke = (Brush)Application.Current.Resources["TafsDim"] };
+            : new Ellipse { Width = 14, Height = 14, StrokeThickness = 1.5, Stroke = ThemeBrush("TafsDim") };
         mark.VerticalAlignment = VerticalAlignment.Top;
         mark.Margin = new Thickness(0, 3, 0, 0);
         row.Children.Add(mark);

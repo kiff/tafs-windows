@@ -93,6 +93,8 @@ public sealed partial class OverviewPage : Page
         ColumnLast.Text = lines.Columns[3];
         Empty.Text = lines.Empty;
         Footnote.Text = lines.Footnote;
+        // Get tafs ready's bar and circles take this page's theme as it shows: drawn again when it changes.
+        ActualThemeChanged += (_, _) => DrawReady();
     }
 
     /// <summary>The held calls, when there are some: NEEDS YOU above the tafs, each with when to answer by.</summary>

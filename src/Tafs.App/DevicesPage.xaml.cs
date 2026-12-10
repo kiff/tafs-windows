@@ -29,7 +29,20 @@ public sealed record DevicesSigning(Func<string, Task<(string Header, string Val
 /// </summary>
 public sealed partial class DevicesPage : Page
 {
-    public DevicesPage() => InitializeComponent();
+    public DevicesPage()
+    {
+        InitializeComponent();
+        // Sign out and Remove take this page's theme as it shows: the rows are drawn again when it changes.
+        ActualThemeChanged += (_, _) =>
+        {
+            if (shownDevices is { } d) Show(d);
+            if (shownPasskeys is { } p) ShowPasskeys(p);
+        };
+    }
+
+    /// <summary>The rows as last drawn, to draw again in a new theme.</summary>
+    IReadOnlyList<Device>? shownDevices;
+    IReadOnlyList<AccountPasskey>? shownPasskeys;
 
     static Style Look(string key) => (Style)Application.Current.Resources[key];
 
@@ -107,6 +120,7 @@ public sealed partial class DevicesPage : Page
     {
         var w = App.Words;
         var now = DateTimeOffset.UtcNow;
+        shownDevices = devices;
         Rows.Children.Clear();
         for (var i = 0; i < devices.Count; i++)
         {
@@ -153,6 +167,7 @@ public sealed partial class DevicesPage : Page
     void ShowPasskeys(IReadOnlyList<AccountPasskey> passkeys)
     {
         var w = App.Words;
+        shownPasskeys = passkeys;
         PasskeyRows.Children.Clear();
         for (var i = 0; i < passkeys.Count; i++)
         {
@@ -187,7 +202,7 @@ public sealed partial class DevicesPage : Page
 
     Button Remove(string words, string what)
     {
-        var button = new Button { Content = words, Style = Look("TafsQuietButton"), Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsNo"],
+        var button = new Button { Content = words, Style = Look("TafsQuietButton"), Foreground = ChatViews.ThemeBrush(ActualTheme, "TafsNo"),
             VerticalAlignment = VerticalAlignment.Center, IsEnabled = !removing };
         AutomationProperties.SetName(button, $"{words}, {what}");
         return button;

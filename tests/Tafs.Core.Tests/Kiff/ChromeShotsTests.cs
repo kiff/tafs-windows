@@ -104,7 +104,10 @@ public class ChromeShotsTests
         Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", cut, hosted: true, type: "image/jpeg"), "s1").Read);
     }
 
-    /// <summary>A picture is drawn only at a page's size: no wider than 4096, no taller than 8000, and never with no size.</summary>
+    /// <summary>
+    /// A picture is drawn only at a page's size: no wider than 4096, no taller than 8000, its pixels at most 64 MB decoded, and never
+    /// with no size.
+    /// </summary>
     [Theory]
     [InlineData(1280u, 8000u, true)]
     [InlineData(4096u, 1u, true)]
@@ -114,6 +117,12 @@ public class ChromeShotsTests
     [InlineData(0u, 10u, false)]
     [InlineData(10u, 0u, false)]
     [InlineData(uint.MaxValue, uint.MaxValue, false)]
+    [InlineData(4096u, 8000u, false)]
+    [InlineData(4096u, 4096u, true)]
+    [InlineData(4096u, 4097u, false)]
+    [InlineData(4096u, 4000u, true)]
+    [InlineData(2097u, 8000u, true)]
+    [InlineData(2098u, 8000u, false)]
     public void A_picture_is_drawn_only_at_a_pages_size(uint width, uint height, bool drawn) =>
         Assert.Equal(drawn, ChromeShots.Fits(width, height));
 }

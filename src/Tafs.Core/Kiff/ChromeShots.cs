@@ -39,10 +39,18 @@ public static class ChromeShots
     public const uint MaxHeight = 8000;
 
     /// <summary>
-    /// Whether a picture of this size, as its header says before anything is decoded, is one to draw: at most 120 KB can still
-    /// claim any size, so one wider or taller than any page, or with no size, is no picture.
+    /// The most memory one picture's pixels may take once decoded, four bytes each: 64 MB, as Linux's <c>MAX_ALLOC</c> (1280 × 8000
+    /// is about 41 MB). A picture at both the widest and the tallest would take 131 MB, so it isn't decoded either.
     /// </summary>
-    public static bool Fits(uint width, uint height) => width is > 0 and <= MaxWidth && height is > 0 and <= MaxHeight;
+    public const ulong MaxDecodedBytes = 64UL * 1024 * 1024;
+
+    /// <summary>
+    /// Whether a picture of this size, as its header says before anything is decoded, is one to draw: at most 120 KB can still
+    /// claim any size, so one wider or taller than any page, one whose pixels would take more than <see cref="MaxDecodedBytes"/>,
+    /// or one with no size, is no picture.
+    /// </summary>
+    public static bool Fits(uint width, uint height) =>
+        width is > 0 and <= MaxWidth && height is > 0 and <= MaxHeight && (ulong)width * height * 4 <= MaxDecodedBytes;
 
     /// <summary><c>GET /v1/accounts/{t}/chromes/screenshots?op={operation}</c>: the pictures kept for one operation's Chrome steps.</summary>
     public static string ListPath(string tenant, string operation) =>
