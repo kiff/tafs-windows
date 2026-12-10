@@ -31,21 +31,22 @@ public class ShotDecodeTests
     /// <summary>A delivered picture, a file's or a taf card's, reads its size from its header, rewinds, and is decoded no wider than
     /// <c>PictureSize.DecodeWidth</c> says, set before the one decode.</summary>
     [Theory]
-    [InlineData("src/Tafs.App/FilesPage.xaml.cs", "static async Task Draw(Image image, byte[] bytes)", "BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight")]
-    [InlineData("src/Tafs.App/TafPage.Items.cs", "static async Task DrawThumbAsync(", "ThumbSide, Tafs.Core.Files.PictureSize.ThumbSide")]
-    [InlineData("src/Tafs.App/TafPage.Items.cs", "static async Task DrawPictureAsync(", "BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight")]
-    public void A_delivered_picture_is_decoded_at_its_shown_size(string file, string signature, string box)
+    [InlineData("src/Tafs.App/FilesPage.xaml.cs", "static async Task Draw(Image image, byte[] bytes)", "BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight", "{ image.Visibility = Visibility.Collapsed; return; }")]
+    [InlineData("src/Tafs.App/TafPage.Items.cs", "static async Task DrawThumbAsync(", "ThumbSide, Tafs.Core.Files.PictureSize.ThumbSide", "return;")]
+    [InlineData("src/Tafs.App/TafPage.Items.cs", "static async Task DrawPictureAsync(", "BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight", "return;")]
+    public void A_delivered_picture_is_decoded_at_its_shown_size(string file, string signature, string box, string refuse)
     {
         var code = RepoFiles.Read(file).Replace("\r\n", "\n");
         var at = code.IndexOf(signature, StringComparison.Ordinal);
         Assert.True(at >= 0, signature);
         var body = System.Text.RegularExpressions.Regex.Replace(code[at..code.IndexOf("\n    }\n", at, StringComparison.Ordinal)], @"\s+", " ");
         var header = body.IndexOf("var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);", StringComparison.Ordinal);
+        var fits = body.IndexOf($"if (!Tafs.Core.Files.PictureSize.Fits(header.PixelWidth, header.PixelHeight)) {refuse}", StringComparison.Ordinal);
         var size = body.IndexOf($"var decode = Tafs.Core.Files.PictureSize.DecodeWidth(header.OrientedPixelWidth, header.OrientedPixelHeight, Tafs.Core.Files.PictureSize.{box});", StringComparison.Ordinal);
         var rewind = body.IndexOf("stream.Seek(0);", size < 0 ? 0 : size, StringComparison.Ordinal);
         var cap = body.IndexOf("if (decode > 0) bitmap.DecodePixelWidth = decode;", StringComparison.Ordinal);
         var decode = body.IndexOf("await bitmap.SetSourceAsync(stream);", StringComparison.Ordinal);
-        Assert.True(header >= 0 && header < size && size < rewind && rewind < cap && cap < decode, "size read, decode width set, then decoded");
+        Assert.True(header >= 0 && header < fits && fits < size && size < rewind && rewind < cap && cap < decode, "size read and checked, decode width set, then decoded");
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(body, @"SetSourceAsync\("));
     }
 }

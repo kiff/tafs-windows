@@ -441,6 +441,7 @@ public sealed partial class TafPage
             stream.Seek(0);
             // Decoded at the size it's shown, read from its header first: a large picture never takes its full size in memory.
             var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            if (!Tafs.Core.Files.PictureSize.Fits(header.PixelWidth, header.PixelHeight)) return;
             var decode = Tafs.Core.Files.PictureSize.DecodeWidth(header.OrientedPixelWidth, header.OrientedPixelHeight,
                 Tafs.Core.Files.PictureSize.ThumbSide, Tafs.Core.Files.PictureSize.ThumbSide);
             stream.Seek(0);
@@ -485,6 +486,7 @@ public sealed partial class TafPage
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
             stream.Seek(0);
             var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            if (!Tafs.Core.Files.PictureSize.Fits(header.PixelWidth, header.PixelHeight)) return;
             var decode = Tafs.Core.Files.PictureSize.DecodeWidth(header.OrientedPixelWidth, header.OrientedPixelHeight,
                 Tafs.Core.Files.PictureSize.BoxWidth, Tafs.Core.Files.PictureSize.BoxHeight);
             stream.Seek(0);

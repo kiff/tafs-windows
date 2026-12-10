@@ -17,6 +17,16 @@ public static class PictureSize
     public const double Density = 2;
 
     /// <summary>
+    /// The most pixels a delivered picture may have, as its header says: 64 Mi, 256 MB at four bytes each, past any phone's
+    /// camera (50 MP is about 8160 × 6120). Its bytes are capped, but a few MB can still claim any size.
+    /// </summary>
+    public const ulong MaxPixels = 64UL * 1024 * 1024;
+
+    /// <summary>Whether a picture of this size, read from its header before anything is decoded, is one to draw: it has a size,
+    /// and no more than <see cref="MaxPixels"/>.</summary>
+    public static bool Fits(uint width, uint height) => width > 0 && height > 0 && (ulong)width * height <= MaxPixels;
+
+    /// <summary>
     /// The width to decode a picture of <paramref name="width"/> by <paramref name="height"/> pixels at, shown whole
     /// (uniformly scaled) in a box of <paramref name="boxWidth"/> by <paramref name="boxHeight"/>: the width it is shown at,
     /// times <see cref="Density"/>, rounded up, at least 1. 0 when that is the picture's own width or more, or when either size

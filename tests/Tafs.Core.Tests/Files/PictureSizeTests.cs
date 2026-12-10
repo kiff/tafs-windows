@@ -41,4 +41,19 @@ public class PictureSizeTests
                 Assert.True(decode == 0 || decode <= 2 * PictureSize.BoxWidth, $"{width}×{height} → {decode}");
             }
     }
+
+    [Theory]
+    [InlineData(4000u, 3000u, true)]
+    [InlineData(8160u, 6120u, true)]
+    [InlineData(8192u, 8192u, true)]
+    [InlineData(8192u, 8193u, false)]
+    [InlineData(65535u, 65535u, false)]
+    // Their product past 32 bits: 65536 × 65536 would wrap to 0, and 65537 × 65536 to 65536.
+    [InlineData(65536u, 65536u, false)]
+    [InlineData(65537u, 65536u, false)]
+    [InlineData(uint.MaxValue, 2u, false)]
+    [InlineData(0u, 100u, false)]
+    [InlineData(100u, 0u, false)]
+    public void A_picture_claiming_more_than_64_Mi_pixels_or_no_size_is_never_decoded(uint width, uint height, bool fits) =>
+        Assert.Equal(fits, PictureSize.Fits(width, height));
 }
