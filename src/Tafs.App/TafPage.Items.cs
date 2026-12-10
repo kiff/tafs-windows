@@ -7,8 +7,8 @@ using Tafs.Core.Words;
 namespace Tafs.App;
 
 /// <summary>
-/// A taf's items on its Activity, newest change first: one generic card each (<see cref="TafItems.Card"/>), drawn from what tafs
-/// cloud served and nothing else, as the Mac's <c>TafItemsPanel</c>. They sit after the Card unit's requests and before the
+/// A taf's items on its Activity, in tafs cloud's order: one card each (<see cref="TafItems.Card"/>), laid out by the fields it
+/// fills (<see cref="TafItems.Layout"/>), drawn from what tafs cloud served and nothing else. They sit after the Card unit's requests and before the
 /// work. Where tafs cloud keeps none (its switch off, an older tafs cloud: a 404), nothing is drawn.
 /// </summary>
 public sealed partial class TafPage
@@ -49,24 +49,151 @@ public sealed partial class TafPage
     {
         // In the page's own theme: Account's Appearance can differ from Windows', which the app's own resources follow.
         itemsTheme = ActualTheme;
-        foreach (var item in items) WorkHost.Children.Add(ItemCardView(TafItems.Card(item)));
+        foreach (var item in items)
+        {
+            var card = TafItems.Card(item);
+            WorkHost.Children.Add(ItemCardView(card));
+            if (OpenItemShot == item.Id) { OpenItemShot = null; OpenItem(card); }
+        }
         if (itemsNext is null) return;
         var more = new HyperlinkButton { Content = w.Get("common.more"), Padding = new Thickness(0) };
         more.Click += (_, _) => _ = LoadItemsAsync(more: true);
         WorkHost.Children.Add(more);
     }
 
+    /// <summary>The item to open once it's drawn, for the taf-item-opened screenshot; null otherwise.</summary>
+    public static string? OpenItemShot { get; set; }
+
+    /// <summary>The item open over the page, if any.</summary>
+    Grid? openItem;
+
     /// <summary>
-    /// One item as the generic card: its icon and kind, its state with its tone, its title and note, then its headline, facts,
-    /// preview, steps and links, and the line saying where it comes from. A taf's or tafs cloud's word is drawn with its own
-    /// direction marks taken out and the layout's reading order (<see cref="Words"/>); a value's <c>display</c> keeps the marks
-    /// tafs cloud put inside it. Words the taf quoted from someone else (<c>by: them</c>) are drawn as a quotation.
+    /// One item's card, laid out by the fields its item fills (<see cref="TafItems.Layout"/>, the typed items mockup's frame 2):
+    /// the whole card is one button that opens the item (frame 3). One that waits on the person is outlined in the amber. A taf's
+    /// or tafs cloud's word is drawn with its own direction marks taken out and the layout's reading order (<see cref="Words"/>);
+    /// a value's <c>display</c> keeps the marks tafs cloud put inside it. Words the taf quoted from someone else (<c>by: them</c>)
+    /// are drawn as a quotation.
     /// </summary>
-    static Border ItemCardView(ItemCard card)
+    Button ItemCardView(ItemCard card)
+    {
+        var layout = TafItems.Layout(card, opened: false);
+        var body = new StackPanel { Spacing = 8 };
+        PartsInto(body, card, layout);
+        var face = new Border
+        {
+            Background = ItemBrush("TafsPanel"), BorderBrush = layout.Outlined ? Faint(ItemBrush("TafsAmber"), 0x8C) : ItemBrush("TafsLine"),
+            BorderThickness = new Thickness(layout.Outlined ? 2 : 1), CornerRadius = new CornerRadius(14), Padding = new Thickness(16),
+            Child = body,
+        };
+        if (layout.Outlined) face.Background = Faint(ItemBrush("TafsAmber"), 0x0D);
+        var button = new Button
+        {
+            Content = face, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = new SolidColorBrush(default),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, Locale.WithoutDirection(card.Title.Text));
+        button.Click += (_, _) => OpenItem(card);
+        return button;
+    }
+
+    /// <summary>
+    /// The item opened (frame 3), over the taf's page: all of it, the picture, the headline, every fact, every step with its time,
+    /// its links and its source, with Close (and Esc). A second one replaces the first.
+    /// </summary>
+    void OpenItem(ItemCard card)
+    {
+        CloseItem();
+        var body = new StackPanel { Spacing = 10 };
+        PartsInto(body, card, TafItems.Layout(card, opened: true));
+        var close = new Button
+        {
+            Content = new FontIcon { Glyph = "\uE711", FontSize = 12 }, Width = 32, Height = 32, Padding = new Thickness(0),
+            CornerRadius = new CornerRadius(16), HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, App.Words.Get("common.close"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(close, "item.close");
+        close.KeyboardAccelerators.Add(new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.Escape });
+        close.Click += (_, _) => CloseItem();
+        var column = new StackPanel { Spacing = 4 };
+        column.Children.Add(close);
+        column.Children.Add(body);
+        var sheet = new Border
+        {
+            Background = ItemBrush("TafsBackground"), BorderBrush = ItemBrush("TafsLine"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(18), Padding = new Thickness(20, 12, 20, 20), MaxWidth = 560,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24),
+            Child = new ScrollViewer { Content = column, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(sheet, "item.opened");
+        var over = new Grid { Background = Faint(ItemBrush("TafsInk"), 0x38), Margin = new Thickness(-24, -16, -24, 0) };
+        over.Children.Add(sheet);
+        Grid.SetRowSpan(over, Math.Max(1, Root.RowDefinitions.Count));
+        openItem = over;
+        Root.Children.Add(over);
+        close.Loaded += (_, _) => close.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>The opened item goes.</summary>
+    void CloseItem()
+    {
+        if (openItem is not { } open) return;
+        openItem = null;
+        Root.Children.Remove(open);
+    }
+
+    /// <summary>Draws the layout's parts into <paramref name="into"/>, in its order.</summary>
+    static void PartsInto(StackPanel into, ItemCard card, ItemLayout layout)
     {
         var tone = ToneBrush(card.Tone);
-        var body = new StackPanel { Spacing = 8 };
+        foreach (var part in layout.Parts)
+        {
+            switch (part)
+            {
+                case ItemPart.Head:
+                    into.Children.Add(HeadView(card, tone));
+                    break;
+                case ItemPart.Title:
+                    into.Children.Add(Said(card.Title, 16, "TafsInkText", semibold: true));
+                    break;
+                case ItemPart.Note when card.Note is { } note:
+                    into.Children.Add(Said(note, 13, "TafsDimText"));
+                    break;
+                case ItemPart.Headline when card.Headline is { } headline:
+                    into.Children.Add(HeadlineView(headline));
+                    break;
+                case ItemPart.Preview when card.Preview is { } preview:
+                    into.Children.Add(PreviewView(preview));
+                    break;
+                case ItemPart.Progress when TafItems.Progress(card) is { } bar:
+                    into.Children.Add(ProgressView(bar));
+                    break;
+                case ItemPart.Facts:
+                    into.Children.Add(FactsView(card.Facts));
+                    break;
+                case ItemPart.Steps:
+                    var steps = new StackPanel { Spacing = 6 };
+                    if (card.StepsLine is { } line)
+                    {
+                        var l = Served(line, 12, "TafsDimText");
+                        l.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                        steps.Children.Add(l);
+                    }
+                    foreach (var step in card.Steps) steps.Children.Add(StepRow(step));
+                    into.Children.Add(steps);
+                    break;
+                case ItemPart.Links:
+                    foreach (var link in card.Links) into.Children.Add(LinkView(link));
+                    break;
+                case ItemPart.Source:
+                    into.Children.Add(Served(card.Source, 12, "TafsDimText"));
+                    break;
+            }
+        }
+    }
 
+    /// <summary>The head: its icon and kind, its state as a pill in its tone.</summary>
+    static Grid HeadView(ItemCard card, Brush tone)
+    {
         var head = new Grid { ColumnSpacing = 8 };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -92,34 +219,77 @@ public sealed partial class TafPage
             Grid.SetColumn(pill, 2);
             head.Children.Add(pill);
         }
-        body.Children.Add(head);
-
-        body.Children.Add(Said(card.Title, 16, "TafsInkText", semibold: true));
-        if (card.Note is { } note) body.Children.Add(Said(note, 13, "TafsDimText"));
-        if (card.Headline is { } headline) body.Children.Add(ValueRow(headline, 18, bold: true));
-        foreach (var fact in card.Facts) body.Children.Add(ValueRow(fact, 13, bold: false));
-        if (card.Preview is { } preview) body.Children.Add(PreviewView(preview));
-        if (card.Steps.Count > 0)
-        {
-            var steps = new StackPanel { Spacing = 6 };
-            if (card.StepsLine is { } line)
-            {
-                var l = Served(line, 12, "TafsDimText");
-                l.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                steps.Children.Add(l);
-            }
-            foreach (var step in card.Steps) steps.Children.Add(StepRow(step));
-            body.Children.Add(steps);
-        }
-        foreach (var link in card.Links) body.Children.Add(LinkView(link));
-        body.Children.Add(Served(card.Source, 12, "TafsDimText"));
-
-        return new Border
-        {
-            Background = ItemBrush("TafsPanel"), BorderBrush = ItemBrush("TafsLine"),
-            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(16), Child = body,
-        };
+        return head;
     }
+
+    /// <summary>The headline, drawn large: its label small, its <c>display</c> under it as served.</summary>
+    static StackPanel HeadlineView(ItemValue headline)
+    {
+        var b = new StackPanel { Spacing = 2 };
+        b.Children.Add(Said(headline.Label, 13, "TafsDimText"));
+        b.Children.Add(Shown(headline, 26, bold: true));
+        return b;
+    }
+
+    /// <summary>The steps folded into a bar, one segment each in its tone, and under it tafs cloud's <c>steps_line</c> and the
+    /// current step's words.</summary>
+    static StackPanel ProgressView(ItemProgress bar)
+    {
+        var b = new StackPanel { Spacing = 6 };
+        var segments = new Grid { ColumnSpacing = 4 };
+        for (var i = 0; i < bar.Segments.Count; i++)
+        {
+            segments.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var seg = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = ToneBrush(bar.Segments[i]) };
+            if (bar.Segments[i] == "neutral") seg.Background = Faint(ItemBrush("TafsDim"), 0x4D);
+            Grid.SetColumn(seg, i);
+            segments.Children.Add(seg);
+        }
+        b.Children.Add(segments);
+        var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        if (bar.Line is { } line) words.Children.Add(Served(line, 13, "TafsDimText"));
+        if (bar.Current is { } current)
+        {
+            if (bar.Line is not null) words.Children.Add(Words("·", 13, "TafsDimText"));
+            words.Children.Add(Said(current, 13, "TafsDimText"));
+        }
+        if (words.Children.Count > 0) b.Children.Add(words);
+        return b;
+    }
+
+    /// <summary>The facts in two columns, in the served order: each label small over its <c>display</c>.</summary>
+    static Grid FactsView(IReadOnlyList<ItemValue> facts)
+    {
+        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var r = 0; r < (facts.Count + 1) / 2; r++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (var i = 0; i < facts.Count; i++)
+        {
+            var cell = new StackPanel { Spacing = 2 };
+            cell.Children.Add(Said(facts[i].Label, 12, "TafsDimText"));
+            cell.Children.Add(Shown(facts[i], 14, bold: false));
+            Grid.SetColumn(cell, i % 2);
+            Grid.SetRow(cell, i / 2);
+            grid.Children.Add(cell);
+        }
+        return grid;
+    }
+
+    /// <summary>A value's <c>display</c> at the start, as served, as a quotation when the taf quoted it.</summary>
+    static FrameworkElement Shown(ItemValue value, double size, bool bold)
+    {
+        var display = Display(value.Display, size, bold);
+        display.HorizontalAlignment = HorizontalAlignment.Left;
+        display.TextAlignment = TextAlignment.Left;
+        if (!value.Quoted) return display;
+        display.FontStyle = Windows.UI.Text.FontStyle.Italic;
+        return Quotation(display);
+    }
+
+    /// <summary>A colour at the given opacity.</summary>
+    static SolidColorBrush Faint(Brush brush, byte alpha) =>
+        new(brush is SolidColorBrush s ? Windows.UI.Color.FromArgb(alpha, s.Color.R, s.Color.G, s.Color.B) : default);
 
     /// <summary>A word of tafs cloud's or the taf's: its own direction marks out, laid out in the layout's reading order.</summary>
     static TextBlock Served(string text, double size, string style) => Words(Locale.WithoutDirection(text), size, style);
@@ -139,25 +309,6 @@ public sealed partial class TafPage
         FontWeight = bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal,
         Style = Look("TafsInkText"), HorizontalAlignment = HorizontalAlignment.Right, TextAlignment = TextAlignment.Right,
     };
-
-    /// <summary>A labelled value: the label at the start, the display at the end, as a quotation when the taf quoted it.</summary>
-    static Grid ValueRow(ItemValue value, double size, bool bold)
-    {
-        var row = new Grid { ColumnSpacing = 8 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(Said(value.Label, 13, "TafsDimText"));
-        var display = Display(value.Display, size, bold);
-        FrameworkElement shown = display;
-        if (value.Quoted)
-        {
-            display.FontStyle = Windows.UI.Text.FontStyle.Italic;
-            shown = Quotation(display);
-        }
-        Grid.SetColumn(shown, 1);
-        row.Children.Add(shown);
-        return row;
-    }
 
     static Grid StepRow(ItemStep step)
     {
@@ -211,11 +362,7 @@ public sealed partial class TafPage
                     }
                 return t.Quoted ? Quotation(table) : table;
             case ItemPreview.Picture p:
-                // The picture's bytes come through tafs cloud's preview route; until it's read here, its words stand for it.
-                var picture = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-                picture.Children.Add(new FontIcon { Glyph = Glyph("image"), FontSize = 13, Foreground = ItemBrush("TafsDim") });
-                picture.Children.Add(Served(p.Alt, 13, "TafsDimText"));
-                return picture;
+                return PictureView(p);
             case ItemPreview.Products p:
                 var list = new StackPanel { Spacing = 8 };
                 foreach (var product in p.Items) list.Children.Add(ProductView(product));
@@ -299,6 +446,47 @@ public sealed partial class TafPage
         }
         // Drawn unawaited, so nothing may escape it: a picture that doesn't draw leaves the card's words alone.
         catch (Exception) { image.Visibility = Visibility.Collapsed; }
+    }
+
+    /// <summary>A picture preview through tafs cloud as the session; null signed out or in a screenshot, where its words stand for it.</summary>
+    public static Func<string, Task<(byte[]? Raw, string? Why)>>? PreviewBytes { get; set; }
+
+    /// <summary>A picture's bytes where tafs cloud's answer says they are for a minute, read bare: no bearer, no redirect.</summary>
+    public static Func<Uri, Task<byte[]?>>? PreviewFetch { get; set; }
+
+    /// <summary>A picture preview: its words, with the picture's icon, until tafs cloud's bytes are read, then the picture alone at the
+    /// card's full width, named by its words to a screen reader. Only a path <see cref="TafItems.PreviewPath"/> allows is read.</summary>
+    static Grid PictureView(ItemPreview.Picture p)
+    {
+        var holder = new Grid();
+        var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        words.Children.Add(new FontIcon { Glyph = Glyph("image"), FontSize = 13, Foreground = ItemBrush("TafsDim") });
+        words.Children.Add(Served(p.Alt, 13, "TafsDimText"));
+        holder.Children.Add(words);
+        if (TafItems.PreviewPath(p.Src) && PreviewBytes is { } read && PreviewFetch is { } fetch) _ = DrawPictureAsync(holder, words, read, fetch, p);
+        return holder;
+    }
+
+    static async Task DrawPictureAsync(Grid holder, StackPanel words, Func<string, Task<(byte[]? Raw, string? Why)>> read,
+        Func<Uri, Task<byte[]?>> fetch, ItemPreview.Picture p)
+    {
+        try
+        {
+            // tafs cloud answers where the picture is for a minute; it's read there bare, so the bearer only goes to tafs cloud.
+            if (TafItems.PreviewUrl((await read(p.Src)).Raw) is not { } url) return;
+            if (await fetch(url) is not { Length: > 0 } bytes) return;
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
+            stream.Seek(0);
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            await bitmap.SetSourceAsync(stream);
+            var image = new Image { Source = bitmap, Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Stretch };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(image, p.Alt);
+            holder.Children.Remove(words);
+            holder.Children.Add(image);
+        }
+        // Drawn unawaited, so nothing may escape it: a picture that doesn't draw leaves its words in its place.
+        catch (Exception) { }
     }
 
     /// <summary>A link: https to the host the item names opens, with the host as its tooltip; anything else is text and never opens.</summary>
