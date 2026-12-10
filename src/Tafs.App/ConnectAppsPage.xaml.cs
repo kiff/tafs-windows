@@ -151,6 +151,8 @@ public sealed partial class ConnectAppsPage : Page
         Heading.Text = w.Get("connect.apps.title");
         YoursTitle.Text = w.Get("connect.apps.yours");
         DiscoverTitle.Text = w.Get("connect.apps.discover");
+        BrowsersTitle.Text = w.Get("connect.v2.browsers");
+        BrowsersLine.Text = w.Get("connect.v2.browsers_subtitle");
         AskCoach.Content = w.Get("connect.apps.not_listed");
         More.Content = w.Get("connect.more_apps");
         Search.PlaceholderText = w.Get("connect.apps.search");
@@ -191,7 +193,7 @@ public sealed partial class ConnectAppsPage : Page
         var on = await offered();
         if (opening != mine || on == chromesOffered) return;
         chromesOffered = on;
-        ShowWays(shown?.Ways ?? []);
+        ShowBrowsers();
     }
 
     /// <summary>
@@ -334,8 +336,7 @@ public sealed partial class ConnectAppsPage : Page
         MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0));
         AskCoachPanel.Visibility = Seen(list?.ByKey == true);
         MorePanel.Visibility = Seen(list?.NextCursor is not null);
-        ShowWays(list?.Ways ?? []);
-        ShowSavedSignIns(list?.SavedSignIns ?? []);
+        ShowBrowsers();
     }
 
     /// <summary>Why Sign in again didn't open, by saved sign-in, shown under its row until it's asked again.</summary>
@@ -345,17 +346,10 @@ public sealed partial class ConnectAppsPage : Page
     readonly HashSet<string> whyOpen = [];
 
     /// <summary>
-    /// The saved sign-ins (the iPad's <c>SavedSignInRow</c>): the site's initials and name, its health line and who uses
-    /// it, toned by the health, Why? when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent
-    /// when the sign-in needs the person.
+    /// A saved sign-in (the iPad's <c>SavedSignInRow</c>), set in under its browser's way: the site's initials and name, its
+    /// health line and who uses it, toned by the health, Why? when tafs cloud says why, and Sign in again when tafs cloud
+    /// offers it, in the accent when the sign-in needs the person.
     /// </summary>
-    void ShowSavedSignIns(IReadOnlyList<Tafs.Core.Taf.SavedSignIn> saved)
-    {
-        Saved.Children.Clear();
-        foreach (var sign in saved) Saved.Children.Add(SavedSignInRow(sign));
-        SavedPanel.Visibility = Seen(saved.Count > 0);
-    }
-
     FrameworkElement SavedSignInRow(Tafs.Core.Taf.SavedSignIn sign)
     {
         var row = new StackPanel { Spacing = 6 };
@@ -405,7 +399,7 @@ public sealed partial class ConnectAppsPage : Page
                 info.Click += (_, _) =>
                 {
                     if (!whyOpen.Remove(sign.Id)) whyOpen.Add(sign.Id);
-                    ShowSavedSignIns(shown?.SavedSignIns ?? []);
+                    ShowBrowsers();
                 };
                 line.Children.Add(info);
             }
@@ -438,7 +432,7 @@ public sealed partial class ConnectAppsPage : Page
                 signInProblem.Remove(sign.Id);
                 var problem = await signIn(sign.Grant);
                 if (problem is not null) signInProblem[sign.Id] = problem;
-                ShowSavedSignIns(shown?.SavedSignIns ?? []);
+                ShowBrowsers();
             };
             actions.Children.Add(button);
         }
@@ -457,6 +451,7 @@ public sealed partial class ConnectAppsPage : Page
             row.Children.Add(problemText);
         }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.saved-sign-in");
+        row.Margin = new Thickness(40, 0, 0, 0);
         return row;
     }
 
@@ -464,15 +459,25 @@ public sealed partial class ConnectAppsPage : Page
     internal Task ReadAgainAsync() => ReadAsync(query);
 
     /// <summary>
-    /// The two ways (the iPad's <c>BrowserWayRow</c>): each with its title, its state on this account when tafs cloud has
-    /// one, its line, and its facts. The cloud browser not offered on this account says tafs cloud's reason, where Connect
+    /// Browsers (the Connect apps mockup's first section): where tafs browse, then the two ways (the iPad's
+    /// <c>BrowserWayRow</c>), each with its title, its state on this account when tafs cloud has one, its line, and its facts,
+    /// and each saved sign-in set in under the cloud browser's way (<see cref="Tafs.Core.Taf.BrowserWays.SignInsAfter"/>). The cloud browser not offered on this account says tafs cloud's reason, where Connect
     /// would be; with no Chrome paired, the Chrome way offers "Pair a Chrome" (Account › Chrome), only where Chromes are offered.
     /// </summary>
-    void ShowWays(IReadOnlyList<Tafs.Core.Taf.BrowserWay> ways)
+    void ShowBrowsers()
     {
+        var ways = shown?.Ways ?? [];
+        var saved = shown?.SavedSignIns ?? [];
         Ways.Children.Clear();
-        foreach (var way in ways)
+        // Each saved sign-in once, under the cloud browser's way; with no cloud way sent, after the ways, never dropped.
+        var after = Tafs.Core.Taf.BrowserWays.SignInsAfter(ways);
+        void SignedIn()
         {
+            foreach (var sign in saved) Ways.Children.Add(SavedSignInRow(sign));
+        }
+        for (var i = 0; i < ways.Count; i++)
+        {
+            var way = ways[i];
             var row = new StackPanel { Spacing = 4 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             head.Children.Add(Text(way.Title, 15, "TafsInk", semibold: true));
@@ -505,8 +510,11 @@ public sealed partial class ConnectAppsPage : Page
             }
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.way." + way.Way);
             Ways.Children.Add(row);
+            if (after == i) SignedIn();
         }
-        WaysPanel.Visibility = Seen(ways.Count > 0);
+        if (after is null) SignedIn();
+        // Browsers whenever tafs cloud sends a way or a saved sign-in.
+        BrowsersTitle.Visibility = BrowsersLine.Visibility = WaysPanel.Visibility = Seen(ways.Count > 0 || saved.Count > 0);
     }
 
     static TextBlock Text(string text, double size, string ink, bool semibold = false) => new()

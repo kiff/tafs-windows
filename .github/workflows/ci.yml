@@ -145,7 +145,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -172,6 +172,9 @@ jobs:
               calendar-week) opts=(--page calendar-week --sample) ;;
               usage) opts=(--page usage --sample) ;;
               connect-apps) opts=(--page connect-apps --sample) ;;
+              # Browsers with tafs cloud's two ways and the sites its cloud browser signed in to, set in under that browser:
+              # its saved sign-ins contract, read as Connect apps' list.
+              connect-browsers) mkdir -p "$RUNNER_TEMP/browsers"; cp shared/contracts/*.json "$RUNNER_TEMP/browsers/"; cp shared/contracts/connect-apps-saved-sign-ins.json "$RUNNER_TEMP/browsers/connect-apps.json"; opts=(--home "$RUNNER_TEMP/browsers/home.json" --page connect-apps) ;;
               account) opts=(--page account --sample) ;;
               # Download my data's row (design/download-my-data-mockup) in each of its states: the contracts, with tafs
               # cloud's answer for that state beside them (ci/data-export.py).

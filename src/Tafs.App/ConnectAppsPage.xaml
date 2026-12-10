@@ -121,14 +121,12 @@
       <TextBlock x:Name="Problem" Visibility="Collapsed" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" />
       <ProgressRing x:Name="Reading" Visibility="Collapsed" IsActive="True" Width="24" Height="24" HorizontalAlignment="Center" Margin="0,24" />
 
-      <!-- The two ways a taf can use websites, at the top as on the iPad: only what tafs cloud sends, in its words. -->
+      <!-- Browsers, first, as the Connect apps mockup groups them: where tafs browse, the two ways a taf can use websites in
+           tafs cloud's words, and the sites a cloud browser connection signed in to under that browser (ShowBrowsers). -->
+      <TextBlock x:Name="BrowsersTitle" Style="{StaticResource TafsListHead}" Visibility="Collapsed" />
+      <TextBlock x:Name="BrowsersLine" FontSize="13" TextWrapping="Wrap" Margin="20,0,0,4" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
       <Border x:Name="WaysPanel" Style="{StaticResource TafsListPanel}" Margin="0,0,0,10" Visibility="Collapsed">
         <StackPanel x:Name="Ways" Spacing="12" Padding="0,14" />
-      </Border>
-
-      <!-- The sites signed in to on a cloud browser connection, with each sign-in's health and Sign in again. -->
-      <Border x:Name="SavedPanel" Style="{StaticResource TafsListPanel}" Margin="0,0,0,10" Visibility="Collapsed">
-        <StackPanel x:Name="Saved" Spacing="12" Padding="0,14" />
       </Border>
 
       <TextBlock x:Name="YoursTitle" Style="{StaticResource TafsListHead}" />

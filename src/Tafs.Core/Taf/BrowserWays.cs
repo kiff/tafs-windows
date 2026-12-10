@@ -168,6 +168,18 @@ public static class BrowserWays
     }
 
     /// <summary>
+    /// Where Connect apps' saved sign-ins go in Browsers: under the cloud browser's way, the one way whose connections sign in
+    /// to sites (<c>saved_sign_ins</c> lists only <c>cloud</c> connections). The way's index; none when tafs cloud sent no cloud
+    /// way, and then they go after the ways, never dropped.
+    /// </summary>
+    public static int? SignInsAfter(IReadOnlyList<BrowserWay> ways)
+    {
+        for (var i = 0; i < ways.Count; i++)
+            if (ways[i].Way == "cloud") return i;
+        return null;
+    }
+
+    /// <summary>
     /// Connect apps' <c>saved_sign_ins</c>: each read on its own, and none without its connection and site. <c>used_by</c> is
     /// all or nothing, as the iPad decodes it: one name that isn't text lists none.
     /// </summary>
