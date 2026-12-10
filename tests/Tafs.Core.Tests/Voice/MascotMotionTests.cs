@@ -57,7 +57,7 @@ public class MascotMotionTests
         Assert.Equal(2, t.Rings);
         Assert.Equal(6, t.Dots);
         Assert.Equal("#41e0ff", t.RingColor);
-        Assert.Equal("#b98cff", t.DotColor);
+        Assert.Equal("#45d98c", t.DotColor);
         Assert.Equal("#ffb347", t.GlowColor);
         Assert.Equal((56.0, 46.0), (t.ButtonPt, t.ButtonFacePt));
         Assert.Equal((220.0, 200.0), (t.CallFramePt, t.CallDrawnPt));
