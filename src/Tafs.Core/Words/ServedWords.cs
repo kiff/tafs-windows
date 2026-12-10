@@ -114,15 +114,32 @@ public static partial class ServedWords
             return (dot > 0 && Files.Contains(key[..dot])) || Prefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal)) || Keys.Contains(key);
         }
 
-        /// <summary>The build's own <c>held.json</c> in <paramref name="stringsRoot"/>; none when the build has no such file.</summary>
+        /// <summary>Holds every key: no served line is taken.</summary>
+        public static readonly HeldList Everything = new(new HashSet<string>(), [""], new HashSet<string>());
+
+        /// <summary>
+        /// The build's own <c>held.json</c> in <paramref name="stringsRoot"/>; none when the build has no such file. One that
+        /// can't be read, or whose lists aren't lists of words, holds everything.
+        /// </summary>
         public static HeldList Read(string stringsRoot)
         {
             var file = Path.Combine(stringsRoot, "held.json");
             if (!File.Exists(file)) return None;
-            using var doc = JsonDocument.Parse(File.ReadAllText(file));
-            HashSet<string> Set(string name) => doc.RootElement.TryGetProperty(name, out var a)
-                ? a.EnumerateArray().Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
-            return new HeldList(Set("files"), Set("prefixes").Order(StringComparer.Ordinal).ToList(), Set("keys"));
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) return Everything;
+                HashSet<string>? Set(string name)
+                {
+                    if (!doc.RootElement.TryGetProperty(name, out var a)) return new HashSet<string>(StringComparer.Ordinal);
+                    if (a.ValueKind != JsonValueKind.Array || a.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String)) return null;
+                    return a.EnumerateArray().Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal);
+                }
+                return (Set("files"), Set("prefixes"), Set("keys")) is ({ } files, { } prefixes, { } keys)
+                    ? new HeldList(files, prefixes.Order(StringComparer.Ordinal).ToList(), keys)
+                    : Everything;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return Everything; }
         }
     }
 }

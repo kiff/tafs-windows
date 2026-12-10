@@ -104,6 +104,28 @@ public class ServedWordsTests : IDisposable
         Assert.Equal("Mail HELP@Tafs.bot", b.Get("home.mail"));
     }
 
+    [Theory]
+    [InlineData("{not json")]
+    [InlineData("[]")]
+    [InlineData("""{ "keys": "home.hello" }""")]
+    [InlineData("""{ "files": [3] }""")]
+    public void A_held_list_that_cant_be_read_holds_everything(string held)
+    {
+        File.WriteAllText(Path.Combine(root, "held.json"), held);
+        var (b, said) = Serve("""{ "home.hello": "Hi {name}", "home.mail": "Write to help@tafs.bot" }""");
+        Assert.Equal(Held, said["home.hello"]);
+        Assert.Equal(Held, said["home.mail"]);
+        Assert.Equal("Hello Rae", b.Get("home.hello", ("name", "Rae")));
+    }
+
+    [Fact]
+    public void No_held_list_holds_nothing()
+    {
+        File.Delete(Path.Combine(root, "held.json"));
+        var (_, said) = Serve("""{ "approval.sign": "Approve the Card" }""");
+        Assert.Equal(Taken, said["approval.sign"]);
+    }
+
     [Fact]
     public void A_pack_that_isnt_an_object_changes_nothing()
     {
