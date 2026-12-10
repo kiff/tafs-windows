@@ -303,7 +303,9 @@ public class RunWatchTests
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var serving = Task.Run(async () =>
         {
-            while (!stop.IsCancellationRequested)
+            // Loop until the stop token cancels the next accept or read, so the task always ends
+            // in OperationCanceledException: a loop test on the token could end it cleanly instead.
+            while (true)
             {
                 using var conn = await listener.AcceptTcpClientAsync(stop.Token);
                 var stream = conn.GetStream();
