@@ -15,10 +15,16 @@ public class ChromeShotsTests
     static string B64(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     static string Hex(byte[] b) => Convert.ToHexString(SHA256.HashData(b)).ToLowerInvariant();
 
-    static string Answer(string step, byte[] bytes, string? sha = null, string? takenAt = "2026-11-22T20:00:00Z", string? image = null)
+    /// <summary>A JPEG's start: FF D8 FF, a JFIF marker and a few bytes, as the hosted browser's covered picture begins.</summary>
+    static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, .. "JFIF"u8, 0, 1, 2, 3, 4];
+
+    static string Answer(string step, byte[] bytes, string? sha = null, string? takenAt = "2026-11-22T20:00:00Z", string? image = null,
+        JsonNode? hosted = null, string? type = null)
     {
         var o = new JsonObject { ["step"] = step, ["sha256"] = sha ?? Hex(bytes), ["image"] = image ?? B64(bytes) };
         if (takenAt is not null) o["taken_at"] = takenAt;
+        if (hosted is not null) o["hosted"] = hosted;
+        if (type is not null) o["type"] = type;
         return o.ToJsonString();
     }
 
@@ -63,5 +69,34 @@ public class ChromeShotsTests
         Assert.Equal(ShotRead.None, ChromeShots.Read(404, "", "s1").Read);
         Assert.Equal(ShotRead.Failed, ChromeShots.Read(503, "", "s1").Read);
         Assert.Equal(ShotRead.Failed, ChromeShots.Read(403, "", "s1").Read);
+    }
+
+    /// <summary>
+    /// planque's hosted browser keeps its covered picture of a step that acted: the same answer, marked <c>hosted: true</c> with
+    /// <c>type: "image/jpeg"</c> and JPEG bytes. It's shown on the same checks, and neither kind is ever taken for the other.
+    /// </summary>
+    [Fact]
+    public void A_hosted_browser_s_JPEG_is_shown_only_as_what_it_says_it_is()
+    {
+        var (read, shot) = ChromeShots.Read(200, Answer("s1", Jpeg, hosted: true, type: "image/jpeg"), "s1");
+        Assert.Equal(ShotRead.Shown, read);
+        Assert.Equal(Jpeg, shot!.Image);
+        Assert.True(shot.Hosted);
+        Assert.False(ChromeShots.Read(200, Answer("s1", Webp), "s1").Shot!.Hosted);
+        // A JPEG not marked hosted, or marked with anything but a JSON true: never shown (a paired Chrome's is a WebP).
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, type: "image/jpeg"), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, hosted: "true", type: "image/jpeg"), "s1").Read);
+        // Marked hosted, but WebP bytes, another type, or no type: never shown.
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Webp, hosted: true, type: "image/jpeg"), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Webp, hosted: true, type: "image/webp"), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, hosted: true, type: "image/png"), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, hosted: true), "s1").Read);
+        // The same checks as a Chrome's: its hash, its size, its time and its step.
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, sha: new string('0', 64), hosted: true, type: "image/jpeg"), "s1").Read);
+        var big = Jpeg.Concat(new byte[ChromeShots.Largest]).ToArray();
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", big, hosted: true, type: "image/jpeg"), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, takenAt: null, hosted: true, type: "image/jpeg"), "s1").Read);
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s2", Jpeg, hosted: true, type: "image/jpeg"), "s1").Read);
     }
 }

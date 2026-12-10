@@ -8,19 +8,24 @@ namespace Tafs.Core.Kiff;
 /// <summary>One picture kept for an operation's Chrome step, as planque lists it: no bytes.</summary>
 public sealed record ShotRef(string Step, DateTimeOffset? TakenAt);
 
-/// <summary>A step's picture, checked: the step, when it was taken, and its WebP bytes as kept.</summary>
-public sealed record ChromeShot(string Step, DateTimeOffset TakenAt, byte[] Image);
+/// <summary>
+/// A step's picture, checked: the step, when it was taken, and its bytes as kept: a paired Chrome's WebP, or the hosted browser's
+/// JPEG (<paramref name="Hosted"/>).
+/// </summary>
+public sealed record ChromeShot(string Step, DateTimeOffset TakenAt, byte[] Image, bool Hosted = false);
 
 /// <summary>What reading a step's picture came to: shown, none kept (planque's 404), or a read or picture that didn't check out.</summary>
 public enum ShotRead { Shown, None, Failed }
 
 /// <summary>
-/// The page as a paired Chrome showed it just before a taf's step acted (docs/chrome.md, "Screenshots of a run's acts"), as the
+/// The page as a paired Chrome showed it just before a taf's step acted (docs/chrome.md, "Screenshots of a run's acts"), or as planque's
+/// hosted browser left it after a step that acted (its covered picture, marked <c>hosted</c>), as the
 /// iPad's <c>ChromeShotView</c> and <c>PlanqueClient.chromeScreenshots</c>: a Record line's receipt lists the pictures kept for its
 /// operation (KIFF's <c>proposal_id</c>), and each opens its step's. Both reads are planque's safe routes, signed by this PC's
 /// device key with no session token; planque keeps none while its switch is off.
-/// A picture is shown only if it checks out: WebP, at most 120 KB, its SHA-256 the one planque kept, the step asked for, and a
-/// time it was taken. Anything else is no picture, never shown.
+/// A picture is shown only if it checks out: WebP, or, marked <c>hosted: true</c> with <c>type: "image/jpeg"</c>, a JPEG (never one
+/// taken for the other); at most 120 KB; its SHA-256 the one planque kept; the step asked for; and a time it was taken. Anything
+/// else is no picture, never shown.
 /// </summary>
 public static class ChromeShots
 {
@@ -62,8 +67,8 @@ public static class ChromeShots
     }
 
     /// <summary>
-    /// The picture, or none when it isn't one to show: not the shape, not base64url without padding, too big, not WebP, bytes
-    /// whose SHA-256 isn't planque's, or no time it was taken.
+    /// The picture, or none when it isn't one to show: not the shape, not base64url without padding, too big, not what it's said
+    /// to be (a WebP, or a hosted JPEG), bytes whose SHA-256 isn't planque's, or no time it was taken.
     /// </summary>
     static ChromeShot? Checked(string body)
     {
@@ -73,11 +78,22 @@ public static class ChromeShots
         if (v.ValueKind != JsonValueKind.Object) return null;
         if (Lenient.Text(v, "step") is not { } step || Lenient.Text(v, "sha256") is not { } sha || Lenient.Text(v, "image") is not { } encoded) return null;
         if (Base64Url(encoded) is not { } image || image.Length < 12 || image.Length > Largest) return null;
-        if (!(image[0] == 'R' && image[1] == 'I' && image[2] == 'F' && image[3] == 'F' && image[8] == 'W' && image[9] == 'E' && image[10] == 'B' && image[11] == 'P'))
-            return null;
+        // The hosted browser's picture says so, and what it is; a paired Chrome's is a WebP. Each is only what it says.
+        var hosted = Lenient.Bool(v, "hosted");
+        if (hosted ? !(Lenient.Text(v, "type") == HostedType && IsJpeg(image)) : !IsWebp(image)) return null;
         if (!string.Equals(Convert.ToHexString(SHA256.HashData(image)), sha, StringComparison.OrdinalIgnoreCase)) return null;
-        return Time(Lenient.Text(v, "taken_at")) is { } taken ? new ChromeShot(step, taken, image) : null;
+        return Time(Lenient.Text(v, "taken_at")) is { } taken ? new ChromeShot(step, taken, image, hosted) : null;
     }
+
+    /// <summary>What planque says the hosted browser's picture is: the worker's covered picture, a JPEG.</summary>
+    public const string HostedType = "image/jpeg";
+
+    /// <summary>A WebP's header: RIFF, its size, then WEBP.</summary>
+    static bool IsWebp(byte[] b) =>
+        b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P';
+
+    /// <summary>A JPEG's start of image and its first marker: FF D8 FF.</summary>
+    static bool IsJpeg(byte[] b) => b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
 
     /// <summary>base64url as planque writes it, with no padding; anything else (padding, other characters) is none.</summary>
     static byte[]? Base64Url(string text)
