@@ -32,6 +32,18 @@ public static class ChromeShots
     /// <summary>The most a picture may weigh: planque keeps none over 120 KB.</summary>
     public const int Largest = 120 * 1024;
 
+    /// <summary>The widest picture drawn, in pixels: well over the 1280 the extension keeps (as Linux's <c>MAX_WIDTH</c>).</summary>
+    public const uint MaxWidth = 4096;
+
+    /// <summary>The tallest, as the extension and planque keep them: up to 8000, a whole tall page (Linux's <c>MAX_HEIGHT</c>).</summary>
+    public const uint MaxHeight = 8000;
+
+    /// <summary>
+    /// Whether a picture of this size, as its header says before anything is decoded, is one to draw: at most 120 KB can still
+    /// claim any size, so one wider or taller than any page, or with no size, is no picture.
+    /// </summary>
+    public static bool Fits(uint width, uint height) => width is > 0 and <= MaxWidth && height is > 0 and <= MaxHeight;
+
     /// <summary><c>GET /v1/accounts/{t}/chromes/screenshots?op={operation}</c>: the pictures kept for one operation's Chrome steps.</summary>
     public static string ListPath(string tenant, string operation) =>
         $"{PlanqueChromes.ListPath(tenant)}/screenshots?op={Uri.EscapeDataString(operation)}";

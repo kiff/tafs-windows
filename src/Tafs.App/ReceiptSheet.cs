@@ -167,13 +167,19 @@ sealed class ReceiptSheet
             : Words(w.Get("chrome.shot_failed"), 15, "TafsNo"));
     }
 
-    /// <summary>The picture decoded on this PC from its checked bytes; one Windows can't decode is no picture.</summary>
+    /// <summary>
+    /// The picture decoded on this PC from its checked bytes; one Windows can't decode is no picture. Its size is read from its
+    /// header first, and one wider or taller than any page (<see cref="Tafs.Core.Kiff.ChromeShots.Fits"/>) is never decoded.
+    /// </summary>
     static async Task<bool> Drawn(Image image, byte[] bytes)
     {
         try
         {
             using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
             await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(bytes));
+            stream.Seek(0);
+            var header = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(stream);
+            if (!Tafs.Core.Kiff.ChromeShots.Fits(header.PixelWidth, header.PixelHeight)) return false;
             stream.Seek(0);
             var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
             await bitmap.SetSourceAsync(stream);

@@ -98,5 +98,22 @@ public class ChromeShotsTests
         Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", big, hosted: true, type: "image/jpeg"), "s1").Read);
         Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", Jpeg, takenAt: null, hosted: true, type: "image/jpeg"), "s1").Read);
         Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s2", Jpeg, hosted: true, type: "image/jpeg"), "s1").Read);
+        // Only a whole JPEG start: FF D8 then a marker, never FF D8 alone.
+        byte[] cut = [.. Jpeg];
+        cut[2] = 0x00;
+        Assert.Equal(ShotRead.Failed, ChromeShots.Read(200, Answer("s1", cut, hosted: true, type: "image/jpeg"), "s1").Read);
     }
+
+    /// <summary>A picture is drawn only at a page's size: no wider than 4096, no taller than 8000, and never with no size.</summary>
+    [Theory]
+    [InlineData(1280u, 8000u, true)]
+    [InlineData(4096u, 1u, true)]
+    [InlineData(1u, 1u, true)]
+    [InlineData(4097u, 1u, false)]
+    [InlineData(1u, 8001u, false)]
+    [InlineData(0u, 10u, false)]
+    [InlineData(10u, 0u, false)]
+    [InlineData(uint.MaxValue, uint.MaxValue, false)]
+    public void A_picture_is_drawn_only_at_a_pages_size(uint width, uint height, bool drawn) =>
+        Assert.Equal(drawn, ChromeShots.Fits(width, height));
 }
