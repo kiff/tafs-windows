@@ -179,7 +179,9 @@ public sealed partial class TafPage : Page
     {
         InitializeComponent();
         // The item cards take their colours from the page's theme as they're drawn: Account's Appearance draws them again.
-        ActualThemeChanged += (_, _) => { if (items.Count > 0) ShowWork(); };
+        // The chat too: the taf's words and the voice's are drawn in the page's theme, so a page that turns dark after it drew
+        // (a dark screenshot, or Account's Appearance) draws them again, never dark ink on a dark page.
+        ActualThemeChanged += (_, _) => { if (items.Count > 0) ShowWork(); if (tab == TafTab.Chat) ShowChat(); };
         // A resize can take the side column in or out.
         TabBody.SizeChanged += (_, _) => ShowSide(redraw: false);
         // Refreshing, as the iPad's pull to refresh on a taf: F5 or Ctrl+R reads the tab shown again, here before Home's own keys.
@@ -395,8 +397,7 @@ public sealed partial class TafPage : Page
         steadyHost.Child = MarkdownView.Build(Tafs.Core.Words.Markdown.Healed(steadyText[..steadyShown]), 16, SteadyBrush, Tafs.Core.Coach.LinkFrom.TafAnswer);
     }
 
-    // The window's theme, as the chat's own Brush: the page's can still read light under a dark window.
-    Microsoft.UI.Xaml.Media.Brush SteadyBrush(string key) => ChatViews.Themed(key);
+    Microsoft.UI.Xaml.Media.Brush SteadyBrush(string key) => ChatViews.ThemeBrush(ActualTheme, key);
 
     /// <summary>The answer ended, or another run began: the next one's first words show at once.</summary>
     void SteadyDone()
@@ -813,9 +814,7 @@ public sealed partial class TafPage : Page
         // had scrolled up to read.
         var atEnd = PageScroll.VerticalOffset >= PageScroll.ScrollableHeight - 24;
         ChatPane.Children.Clear();
-        // What code draws takes the window's theme (Account › Appearance, or a dark screenshot), never the page's: the page's
-        // can still read light under a dark window, and the taf's and the voice's words were drawn dark on dark.
-        Microsoft.UI.Xaml.Media.Brush Brush(string key) => ChatViews.Themed(key);
+        Microsoft.UI.Xaml.Media.Brush Brush(string key) => ChatViews.ThemeBrush(ActualTheme, key);
         IReadOnlyList<Tafs.Core.Coach.ThreadItem> items = chat is { } thread ? TafChat.Items(thread)
             : (opening?.SampleChat ?? []).Select(m => new Tafs.Core.Coach.ThreadItem(m, null)).ToList();
         // What the person sent that the thread doesn't have yet, after it, in the order sent.

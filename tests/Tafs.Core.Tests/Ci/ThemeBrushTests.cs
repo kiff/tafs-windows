@@ -37,6 +37,8 @@ public class ThemeBrushTests
     [InlineData("src/Tafs.App/OverviewPage.xaml.cs", "ActualThemeChanged += (_, _) => DrawReady();")]
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "if (shownDevices is { } d) Show(d);")]
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "if (shownPasskeys is { } p) ShowPasskeys(p);")]
+    // A taf's chat: its answers and the voice's words were dark ink on a dark page until it drew again.
+    [InlineData("src/Tafs.App/TafPage.xaml.cs", "if (tab == TafTab.Chat) ShowChat(); };")]
     public void A_page_drawing_themed_brushes_redraws_when_its_theme_changes(string file, string redraw) =>
         Assert.Contains(redraw, RepoFiles.Read(file));
 
