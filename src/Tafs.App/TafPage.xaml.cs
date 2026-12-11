@@ -857,11 +857,11 @@ public sealed partial class TafPage : Page
             var m = items[i].Message!;
             // A call's turn: the person's in their bubble, the voice's full width under its own name, never the taf's; each
             // marked as said in a call, as plain text with no menu, report or pin (docs/chat.md, "A call's turns").
-            if (TafChat.Said(w, m) is { } said)
+            if (TafChat.Said(w, m) is { } spokenLines)
             {
                 var turn = new StackPanel { Spacing = 4 };
                 var voice = m.From == Tafs.Core.Coach.ChatFrom.Voice;
-                turn.Children.Add(ChatViews.SaidMark(said.By, said.Mark, voice, Brush));
+                turn.Children.Add(ChatViews.SaidMark(spokenLines.By, spokenLines.Mark, voice, Brush));
                 turn.Children.Add(voice ? ChatViews.VoiceWords(m.Text, Brush) : ChatViews.OwnerBubble(m.Text, Brush));
                 turn.Children.Add(ChatViews.SentTime(w, m.At, own: !voice, Brush));
                 if (!voice)
