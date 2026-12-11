@@ -49,13 +49,13 @@ public sealed class MascotView : Grid
     bool Seen => IsLoaded && !hidden;
 
     /// <summary>
-    /// The chat's Talk button: Success goes back to Idle after its bounce, and what changed while it was unseen shows its still
+    /// The chat's Talk button: unseen, it rests, and its motion isn't replayed when it's seen again
     /// (<c>chat_button.while_unseen</c>).
     /// </summary>
     public bool InChat { get; init; }
 
-    /// <summary>What the chat's Talk shows once Success has bounced, or was missed: the taf's state again.</summary>
-    public Func<MascotState>? AfterSuccess { get; init; }
+    /// <summary>Whether Calling draws its rings: the call's mascot does, Talk's button doesn't.</summary>
+    public bool Rings { get; init; } = true;
 
     /// <summary>
     /// The mascot with its face drawn <paramref name="drawn"/> points wide in a <paramref name="frame"/>-point square: 46 in
@@ -182,8 +182,7 @@ public sealed class MascotView : Grid
     /// <summary>The still of the state it would show when seen again, with no motion left to play.</summary>
     void Rest()
     {
-        state = state == MascotState.Success ? AfterSuccess?.Invoke() ?? MascotMotion.WhenSeenAgain(state)
-            : MascotMotion.WhenSeenAgain(state);
+        state = MascotMotion.WhenSeenAgain(state);
         played = MascotMotion.RestedAt(state);
         ShowStill();
         Draw();
@@ -232,8 +231,6 @@ public sealed class MascotView : Grid
         if (Math.Floor(before / ringPeriod) != Math.Floor(after / ringPeriod)) ringPeriod = ringWanted;
         if (!Now().Settled) return;
         Stop();
-        // The chat's Success bounces once, then it shows the taf's state again.
-        if (InChat && state == MascotState.Success) Show(AfterSuccess?.Invoke() ?? MascotState.Idle);
     }
 
     void Draw()
@@ -249,7 +246,7 @@ public sealed class MascotView : Grid
         for (var i = 0; i < rings.Length; i++)
         {
             var ring = rings[i];
-            if (i < f.Rings.Count)
+            if (Rings && i < f.Rings.Count)
             {
                 // Its size, not a scale of it, so the stroke stays max(1, d / 60) as it grows.
                 ring.Visibility = Visibility.Visible;

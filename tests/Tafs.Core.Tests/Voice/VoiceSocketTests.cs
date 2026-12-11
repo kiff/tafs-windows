@@ -31,8 +31,53 @@ public class VoiceSocketTests
         Assert.Equal(want.Select(p => p.Key).Order(), hello.Select(p => p.Key).Order());
         Assert.Equal(s.Ticket, (string?)hello["ticket"]);
         Assert.Equal(s.VoiceSession, (string?)hello["voice_session"]);
-        Assert.True(JsonNode.DeepEquals(a["from_app"]![1], JsonNode.Parse(VoiceSocket.Stop)));
-        Assert.True(JsonNode.DeepEquals(a["from_app"]![2], JsonNode.Parse(VoiceSocket.Hangup)));
+        // Each of the app's other messages is one the contract names, in whatever order it lists them.
+        var fromApp = a["from_app"]!.AsArray();
+        foreach (var m in new[] { VoiceSocket.Stop, VoiceSocket.Hangup, VoiceSocket.Mute(true), VoiceSocket.Mute(false) })
+            Assert.True(fromApp.Any(c => JsonNode.DeepEquals(c, JsonNode.Parse(m))), $"{m} isn't in the contract");
+    }
+
+    /// <summary>Muted, the status says so once the call is on, never Listening; Unmute gives the relay's state back.</summary>
+    [Fact]
+    public void MutedSaysMutedUntilUnmute()
+    {
+        var call = new Call { Muted = true };
+        Assert.Equal("Connecting…", call.Status(En));
+        call.Take(new FromRelay.State(Doing.Listening));
+        Assert.Equal(En.Get("voice.call.muted"), call.Status(En));
+        call.Take(new FromRelay.State(Doing.Speaking));
+        Assert.Equal(En.Get("voice.call.muted"), call.Status(En));
+        call.Muted = false;
+        Assert.Equal(En.Get("voice.call.speaking"), call.Status(En));
+        Assert.NotEqual(En.Get("voice.call.listening"), En.Get("voice.call.muted"));
+    }
+
+    [Theory]
+    [InlineData(0, "0:00")]
+    [InlineData(42, "0:42")]
+    [InlineData(725, "12:05")]
+    [InlineData(3723, "1:02:03")]
+    [InlineData(-5, "0:00")]
+    public void TheCallBarCountsMinutesThenHours(int seconds, string shown) =>
+        Assert.Equal(shown, VoiceSocket.CallTime(TimeSpan.FromSeconds(seconds)));
+
+    /// <summary>A turn ends when the call changes sides, Listening to the voice's or back; not within a side, nor at the start.</summary>
+    [Fact]
+    public void ATurnEndsWhenTheCallChangesSides()
+    {
+        FromRelay.State S(Doing d) => new(d);
+        Assert.True(Call.TurnEnded(S(Doing.Listening), S(Doing.Heard)));
+        Assert.True(Call.TurnEnded(S(Doing.Speaking), S(Doing.Listening)));
+        Assert.False(Call.TurnEnded(S(Doing.Heard), S(Doing.Speaking)));
+        Assert.False(Call.TurnEnded(S(Doing.Listening), S(Doing.Listening)));
+        Assert.False(Call.TurnEnded(null, S(Doing.Listening)));
+    }
+
+    [Fact]
+    public void MutedFramesAreSilenceOfTheSameLength()
+    {
+        Assert.Equal(new byte[6], VoiceSocket.Silence([1, 2, 3, 4, 5, 6]));
+        Assert.Empty(VoiceSocket.Silence([]));
     }
 
     [Fact]

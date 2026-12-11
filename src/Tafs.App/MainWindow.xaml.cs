@@ -538,7 +538,8 @@ public sealed partial class MainWindow : Window
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
             // taf-item-opened: the first item of taf-items.json beside it opened once drawn (the typed items mockup's frame 3).
             if (page == "taf-item-opened") TafPage.OpenItemShot = "invoice:INV-2026-118";
-            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call" && home?.Tafs.FirstOrDefault() is { } first)
+            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call"
+                    or "taf-talk-call-small" or "taf-talk-call-muted" && home?.Tafs.FirstOrDefault() is { } first)
                 OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf" or "taf-item-opened" => TafTab.Activity, _ => TafTab.Chat }) with
                 {
                     // Its composer as a session draws it; a send says it didn't reach, as offline.
@@ -546,7 +547,8 @@ public sealed partial class MainWindow : Window
                     // Talk (voice F) from voice-call.json beside the Home file: on the chat, consent A asked, or the call.
                     Talk = page.StartsWith("taf-talk", StringComparison.Ordinal) ? TalkFromFiles(homeFile, page switch
                     {
-                        "taf-talk-consent" => TalkScreen.Consent, "taf-talk-call" => TalkScreen.Call, _ => TalkScreen.Chat,
+                        "taf-talk-consent" => TalkScreen.Consent, "taf-talk-call" => TalkScreen.Call,
+                        "taf-talk-call-small" => TalkScreen.CallSmall, "taf-talk-call-muted" => TalkScreen.CallMuted, _ => TalkScreen.Chat,
                     }) : null,
                 });
             // Files, the account's, from files-list.json and files-file.json beside the Home file: the list beside its first file.

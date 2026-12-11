@@ -9,8 +9,13 @@ public class MascotMotionTests
 {
     static bool Close(double a, double b) => Math.Abs(a - b) < 1e-6;
 
+    /// <summary>Talk's button shows the Calling mascot, the call's own, whatever the taf's state.</summary>
     [Fact]
-    public void TalksFaceIsTheTafsStateAsTafsCloudNamesIt()
+    public void TalksButtonIsTheCallingMascot() => Assert.Equal(Calling, MascotMotion.TalkButtonFace);
+
+    /// <summary>A taf's row shows its state as tafs cloud names it.</summary>
+    [Fact]
+    public void ARowsFaceIsTheTafsStateAsTafsCloudNamesIt()
     {
         Assert.Equal(Working, MascotMotion.TalkFace("working"));
         Assert.Equal(MascotState.NeedsYou, MascotMotion.TalkFace("waiting"));
@@ -21,30 +26,6 @@ public class MascotMotionTests
             "Rae", 1, "working");
         Assert.Equal(Working, MascotMotion.TalkFace(head.StateKey));
         Assert.NotEqual("working", head.State);
-    }
-
-    static RunResult Run(ResultState state, string? answer = "Three new mails.") =>
-        new("result.r1", DateTimeOffset.Parse("2026-12-08T05:00:00Z"), "s1", "r1", "By hand", state, false, null, answer, false);
-
-    [Fact]
-    public void SuccessIsAResultArrivingInTheChatNeverOneAlreadyThere()
-    {
-        var working = new Dictionary<string, ResultState> { ["result.r1"] = ResultState.Working };
-        Assert.True(MascotMotion.ResultArrived(working, [Run(ResultState.Done)]), "working, then done with an answer");
-        Assert.True(MascotMotion.ResultArrived(new Dictionary<string, ResultState> { ["result.r1"] = ResultState.Waiting },
-            [Run(ResultState.Done)]), "waiting, then done");
-        Assert.False(MascotMotion.ResultArrived(new Dictionary<string, ResultState>(), [Run(ResultState.Done)]),
-            "first seen already done: nothing says it arrived now");
-        Assert.False(MascotMotion.ResultArrived(new Dictionary<string, ResultState> { ["result.r1"] = ResultState.Done },
-            [Run(ResultState.Done)]), "done, read again");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Stopped)]), "stopped isn't a result");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: null)]), "done with nothing to show");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Working)]), "still working");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: "")]), "an empty answer is nothing to show");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: "  \n")]), "nor is a blank one");
-        Assert.True(MascotMotion.ResultArrived(working,
-            [Run(ResultState.Done, answer: null) with { Result = new TafResult("Mail", "Three new mails.", null, null) }]),
-            "done with a result card and no answer");
     }
 
     [Fact]

@@ -21,6 +21,9 @@ sealed class ChatPinner
     /// <summary>What the person just sent, pinned at the top once its bubble is drawn; none when nothing is pinned.</summary>
     string? words;
 
+    /// <summary>A sent message is pinned at the top now.</summary>
+    public bool Holding => words is not null;
+
     /// <summary>The first move to the top slides; putting it back after a redraw doesn't.</summary>
     bool animate;
 

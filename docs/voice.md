@@ -7,11 +7,13 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   its label (`voice.bubble.talk`). The composer's mic stays dictation. It is drawn only where tafs cloud's per-taf flag
   says `voice.available` (in `GET /v1/tafs/{id}/conversation`), where a tap does something for the account
   (`GET /v1/me/voice`: voice on, and consent A's words drawable while it isn't given), and never in a trial's chat.
-- **Its face** is the taf's state, the mascot's cut-out still for it, 46 across inside the 56 (`Assets/Mascot`, tafs's
-  `docs/brand/mascot`): Working while tafs cloud says the taf runs, Needs you while it says it waits, else Idle: the
-  state as tafs cloud names it, and only that. A result arriving while the chat is on screen (a run the chat showed working or waiting comes back done with
-  something to show) shows Success, one bounce, then the taf's state again; one first seen already done, or that came
-  while the chat was unseen, shows none: the phones' rule (`MascotMotion.TalkFace`, `ResultArrived`).
+- **Talk's room**: while Talk shows, the thread keeps 84 under its last message, inside what it scrolls, so at its newest
+  the last message ends above Talk. The room comes once the voice read is in, after the chat landed at its newest: a chat
+  at its end goes back to it once laid out (`ShowTalk`), and a pinned message keeps its place (`ChatPinner.Holding`).
+- **Its face** is the Calling still, the one the call shows, floating slowly, whatever the taf's state
+  (`MascotMotion.TalkButtonFace`), its cut-out 46 across inside the 56 (`Assets/Mascot`, tafs's `docs/brand/mascot`): no
+  rings (`MascotView.Rings` off) and no bounce, what the design draws for the button and nothing more. The taf's state
+  stays on its row.
 - **The mascot moves** as `simple`, every number from tafs's `vectors/mascot-motion.json` (`MascotMotion`, drawn by
   `MascotView`): it floats and breathes (Idle three loops, then rests), and the call's mascot, 200 in its 220 frame, is
   Calling, two rings pulsing. It moves only while it's on screen and Windows animates; with Windows' animation effects
@@ -37,6 +39,19 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
   moment, then the chat, landed at its newest even if it was scrolled up before Talk (`CallLanding`, once; as Android and
   the iPhone); `consent` asks consent A again at the next tap; `signed_out` signs out.
+- **The call made small** (design/voice-f-mockup, "During the call, made small"): the chevron at the call's top start
+  (`voice.call.minimize`, drawn only once that line is in the app's words) makes the call a bar over the taf's chat; it
+  never ends the call. The bar, dark in both themes: the taf's face calling, the status over the call's time (0:42,
+  then 1:02:03 past the hour, `VoiceSocket.CallTime`), as one button named `voice.call.bar_label` that opens the full call again;
+  Mute; and End call. Talk is hidden while a call is on, made small or not. The chat under the bar lands at its newest
+  (`CallLanding.CallMadeSmall`) and is read again at each turn's end (`Call.TurnEnded`: the call went from the person's
+  side to the voice's, or back), so the call's turns show as they're said.
+  Its screenshots (`taf-talk-call-small`, `taf-talk-call-muted`) are of a call connected and listening, at the mockup's
+  0:42 and 0:58, as no relay answers a screenshot.
+- **Mute:** the microphone's frames go as silence of the same length, never none, and the relay is told once each way
+  (`{type: mute, on: true | false}`, `VoiceSocket.Mute`), before the next frame or at the counts' next tick when no frame
+  comes; a call never muted sends none. The relay then waits 5 minutes of quiet from the mute, not 30 s. The status says
+  Muted (`voice.call.muted`), never Listening, until Unmute; a new call starts unmuted.
 - **A call's zone and its microphone's counts:** the start's body carries this PC's zone (`time_zone`, IANA, as
   `AccountTimeZone.ThisPc` names it; none where Windows' zone has no IANA name), and every POST to tafs cloud's two hosts
   carries it as `X-Time-Zone` (a message to a taf, streamed or not, a card's answer), never a read and never KIFF:
@@ -66,6 +81,7 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   build's chat.
 - **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
-  call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.
+  call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call. CI's `taf-talk-long` is
+  Talk over a thread longer than the window (`ci/taf-talk.py --long`), opened at its newest: the last message ends above Talk.
 - CI's `taf-chat-turns` draws a call's turns in the taf's chat, as the voice F mockup's "After the call" frame
   (11 Dec): the contracts, with the taf's thread holding that frame's turns (`tests/fixtures/taf-chat-turns`).

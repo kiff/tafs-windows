@@ -263,20 +263,17 @@ public static class MascotMotion
     public static MascotState WhenSeenAgain(MascotState missed) => missed == MascotState.Success ? MascotState.Idle : missed;
 
     /// <summary>
-    /// Talk's face for a taf in <paramref name="state"/>, as tafs cloud names it (the head's key), and only that: Working
-    /// while it runs, Needs you while it waits, else Idle, as the phones draw it. Success is apart: <see cref="ResultArrived"/>.
+    /// The face on the chat's Talk button: the Calling still, the one the call shows, floating slowly, whatever the taf's state,
+    /// with no rings and no bounce. The taf's state stays on its row (<see cref="TalkFace"/>).
+    /// </summary>
+    public const MascotState TalkButtonFace = MascotState.Calling;
+
+    /// <summary>
+    /// A taf's row face for <paramref name="state"/>, as tafs cloud names it (the head's key), and only that: Working
+    /// while it runs, Needs you while it waits, else Idle, as the phones draw it.
     /// </summary>
     public static MascotState TalkFace(string? state) =>
         state == "waiting" ? MascotState.NeedsYou
         : state == "working" ? MascotState.Working
         : MascotState.Idle;
-
-    /// <summary>
-    /// Whether a result just arrived in the chat (the mascot's Success, <c>chat_button.success</c>): a run the chat showed
-    /// working or waiting (<paramref name="before"/>, by id) is now done with something to show. A run first seen already done
-    /// isn't one: nothing says it arrived while the chat was open. The same rule as the phones', so it reads the same everywhere.
-    /// </summary>
-    public static bool ResultArrived(IReadOnlyDictionary<string, Taf.ResultState> before, IEnumerable<Taf.RunResult> now) =>
-        now.Any(r => r.State == Taf.ResultState.Done && (r.Result is not null || !string.IsNullOrWhiteSpace(r.Answer))
-            && before.TryGetValue(r.Id, out var was) && was is Taf.ResultState.Working or Taf.ResultState.Waiting);
 }

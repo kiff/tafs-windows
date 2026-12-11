@@ -50,6 +50,22 @@ public static class VoiceSocket
 
     public const string Hangup = """{"type":"hangup"}""";
 
+    /// <summary>
+    /// Mute or Unmute (<c>{type: mute, on}</c>): the relay is told, so a muted call isn't ended for being quiet. The frames go
+    /// on, as silence of the same length, never none.
+    /// </summary>
+    public static string Mute(bool on) => on ? """{"type":"mute","on":true}""" : """{"type":"mute","on":false}""";
+
+    /// <summary>A frame of silence as long as <paramref name="frame"/>: what goes while the call is muted.</summary>
+    public static byte[] Silence(ReadOnlySpan<byte> frame) => new byte[frame.Length];
+
+    /// <summary>How long the call has lasted, as the call bar shows it: 0:42, 12:05, 1:02:03.</summary>
+    public static string CallTime(TimeSpan lasted)
+    {
+        var s = Math.Max(0, (long)lasted.TotalSeconds);
+        return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
+    }
+
     /// <summary>The microphone's counts go to the relay this often while the call is open, as the phones send theirs.</summary>
     public static readonly TimeSpan MicEvery = TimeSpan.FromSeconds(5);
 
@@ -222,6 +238,18 @@ public sealed class Call
 
     public string? Note { get; private set; }
 
+    /// <summary>
+    /// The person turned their microphone off (Mute in the call bar): the status says Muted, never Listening, until Unmute.
+    /// </summary>
+    public bool Muted { get; set; }
+
+    /// <summary>
+    /// A turn ended between two states: the call went from the person's side (Listening) to the voice's, or back. The chat is
+    /// read then, so a call's turns show in it as they're said.
+    /// </summary>
+    public static bool TurnEnded(FromRelay.State? before, FromRelay.State? now) =>
+        before is not null && now is not null && (before.Doing == Voice.Doing.Listening) != (now.Doing == Voice.Doing.Listening);
+
     /// <summary>Why it ended, once the relay says, or the app ends it.</summary>
     public string? Ended { get; private set; }
 
@@ -273,11 +301,12 @@ public sealed class Call
 
     /// <summary>
     /// The status under the mascot: Connecting… until the relay says, then Listening…, Thinking… (heard, holding, sending,
-    /// working) or Speaking….
+    /// working) or Speaking…, or Muted while the person's microphone is off.
     /// </summary>
     public string Status(WordBook w) => w.Get(Doing?.Doing switch
     {
         null => "voice.call.connecting",
+        _ when Muted => "voice.call.muted",
         Voice.Doing.Listening => "voice.call.listening",
         Voice.Doing.Speaking => "voice.call.speaking",
         _ => "voice.call.thinking",
