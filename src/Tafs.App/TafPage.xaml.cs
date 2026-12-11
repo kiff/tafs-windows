@@ -395,7 +395,8 @@ public sealed partial class TafPage : Page
         steadyHost.Child = MarkdownView.Build(Tafs.Core.Words.Markdown.Healed(steadyText[..steadyShown]), 16, SteadyBrush, Tafs.Core.Coach.LinkFrom.TafAnswer);
     }
 
-    Microsoft.UI.Xaml.Media.Brush SteadyBrush(string key) => ChatViews.ThemeBrush(ActualTheme, key);
+    // The window's theme, as the chat's own Brush: the page's can still read light under a dark window.
+    Microsoft.UI.Xaml.Media.Brush SteadyBrush(string key) => ChatViews.Themed(key);
 
     /// <summary>The answer ended, or another run began: the next one's first words show at once.</summary>
     void SteadyDone()
@@ -812,7 +813,9 @@ public sealed partial class TafPage : Page
         // had scrolled up to read.
         var atEnd = PageScroll.VerticalOffset >= PageScroll.ScrollableHeight - 24;
         ChatPane.Children.Clear();
-        Microsoft.UI.Xaml.Media.Brush Brush(string key) => ChatViews.ThemeBrush(ActualTheme, key);
+        // What code draws takes the window's theme (Account › Appearance, or a dark screenshot), never the page's: the page's
+        // can still read light under a dark window, and the taf's and the voice's words were drawn dark on dark.
+        Microsoft.UI.Xaml.Media.Brush Brush(string key) => ChatViews.Themed(key);
         IReadOnlyList<Tafs.Core.Coach.ThreadItem> items = chat is { } thread ? TafChat.Items(thread)
             : (opening?.SampleChat ?? []).Select(m => new Tafs.Core.Coach.ThreadItem(m, null)).ToList();
         // What the person sent that the thread doesn't have yet, after it, in the order sent.
