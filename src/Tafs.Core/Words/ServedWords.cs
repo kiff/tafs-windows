@@ -144,13 +144,13 @@ public static partial class ServedWords
         public static readonly HeldList Everything = new(new HashSet<string>(), [""], new HashSet<string>());
 
         /// <summary>
-        /// The build's own <c>held.json</c> in <paramref name="stringsRoot"/>; none when the build has no such file. One that
-        /// can't be read, or whose lists aren't lists of words, holds everything.
+        /// The build's own <c>held.json</c> in <paramref name="stringsRoot"/>. One that is missing, can't be read, or whose
+        /// lists aren't lists of words, holds everything, as the reference's <c>load_held</c> refuses a missing file.
         /// </summary>
         public static HeldList Read(string stringsRoot)
         {
             var file = Path.Combine(stringsRoot, "held.json");
-            if (!File.Exists(file)) return None;
+            if (!File.Exists(file)) return Everything;
             try
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(file));

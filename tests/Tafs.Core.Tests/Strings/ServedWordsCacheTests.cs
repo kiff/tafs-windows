@@ -41,6 +41,10 @@ public sealed class ServedWordsCacheTests : IDisposable
 
         Assert.Equal(ServedWordsCache.Outcome.Unchanged, ServedWordsCache.Answered(folder, "fr", 304, []));
         Assert.Equal(ServedWordsCache.Outcome.Refused, ServedWordsCache.Answered(folder, "fr", 503, Body("""{"error": "busy"}""")));
+        // A pack for the language asked, but not a 200: never kept.
+        foreach (var status in new[] { 201, 203, 206, 301, 404, 500 })
+            Assert.Equal(ServedWordsCache.Outcome.Refused, ServedWordsCache.Answered(folder, "fr", status,
+                Body("""{"lang": "fr", "version": "v9", "lines": {"home.title": "Maison"}}""")));
         Assert.Equal(ServedWordsCache.Outcome.Refused, ServedWordsCache.Answered(folder, "fr", 200,
             Body("""{"lang": "de", "version": "v8", "lines": {}}""")));
 

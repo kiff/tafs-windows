@@ -149,11 +149,13 @@ public class ServedWordsTests : IDisposable
     }
 
     [Fact]
-    public void No_held_list_holds_nothing()
+    public void No_held_list_holds_everything()
     {
         File.Delete(Path.Combine(root, "held.json"));
-        var (_, said) = Serve("""{ "approval.sign": "Approve the Card" }""");
-        Assert.Equal(Taken, said["approval.sign"]);
+        var (b, said) = Serve("""{ "approval.sign": "Approve the Card", "home.hello": "Hi {name}" }""");
+        Assert.Equal(Held, said["approval.sign"]);
+        Assert.Equal(Held, said["home.hello"]);
+        Assert.Equal("Hello Rae", b.Get("home.hello", ("name", "Rae")));
     }
 
     [Fact]
