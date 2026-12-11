@@ -139,6 +139,11 @@ public class VoiceTests
         // The call screen's start sends it.
         var talk = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.Talk.cs"));
         Assert.Contains("VoiceStart.Body(CallLanguage(w.Language), Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local))", talk);
+        // The microphone opens for communications, so the counts say processed 1, and the call screen passes it on.
+        Assert.Contains("processed: VoiceAudio.Processed)", talk);
+        var audio = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "VoiceAudio.cs"));
+        Assert.Contains("public const bool Processed = true;", audio);
+        Assert.Contains("graph.CreateDeviceInputNodeAsync(MediaCategory.Communications)", audio);
         foreach (var (key, to) in new[]
                  {
                      ("url", "\"ws://voice.example.test\""), ("url", "\"https://voice.example.test\""), ("url", "\"wss://\""),
