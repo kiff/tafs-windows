@@ -267,9 +267,12 @@ public sealed partial class TafPage
         if (start is not null)
         {
             OpenCall(start);
-            // A screenshot of the call made small, muted or not.
+            // A screenshot of the call made small, muted or not: connected and listening, at the mockup's time, as no relay
+            // answers a screenshot (else it reads Connecting… 0:00, and never Muted).
             if (talk.Shows is TalkScreen.CallSmall or TalkScreen.CallMuted)
             {
+                call!.Take(new FromRelay.State(Doing.Listening));
+                callSince = DateTime.UtcNow - TimeSpan.FromSeconds(talk.Shows == TalkScreen.CallMuted ? 58 : 42);
                 if (talk.Shows == TalkScreen.CallMuted) SetMuted(true);
                 MakeSmall();
             }

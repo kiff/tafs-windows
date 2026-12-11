@@ -248,13 +248,15 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <!-- The mascot calling, 26 in its 30 frame, set by the page. -->
             <Border x:Name="CallBarFace" Width="30" Height="30" VerticalAlignment="Center" />
-            <TextBlock x:Name="CallBarStatus" Grid.Column="1" FontSize="14" FontWeight="SemiBold" Foreground="#E9ECF3" VerticalAlignment="Center"
-                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock x:Name="CallBarTime" Grid.Column="2" FontSize="13" Foreground="#A9B0BF" VerticalAlignment="Center" />
+            <!-- The status over the call's time, as the mockup's bar. -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="CallBarStatus" FontSize="14" FontWeight="SemiBold" Foreground="#E9ECF3"
+                         TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="CallBarTime" FontSize="13" Foreground="#A9B0BF" />
+            </StackPanel>
           </Grid>
         </Button>
         <Button x:Name="CallMute" Grid.Column="1" Width="34" Height="34" CornerRadius="17" Padding="0" BorderThickness="0" Background="#2A2E3A"
