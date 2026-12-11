@@ -138,6 +138,8 @@ public sealed partial class MainWindow
         // since the window's first activation comes here. Every approval's gate follows the answer. Not for a screenshot: it
         // draws a page and saves it, with no Windows Hello to ask (CI's runner has none that answers).
         if (screenshot is null) _ = CheckHelloAsync();
+        // tafs cloud's served words asked again, at most once an hour, for the next open.
+        if (screenshot is null) ServedWordsAsk.AskIfDue(App.Words.Language);
         // Devices read again, as the iPad's on its scene's return: a device added on the phone meanwhile shows.
         if (Pages.Content is DevicesPage devices) _ = devices.ReadAgainAsync();
         // Account › Sign-in read again after KIFF's page was opened to turn it on.
