@@ -7,6 +7,9 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   its label (`voice.bubble.talk`). The composer's mic stays dictation. It is drawn only where tafs cloud's per-taf flag
   says `voice.available` (in `GET /v1/tafs/{id}/conversation`), where a tap does something for the account
   (`GET /v1/me/voice`: voice on, and consent A's words drawable while it isn't given), and never in a trial's chat.
+- **Talk's room**: while Talk shows, the thread keeps 84 under its last message, inside what it scrolls, so at its newest
+  the last message ends above Talk. The room comes once the voice read is in, after the chat landed at its newest: a chat
+  at its end goes back to it once laid out (`ShowTalk`), and a pinned message keeps its place (`ChatPinner.Holding`).
 - **Its face** is the Calling still, the one the call shows, floating slowly, whatever the taf's state
   (`MascotMotion.TalkButtonFace`), its cut-out 46 across inside the 56 (`Assets/Mascot`, tafs's `docs/brand/mascot`): no
   rings (`MascotView.Rings` off) and no bounce, what the design draws for the button and nothing more. The taf's state

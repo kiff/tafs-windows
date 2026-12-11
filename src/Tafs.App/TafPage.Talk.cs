@@ -141,7 +141,16 @@ public sealed partial class TafPage
         var drawn = tab == TafTab.Chat && opening is { Talk: not null, InTrial: null } && call is null
             && VoiceAccount.Talkable(TafVoice.TalkDrawn(voice), voiceAccount);
         TalkLayer.Visibility = drawn ? Visibility.Visible : Visibility.Collapsed;
-        ChatPane.Margin = new Thickness(0, 0, 0, drawn ? 84 : 0);
+        var room = drawn ? 84 : 0;
+        if (ChatPane.Margin.Bottom != room)
+        {
+            // The room comes once the voice read is in, after the chat landed at its newest: a chat at its end goes back to
+            // it once laid out, so its newest ends above Talk. A pinned message keeps its place.
+            var atEnd = PageScroll.VerticalOffset >= PageScroll.ScrollableHeight - 24;
+            ChatPane.Margin = new Thickness(0, 0, 0, room);
+            if (drawn && atEnd && !Pinner.Holding) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null, disableAnimation: true));
+        }
         ShowFace(drawn);
         if (!drawn) return;
         TalkLabel.Text = w.Get("voice.bubble.talk");

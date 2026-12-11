@@ -18,6 +18,20 @@ public class CallBarTests
         return code[at..code.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
     }
 
+    [Fact]
+    public void TheChatAtItsNewestTakesTalksRoomIn()
+    {
+        // Talk's room comes once the voice read is in, after the chat landed at its newest: a chat at its end goes back to it,
+        // once laid out, and a pinned message keeps its place.
+        var show = Body(Talk(), "    void ShowTalk()\n");
+        Assert.Contains("if (ChatPane.Margin.Bottom != room)", show);
+        Assert.Contains("var atEnd = PageScroll.VerticalOffset >= PageScroll.ScrollableHeight - 24;", show);
+        Assert.True(show.IndexOf("var atEnd", StringComparison.Ordinal) < show.IndexOf("ChatPane.Margin = new Thickness(0, 0, 0, room);", StringComparison.Ordinal),
+            "at the end is read before the room grows");
+        Assert.Contains("if (drawn && atEnd && !Pinner.Holding)", show);
+        Assert.Contains("PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null, disableAnimation: true)", show);
+    }
+
     /// <summary>
     /// Talk's face is the Calling still whatever the taf's state, with no rings and no bounce: the page never reads the taf's
     /// state or a result's arrival for it.
