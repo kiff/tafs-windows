@@ -856,7 +856,7 @@ public sealed partial class TafPage : Page
             StartsDay(items[i].At);
             var m = items[i].Message!;
             // A call's turn: the person's in their bubble, the voice's full width under its own name, never the taf's; each
-            // marked as said in a call, as plain text with no menu, report or pin (docs/chat.md, "A call's turns").
+            // marked as said in a call, as plain text with no menu, report or pin (docs/voice.md, "A call's turns in the chat").
             if (TafChat.Said(w, m) is { } spokenLines)
             {
                 var turn = new StackPanel { Spacing = 4 };
