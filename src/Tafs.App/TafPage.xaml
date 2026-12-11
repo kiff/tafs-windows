@@ -232,6 +232,39 @@
         </StackPanel>
       </Button>
     </Grid>
+    <!-- The call made small, voice F's bar over the taf's chat: the taf's face calling, its status and the call's time as one
+         button that opens the call again, Mute, and End call. Dark in both themes, as the call. The chat keeps room above for it. -->
+    <Border x:Name="CallBar" MaxWidth="720" VerticalAlignment="Top" Margin="0,8,0,0" MinHeight="54" CornerRadius="14" Background="#11131A"
+            Padding="12,0,8,0" Visibility="Collapsed" AutomationProperties.AutomationId="voice.callbar">
+      <Grid ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Button x:Name="CallBarOpen" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="54" HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch" Click="OnCallBarOpen" AutomationProperties.AutomationId="voice.callbar.open">
+          <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <!-- The mascot calling, 26 in its 30 frame, set by the page. -->
+            <Border x:Name="CallBarFace" Width="30" Height="30" VerticalAlignment="Center" />
+            <TextBlock x:Name="CallBarStatus" Grid.Column="1" FontSize="14" FontWeight="SemiBold" Foreground="#E9ECF3" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="CallBarTime" Grid.Column="2" FontSize="13" Foreground="#A9B0BF" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+        <Button x:Name="CallMute" Grid.Column="1" Width="34" Height="34" CornerRadius="17" Padding="0" BorderThickness="0" Background="#2A2E3A"
+                Foreground="#E9ECF3" VerticalAlignment="Center" Click="OnCallMute" AutomationProperties.AutomationId="voice.callbar.mute">
+          <FontIcon x:Name="CallMuteIcon" Glyph="&#xE720;" FontSize="16" />
+        </Button>
+        <Button x:Name="CallBarEnd" Grid.Column="2" MinHeight="34" CornerRadius="17" Padding="12,0" BorderThickness="0" Background="#D64545"
+                Foreground="#FFFFFF" FontWeight="SemiBold" VerticalAlignment="Center" Click="OnEndCall" AutomationProperties.AutomationId="voice.callbar.end" />
+      </Grid>
+    </Border>
     <!-- Writing to the taf, under its thread, as the iPad's composer: Send, and Stop while a run of its works. -->
     <Grid x:Name="Composer" Grid.Row="1" MaxWidth="720" ColumnSpacing="8" RowSpacing="8" Margin="0,8,0,16" Visibility="Collapsed">
       <Grid.ColumnDefinitions>
@@ -285,6 +318,12 @@
         <Button x:Name="CallEnd" HorizontalAlignment="Stretch" MinHeight="56" CornerRadius="28" Background="#D64545" Foreground="#FFFFFF"
                 FontSize="17" FontWeight="SemiBold" BorderThickness="0" Click="OnEndCall" AutomationProperties.AutomationId="voice.call.end" />
       </StackPanel>
+      <!-- The chevron at the top's start: the call made small, a bar over the chat; it never ends the call. Drawn only with its name. -->
+      <Button x:Name="CallSmall" HorizontalAlignment="Left" VerticalAlignment="Top" Width="44" Height="44" CornerRadius="22" Padding="0"
+              Background="Transparent" BorderThickness="0" Foreground="#C9CEDE" Visibility="Collapsed" Click="OnCallSmall"
+              AutomationProperties.AutomationId="voice.call.small">
+        <FontIcon Glyph="&#xE70D;" FontSize="18" />
+      </Button>
     </Grid>
     <!-- Consent A, voice F's first-use sheet, as tafs cloud serves it word for word: over a dimmed page, at its foot, its
          title, its words, Allow as an ink pill and Not now as text. Read again from the call's About voice, with Close. -->

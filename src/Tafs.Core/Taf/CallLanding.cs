@@ -12,6 +12,9 @@ public sealed class CallLanding
     /// <summary>The call ended: the chat's next showing lands at its newest.</summary>
     public void CallEnded() => ended = true;
 
+    /// <summary>The call made small: the chat under its bar lands at its newest too, where the call's turns are.</summary>
+    public void CallMadeSmall() => ended = true;
+
     /// <summary>
     /// Whether this showing of the chat goes to its newest: <paramref name="atEnd"/> (the person was there), or the call
     /// that just ended. The call's part is used up here.

@@ -37,6 +37,17 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
   moment, then the chat, landed at its newest even if it was scrolled up before Talk (`CallLanding`, once; as Android and
   the iPhone); `consent` asks consent A again at the next tap; `signed_out` signs out.
+- **The call made small** (design/voice-f-mockup, "During the call, made small"): the chevron at the call's top start
+  (`voice.call.minimize`, drawn only once that line is in the app's words) makes the call a bar over the taf's chat; it
+  never ends the call. The bar, dark in both themes: the taf's face calling, the status, the call's time (0:42, then
+  1:02:03 past the hour, `VoiceSocket.CallTime`), as one button named `voice.call.bar_label` that opens the full call again;
+  Mute; and End call. Talk is hidden while a call is on, made small or not. The chat under the bar lands at its newest
+  (`CallLanding.CallMadeSmall`) and is read again at each turn's end (`Call.TurnEnded`: the call went from the person's
+  side to the voice's, or back), so the call's turns show as they're said.
+- **Mute:** the microphone's frames go as silence of the same length, never none, and the relay is told once each way
+  (`{type: mute, on: true | false}`, `VoiceSocket.Mute`), before the next frame or at the counts' next tick when no frame
+  comes; a call never muted sends none. The relay then waits 5 minutes of quiet from the mute, not 30 s. The status says
+  Muted (`voice.call.muted`), never Listening, until Unmute; a new call starts unmuted.
 - **A call's zone and its microphone's counts:** the start's body carries this PC's zone (`time_zone`, IANA, as
   `AccountTimeZone.ThisPc` names it; none where Windows' zone has no IANA name), and every POST to tafs cloud's two hosts
   carries it as `X-Time-Zone` (a message to a taf, streamed or not, a card's answer), never a read and never KIFF:

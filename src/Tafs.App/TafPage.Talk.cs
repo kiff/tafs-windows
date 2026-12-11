@@ -9,7 +9,7 @@ using Tafs.Core.Voice;
 namespace Tafs.App;
 
 /// <summary>Which of Talk's screens a page opens on, for a screenshot: the chat with Talk, consent A asked, or the call.</summary>
-public enum TalkScreen { Chat, Consent, Call }
+public enum TalkScreen { Chat, Consent, Call, CallSmall, CallMuted }
 
 /// <summary>
 /// Talk, voice F (docs/voice.md, "A call"): the account's voice and consent A read (<c>GET /v1/me/voice</c>), and each post
@@ -32,6 +32,18 @@ public sealed partial class TafPage
 
     /// <summary>The call on screen, if any.</summary>
     Call? call;
+
+    /// <summary>The person's microphone off (Mute in the call bar): its frames go as silence, read by the call's link.</summary>
+    volatile bool micMuted;
+
+    /// <summary>When the call on screen began, for the call bar's time.</summary>
+    DateTime callSince;
+
+    /// <summary>The call bar's clock: its time and status redrawn each second while the bar shows.</summary>
+    DispatcherTimer? callTick;
+
+    /// <summary>The call bar's mascot, calling.</summary>
+    MascotView? barFace;
 
     /// <summary>End call for the live call: hangup sent and its socket, microphone and speaker closed.</summary>
     CancellationTokenSource? callHangup;
@@ -73,6 +85,8 @@ public sealed partial class TafPage
         consentAnswer = null;
         ConsentLayer.Visibility = Visibility.Collapsed;
         CallLayer.Visibility = Visibility.Collapsed;
+        HideCallBar();
+        micMuted = false;
         TalkLayer.Visibility = Visibility.Collapsed;
         // Another taf's face starts at its own state, with no bounce carried over.
         TalkFace.Child = talkFace = null;
@@ -140,7 +154,8 @@ public sealed partial class TafPage
     void ShowTalk()
     {
         var w = App.Words;
-        var drawn = tab == TafTab.Chat && opening is { Talk: not null, InTrial: null }
+        // Never while a call is on, made small or not: the bar stands for it.
+        var drawn = tab == TafTab.Chat && opening is { Talk: not null, InTrial: null } && call is null
             && VoiceAccount.Talkable(TafVoice.TalkDrawn(voice), voiceAccount);
         TalkLayer.Visibility = drawn ? Visibility.Visible : Visibility.Collapsed;
         ChatPane.Margin = new Thickness(0, 0, 0, drawn ? 84 : 0);
@@ -260,6 +275,12 @@ public sealed partial class TafPage
         if (start is not null)
         {
             OpenCall(start);
+            // A screenshot of the call made small, muted or not.
+            if (talk.Shows is TalkScreen.CallSmall or TalkScreen.CallMuted)
+            {
+                if (talk.Shows == TalkScreen.CallMuted) SetMuted(true);
+                MakeSmall();
+            }
             if (audio is not null) _ = RunCallAsync(talk, start, audio, call!);
             return true;
         }
@@ -289,7 +310,14 @@ public sealed partial class TafPage
     {
         var w = App.Words;
         call = new Call();
+        micMuted = false;
+        callSince = DateTime.UtcNow;
         CallName.Text = opening?.Head.Name ?? "";
+        // The chevron, only once its name is in the app's words: never a button with no name.
+        var small = w.Has("voice.call.minimize") ? w.Get("voice.call.minimize") : "";
+        CallSmall.Visibility = string.IsNullOrWhiteSpace(small) ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(CallSmall, small);
+        ToolTipService.SetToolTip(CallSmall, string.IsNullOrWhiteSpace(small) ? null : small);
         // The mascot calling: the rings pulse while the call lasts.
         CallFace.Child = callFace = new MascotView(MascotMotion.Timing.CallDrawnPt, MascotMotion.Timing.CallFramePt, MascotState.Calling);
         CallSoft.Children.Clear();
@@ -317,6 +345,82 @@ public sealed partial class TafPage
         CallWords.Visibility = string.IsNullOrEmpty(call.Words) ? Visibility.Collapsed : Visibility.Visible;
         CallNote.Text = call.Note ?? "";
         CallNote.Visibility = string.IsNullOrEmpty(call.Note) ? Visibility.Collapsed : Visibility.Visible;
+        ShowCallBar();
+    }
+
+    /// <summary>The chevron: the call made small, a bar over the taf's chat, the chat read at its newest. The call goes on.</summary>
+    void OnCallSmall(object sender, RoutedEventArgs e) => MakeSmall();
+
+    void MakeSmall()
+    {
+        if (call is null) return;
+        CallLayer.Visibility = Visibility.Collapsed;
+        var w = App.Words;
+        CallBarFace.Child = barFace = new MascotView(26, 30, MascotState.Calling);
+        AutomationProperties.SetName(CallBarOpen, w.Get("voice.call.bar_label", ("taf", opening?.Head.Name ?? "")));
+        CallBarEnd.Content = w.Get("voice.call.end_call");
+        AutomationProperties.SetName(CallBarEnd, w.Get("voice.call.end_call"));
+        CallBar.Visibility = Visibility.Visible;
+        // The chat keeps room above for the bar, as it does below for Talk.
+        PageScroll.Margin = new Thickness(0, 12 + 62, 0, 0);
+        callTick ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        callTick.Tick -= OnCallTick;
+        callTick.Tick += OnCallTick;
+        callTick.Start();
+        ShowCallBar();
+        ShowTalk();
+        landing.CallMadeSmall();
+        if (tab == TafTab.Chat) _ = LoadChatAsync();
+        CallBarOpen.Focus(FocusState.Programmatic);
+    }
+
+    void OnCallTick(object? sender, object e) => ShowCallBar();
+
+    /// <summary>The bar's status (Muted while the microphone is off, or why it ended), its time, and Mute as it stands.</summary>
+    void ShowCallBar()
+    {
+        if (call is null || CallBar.Visibility != Visibility.Visible) return;
+        var w = App.Words;
+        CallBarStatus.Text = call.EndedLine(w) ?? call.Status(w);
+        CallBarTime.Text = VoiceSocket.CallTime(DateTime.UtcNow - callSince);
+        var name = w.Get(call.Muted ? "voice.call.unmute" : "voice.call.mute");
+        AutomationProperties.SetName(CallMute, name);
+        ToolTipService.SetToolTip(CallMute, name);
+        // Off: the microphone struck through, on a light pill, as the mockup's.
+        CallMuteIcon.Glyph = call.Muted ? "\uEC54" : "\uE720";
+        CallMute.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(call.Muted
+            ? Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE9, 0xEC, 0xF3) : Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x2A, 0x2E, 0x3A));
+        CallMute.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(call.Muted
+            ? Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x11, 0x13, 0x1A) : Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE9, 0xEC, 0xF3));
+    }
+
+    /// <summary>A tap on the bar: the call's full screen again.</summary>
+    void OnCallBarOpen(object sender, RoutedEventArgs e)
+    {
+        if (call is null) return;
+        HideCallBar();
+        CallLayer.Visibility = Visibility.Visible;
+        ShowCall();
+        CallEnd.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Mute or Unmute: the microphone's frames go as silence until Unmute, and the relay is told.</summary>
+    void OnCallMute(object sender, RoutedEventArgs e) => SetMuted(!micMuted);
+
+    void SetMuted(bool muted)
+    {
+        if (call is null) return;
+        micMuted = muted;
+        call.Muted = muted;
+        ShowCall();
+    }
+
+    void HideCallBar()
+    {
+        callTick?.Stop();
+        CallBar.Visibility = Visibility.Collapsed;
+        CallBarFace.Child = barFace = null;
+        PageScroll.Margin = new Thickness(0, 12, 0, 0);
     }
 
     /// <summary>End call: the screen closes and the chat is where the call left it, its results there as cards.</summary>
@@ -330,11 +434,14 @@ public sealed partial class TafPage
     void CloseCall()
     {
         call = null;
+        micMuted = false;
         CallLayer.Visibility = Visibility.Collapsed;
+        HideCallBar();
         // Back in the chat at its newest, what the call said last in view, as Android and the iPhone land.
         landing.CallEnded();
         Unpin();
         if (tab == TafTab.Chat) _ = LoadChatAsync();
+        ShowTalk();
     }
 
     /// <summary>Where the chat lands once a call ends: at its newest, once.</summary>
@@ -364,7 +471,7 @@ public sealed partial class TafPage
             {
                 // The microphone opens for communications, so Windows processes the voice (VoiceAudio): processed is 1.
                 var why = await Task.Run(() => VoiceLink.RunAsync(socket, start, audio.Mic, audio.Play, audio.Flush,
-                    h => queue.TryEnqueue(() => OnHeard(c, h)), hangup.Token, processed: VoiceAudio.Processed));
+                    h => queue.TryEnqueue(() => OnHeard(c, h)), hangup.Token, processed: VoiceAudio.Processed, muted: () => micMuted));
                 if (why == "error") VoiceLink.Log(VoiceSocket.SocketFailedLine(0, true, dialled.ElapsedMilliseconds));
                 if (why is not null) c.EndHere(why);
             }
@@ -405,8 +512,11 @@ public sealed partial class TafPage
             return;
         }
         if (heard is not Heard.Text { Message: var text }) return;
+        var before = c.Doing;
         c.TakeText(text);
-        if (FromRelay.Read(text) is FromRelay.Sent or FromRelay.Held && tab == TafTab.Chat) _ = LoadChatAsync();
+        // What went to the taf, or waits, and each turn as it ends (the call's turns in the chat under the bar).
+        if ((FromRelay.Read(text) is FromRelay.Sent or FromRelay.Held || Call.TurnEnded(before, c.Doing)) && tab == TafTab.Chat)
+            _ = LoadChatAsync();
         ShowCall();
     }
 
