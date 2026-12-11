@@ -655,4 +655,85 @@ public class VoiceLinkTests
         var (next, _) = await ReceiveAsync(relay);
         Assert.Equal(WebSocketMessageType.Close, next);
     }
+
+    /// <summary>
+    /// Mute in the call bar: the relay is told once each way (<c>{type: mute, on}</c>), before the next frame, and a frame
+    /// heard while muted goes as silence of its length, never not at all. A call never muted sends no mute message.
+    /// </summary>
+    [Fact]
+    public async Task MuteAndUnmuteAreToldOnceEachAndMutedFramesGoAsSilence()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var mic = Channel.CreateUnbounded<byte[]>();
+        var muted = true;
+        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, _ => { }, () => { }, heard.Take, default, false,
+            TimeSpan.FromHours(1), () => Volatile.Read(ref muted));
+        await ReceiveAsync(relay);
+        await mic.Writer.WriteAsync(Loudest(12345));
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.Equal("""{"type":"mute","on":true}""", Encoding.UTF8.GetString(said));
+        (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Binary, type);
+        Assert.Equal(Loudest(12345).Length, said.Length);
+        Assert.All(said, b => Assert.Equal(0, b));
+        // A second frame still muted: no second message.
+        await mic.Writer.WriteAsync(Loudest(500));
+        (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Binary, type);
+        Assert.All(said, b => Assert.Equal(0, b));
+        Volatile.Write(ref muted, false);
+        await mic.Writer.WriteAsync(Loudest(200));
+        (type, said) = await ReceiveAsync(relay);
+        Assert.Equal("""{"type":"mute","on":false}""", Encoding.UTF8.GetString(said));
+        (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Binary, type);
+        Assert.Equal(Loudest(200), said);
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+    }
+
+    /// <summary>Never muted: the frames go as heard, and no mute message goes, with or without a Mute to ask.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACallNeverMutedSendsNoMuteMessage(bool hasMute)
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var mic = Channel.CreateUnbounded<byte[]>();
+        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, _ => { }, () => { }, heard.Take, default, false,
+            TimeSpan.FromMilliseconds(300), hasMute ? () => false : null);
+        await ReceiveAsync(relay);
+        await mic.Writer.WriteAsync(Loudest(300));
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Binary, type);
+        Assert.Equal(Loudest(300), said);
+        // The counts' tick comes next, never a mute.
+        (type, said) = await ReceiveAsync(relay);
+        Assert.Equal("mic", (string?)JsonNode.Parse(said)!["type"]);
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+    }
+
+    /// <summary>Muted with no frame coming (a microphone that gives nothing): the counts' tick tells the relay all the same.</summary>
+    [Fact]
+    public async Task AMuteIsToldOnTheCountsTickWhenNoFrameComes()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var call = VoiceLink.RunAsync(app, ContractStart(), Channel.CreateUnbounded<byte[]>().Reader, _ => { }, () => { }, heard.Take,
+            default, false, TimeSpan.FromMilliseconds(300), () => true);
+        await ReceiveAsync(relay);
+        var said = (await ReceiveAsync(relay)).Bytes;
+        Assert.Equal("""{"type":"mute","on":true}""", Encoding.UTF8.GetString(said));
+        said = (await ReceiveAsync(relay)).Bytes;
+        Assert.Equal("mic", (string?)JsonNode.Parse(said)!["type"]);
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+    }
 }
