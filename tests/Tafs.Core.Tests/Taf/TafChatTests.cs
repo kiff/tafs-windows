@@ -178,4 +178,18 @@ public class TafChatTests
         Assert.DoesNotContain("spoken_turns", asked[0]);
         Assert.Equal(new[] { "Done.", "Thanks" }, trial!.Messages.Select(m => m.Text));
     }
+
+    /// <summary>
+    /// tafs cloud's voice-call-turns contract, as the live chat reads it with <c>?spoken_turns=1</c>: the person's spoken words as
+    /// said, the voice's as the voice's, each with its line, neither the taf's nor typed.
+    /// </summary>
+    [Fact]
+    public async Task Tafs_cloud_s_call_turns_read_as_said_with_their_lines()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("voice-call-turns.json")));
+        var (thread, _) = await TafChat.LoadAsync(En, "t", Answers(file.RootElement.GetProperty("answer").GetRawText()));
+        Assert.Equal(new[] { (ChatFrom.OwnerSpoken, "Hello!"), (ChatFrom.Voice, "Hi, I'm Rae.") }, thread!.Messages.Select(m => (m.From, m.Text)));
+        Assert.Equal(new (string?, string)?[] { (null, "Said in a call"), ("The voice", "Said in a call") },
+            thread.Messages.Select(m => TafChat.Said(En, m)));
+    }
 }
