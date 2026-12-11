@@ -45,6 +45,9 @@ public sealed partial class FilesPage : Page
     public FilesPage()
     {
         InitializeComponent();
+        // The list and the open file take their panels and ink from the page's theme as they're drawn, so a page that turns
+        // dark after it drew (a dark screenshot, or Account's Appearance) draws them again, never a light panel on a dark page.
+        ActualThemeChanged += (_, _) => { ShowList(); ShowDetail(); };
         SizeChanged += (_, e) =>
         {
             var now = e.NewSize.Width < 900;

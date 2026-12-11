@@ -178,10 +178,17 @@ public sealed partial class TafPage : Page
     public TafPage()
     {
         InitializeComponent();
-        // The item cards take their colours from the page's theme as they're drawn: Account's Appearance draws them again.
-        // The chat too: the taf's words and the voice's are drawn in the page's theme, so a page that turns dark after it drew
-        // (a dark screenshot, or Account's Appearance) draws them again, never dark ink on a dark page.
-        ActualThemeChanged += (_, _) => { if (items.Count > 0) ShowWork(); if (tab == TafTab.Chat) ShowChat(); };
+        // The Activity (item cards, a door's threads and knocks, the runs) and the chat take their colours from the page's theme
+        // as they're drawn, so a page that turns dark after it drew (a dark screenshot, or Account's Appearance) draws them
+        // again, never a light panel or dark ink on a dark page. An item open over the page opens again in the new theme.
+        ActualThemeChanged += (_, _) =>
+        {
+            ShowWork();
+            if (openCard is { } open) OpenItem(open);
+            if (tab == TafTab.Chat) ShowChat();
+            if (tab == TafTab.Card) ShowCards();
+            if (tab == TafTab.Setup) ShowSetup();
+        };
         // A resize can take the side column in or out.
         TabBody.SizeChanged += (_, _) => ShowSide(redraw: false);
         // Refreshing, as the iPad's pull to refresh on a taf: F5 or Ctrl+R reads the tab shown again, here before Home's own keys.

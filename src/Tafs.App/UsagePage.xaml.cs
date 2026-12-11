@@ -17,7 +17,12 @@ public sealed partial class UsagePage : Page
     UsageReads reads = new(null, null, null);
     bool previous;
 
-    public UsagePage() => InitializeComponent();
+    public UsagePage()
+    {
+        InitializeComponent();
+        // Members' requests take the page's theme as they're drawn: a page that turns dark after it drew draws them again.
+        ActualThemeChanged += (_, _) => ShowKiff();
+    }
 
     static Visibility Seen(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
     static Style Look(string key) => (Style)Application.Current.Resources[key];

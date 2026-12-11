@@ -37,6 +37,9 @@ public sealed partial class CalendarPage : Page
     public CalendarPage()
     {
         InitializeComponent();
+        // An event's panel takes the page's theme as it's drawn: a page that turns dark after it drew draws it again. The
+        // range already read isn't read again.
+        ActualThemeChanged += (_, _) => Show();
         // Refreshing, as the iPad's pull to refresh on Calendar: F5 or Ctrl+R reads the range again, here before Home's own keys.
         foreach (var (key, modifiers) in new[] { (Windows.System.VirtualKey.F5, Windows.System.VirtualKeyModifiers.None),
                      (Windows.System.VirtualKey.R, Windows.System.VirtualKeyModifiers.Control) })

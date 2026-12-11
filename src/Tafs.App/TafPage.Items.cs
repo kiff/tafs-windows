@@ -64,8 +64,9 @@ public sealed partial class TafPage
     /// <summary>The item to open once it's drawn, for the taf-item-opened screenshot; null otherwise.</summary>
     public static string? OpenItemShot { get; set; }
 
-    /// <summary>The item open over the page, if any.</summary>
+    /// <summary>The item open over the page, if any, and its card, so a theme change opens it again in the new theme.</summary>
     Grid? openItem;
+    ItemCard? openCard;
 
     /// <summary>
     /// One item's card, laid out by the fields its item fills (<see cref="TafItems.Layout"/>, the typed items mockup's frame 2):
@@ -103,6 +104,7 @@ public sealed partial class TafPage
     void OpenItem(ItemCard card)
     {
         CloseItem();
+        itemsTheme = ActualTheme;
         var body = new StackPanel { Spacing = 10 };
         PartsInto(body, card, TafItems.Layout(card, opened: true));
         var close = new Button
@@ -129,6 +131,7 @@ public sealed partial class TafPage
         over.Children.Add(sheet);
         Grid.SetRowSpan(over, Math.Max(1, Root.RowDefinitions.Count));
         openItem = over;
+        openCard = card;
         Root.Children.Add(over);
         close.Loaded += (_, _) => close.Focus(FocusState.Programmatic);
     }
@@ -138,6 +141,7 @@ public sealed partial class TafPage
     {
         if (openItem is not { } open) return;
         openItem = null;
+        openCard = null;
         Root.Children.Remove(open);
     }
 

@@ -38,9 +38,54 @@ public class ThemeBrushTests
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "if (shownDevices is { } d) Show(d);")]
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "if (shownPasskeys is { } p) ShowPasskeys(p);")]
     // A taf's chat: its answers and the voice's words were dark ink on a dark page until it drew again.
-    [InlineData("src/Tafs.App/TafPage.xaml.cs", "if (tab == TafTab.Chat) ShowChat(); };")]
+    [InlineData("src/Tafs.App/TafPage.xaml.cs", "if (tab == TafTab.Chat) ShowChat();")]
+    // An item open over a taf's page: its sheet stayed light on a dark page.
+    [InlineData("src/Tafs.App/TafPage.xaml.cs", "if (openCard is { } open) OpenItem(open);")]
+    [InlineData("src/Tafs.App/FilesPage.xaml.cs", "ActualThemeChanged += (_, _) => { ShowList(); ShowDetail(); };")]
+    [InlineData("src/Tafs.App/CalendarPage.xaml.cs", "ActualThemeChanged += (_, _) => Show();")]
+    [InlineData("src/Tafs.App/UsagePage.xaml.cs", "ActualThemeChanged += (_, _) => ShowKiff();")]
     public void A_page_drawing_themed_brushes_redraws_when_its_theme_changes(string file, string redraw) =>
         Assert.Contains(redraw, RepoFiles.Read(file));
+
+    /// <summary>
+    /// A page that draws in its own theme (<c>ThemeBrush(ActualTheme, …)</c>) redraws when that theme changes, in one of its
+    /// files: Files, Calendar and Usage didn't, and a dark screenshot drew Files' panels light under light ink.
+    /// </summary>
+    [Fact]
+    public void Every_page_drawing_in_its_own_theme_redraws_when_it_changes()
+    {
+        var files = Directory.GetFiles(Path.Combine(RepoFiles.Root, "src", "Tafs.App"), "*.cs");
+        static string Page(string file) => Path.GetFileName(file).Split('.')[0];
+        var redraws = files.Where(f => File.ReadAllText(f).Contains("ActualThemeChanged +=")).Select(Page).ToHashSet();
+        var drawing = files.Where(f => Regex.IsMatch(File.ReadAllText(f), @"ThemeBrush\(\s*ActualTheme\b")).Select(Page).Distinct().ToList();
+        Assert.Contains("TafPage", drawing);
+        Assert.Empty(drawing.Where(p => !redraws.Contains(p)));
+    }
+
+    /// <summary>
+    /// A taf's whole Activity draws again, not only its item cards: a door's threads drew light panels on a dark page when the
+    /// taf had no items.
+    /// </summary>
+    [Fact]
+    public void A_taf_draws_its_whole_activity_again_when_its_theme_changes() =>
+        Assert.Contains("ActualThemeChanged += (_, _) =>\n        {\n            ShowWork();",
+            RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs").Replace("\r\n", "\n"));
+
+    /// <summary>
+    /// A taf's page draws again the tab that's shown: its Card tab (the Versions' badge) and Setup tab (a door's knocks, a door
+    /// from another application) kept their old theme.
+    /// </summary>
+    [Theory]
+    [InlineData("if (tab == TafTab.Chat) ShowChat();")]
+    [InlineData("if (tab == TafTab.Card) ShowCards();")]
+    [InlineData("if (tab == TafTab.Setup) ShowSetup();")]
+    public void A_taf_draws_the_tab_shown_again_when_its_theme_changes(string redraw)
+    {
+        var code = RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs").Replace("\r\n", "\n");
+        var at = code.IndexOf("ActualThemeChanged += (_, _) =>", StringComparison.Ordinal);
+        Assert.True(at >= 0);
+        Assert.Contains(redraw, code[at..code.IndexOf("\n        };", at, StringComparison.Ordinal)]);
+    }
 
     static string Body(string file, string signature)
     {
@@ -55,6 +100,8 @@ public class ThemeBrushTests
     [InlineData("src/Tafs.App/AccountPage.xaml.cs", "    void Show()\n", "rowTheme = ActualTheme;")]
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "void Show(IReadOnlyList<Device> devices)", "shownDevices = devices;")]
     [InlineData("src/Tafs.App/DevicesPage.xaml.cs", "void ShowPasskeys(IReadOnlyList<AccountPasskey> passkeys)", "shownPasskeys = passkeys;")]
+    [InlineData("src/Tafs.App/TafPage.Items.cs", "    void OpenItem(ItemCard card)\n", "itemsTheme = ActualTheme;")]
+    [InlineData("src/Tafs.App/TafPage.Items.cs", "    void OpenItem(ItemCard card)\n", "openCard = card;")]
     public void A_redraw_takes_the_pages_theme_and_keeps_what_it_drew(string file, string signature, string line) =>
         Assert.Contains(line, Body(file, signature));
 
