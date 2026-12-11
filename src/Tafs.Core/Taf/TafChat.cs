@@ -10,8 +10,11 @@ namespace Tafs.Core.Taf;
 /// </summary>
 public static class TafChat
 {
-    /// <summary>The taf's thread on tafs cloud, as the iPad's <c>TafsCloud.conversation</c>.</summary>
-    public static string Path(string taf) => $"/v1/tafs/{CloudRead.PathPart(taf)}/conversation";
+    /// <summary>
+    /// The taf's thread on tafs cloud, as the iPad's <c>TafsCloud.conversation</c>, with a call's turns (<c>?spoken_turns=1</c>),
+    /// the person's and the voice's, each drawn as said in the call (<see cref="Said"/>).
+    /// </summary>
+    public static string Path(string taf) => $"/v1/tafs/{CloudRead.PathPart(taf)}/conversation?spoken_turns=1";
 
     /// <summary>
     /// Its thread, as the iPad's <c>loadChat</c> on KIFF: tafs cloud's answer read as a thread, or "The thread couldn't be
@@ -24,8 +27,18 @@ public static class TafChat
     {
         var answer = await read(path ?? Path(taf));
         if (answer.Answer is not { } a) return (null, NotLoaded(w, answer.Why ?? w.Get("error.offline")));
-        return CoachThread.Read(a) is { } thread ? (thread, null) : (null, NotLoaded(w, w.Get("error.ours")));
+        // Only the live chat asks for a call's turns; another thread's path (a trial's) reads none.
+        return CoachThread.Read(a, spoken: path is null) is { } thread ? (thread, null) : (null, NotLoaded(w, w.Get("error.ours")));
     }
+
+    /// <summary>
+    /// A call's turn as the chat draws it, or none for any other message: the voice's under its own name, "The voice"
+    /// (<c>voice.turn.voice</c>), never the taf's, the person's with none, and each with the mark "Said in a call"
+    /// (<c>voice.turn.said_in_call</c>). Plain text, with no link, menu, report or pin: nothing was typed or sent here.
+    /// </summary>
+    public static (string? By, string Mark)? Said(WordBook w, ChatMessage m) => m.From.Spoken()
+        ? (m.From == ChatFrom.Voice ? w.Get("voice.turn.voice") : null, w.Get("voice.turn.said_in_call"))
+        : null;
 
     static string NotLoaded(WordBook w, string why) => w.Get("chat.thread_not_loaded", ("why", why));
 

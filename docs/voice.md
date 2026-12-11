@@ -54,11 +54,16 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   that follows redirects (`KiffHttp`'s `Client`, `Patient`, `Storage` and `Streaming`) would carry it on if tafs cloud
   ever answered a 3xx to another host, as .NET carries every header but `Authorization`. tafs cloud doesn't redirect, and
   the header holds only the platform and the version.
-- **A call's turns in the chat:** tafs cloud serves them only to a chat read that asks (`?spoken_turns=1`), and this
-  build doesn't ask yet. A message from a sender this build doesn't draw (`from: "voice"`, the voice's own turn, or one
-  added later) is left out of the thread, never the thread with it (`CoachThread.Known`): a newer tafs cloud can't
-  empty this build's chat.
-- **Not yet:** the face's motion with the voice's level, a stop tap (no design draws one), and a call's turns drawn in
-  the chat (the person's spoken words, and the voice's own line, never on the taf's side).
+- **A call's turns in the chat:** a taf's own chat asks for them (`?spoken_turns=1`, `TafChat.Path`), the person's
+  (`from: owner, spoken: true`) and the voice's (`from: voice`), and reads them as said in the call
+  (`ChatFrom.OwnerSpoken`, `ChatFrom.Voice`), never as typed and never as the taf's. The person's are drawn in their own
+  bubble, the voice's full width under "The voice" (`voice.turn.voice`), never the taf's name, and each under "Said in a
+  call" (`voice.turn.said_in_call`), as plain text with no link, menu, report or pin (`TafChat.Said`,
+  `ChatViews.SaidMark`). Nothing that reads the owner's messages or the taf's answer counts one: it never answers a card,
+  never takes a message on its way's place, can't be reported and is never a run's start. Coach and a trial's thread
+  never ask for them, and Coach leaves out a turn marked spoken. A sender this build doesn't know (one added later) is
+  still left out of the thread, never the thread with it (`CoachThread.Known`): a newer tafs cloud can't empty this
+  build's chat.
+- **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
   call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.

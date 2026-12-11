@@ -53,6 +53,22 @@ static class ChatViews
             Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) },
     };
 
+    /// <summary>
+    /// Over a call's turn, small and dim: "The voice · Said in a call" on the voice's, at its side; "Said in a call" on the
+    /// person's, at theirs (<see cref="Tafs.Core.Taf.TafChat.Said"/>).
+    /// </summary>
+    public static TextBlock SaidMark(string? by, string mark, bool voice, Func<string, Brush> brush) => new()
+    {
+        Text = by is { } name ? $"{name} · {mark}" : mark, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        Foreground = brush("TafsDim"), HorizontalAlignment = voice ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+    };
+
+    /// <summary>The voice's words in a call, full width as plain text: never Markdown, so nothing in them is a link.</summary>
+    public static TextBlock VoiceWords(string words, Func<string, Brush> brush) => new()
+    {
+        Text = words, FontSize = 15, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Foreground = brush("TafsInk"),
+    };
+
     /// <summary>The account's time zone as KIFF has it (Account › Time zone), given by the window; none until it's read.</summary>
     public static Func<string?>? AccountZone { get; set; }
 

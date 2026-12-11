@@ -6,7 +6,19 @@ using Tafs.Core.Words;
 
 namespace Tafs.Core.Coach;
 
-public enum ChatFrom { Owner, Taf }
+/// <summary>
+/// Who wrote a message. A call's turns (<c>spoken: true</c>, only in a taf's own chat, which asks for them) are the person's
+/// words said in the call (<see cref="OwnerSpoken"/>) and the voice's (<see cref="Voice"/>): never typed here and never the
+/// taf's answer, so nothing that reads the owner's messages or the taf's answer counts one. They start no run and answer no
+/// card (docs/voice.md, "A call's turns in the chat").
+/// </summary>
+public enum ChatFrom { Owner, Taf, OwnerSpoken, Voice }
+
+public static class ChatFromExtensions
+{
+    /// <summary>Said in a call: drawn as a call's turn, and read by nothing else.</summary>
+    public static bool Spoken(this ChatFrom from) => from is ChatFrom.OwnerSpoken or ChatFrom.Voice;
+}
 
 /// <summary>One step a run took, as tafs cloud records it: its tool, and whether it failed or was refused back unmade.</summary>
 public sealed record WorkStep(string Tool, bool Error = false, bool NotMade = false);
@@ -79,8 +91,16 @@ public sealed record ChatMessage(DateTimeOffset At, ChatFrom From, bool Kickoff,
     /// The same message while its text grows: a taf's by its session and time; an owner's by tafs cloud's id, else by its
     /// words, as the iPad's <c>id</c>.
     /// </summary>
-    public string Id => From == ChatFrom.Taf ? $"{Session}|{At.ToUnixTimeMilliseconds()}|taf|{(Kickoff ? "kickoff" : "message")}"
-        : ServerId is { } id ? $"{Session}|owner|{id}" : $"{Session}|{At.ToUnixTimeMilliseconds()}|owner|{Text}";
+    public string Id => From switch
+    {
+        ChatFrom.Taf => $"{Session}|{At.ToUnixTimeMilliseconds()}|taf|{(Kickoff ? "kickoff" : "message")}",
+        // A call's turn: never the same as a typed message with the same words.
+        ChatFrom.OwnerSpoken or ChatFrom.Voice => ServerId is { } said ? $"{Session}|said|{SaidBy}|{said}"
+            : $"{Session}|{At.ToUnixTimeMilliseconds()}|said|{SaidBy}|{Text}",
+        _ => ServerId is { } id ? $"{Session}|owner|{id}" : $"{Session}|{At.ToUnixTimeMilliseconds()}|owner|{Text}",
+    };
+
+    string SaidBy => From == ChatFrom.Voice ? "voice" : "owner";
 }
 
 /// <summary>How a task Coach handed a taf went (the iPad's <c>CoachLine</c>); <paramref name="Away"/> when kept while the person was away.</summary>
@@ -152,15 +172,18 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
     /// <summary>
     /// The thread from tafs cloud's answer, as the iPad's <c>setupThread(decoding:)</c>: a message without its time, sender,
     /// text or session fails the whole read, as the iPad's decoder does; a line it can't read is left out. A message from a
-    /// sender this build doesn't know (<see cref="Known"/>: a call's voice, <c>from: "voice"</c>) is left out too, never the
-    /// thread with it, so a newer tafs cloud can't empty an older app's chat (docs/voice.md, "A call's turns in the chat").
+    /// sender this build doesn't know (<see cref="Known"/>) is left out too, never the thread with it, so a newer tafs cloud
+    /// can't empty an older app's chat (docs/voice.md, "A call's turns in the chat"). Only a taf's own chat asks for a call's
+    /// turns (<paramref name="spoken"/>): there they're read as said in the call; anywhere else, Coach's included, a turn
+    /// marked spoken and the voice's are left out, never read as typed or as the taf's.
     /// </summary>
-    public static CoachThread? Read(JsonElement answer)
+    public static CoachThread? Read(JsonElement answer, bool spoken = false)
     {
         var messages = new List<ChatMessage>();
         foreach (var m in Lenient.Array(answer, "messages"))
         {
-            if (Lenient.Text(m, "from") is { } sender && !Known(sender)) continue;
+            if (Lenient.Text(m, "from") is { } sender && !Known(sender, spoken)) continue;
+            if (!spoken && Lenient.Field(m, "spoken") is { ValueKind: JsonValueKind.True }) continue;
             if (Message(m) is not { } message) return null;
             messages.Add(message);
         }
@@ -208,16 +231,25 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
             return new LoopCard(id, at, Lenient.Text(s, "session") ?? "", Lenient.Text(c, "title") ?? "", Lenient.Text(c, "text") ?? "", options, answered);
         }).OfType<LoopCard>().ToList();
 
-    /// <summary>The senders this build draws: the person and the taf.</summary>
-    public static bool Known(string from) => from is "owner" or "taf";
+    /// <summary>The senders this build draws: the person and the taf, and in a chat that asks for a call's turns, the voice.</summary>
+    public static bool Known(string from, bool spoken = false) => from is "owner" or "taf" || (spoken && from == "voice");
 
     static ChatMessage? Message(JsonElement m)
     {
         if (Lenient.At(m, "at") is not { } at || Lenient.Text(m, "text") is not { } text || Lenient.Text(m, "session") is not { } session) return null;
-        ChatFrom? from = Lenient.Text(m, "from") switch { "owner" => ChatFrom.Owner, "taf" => ChatFrom.Taf, _ => null };
+        var said = Lenient.Field(m, "spoken") is { ValueKind: JsonValueKind.True };
+        ChatFrom? from = Lenient.Text(m, "from") switch
+        {
+            "owner" => said ? ChatFrom.OwnerSpoken : ChatFrom.Owner,
+            "taf" => ChatFrom.Taf,
+            // The voice's words are only ever said in a call, marked or not.
+            "voice" => ChatFrom.Voice,
+            _ => null,
+        };
         if (from is null) return null;
         var refused = Lenient.Field(m, "refused") ?? default;
-        return new ChatMessage(at, from.Value, Lenient.Text(m, "kind") == "kickoff", text, session, Work(Lenient.Field(m, "work")),
+        // A call's turn is never a run's start, whatever it says.
+        return new ChatMessage(at, from.Value, Lenient.Text(m, "kind") == "kickoff" && !from.Value.Spoken(), text, session, Work(Lenient.Field(m, "work")),
             Lenient.Text(m, "id"), Lenient.Text(m, "answers"), Line(Lenient.Text(m, "delivered")), Line(Lenient.Text(m, "counted")),
             new[] { Lenient.Text(refused, "words"), Lenient.Text(refused, "why"), Lenient.Text(refused, "next") }.Select(Line).OfType<string>().ToList() is { Count: > 0 } r ? r : null,
             Door(Lenient.Field(m, "door")), Files(Lenient.Field(m, "attachments")))
