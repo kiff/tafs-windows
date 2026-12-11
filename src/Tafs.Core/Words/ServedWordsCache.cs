@@ -34,8 +34,15 @@ public static class ServedWordsCache
     /// (<see cref="WordBook.WithServed"/>, held keys from the build's own <c>held.json</c> in <paramref name="stringsRoot"/>);
     /// the built book as it is when nothing is kept, or what's kept can't be read.
     /// </summary>
-    public static WordBook AtOpen(WordBook built, string folder, string stringsRoot) =>
-        Load(folder, built.Language) is { } kept ? built.WithServed(kept.Lines, ServedWords.HeldList.Read(stringsRoot), out _) : built;
+    public static WordBook AtOpen(WordBook built, string folder, string stringsRoot)
+    {
+        // The built lines are the floor: whatever a kept pack holds, the app opens.
+        try
+        {
+            return Load(folder, built.Language) is { } kept ? built.WithServed(kept.Lines, ServedWords.HeldList.Read(stringsRoot), out _) : built;
+        }
+        catch (Exception) { return built; }
+    }
 
     public static string FileName(string lang) => $"words-{lang}.json";
 
@@ -51,9 +58,8 @@ public static class ServedWordsCache
     public static Pack? Read(JsonElement answer, string lang)
     {
         if (answer.ValueKind != JsonValueKind.Object) return null;
-        if (!answer.TryGetProperty("lang", out var l) || l.ValueKind != JsonValueKind.String || l.GetString() != lang) return null;
-        if (!answer.TryGetProperty("version", out var v) || v.ValueKind != JsonValueKind.String || v.GetString() is not { } version
-            || !Token(version)) return null;
+        if (!answer.TryGetProperty("lang", out var l) || ServedWords.Text(l) != lang) return null;
+        if (!answer.TryGetProperty("version", out var v) || ServedWords.Text(v) is not { } version || !Token(version)) return null;
         if (!answer.TryGetProperty("lines", out var lines) || lines.ValueKind != JsonValueKind.Object) return null;
         return new Pack(lang, version, lines.Clone());
     }

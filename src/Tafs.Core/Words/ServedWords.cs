@@ -66,17 +66,14 @@ public static partial class ServedWords
         if (held.Holds(key)) return Verdict.Held;
 
         if (built.Text is not null)
-        {
-            if (served.ValueKind != JsonValueKind.String) return Verdict.WrongShape;
-            return Compare(built.Text, served.GetString()!);
-        }
+            return Text(served) is { } line ? Compare(built.Text, line) : Verdict.WrongShape;
 
         if (served.ValueKind != JsonValueKind.Object) return Verdict.WrongShape;
         var forms = new Dictionary<string, string>();
         foreach (var f in served.EnumerateObject())
         {
-            if (f.Value.ValueKind != JsonValueKind.String) return Verdict.WrongShape;
-            forms[f.Name] = f.Value.GetString()!;
+            if (Name(f) is not { } name || Text(f.Value) is not { } text) return Verdict.WrongShape;
+            forms[name] = text;
         }
         if (!forms.Keys.ToHashSet().SetEquals(built.Forms!.Keys)) return Verdict.WrongForms;
         foreach (var (form, text) in built.Forms!)
@@ -85,6 +82,24 @@ public static partial class ServedWords
             if (v != Verdict.Taken) return v;
         }
         return Verdict.Taken;
+    }
+
+    /// <summary>
+    /// A JSON string's text; none for anything else, or for a string that isn't text (an escaped lone surrogate, which
+    /// <see cref="JsonElement.GetString"/> refuses by throwing).
+    /// </summary>
+    public static string? Text(JsonElement e)
+    {
+        if (e.ValueKind != JsonValueKind.String) return null;
+        try { return e.GetString(); }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    /// <summary>A property's name; none where it isn't text, as <see cref="Text"/>.</summary>
+    public static string? Name(JsonProperty p)
+    {
+        try { return p.Name; }
+        catch (InvalidOperationException) { return null; }
     }
 
     static Verdict Compare(string built, string served)
@@ -165,7 +180,10 @@ public static partial class ServedWords
                     ? new HeldList(files, prefixes.Order(StringComparer.Ordinal).ToList(), keys)
                     : Everything;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return Everything; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+            {
+                return Everything;
+            }
         }
     }
 }

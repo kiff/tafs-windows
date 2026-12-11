@@ -212,10 +212,13 @@ public sealed partial class WordBook
         if (served.ValueKind == JsonValueKind.Object)
             foreach (var p in served.EnumerateObject())
             {
-                var v = ServedWords.Check(p.Name, p.Value, ShapeOf(p.Name), held);
-                said[p.Name] = v;
+                // A key that isn't text names no line of the build's: skipped.
+                if (ServedWords.Name(p) is not { } key) continue;
+                var v = ServedWords.Check(key, p.Value, ShapeOf(key), held);
+                said[key] = v;
                 if (v != ServedWords.Verdict.Taken) continue;
-                taken[p.Name] = p.Value.ValueKind == JsonValueKind.String
+                // Taken, so every part read as text in the check.
+                taken[key] = p.Value.ValueKind == JsonValueKind.String
                     ? new Line(p.Value.GetString()!, null)
                     : new Line(null, p.Value.EnumerateObject().ToDictionary(f => f.Name, f => f.Value.GetString()!));
             }

@@ -132,6 +132,72 @@ public sealed class ServedWordsCacheTests : IDisposable
         Assert.Equal("Accueil", built.Get("home.title"));
     }
 
+    /// <summary>
+    /// A kept pack whose strings aren't text (an escaped lone surrogate) never stops the app opening: a line, a form or a
+    /// key that can't be read keeps the build's line for that key alone, and the rest of the pack is laid over.
+    /// </summary>
+    [Fact]
+    public void A_kept_pack_with_a_line_that_isnt_text_opens_with_the_builds_line()
+    {
+        var strings = Path.Combine(folder, "strings");
+        Directory.CreateDirectory(Path.Combine(strings, "fr"));
+        File.WriteAllText(Path.Combine(strings, "fr", "home.json"),
+            """{ "home.title": "Accueil", "home.plain": "Vos tafs", "home.count": { "one": "{count} taf", "other": "{count} tafs" } }""");
+        File.WriteAllText(Path.Combine(strings, "held.json"), """{ "files": ["approval"] }""");
+        var built = WordBook.Load(strings, "fr");
+
+        const string pack = """
+            {"lang": "fr", "version": "v9", "lines": {
+              "home.title": "Ac\ud800cueil",
+              "home.count": { "one": "{count} t\ud800af", "other": "{count} tafs" },
+              "home.\ud800": "x",
+              "home.plain": "Les tafs"}}
+            """;
+        Assert.Equal(ServedWordsCache.Outcome.Kept, ServedWordsCache.Answered(folder, "fr", 200, Body(pack)));
+        var opened = ServedWordsCache.AtOpen(built, folder, strings);
+        Assert.Equal("Accueil", opened.Get("home.title"));
+        Assert.Equal("1 taf", opened.Count("home.count", 1));
+        Assert.Equal("Les tafs", opened.Get("home.plain"));
+
+        var kept = ServedWordsCache.Load(folder, "fr")!;
+        built.WithServed(kept.Lines, ServedWords.HeldList.None, out var said);
+        Assert.Equal(ServedWords.Verdict.WrongShape, said["home.title"]);
+        Assert.Equal(ServedWords.Verdict.WrongShape, said["home.count"]);
+        Assert.Equal(ServedWords.Verdict.Taken, said["home.plain"]);
+        Assert.Equal(3, said.Count);
+    }
+
+    [Fact]
+    public void Anything_unforeseen_at_the_open_opens_with_the_build()
+    {
+        var strings = Path.Combine(folder, "strings");
+        Directory.CreateDirectory(Path.Combine(strings, "fr"));
+        File.WriteAllText(Path.Combine(strings, "fr", "home.json"), """{ "home.title": "Accueil" }""");
+        var built = WordBook.Load(strings, "fr");
+        // A folder no file can be in: the read fails with what no guard of the pack's foresees.
+        Assert.Same(built, ServedWordsCache.AtOpen(built, "kept\0words", strings));
+    }
+
+    [Fact]
+    public void A_version_or_language_that_isnt_text_is_no_pack()
+    {
+        Assert.Equal(ServedWordsCache.Outcome.Refused, ServedWordsCache.Answered(folder, "fr", 200,
+            Body("""{"lang": "fr", "version": "v\ud800", "lines": {}}""")));
+        Assert.Equal(ServedWordsCache.Outcome.Refused, ServedWordsCache.Answered(folder, "fr", 200,
+            Body("""{"lang": "f\ud800", "version": "v9", "lines": {}}""")));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "words-fr.json"), """{"lang": "fr", "version": "v\ud800", "lines": {}}""");
+        Assert.Null(ServedWordsCache.Load(folder, "fr"));
+    }
+
+    [Fact]
+    public void A_held_list_whose_words_arent_text_holds_everything()
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "held.json"), """{ "keys": ["home.\ud800"] }""");
+        Assert.Equal(ServedWords.HeldList.Everything, ServedWords.HeldList.Read(folder));
+    }
+
     static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
 
     /// <summary>
