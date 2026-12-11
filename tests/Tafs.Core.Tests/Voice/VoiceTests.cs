@@ -215,6 +215,90 @@ public class VoiceTests
     }
 
     /// <summary>
+    /// The start gives up at the wait it's given, by its own clock: not a moment before, and then at once, whether the post
+    /// heeds its token or not. No wall clock, so a busy machine can't move it.
+    /// </summary>
+    [Fact]
+    public async Task A_calls_start_gives_up_at_the_wait_it_is_given_by_its_clock()
+    {
+        var wait = TimeSpan.FromMilliseconds(300);
+        var guard = TimeSpan.FromSeconds(60);
+
+        var time = new ManualTime();
+        CancellationToken seen = default;
+        var heeds = VoiceStart.AskWithinAsync(async cancel =>
+        {
+            seen = cancel;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancel);
+            return (200, "late");
+        }, wait, time);
+        time.Advance(wait - TimeSpan.FromMilliseconds(1));
+        Assert.False(seen.IsCancellationRequested);
+        Assert.False(heeds.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(seen.IsCancellationRequested);
+        Assert.Equal((0, ""), await heeds.WaitAsync(guard));
+
+        var never = new TaskCompletionSource<(int, string)>();
+        var ignores = VoiceStart.AskWithinAsync(_ => never.Task, wait, time);
+        time.Advance(wait - TimeSpan.FromMilliseconds(1));
+        Assert.False(ignores.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal((0, ""), await ignores.WaitAsync(guard));
+        never.SetResult((200, "late"));
+    }
+
+    /// <summary>A clock that moves only when the test moves it, firing each timer that falls due.</summary>
+    sealed class ManualTime : TimeProvider
+    {
+        readonly List<Timer> timers = [];
+        DateTimeOffset now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new Timer(this, callback, state);
+            timer.Change(dueTime, period);
+            lock (timers) timers.Add(timer);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            now += by;
+            List<Timer> due;
+            lock (timers) due = timers.Where(t => t.Due is { } d && d <= now).ToList();
+            foreach (var t in due) t.Fire();
+        }
+
+        sealed class Timer(ManualTime time, TimerCallback callback, object? state) : ITimer
+        {
+            public DateTimeOffset? Due { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                Due = dueTime == Timeout.InfiniteTimeSpan ? null : time.now + dueTime;
+                return true;
+            }
+
+            public void Fire()
+            {
+                Due = null;
+                callback(state);
+            }
+
+            public void Dispose() => Due = null;
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    /// <summary>
     /// A call's start waits at most VoiceStart.Within (15 s, as the iPhone's): tafs cloud's answer in time goes through as it
     /// came; one that doesn't come, a cancelled post, or one not reached is (0, ""), which the chat says as "unavailable".
     /// </summary>
