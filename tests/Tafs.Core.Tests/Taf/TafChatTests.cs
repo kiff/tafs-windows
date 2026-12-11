@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -37,7 +38,7 @@ public class TafChatTests
     {
         var asked = new List<string>();
         var (thread, error) = await TafChat.LoadAsync(En, "taf/1", Answers(Thread, asked));
-        Assert.Equal(["/v1/tafs/taf%2F1/conversation"], asked);
+        Assert.Equal(["/v1/tafs/taf%2F1/conversation?spoken_turns=1"], asked);
         Assert.Null(error);
         var items = TafChat.Items(thread!);
         // By time, each once: the run's start, the person's message, then the taf's answer.
@@ -147,5 +148,62 @@ public class TafChatTests
         Assert.Equal(En.Get("sample.hello", ("name", "Deploys"), ("now", En.Get("taf.state.ready"))), Assert.Single(TafChat.Sample(En, "Deploys", "", at)).Text);
         Assert.StartsWith("Ask Refunds what it did", TafChat.Empty(En, "Refunds"));
         Assert.StartsWith("Ask it what it did", TafChat.Empty(En, null));
+    }
+
+    /// <summary>
+    /// The live chat reads a call's turns and draws each as said in the call: the voice's under "The voice", never the taf's
+    /// name, the person's with no name, and both marked "Said in a call"; any other message has no such line. A trial's thread
+    /// asks for none.
+    /// </summary>
+    [Fact]
+    public async Task A_call_s_turns_draw_as_said_the_voice_under_its_own_name()
+    {
+        const string said = """
+            {"messages": [
+              {"at": "2026-12-06T09:00:00Z", "from": "owner", "text": "Hello!", "session": "s1", "spoken": true},
+              {"at": "2026-12-06T09:00:01Z", "from": "voice", "text": "Hi, I'm Rae.", "session": "s1", "spoken": true},
+              {"at": "2026-12-06T09:00:05Z", "from": "taf", "text": "Done.", "session": "s1"},
+              {"at": "2026-12-06T09:00:06Z", "from": "owner", "text": "Thanks", "session": "s1"}]}
+            """;
+        var (thread, _) = await TafChat.LoadAsync(En, "t", Answers(said));
+        Assert.Equal(new (string?, string)?[]
+        {
+            (null, "Said in a call"), ("The voice", "Said in a call"), null, null,
+        }, thread!.Messages.Select(m => TafChat.Said(En, m)));
+        // The taf's own answer is the only one that can be reported.
+        Assert.Equal(["Done."], thread.Messages.Where(m => AnswerReport.Can(m with { ServerId = "x" }, kiff: true)).Select(m => m.Text));
+
+        var asked = new List<string>();
+        var (trial, _) = await TafChat.LoadAsync(En, "t", Answers(said, asked), path: TafTrials.ConversationPath("t"));
+        Assert.Equal([TafTrials.ConversationPath("t")], asked);
+        Assert.DoesNotContain("spoken_turns", asked[0]);
+        Assert.Equal(new[] { "Done.", "Thanks" }, trial!.Messages.Select(m => m.Text));
+    }
+
+    /// <summary>
+    /// tafs cloud's voice-call-turns contract, as the live chat reads it with <c>?spoken_turns=1</c>: the person's spoken words as
+    /// said, the voice's as the voice's, each with its line, neither the taf's nor typed.
+    /// </summary>
+    [Fact]
+    public async Task Tafs_cloud_s_call_turns_read_as_said_with_their_lines()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("voice-call-turns.json")));
+        var (thread, _) = await TafChat.LoadAsync(En, "t", Answers(file.RootElement.GetProperty("answer").GetRawText()));
+        Assert.Equal(new[] { (ChatFrom.OwnerSpoken, "Hello!"), (ChatFrom.Voice, "Hi, I'm Rae.") }, thread!.Messages.Select(m => (m.From, m.Text)));
+        Assert.Equal(new (string?, string)?[] { (null, "Said in a call"), ("The voice", "Said in a call") },
+            thread.Messages.Select(m => TafChat.Said(En, m)));
+    }
+
+    [Fact]
+    public async Task The_after_the_call_screenshot_reads_as_the_design_s_frame()
+    {
+        // tests/fixtures/taf-chat-turns, CI's taf-chat-turns screen: the voice F mockup's "After the call" frame (11 Dec).
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoFiles.Root, "tests", "fixtures", "taf-chat-turns", "taf-conversation.json")));
+        var (thread, _) = await TafChat.LoadAsync(En, "t", Answers(file.RootElement.GetProperty("answer").GetRawText()));
+        Assert.Equal(new[] { ChatFrom.OwnerSpoken, ChatFrom.Voice, ChatFrom.OwnerSpoken, ChatFrom.Owner, ChatFrom.Taf }, thread!.Messages.Select(m => m.From));
+        // What the call sent is the person's own words as said, typed with no mark.
+        Assert.Equal(thread.Messages[2].Text, thread.Messages[3].Text);
+        Assert.Equal(new (string?, string)?[] { (null, "Said in a call"), ("The voice", "Said in a call"), (null, "Said in a call"), null, null },
+            thread.Messages.Select(m => TafChat.Said(En, m)));
     }
 }

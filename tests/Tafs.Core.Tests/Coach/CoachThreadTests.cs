@@ -57,13 +57,15 @@ public class CoachThreadTests
 
     /// <summary>
     /// A sender this build doesn't draw (a call's voice, or one tafs cloud adds later) leaves that message out, never the thread:
-    /// the person's and the taf's messages around it stay, in order, and the read doesn't fail.
+    /// the person's and the taf's messages around it stay, in order, and the read doesn't fail. Coach never asks for a call's
+    /// turns, so a turn marked spoken is left out too, never read as typed.
     /// </summary>
     [Fact]
     public void A_message_from_a_sender_this_build_doesn_t_know_is_left_out_never_the_thread()
     {
         var thread = CoachThread.Read(Json("""
             {"messages": [
+              {"at": "2026-12-06T08:59:00Z", "from": "owner", "kind": "message", "text": "Plan my week", "session": "s1"},
               {"at": "2026-12-06T09:00:00Z", "from": "owner", "kind": "message", "text": "Hello!", "session": "s1", "spoken": true},
               {"at": "2026-12-06T09:00:01Z", "from": "voice", "kind": "message", "text": "Hi, I'm Rae.", "session": "s1", "spoken": true},
               {"at": "2026-12-06T09:00:02Z", "from": "someone", "text": "x", "session": "s1"},
@@ -71,9 +73,45 @@ public class CoachThreadTests
               {"at": "2026-12-06T09:00:04Z", "from": "taf", "text": "Done.", "session": "s1"}]}
             """))!;
 
-        Assert.Equal(new[] { (ChatFrom.Owner, "Hello!"), (ChatFrom.Taf, "Done.") }, thread.Items.Select(i => (i.Message!.From, i.Message.Text)));
+        Assert.Equal(new[] { (ChatFrom.Owner, "Plan my week"), (ChatFrom.Taf, "Done.") }, thread.Items.Select(i => (i.Message!.From, i.Message.Text)));
         Assert.True(CoachThread.Known("owner") && CoachThread.Known("taf"));
         Assert.False(CoachThread.Known("voice") || CoachThread.Known("Owner") || CoachThread.Known(""));
+        Assert.True(CoachThread.Known("voice", spoken: true));
+        Assert.False(CoachThread.Known("someone", spoken: true));
+    }
+
+    /// <summary>
+    /// A taf's own chat asks for a call's turns: the person's spoken words are read as said (<see cref="ChatFrom.OwnerSpoken"/>),
+    /// the voice's as the voice's, never as typed or as the taf's; a sender it doesn't know is still left out, and a turn that
+    /// doesn't read still fails the thread, as any message of a sender it knows.
+    /// </summary>
+    [Fact]
+    public void A_call_s_turns_are_read_as_said_never_as_typed_or_as_the_taf_s()
+    {
+        var thread = CoachThread.Read(Json("""
+            {"messages": [
+              {"at": "2026-12-06T08:59:00Z", "from": "owner", "kind": "message", "text": "Plan my week", "session": "s1"},
+              {"at": "2026-12-06T09:00:00Z", "from": "owner", "kind": "kickoff", "text": "Hello!", "session": "s1", "spoken": true},
+              {"at": "2026-12-06T09:00:01Z", "from": "voice", "kind": "kickoff", "text": "Hi, I'm Rae.", "session": "s1", "spoken": true},
+              {"at": "2026-12-06T09:00:02Z", "from": "voice", "kind": "message", "text": "On it.", "session": "s1"},
+              {"at": "2026-12-06T09:00:03Z", "from": "owner", "kind": "message", "text": "T", "session": "s1", "spoken": "yes"},
+              {"at": "2026-12-06T09:00:04Z", "from": "someone", "text": "x", "session": "s1"},
+              {"at": "2026-12-06T09:00:05Z", "from": "taf", "text": "Done.", "session": "s1"}]}
+            """), spoken: true)!;
+
+        Assert.Equal(new[]
+        {
+            (ChatFrom.Owner, "Plan my week"), (ChatFrom.OwnerSpoken, "Hello!"), (ChatFrom.Voice, "Hi, I'm Rae."),
+            (ChatFrom.Voice, "On it."), (ChatFrom.Owner, "T"), (ChatFrom.Taf, "Done."),
+        }, thread.Messages.Select(m => (m.From, m.Text)));
+        // A call's turn is never a run's start, whatever it says.
+        Assert.All(thread.Messages.Where(m => m.From.Spoken()), m => Assert.False(m.Kickoff));
+        // Never the same message as typed words, or as the other speaker's.
+        var typed = CoachThread.Read(Json("""{"messages": [{"at": "2026-12-06T09:00:00Z", "from": "owner", "text": "Hello!", "session": "s1"}]}"""))!;
+        Assert.NotEqual(typed.Messages[0].Id, thread.Messages[1].Id);
+        Assert.NotEqual(thread.Messages[1].Id, thread.Messages[2].Id);
+        // A voice turn that doesn't read fails the thread.
+        Assert.Null(CoachThread.Read(Json("""{"messages": [{"at": "2026-12-06T09:00:03Z", "from": "voice"}]}"""), spoken: true));
     }
 
     /// <summary>The iPad's loadSetupThread at launch: Coach's id, its newest conversation by when it was updated, then that one.</summary>

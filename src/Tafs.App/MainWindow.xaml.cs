@@ -2231,7 +2231,7 @@ public sealed partial class MainWindow : Window
             return CloudRead.Of(System.Text.Json.JsonDocument.Parse(new System.Text.Json.Nodes.JsonObject { ["items"] = page }.ToJsonString()).RootElement);
         }
         var file = path == HomeList.Path ? homeFile
-            : path.EndsWith("/conversation", StringComparison.Ordinal) && File.Exists(tafThread) ? tafThread
+            : path.Split('?')[0].EndsWith("/conversation", StringComparison.Ordinal) && File.Exists(tafThread) ? tafThread
             : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!,
                 path.StartsWith(ConnectAppsScreen.ListPath, StringComparison.Ordinal) ? "connect-apps.json"
                 : path.StartsWith(Tafs.Core.Files.DeliveredFiles.ListPath + "?", StringComparison.Ordinal) || path == Tafs.Core.Files.DeliveredFiles.ListPath ? "files-list.json"
