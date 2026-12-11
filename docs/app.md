@@ -21,6 +21,8 @@ One sidebar for the whole app, as on the iPad ([the sidebar and the Overview](ho
 
 The chosen screen opens beside it. The colours are the iPad's `Theme.swift`, light and dark (`Theme.xaml`), and they follow Windows' setting. The chosen row is a rounded fill, as on the iPad.
 
+What a page draws in code takes the page's own theme (`ChatViews.ThemeBrush(ActualTheme, …)`), never the app's, and the page draws it again on `ActualThemeChanged`. So a page that turns dark after it drew (a dark screenshot, or Account's Appearance) never keeps a light panel or dark ink. That includes a taf's whole Activity and an item open over it, Files, Calendar and Usage. `ThemeBrushTests` fails any page that draws in its own theme with no redraw.
+
 The app's icon is the mascot (`Assets/tafs.ico`, 16 to 160 px, made from `mascot.png`), in Start, the taskbar and the title bar.
 
 The shared controls are the iPad's:
