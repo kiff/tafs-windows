@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -190,6 +191,19 @@ public class TafChatTests
         var (thread, _) = await TafChat.LoadAsync(En, "t", Answers(file.RootElement.GetProperty("answer").GetRawText()));
         Assert.Equal(new[] { (ChatFrom.OwnerSpoken, "Hello!"), (ChatFrom.Voice, "Hi, I'm Rae.") }, thread!.Messages.Select(m => (m.From, m.Text)));
         Assert.Equal(new (string?, string)?[] { (null, "Said in a call"), ("The voice", "Said in a call") },
+            thread.Messages.Select(m => TafChat.Said(En, m)));
+    }
+
+    [Fact]
+    public async Task The_after_the_call_screenshot_reads_as_the_design_s_frame()
+    {
+        // tests/fixtures/taf-chat-turns, CI's taf-chat-turns screen: the voice F mockup's "After the call" frame (11 Dec).
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoFiles.Root, "tests", "fixtures", "taf-chat-turns", "taf-conversation.json")));
+        var (thread, _) = await TafChat.LoadAsync(En, "t", Answers(file.RootElement.GetProperty("answer").GetRawText()));
+        Assert.Equal(new[] { ChatFrom.OwnerSpoken, ChatFrom.Voice, ChatFrom.OwnerSpoken, ChatFrom.Owner, ChatFrom.Taf }, thread!.Messages.Select(m => m.From));
+        // What the call sent is the person's own words as said, typed with no mark.
+        Assert.Equal(thread.Messages[2].Text, thread.Messages[3].Text);
+        Assert.Equal(new (string?, string)?[] { (null, "Said in a call"), ("The voice", "Said in a call"), (null, "Said in a call"), null, null },
             thread.Messages.Select(m => TafChat.Said(En, m)));
     }
 }
