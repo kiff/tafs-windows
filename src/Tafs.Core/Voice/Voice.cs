@@ -158,9 +158,13 @@ public sealed class VoiceStart
     public static Task<(int Status, string Body)> AskWithinAsync(Func<CancellationToken, Task<(int Status, string Body)>> post) =>
         AskWithinAsync(post, Within);
 
-    internal static async Task<(int Status, string Body)> AskWithinAsync(Func<CancellationToken, Task<(int Status, string Body)>> post, TimeSpan within)
+    internal static Task<(int Status, string Body)> AskWithinAsync(Func<CancellationToken, Task<(int Status, string Body)>> post, TimeSpan within) =>
+        AskWithinAsync(post, within, TimeProvider.System);
+
+    /// <summary>The same, by the clock given: the tests' own, so the wait's length is checked with no wall clock.</summary>
+    internal static async Task<(int Status, string Body)> AskWithinAsync(Func<CancellationToken, Task<(int Status, string Body)>> post, TimeSpan within, TimeProvider time)
     {
-        using var cut = new CancellationTokenSource(within);
+        using var cut = new CancellationTokenSource(within, time);
         Task<(int Status, string Body)> asked;
         try { asked = post(cut.Token); }
         catch (Exception e) when (e is OperationCanceledException or HttpRequestException) { return (0, ""); }

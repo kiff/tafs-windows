@@ -215,6 +215,90 @@ public class VoiceTests
     }
 
     /// <summary>
+    /// The start gives up at the wait it's given, by its own clock: not a moment before, and then at once, whether the post
+    /// heeds its token or not. No wall clock, so a busy machine can't move it.
+    /// </summary>
+    [Fact]
+    public async Task A_calls_start_gives_up_at_the_wait_it_is_given_by_its_clock()
+    {
+        var wait = TimeSpan.FromMilliseconds(300);
+        var guard = TimeSpan.FromSeconds(60);
+
+        var time = new ManualTime();
+        CancellationToken seen = default;
+        var heeds = VoiceStart.AskWithinAsync(async cancel =>
+        {
+            seen = cancel;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancel);
+            return (200, "late");
+        }, wait, time);
+        time.Advance(wait - TimeSpan.FromMilliseconds(1));
+        Assert.False(seen.IsCancellationRequested);
+        Assert.False(heeds.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.True(seen.IsCancellationRequested);
+        Assert.Equal((0, ""), await heeds.WaitAsync(guard));
+
+        var never = new TaskCompletionSource<(int, string)>();
+        var ignores = VoiceStart.AskWithinAsync(_ => never.Task, wait, time);
+        time.Advance(wait - TimeSpan.FromMilliseconds(1));
+        Assert.False(ignores.IsCompleted);
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal((0, ""), await ignores.WaitAsync(guard));
+        never.SetResult((200, "late"));
+    }
+
+    /// <summary>A clock that moves only when the test moves it, firing each timer that falls due.</summary>
+    sealed class ManualTime : TimeProvider
+    {
+        readonly List<Timer> timers = [];
+        DateTimeOffset now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new Timer(this, callback, state);
+            timer.Change(dueTime, period);
+            lock (timers) timers.Add(timer);
+            return timer;
+        }
+
+        public void Advance(TimeSpan by)
+        {
+            now += by;
+            List<Timer> due;
+            lock (timers) due = timers.Where(t => t.Due is { } d && d <= now).ToList();
+            foreach (var t in due) t.Fire();
+        }
+
+        sealed class Timer(ManualTime time, TimerCallback callback, object? state) : ITimer
+        {
+            public DateTimeOffset? Due { get; private set; }
+
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                Due = dueTime == Timeout.InfiniteTimeSpan ? null : time.now + dueTime;
+                return true;
+            }
+
+            public void Fire()
+            {
+                Due = null;
+                callback(state);
+            }
+
+            public void Dispose() => Due = null;
+
+            public ValueTask DisposeAsync()
+            {
+                Dispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    /// <summary>
     /// A call's start waits at most VoiceStart.Within (15 s, as the iPhone's): tafs cloud's answer in time goes through as it
     /// came; one that doesn't come, a cancelled post, or one not reached is (0, ""), which the chat says as "unavailable".
     /// </summary>
@@ -224,6 +308,11 @@ public class VoiceTests
         Assert.Equal(TimeSpan.FromSeconds(15), VoiceStart.Within);
         Assert.Equal((201, "{}"), await VoiceStart.AskWithinAsync(_ => Task.FromResult((201, "{}")), TimeSpan.FromSeconds(5)));
         Assert.Equal((403, "no"), await VoiceStart.AskWithinAsync(_ => Task.FromResult((403, "no")), TimeSpan.FromSeconds(5)));
+
+        // The clock checks only that it waited: the upper bounds are hang guards, never a timing claim. Under the full
+        // suite's load a 300 ms timer has fired 8 to 10 s late (CI run 48846195935 and the v1.2.15 release run 48891347602),
+        // so a 5 s bound failed a start that did give up at its wait. Giving up at the wait is the token's cancellation.
+        var guard = TimeSpan.FromSeconds(60);
 
         // Heeds its token: cancelled at the wait, and that cancellation is the token's.
         CancellationToken seen = default;
@@ -236,20 +325,20 @@ public class VoiceTests
         }, TimeSpan.FromMilliseconds(300));
         Assert.Equal((0, ""), heeds);
         Assert.True(seen.IsCancellationRequested);
-        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), guard);
 
         // Ignores it: still back at the wait, and its late answer is dropped.
         var never = new TaskCompletionSource<(int, string)>();
         clock.Restart();
-        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => never.Task, TimeSpan.FromMilliseconds(300)).WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => never.Task, TimeSpan.FromMilliseconds(300)).WaitAsync(guard));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), guard);
         never.SetResult((200, "late"));
 
         // Not reached, or failing later: (0, ""), never an exception out of Talk.
         Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => throw new HttpRequestException("down"), TimeSpan.FromSeconds(5)));
         Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(async _ => { await Task.Yield(); throw new HttpRequestException("reset"); }, TimeSpan.FromSeconds(5)));
         var failsLate = new TaskCompletionSource<(int, string)>();
-        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => failsLate.Task, TimeSpan.FromMilliseconds(100)).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => failsLate.Task, TimeSpan.FromMilliseconds(100)).WaitAsync(guard));
         failsLate.SetException(new HttpRequestException("after"));
     }
 
