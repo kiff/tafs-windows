@@ -79,8 +79,13 @@ sealed class VoiceAudio : IDisposable
         return (audio, false);
     }
 
-    /// <summary>A voice frame from the relay, queued to play.</summary>
-    public void Play(byte[] pcm) => queue.Add(pcm);
+    /// <summary>A voice frame from the relay, queued to play: false where there's no speaker, so nothing will play it.</summary>
+    public bool Play(byte[] pcm)
+    {
+        if (voice is null) return false;
+        queue.Add(pcm);
+        return true;
+    }
 
     /// <summary>The relay's flush: what's queued isn't played.</summary>
     public void Flush() => queue.Flush();

@@ -213,4 +213,58 @@ public class VoiceTests
         Assert.Equal("No voice minutes left today.", VoiceEnded.Line("day", En));
         Assert.Equal("The call ended.", VoiceEnded.Line("meteor", En));
     }
+
+    /// <summary>
+    /// A call's start waits at most VoiceStart.Within (15 s, as the iPhone's): tafs cloud's answer in time goes through as it
+    /// came; one that doesn't come, a cancelled post, or one not reached is (0, ""), which the chat says as "unavailable".
+    /// </summary>
+    [Fact]
+    public async Task A_calls_start_gives_up_at_its_wait_and_Talk_comes_back()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(15), VoiceStart.Within);
+        Assert.Equal((201, "{}"), await VoiceStart.AskWithinAsync(_ => Task.FromResult((201, "{}")), TimeSpan.FromSeconds(5)));
+        Assert.Equal((403, "no"), await VoiceStart.AskWithinAsync(_ => Task.FromResult((403, "no")), TimeSpan.FromSeconds(5)));
+
+        // Heeds its token: cancelled at the wait, and that cancellation is the token's.
+        CancellationToken seen = default;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var heeds = await VoiceStart.AskWithinAsync(async cancel =>
+        {
+            seen = cancel;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancel);
+            return (200, "late");
+        }, TimeSpan.FromMilliseconds(300));
+        Assert.Equal((0, ""), heeds);
+        Assert.True(seen.IsCancellationRequested);
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
+
+        // Ignores it: still back at the wait, and its late answer is dropped.
+        var never = new TaskCompletionSource<(int, string)>();
+        clock.Restart();
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => never.Task, TimeSpan.FromMilliseconds(300)).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
+        never.SetResult((200, "late"));
+
+        // Not reached, or failing later: (0, ""), never an exception out of Talk.
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => throw new HttpRequestException("down"), TimeSpan.FromSeconds(5)));
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(async _ => { await Task.Yield(); throw new HttpRequestException("reset"); }, TimeSpan.FromSeconds(5)));
+        var failsLate = new TaskCompletionSource<(int, string)>();
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => failsLate.Task, TimeSpan.FromMilliseconds(100)).WaitAsync(TimeSpan.FromSeconds(5)));
+        failsLate.SetException(new HttpRequestException("after"));
+    }
+
+    /// <summary>Talk's start goes through VoiceStart.AskWithinAsync, and the live post heeds its token (the app's source).</summary>
+    [Fact]
+    public void The_app_asks_a_calls_start_within_its_wait()
+    {
+        var root = Ci.RepoFiles.Root;
+        var talk = File.ReadAllText(Path.Combine(root, "src/Tafs.App/TafPage.Talk.cs"));
+        Assert.Contains("await VoiceStart.AskWithinAsync(cancel => talk.Post(path, startBody, cancel))", talk);
+        Assert.DoesNotContain("await talk.Post(VoiceStart.SessionPath", talk);
+        var main = File.ReadAllText(Path.Combine(root, "src/Tafs.App/MainWindow.xaml.cs"));
+        Assert.Contains("bearer, App.Words.Language, cancel); }", main);
+        Assert.Contains("catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return (0, \"\"); }", main);
+        var audio = File.ReadAllText(Path.Combine(root, "src/Tafs.App/VoiceAudio.cs"));
+        Assert.Contains("if (voice is null) return false;", audio);
+    }
 }

@@ -73,6 +73,8 @@ public static class VoiceSocket
             ["send_failed"] = Whole(c.SendFailed),
             ["processed"] = c.Processed ? 1 : 0,
             ["peak"] = Whole(c.Peak),
+            ["played"] = Whole(c.Played),
+            ["play_dropped"] = Whole(c.PlayDropped),
         });
     }
 
@@ -113,6 +115,12 @@ public sealed class MicCounts
 {
     public long Buffers, Converted, Failed, Bytes, Sent, SendFailed, Peak;
     public bool Processed;
+
+    /// <summary>
+    /// The taf's voice: frames the speaker took (<c>played</c>), and frames it didn't (<c>play_dropped</c>: no speaker, or
+    /// End call already tapped), so the relay's end says whether the taf was heard or none came.
+    /// </summary>
+    public long Played, PlayDropped;
 
     /// <summary>One frame from the microphone, counted: true where it's audio to send.</summary>
     public bool Heard(ReadOnlySpan<byte> frame)

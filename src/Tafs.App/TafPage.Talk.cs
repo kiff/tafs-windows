@@ -16,7 +16,7 @@ public enum TalkScreen { Chat, Consent, Call }
 /// (consent A's yes, a call asked for) answered with tafs cloud's status and body as they came. Live, a call carries audio
 /// over the relay's socket; a screenshot's, from the contracts, opens its screen only. A call ended signed out signs out.
 /// </summary>
-public sealed record TafTalk(Func<string, Task<CloudRead>> Read, Func<string, string, Task<(int Status, string Body)>> Post,
+public sealed record TafTalk(Func<string, Task<CloudRead>> Read, Func<string, string, CancellationToken, Task<(int Status, string Body)>> Post,
     TalkScreen Shows = TalkScreen.Chat, bool Live = false, Func<Task>? SignedOut = null);
 
 public sealed partial class TafPage
@@ -214,7 +214,7 @@ public sealed partial class TafPage
         while (Here(mine))
         {
             if (!await ConsentAsync(words, asks: true) || !Here(mine)) return false;
-            var (status, body) = await talk.Post(VoiceAccount.ConsentPath, words.Yes());
+            var (status, body) = await talk.Post(VoiceAccount.ConsentPath, words.Yes(), CancellationToken.None);
             if (!Here(mine)) return false;
             if (status is >= 200 and <= 299)
             {
@@ -246,7 +246,11 @@ public sealed partial class TafPage
     async Task<bool> StartCallAsync(TafTalk talk, string id, TafOpening mine, VoiceAudio? audio)
     {
         var w = App.Words;
-        var (status, body) = await talk.Post(VoiceStart.SessionPath(id), VoiceStart.Body(CallLanguage(w.Language), Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local)));
+        // Asked for at most VoiceStart.Within (15 s), as the iPhone's: a start over a line that dropped gives Talk back then,
+        // with "unavailable", never the requests' 70 s.
+        var path = VoiceStart.SessionPath(id);
+        var startBody = VoiceStart.Body(CallLanguage(w.Language), Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local));
+        var (status, body) = await VoiceStart.AskWithinAsync(cancel => talk.Post(path, startBody, cancel));
         // An answer for a page since opened on another taf is dropped.
         if (!Here(mine)) return true;
         VoiceStart? start = null;
