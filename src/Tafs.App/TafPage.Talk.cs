@@ -97,17 +97,17 @@ public sealed partial class TafPage
     /// <summary>The call's mascot, calling.</summary>
     MascotView? callFace;
 
-    /// <summary>Talk's face, the taf's state as the mascot shows it, made for each opening.</summary>
+    /// <summary>Talk's face, the Calling mascot, made for each opening.</summary>
     MascotView? talkFace;
 
     /// <summary>The chat's results as last drawn, by id: a run seen working or waiting that comes back done is a Success.</summary>
     IReadOnlyDictionary<string, Tafs.Core.Taf.ResultState> runsSeen = new Dictionary<string, Tafs.Core.Taf.ResultState>();
 
-    /// <summary>Talk's face for the taf as tafs cloud names its state (the head's key), and only that, as the phones'.</summary>
-    MascotState TafFace() => MascotMotion.TalkFace(opening?.Head.StateKey);
+    /// <summary>Talk's face: the Calling mascot, the one the call shows, whatever the taf's state.</summary>
+    static MascotState TafFace() => MascotMotion.TalkButtonFace;
 
     /// <summary>
-    /// The face: the taf's state, and Success, one bounce, when a result arrives while the chat is on screen (the phones' rule).
+    /// The face: Calling, and Success, one bounce, when a result arrives while the chat is on screen (the phones' rule).
     /// One that came while it was unseen shows none.
     /// </summary>
     void ShowFace(bool drawn)
@@ -130,7 +130,7 @@ public sealed partial class TafPage
             return;
         }
         if (arrived && talkFace.IsLoaded && IsLoaded) talkFace.Show(MascotState.Success);
-        // While it bounces it stays Success; it shows the taf's state again itself.
+        // While it bounces it stays Success; it shows Calling again itself.
         else if (talkFace.State != MascotState.Success) talkFace.Show(TafFace());
     }
 

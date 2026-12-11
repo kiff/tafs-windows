@@ -18,6 +18,22 @@ public class CallBarTests
         return code[at..code.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
     }
 
+    /// <summary>
+    /// Talk's face is the Calling mascot whatever the taf's state, at first, after a Success bounce and on each redraw: the
+    /// page never reads the taf's state for it.
+    /// </summary>
+    [Fact]
+    public void TalksFaceIsCallingWhateverTheTafsState()
+    {
+        var talk = Talk();
+        Assert.Contains("static MascotState TafFace() => MascotMotion.TalkButtonFace;", talk);
+        var face = Body(talk, "    void ShowFace(bool drawn)\n");
+        Assert.Contains("AfterSuccess = TafFace,", face);
+        Assert.Contains("talkFace.Show(TafFace());", face);
+        Assert.DoesNotContain("StateKey", talk);
+        Assert.DoesNotContain("TalkFace(", talk);
+    }
+
     /// <summary>Talk is never drawn while a call is on, full screen or made small: the bar stands for the call.</summary>
     [Fact]
     public void TalkIsHiddenWhileACallIsOn() =>

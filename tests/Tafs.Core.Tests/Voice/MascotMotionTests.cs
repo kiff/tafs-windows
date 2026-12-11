@@ -9,8 +9,13 @@ public class MascotMotionTests
 {
     static bool Close(double a, double b) => Math.Abs(a - b) < 1e-6;
 
+    /// <summary>Talk's button shows the Calling mascot, the call's own, whatever the taf's state.</summary>
     [Fact]
-    public void TalksFaceIsTheTafsStateAsTafsCloudNamesIt()
+    public void TalksButtonIsTheCallingMascot() => Assert.Equal(Calling, MascotMotion.TalkButtonFace);
+
+    /// <summary>A taf's row shows its state as tafs cloud names it.</summary>
+    [Fact]
+    public void ARowsFaceIsTheTafsStateAsTafsCloudNamesIt()
     {
         Assert.Equal(Working, MascotMotion.TalkFace("working"));
         Assert.Equal(MascotState.NeedsYou, MascotMotion.TalkFace("waiting"));

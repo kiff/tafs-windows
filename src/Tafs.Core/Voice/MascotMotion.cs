@@ -263,6 +263,12 @@ public static class MascotMotion
     public static MascotState WhenSeenAgain(MascotState missed) => missed == MascotState.Success ? MascotState.Idle : missed;
 
     /// <summary>
+    /// The face on the chat's Talk button: the Calling mascot, the one the call shows, whatever the taf's state. A result arriving still bounces it once as Success, then
+    /// it shows Calling again. The taf's state stays on its row (<see cref="TalkFace"/>).
+    /// </summary>
+    public const MascotState TalkButtonFace = MascotState.Calling;
+
+    /// <summary>
     /// Talk's face for a taf in <paramref name="state"/>, as tafs cloud names it (the head's key), and only that: Working
     /// while it runs, Needs you while it waits, else Idle, as the phones draw it. Success is apart: <see cref="ResultArrived"/>.
     /// </summary>
