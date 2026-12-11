@@ -1051,7 +1051,7 @@ public sealed partial class MainWindow : Window
         return await Tafs.Core.Files.DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Taf.TafItems.PreviewMostBytes);
     }
 
-    static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+    static readonly HttpClient FileFetch = new(Tafs.Core.Account.AppBuild.Handler(new SocketsHttpHandler { AllowAutoRedirect = false })) { Timeout = TimeSpan.FromSeconds(60) };
 
     /// <summary>
     /// Your step on a taf's page, as the iPad's <c>canAnswer(step:)</c> and <c>yourStep(_:)</c>: Home's step when listed, answered

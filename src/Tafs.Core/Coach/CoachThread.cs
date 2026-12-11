@@ -151,13 +151,16 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
 
     /// <summary>
     /// The thread from tafs cloud's answer, as the iPad's <c>setupThread(decoding:)</c>: a message without its time, sender,
-    /// text or session fails the whole read, as the iPad's decoder does; a line it can't read is left out.
+    /// text or session fails the whole read, as the iPad's decoder does; a line it can't read is left out. A message from a
+    /// sender this build doesn't know (<see cref="Known"/>: a call's voice, <c>from: "voice"</c>) is left out too, never the
+    /// thread with it, so a newer tafs cloud can't empty an older app's chat (docs/voice.md, "A call's turns in the chat").
     /// </summary>
     public static CoachThread? Read(JsonElement answer)
     {
         var messages = new List<ChatMessage>();
         foreach (var m in Lenient.Array(answer, "messages"))
         {
+            if (Lenient.Text(m, "from") is { } sender && !Known(sender)) continue;
             if (Message(m) is not { } message) return null;
             messages.Add(message);
         }
@@ -204,6 +207,9 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
             var answered = Lenient.Field(s, "answer") is { ValueKind: JsonValueKind.Object } a ? (Lenient.Text(a, "words") ?? "").Trim() : null;
             return new LoopCard(id, at, Lenient.Text(s, "session") ?? "", Lenient.Text(c, "title") ?? "", Lenient.Text(c, "text") ?? "", options, answered);
         }).OfType<LoopCard>().ToList();
+
+    /// <summary>The senders this build draws: the person and the taf.</summary>
+    public static bool Known(string from) => from is "owner" or "taf";
 
     static ChatMessage? Message(JsonElement m)
     {

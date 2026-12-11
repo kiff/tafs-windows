@@ -42,6 +42,19 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   is open, every 5 s the socket sends `{type: mic}` with the relay's keys (`MicCounts`, `VoiceSocket.Mic`): frames heard,
   those that were whole PCM and their bytes, those that weren't, the sends and failed sends, `processed` 1 (the
   microphone opens for communications) and the loudest sample so far, each a whole number from 0 to 2^31−1.
-- **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
+- **This build, to tafs cloud** (`AppBuild`): every request to tafs cloud's two hosts, reads included, carries
+  `X-Tafs-App: windows/<x.y.z>`, this build's three numbers as the update check sends them. tafs cloud gives Talk, and a
+  call's voice turns in the chat, only to a Windows build at or past the one it names, and none to a request without it.
+  Every `HttpClient` in the app is made over `AppBuild.Handler`, which puts it only on tafs cloud's hosts over https:
+  never KIFF, storage, a download's link, GitHub or the relay. The handler sees the request as the app made it: a client
+  that follows redirects (`KiffHttp`'s `Client`, `Patient`, `Storage` and `Streaming`) would carry it on if tafs cloud
+  ever answered a 3xx to another host, as .NET carries every header but `Authorization`. tafs cloud doesn't redirect, and
+  the header holds only the platform and the version.
+- **A call's turns in the chat:** tafs cloud serves them only to a chat read that asks (`?spoken_turns=1`), and this
+  build doesn't ask yet. A message from a sender this build doesn't draw (`from: "voice"`, the voice's own turn, or one
+  added later) is left out of the thread, never the thread with it (`CoachThread.Known`): a newer tafs cloud can't
+  empty this build's chat.
+- **Not yet:** the face's motion with the voice's level, a stop tap (no design draws one), and a call's turns drawn in
+  the chat (the person's spoken words, and the voice's own line, never on the taf's side).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
   call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.

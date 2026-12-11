@@ -172,7 +172,7 @@ public static class RunWatch
     /// </summary>
     public static HttpClient NewClient(string userAgent)
     {
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        var client = new HttpClient(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })) { Timeout = TimeSpan.FromSeconds(20) };
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(userAgent, "0.1"));
         return client;
     }

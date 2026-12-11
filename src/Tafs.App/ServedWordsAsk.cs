@@ -17,7 +17,7 @@ static class ServedWordsAsk
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs", "words");
 
     /// <summary>Its own client: no session goes with it, no redirect is followed, and no answer past the pack's cap is read.</summary>
-    static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
+    static readonly HttpClient Client = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false }))
     {
         BaseAddress = KeptSessions.TafsCloud,
         Timeout = TimeSpan.FromSeconds(20),

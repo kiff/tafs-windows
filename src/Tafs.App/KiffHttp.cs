@@ -10,13 +10,13 @@ namespace Tafs.App;
 /// </summary>
 static class KiffHttp
 {
-    static readonly HttpClient Client = new() { BaseAddress = DeviceSignIn.Api, Timeout = TimeSpan.FromSeconds(20) };
+    static readonly HttpClient Client = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler())) { BaseAddress = DeviceSignIn.Api, Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>For a card's answer, which can take tafs cloud a while: 70 seconds, as the iPad's <c>sendData</c>.</summary>
-    static readonly HttpClient Patient = new() { Timeout = TimeSpan.FromSeconds(70) };
+    static readonly HttpClient Patient = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(70) };
 
     /// <summary>Storage, for a file's bytes: its own client, so no session ever goes with them.</summary>
-    static readonly HttpClient Storage = new() { Timeout = TimeSpan.FromSeconds(120) };
+    static readonly HttpClient Storage = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(120) };
 
     /// <summary>
     /// A file's bytes, straight to storage where tafs cloud's declare said (https only, as <c>Attachments.Declared</c> takes
@@ -40,7 +40,7 @@ static class KiffHttp
     /// For "Download my data": a .zip that can be hundreds of MB, streamed to disk with no session and no time limit of its
     /// own, from the link tafs cloud gave and nowhere else: a redirect isn't followed, and reads as failed.
     /// </summary>
-    static readonly HttpClient Downloads = new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+    static readonly HttpClient Downloads = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false })) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
 
     /// <summary>
     /// "Download my data"'s .zip, from the minute's link tafs cloud gave (https only, no session), streamed straight into
@@ -85,7 +85,7 @@ static class KiffHttp
     }
 
     /// <summary>For an answer that streams while a taf works: no overall timeout, ended by its own end or a cancel.</summary>
-    static readonly HttpClient Streaming = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+    static readonly HttpClient Streaming = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler())) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
 
     static KiffHttp()
     {
