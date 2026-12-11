@@ -110,5 +110,8 @@ public class CallBarTests
         var ci = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, ".github", "workflows", "ci.yml"));
         Assert.Contains("taf-talk-call taf-talk-call-small taf-talk-call-muted", ci);
         Assert.Contains("taf-talk|taf-talk-consent|taf-talk-call|taf-talk-call-small|taf-talk-call-muted)", ci);
+        // Talk over a chat longer than the window, opened at its newest, so a shot shows where its last message ends.
+        Assert.Contains(" taf-talk-long ", ci);
+        Assert.Contains("taf-talk-long) python ci/taf-talk.py \"$RUNNER_TEMP/talk-long\" --long;", ci);
     }
 }

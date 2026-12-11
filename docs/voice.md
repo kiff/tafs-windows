@@ -79,6 +79,7 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   build's chat.
 - **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
-  call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.
+  call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call. CI's `taf-talk-long` is
+  Talk over a thread longer than the window (`ci/taf-talk.py --long`), opened at its newest: the last message ends above Talk.
 - CI's `taf-chat-turns` draws a call's turns in the taf's chat, as the voice F mockup's "After the call" frame
   (11 Dec): the contracts, with the taf's thread holding that frame's turns (`tests/fixtures/taf-chat-turns`).

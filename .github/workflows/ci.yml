@@ -145,7 +145,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-chat-turns files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -194,6 +194,8 @@ jobs:
               # Talk (voice F) on a taf's chat, consent A's first-use sheet, and the call: the contracts, with the taf's
               # thread saying it can take a call (ci/taf-talk.py).
               taf-talk|taf-talk-consent|taf-talk-call|taf-talk-call-small|taf-talk-call-muted) python ci/taf-talk.py "$RUNNER_TEMP/talk"; opts=(--home "$RUNNER_TEMP/talk/home.json" --page "$screen") ;;
+              # Talk over a chat longer than the window, opened at its newest: the last message ends above Talk.
+              taf-talk-long) python ci/taf-talk.py "$RUNNER_TEMP/talk-long" --long; opts=(--home "$RUNNER_TEMP/talk-long/home.json" --page taf-talk) ;;
               # A call's turns in a taf's chat (design/voice-f-mockup, "After the call"): the contracts, with the taf's thread
               # holding the frame's turns (tests/fixtures/taf-chat-turns).
               taf-chat-turns) mkdir -p "$RUNNER_TEMP/turns"; cp shared/contracts/*.json tests/fixtures/taf-chat-turns/*.json "$RUNNER_TEMP/turns/"; opts=(--home "$RUNNER_TEMP/turns/home.json" --page taf-chat) ;;
