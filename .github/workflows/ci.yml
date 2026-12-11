@@ -430,6 +430,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Only for release.json's reader (tools/Tafs.Ci); nothing here pushes, so the checkout keeps no token.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: dotnet build tools/Tafs.Ci -c Release -v q
       - if: inputs.sign
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -465,7 +471,14 @@ jobs:
             echo "SHA-256:"; echo '```'; sha256sum "$x64" "$arm64"; echo '```'
           } > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
-          gh release create "v$RELEASE" "$x64" "$arm64" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+          # release.json, for kiff.dev's download page: signed, and by whom, read from the two setups' own signatures
+          # (ReleaseSigner), never from this run's sign input. A signature that can't be read fails here, before the draft.
+          dotnet "$GITHUB_WORKSPACE/tools/Tafs.Ci/bin/Release/net8.0/Tafs.Ci.dll" release-json "$x64" "$arm64" > release.json
+          cat release.json
+          if [ "$SIGNED" = true ]; then
+            grep -q '"signed":true' release.json || { echo "::error::a signed run whose setups don't read as signed by one signer"; exit 1; }
+          fi
+          gh release create "v$RELEASE" "$x64" "$arm64" release.json --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
 
   # The MSIX (docs/install.md), kept for the day it's signed: Windows installs no unsigned package that holds an app.
