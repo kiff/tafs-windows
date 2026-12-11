@@ -109,9 +109,16 @@ static class KiffHttp
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(language));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        CarryZone(request, url);
         var answer = await Streaming.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel);
         if (answer.IsSuccessStatusCode) return ((int)answer.StatusCode, "", answer);
         using (answer) return ((int)answer.StatusCode, await answer.Content.ReadAsStringAsync(cancel), null);
+    }
+
+    /// <summary>This PC's zone on a POST to tafs cloud (<see cref="Tafs.Core.Account.AccountTimeZone.SentTo"/>); never on a read.</summary>
+    static void CarryZone(HttpRequestMessage request, Uri url)
+    {
+        if (Tafs.Core.Account.AccountTimeZone.SentTo(url, Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local)) is { } zone) request.Headers.Add(zone.Header, zone.Value);
     }
 
     /// <summary>A run's stream opened again as the session (tafs cloud's stream host only), held open as it goes.</summary>
@@ -266,6 +273,7 @@ static class KiffHttp
         if (signature is { } signed) request.Headers.Add(signed.Header, signed.Value);
         // planque's read proof beside KIFF's signature, as the iPad's approvalReport sends both.
         if (extra is { } more) request.Headers.Add(more.Header, more.Value);
+        CarryZone(request, url);
         return await SendAsync(request, cancel, Patient);
     }
 

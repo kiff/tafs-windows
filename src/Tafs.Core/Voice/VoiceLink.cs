@@ -98,10 +98,17 @@ public static class VoiceLink
     /// at most 16 KB; anything else is dropped), the voice's frames to <paramref name="play"/>, a flush to
     /// <paramref name="flush"/>, and every message and level to <paramref name="heard"/>. <paramref name="hangup"/> (End
     /// call, or the screen gone) flushes the speaker, plays nothing more, sends <c>hangup</c> and closes. Returns why it closed where the relay didn't say:
-    /// <c>hangup</c> or <c>error</c>; null after the relay's <c>ended</c>.
+    /// <c>hangup</c> or <c>error</c>; null after the relay's <c>ended</c>. Every <see cref="VoiceSocket.MicEvery"/> while it's
+    /// open, the microphone's counts go too (<c>{type: mic}</c>), <paramref name="processed"/> saying whether it opened for
+    /// voice processing.
     /// </summary>
-    public static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
-        Action flush, Action<Heard> heard, CancellationToken hangup)
+    public static Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+        Action flush, Action<Heard> heard, CancellationToken hangup, bool processed = false) =>
+        RunAsync(socket, start, mic, play, flush, heard, hangup, processed, VoiceSocket.MicEvery);
+
+    /// <summary>The call with the counts' interval given.</summary>
+    internal static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+        Action flush, Action<Heard> heard, CancellationToken hangup, bool processed, TimeSpan micEvery)
     {
         // Set the moment End call asks (or the screen goes): from then on, nothing from the microphone goes out, not
         // even a frame already queued, and none of the voice plays.
@@ -154,7 +161,7 @@ public static class VoiceLink
                 catch (ObjectDisposedException) { }
             });
         });
-        var outward = SendMicAsync(mic, Send, heard, done.Token);
+        var outward = SendMicAsync(mic, Send, heard, new MicCounts { Processed = processed }, micEvery, done.Token);
         string? why;
         try { why = await ReadAsync(socket, Play, flush, heard, done.Token); }
         catch (OperationCanceledException) { why = "error"; }
@@ -166,15 +173,29 @@ public static class VoiceLink
         return why;
     }
 
-    /// <summary>What the microphone heard, frame by frame, with its level, until the call ends or a send fails.</summary>
+    /// <summary>
+    /// What the microphone heard, frame by frame, with its level, until the call ends or a send fails; each frame counted, and
+    /// the counts sent once <paramref name="every"/> has gone by since they last went.
+    /// </summary>
     static async Task SendMicAsync(ChannelReader<byte[]> mic, Func<ReadOnlyMemory<byte>, WebSocketMessageType, Task<bool>> send,
-        Action<Heard> heard, CancellationToken done)
+        Action<Heard> heard, MicCounts counts, TimeSpan every, CancellationToken done)
     {
+        var since = System.Diagnostics.Stopwatch.StartNew();
         await foreach (var frame in mic.ReadAllAsync(done))
         {
-            if (!VoiceSocket.AudioOk(frame)) continue;
-            if (!await send(frame, WebSocketMessageType.Binary)) return;
-            heard(new Heard.Level(VoiceSocket.Level(frame)));
+            if (counts.Heard(frame))
+            {
+                if (!await send(frame, WebSocketMessageType.Binary))
+                {
+                    counts.SendFailed++;
+                    return;
+                }
+                counts.Sent++;
+                heard(new Heard.Level(VoiceSocket.Level(frame)));
+            }
+            if (since.Elapsed < every) continue;
+            since.Restart();
+            if (!await send(Encoding.UTF8.GetBytes(VoiceSocket.Mic(counts)), WebSocketMessageType.Text)) return;
         }
     }
 

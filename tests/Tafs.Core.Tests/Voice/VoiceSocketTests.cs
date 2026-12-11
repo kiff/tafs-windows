@@ -171,4 +171,41 @@ public class VoiceSocketTests
         said.EndHere("error");
         Assert.Equal("time", said.Ended);
     }
+    /// <summary>The relay's keys and nothing else, each a whole number from 0 to 2^31−1; the rate and channels are the call's.</summary>
+    [Fact]
+    public void The_mic_counts_are_the_relays_keys_as_whole_numbers()
+    {
+        var c = new MicCounts { Buffers = 5, Converted = 4, Failed = 1, Bytes = (long)int.MaxValue + 9, Sent = 3, SendFailed = 1, Peak = -2, Processed = true };
+        var said = JsonNode.Parse(VoiceSocket.Mic(c))!.AsObject();
+        Assert.Equal(
+            ["type", "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak"],
+            said.Select(kv => kv.Key));
+        Assert.Equal("mic", (string?)said["type"]);
+        foreach (var (key, value) in said.Where(kv => kv.Key != "type"))
+        {
+            Assert.Equal(JsonValueKind.Number, value!.GetValueKind());
+            var n = value.GetValue<long>();
+            Assert.InRange(n, 0, int.MaxValue);
+            Assert.Equal(value.ToJsonString(), n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        Assert.Equal([5L, 4, 1, int.MaxValue, 1, 24_000, 3, 1, 1, 0],
+            said.Where(kv => kv.Key != "type").Select(kv => kv.Value!.GetValue<long>()));
+        Assert.Equal(0, JsonNode.Parse(VoiceSocket.Mic(new MicCounts()))!["processed"]!.GetValue<int>());
+        Assert.Equal(TimeSpan.FromSeconds(5), VoiceSocket.MicEvery);
+    }
+
+    /// <summary>A frame is counted as heard, and as audio or not; the peak is the loudest sample so far, the most negative counting as 32768.</summary>
+    [Fact]
+    public void Each_frame_is_counted_with_the_loudest_sample_so_far()
+    {
+        var c = new MicCounts();
+        Assert.True(c.Heard([0x39, 0x30, 0x00, 0x00]));
+        Assert.False(c.Heard([1, 2, 3]));
+        Assert.False(c.Heard([]));
+        Assert.True(c.Heard([0x10, 0x00, 0xF0, 0xFF]));
+        Assert.Equal((4L, 2L, 2L, 8L, 12345L), (c.Buffers, c.Converted, c.Failed, c.Bytes, c.Peak));
+        Assert.Equal(32768, VoiceSocket.Peak([0x00, 0x80]));
+        Assert.Equal(32767, VoiceSocket.Peak([0xFF, 0x7F, 0x01, 0x00]));
+        Assert.Equal(0, VoiceSocket.Peak([1, 2, 3]));
+    }
 }

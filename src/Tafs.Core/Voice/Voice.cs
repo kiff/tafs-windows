@@ -145,8 +145,16 @@ public sealed class VoiceStart
     /// <summary>A call's start, at tafs cloud's id for the taf.</summary>
     public static string SessionPath(string taf) => $"/v1/tafs/{CloudRead.PathPart(taf)}/voice/session";
 
-    /// <summary>The start's body: the app's language, as the call is spoken in it.</summary>
-    public static string Body(string lang) => JsonSerializer.Serialize(new Dictionary<string, string> { ["lang"] = lang });
+    /// <summary>
+    /// The start's body: the app's language, as the call is spoken in it, and this PC's zone where Windows names one as
+    /// IANA does, so a "tomorrow at 9" said in the call is this PC's 9.
+    /// </summary>
+    public static string Body(string lang, string? timeZone)
+    {
+        var body = new Dictionary<string, string> { ["lang"] = lang };
+        if (timeZone is { Length: > 0 }) body["time_zone"] = timeZone;
+        return JsonSerializer.Serialize(body);
+    }
 
     /// <summary>Opened only on a <c>wss://</c> address with a ticket and a session.</summary>
     public static VoiceStart? Read(JsonElement o)

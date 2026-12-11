@@ -35,6 +35,13 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
   moment, then the chat, landed at its newest even if it was scrolled up before Talk (`CallLanding`, once; as Android and
   the iPhone); `consent` asks consent A again at the next tap; `signed_out` signs out.
+- **A call's zone and its microphone's counts:** the start's body carries this PC's zone (`time_zone`, IANA, as
+  `AccountTimeZone.ThisPc` names it; none where Windows' zone has no IANA name), and every POST to tafs cloud's two hosts
+  carries it as `X-Time-Zone` (a message to a taf, streamed or not, a card's answer), never a read and never KIFF:
+  tafs cloud reads a call's zone from it, and sets the account's own zone only from a read of its setup. While the call
+  is open, every 5 s the socket sends `{type: mic}` with the relay's keys (`MicCounts`, `VoiceSocket.Mic`): frames heard,
+  those that were whole PCM and their bytes, those that weren't, the sends and failed sends, `processed` 1 (the
+  microphone opens for communications) and the loudest sample so far, each a whole number from 0 to 2^31−1.
 - **Not yet:** the face's motion with the voice's level, and a stop tap (no design draws one).
 - CI's `taf-talk`, `taf-talk-consent` and `taf-talk-call` read the contracts with the taf's thread saying it can take a
   call (`ci/taf-talk.py`), and `voice-call.json` for the account, consent A's yes and the call.
