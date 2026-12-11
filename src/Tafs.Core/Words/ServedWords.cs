@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -28,18 +29,32 @@ public static partial class ServedWords
         NewAddress,
     }
 
-    /// <summary>`{name}` or `{name|form}`: the whole token, modifier included, is what's compared.</summary>
-    [GeneratedRegex(@"\{\w+(?:\|\w+)?\}")]
+    // The patterns are tafs's app/strings/served.py's, the reference every app's reader runs vectors/served-words.json against.
+
+    /// <summary>Anything in braces, `{name}` or `{name|form}`: the whole token, modifier included, is what's compared.</summary>
+    [GeneratedRegex(@"\{[^{}]*\}", RegexOptions.CultureInvariant)]
     private static partial Regex Token();
 
-    /// <summary>A markdown link, a tag (opening or closing), or an entity.</summary>
-    [GeneratedRegex(@"\[[^\]]*\]\([^)]*\)|</?[A-Za-z][^>]*>|&#?\w+;")]
+    /// <summary>A markdown link, a tag (opening, closing or unclosed, a comment or doctype included), or an entity.</summary>
+    [GeneratedRegex(@"\[[^\]]*\]\([^)]*\)|<\s*/?\s*[A-Za-z!][^>]*>?|&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);",
+        RegexOptions.CultureInvariant)]
     private static partial Regex Markup();
 
-    /// <summary>A URL, a web or mail address, a domain, or a phone number.</summary>
-    [GeneratedRegex(@"[a-z][a-z0-9+.-]*://\S+|www\.\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\+?\d[\d ().-]{6,}\d",
-        RegexOptions.IgnoreCase)]
-    private static partial Regex Address();
+    /// <summary>A web address: a scheme's, or one starting <c>www.</c>.</summary>
+    [GeneratedRegex(@"(?:[A-Za-z][A-Za-z0-9+.-]*://|www\.)[^\s<>()\[\]]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Url();
+
+    /// <summary>An e-mail address.</summary>
+    [GeneratedRegex(@"[^\s@<>()\[\]]+@[^\s@<>()\[\]]+\.[^\s@<>()\[\]]+", RegexOptions.CultureInvariant)]
+    private static partial Regex Email();
+
+    /// <summary>A bare domain, read once web and e-mail addresses are taken out.</summary>
+    [GeneratedRegex(@"(?<![\w@.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![\w@-])", RegexOptions.CultureInvariant)]
+    private static partial Regex Domain();
+
+    /// <summary>A phone number: seven digits or more, with spaces, dots, dashes or brackets between.</summary>
+    [GeneratedRegex(@"\+?\d(?:[\s().-]*\d){6,}", RegexOptions.CultureInvariant)]
+    private static partial Regex Phone();
 
     /// <summary>
     /// The served line for <paramref name="key"/> checked against the build's: <see cref="Verdict.Taken"/> and the line when
@@ -74,31 +89,42 @@ public static partial class ServedWords
 
     static Verdict Compare(string built, string served)
     {
-        // Blank, or only spaces and direction marks: a label or a refusal is never served empty.
-        if (served.All(c => char.IsWhiteSpace(c) || Invisible(c))) return Verdict.Empty;
+        // Blank, or only spaces and hidden characters: a label or a refusal is never served empty.
+        if (served.EnumerateRunes().All(r => Rune.IsWhiteSpace(r) || Hidden(r))) return Verdict.Empty;
         if (!SameBag(Tokens(built), Tokens(served))) return Verdict.WrongPlaceholders;
-        if (!served.Where(Invisible).ToHashSet().IsSubsetOf(built.Where(Invisible))) return Verdict.NewControl;
-        if (!Markup().Matches(served).Select(m => m.Value).ToHashSet(StringComparer.Ordinal)
-                .IsSubsetOf(Markup().Matches(built).Select(m => m.Value))) return Verdict.NewMarkup;
-        if (!Addresses(served).IsSubsetOf(Addresses(built))) return Verdict.NewAddress;
-        return Verdict.Taken;
+        if (!served.EnumerateRunes().Where(Hidden).ToHashSet().IsSubsetOf(built.EnumerateRunes().Where(Hidden))) return Verdict.NewControl;
+        var have = Links(built);
+        var added = Links(served).Where(l => !have.Contains(l)).ToList();
+        if (added.Count == 0) return Verdict.Taken;
+        return added.Any(l => Markup().Match(l) is { Success: true } m && m.Length == l.Length) ? Verdict.NewMarkup : Verdict.NewAddress;
     }
 
-    /// <summary>A control, format (direction marks, zero widths) or separator character.</summary>
-    static bool Invisible(char c) => CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
+    /// <summary>
+    /// A control, format (direction marks, zero widths) or separator character, by code point, so one outside the Basic
+    /// Multilingual Plane counts too.
+    /// </summary>
+    static bool Hidden(Rune r) => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     static List<string> Tokens(string text) => Token().Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
 
     static bool SameBag(List<string> a, List<string> b) => a.SequenceEqual(b, StringComparer.Ordinal);
 
-    /// <summary>Each address as compared: a phone number by its digits, anything else in lower case.</summary>
-    static HashSet<string> Addresses(string text) => Address().Matches(text)
-        .Select(m => Phone().IsMatch(m.Value) ? "tel:" + new string(m.Value.Where(char.IsAsciiDigit).ToArray()) : m.Value.ToLowerInvariant())
-        .ToHashSet(StringComparer.Ordinal);
-
-    [GeneratedRegex(@"^\+?\d[\d ().-]{6,}\d$")]
-    private static partial Regex Phone();
+    /// <summary>
+    /// What in a line could take a person somewhere: its markup, web and e-mail addresses as written, and, outside those,
+    /// its domains in lower case and its phone numbers by their digits.
+    /// </summary>
+    static HashSet<string> Links(string text)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match m in Markup().Matches(text)) found.Add(m.Value);
+        foreach (Match m in Url().Matches(text)) found.Add(m.Value);
+        foreach (Match m in Email().Matches(text)) found.Add(m.Value);
+        var bare = Email().Replace(Url().Replace(text, " "), " ");
+        foreach (Match m in Domain().Matches(bare)) found.Add(m.Value.ToLowerInvariant());
+        foreach (Match m in Phone().Matches(bare)) found.Add("tel:" + new string(m.Value.Where(char.IsDigit).ToArray()));
+        return found;
+    }
 
     /// <summary>
     /// Whether <paramref name="key"/> is held by a <c>held.json</c> (<c>{files, prefixes, keys}</c>): its feature (the part

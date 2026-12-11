@@ -51,17 +51,38 @@ public class ServedWordsTests : IDisposable
         Assert.All(said.Values, v => Assert.Equal(Taken, v));
     }
 
+    /// <summary>
+    /// An ampersand that isn't an entity is text, as in tafs's reference: an entity is a name that starts with a letter, or
+    /// a number, then a semicolon.
+    /// </summary>
+    [Theory]
+    [InlineData("Hi {name} &1;")]
+    [InlineData("Hi {name}, a&_b;")]
+    [InlineData("Hi {name} & co")]
+    public void An_ampersand_that_isnt_an_entity_is_text(string line)
+    {
+        var (b, said) = Serve(JsonSerializer.Serialize(new Dictionary<string, string> { ["home.hello"] = line }));
+        Assert.Equal(Taken, said["home.hello"]);
+        Assert.Equal(line.Replace("{name}", "Rae"), b.Get("home.hello", ("name", "Rae")));
+    }
+
     [Theory]
     [InlineData("home.hello", "\"Hi {who}\"", nameof(WrongPlaceholders))]
     [InlineData("home.hello", "\"Hi\"", nameof(WrongPlaceholders))]
     [InlineData("home.hello", "\"Hi {name} {name}\"", nameof(WrongPlaceholders))]
     [InlineData("home.hello", "\"Hi {name|possessive}\"", nameof(WrongPlaceholders))]
+    [InlineData("home.hello", "\"Hi {name} {first name}\"", nameof(WrongPlaceholders))]
+    [InlineData("home.hello", "\"Hi { name }\"", nameof(WrongPlaceholders))]
     [InlineData("home.whose", "\"{name} tafs\"", nameof(WrongPlaceholders))]
     [InlineData("home.hello", "\"Hi \\u200f{name}\"", nameof(NewControl))]
     [InlineData("home.hello", "\"Hi\\n{name}\"", nameof(NewControl))]
+    [InlineData("home.hello", "\"Hi \\udb40\\udc41{name}\"", nameof(NewControl))]
     [InlineData("home.hello", "\"Hi <b>{name}</b>\"", nameof(NewMarkup))]
     [InlineData("home.hello", "\"Hi [{name}](https://x.example)\"", nameof(NewMarkup))]
     [InlineData("home.hello", "\"Hi {name} &lt;3\"", nameof(NewMarkup))]
+    [InlineData("home.hello", "\"Hi {name} &#x3c;3\"", nameof(NewMarkup))]
+    [InlineData("home.hello", "\"Hi <b {name}\"", nameof(NewMarkup))]
+    [InlineData("home.hello", "\"Hi {name} <!-- x -->\"", nameof(NewMarkup))]
     [InlineData("home.hello", "\"Hi {name}, see https://x.example\"", nameof(NewAddress))]
     [InlineData("home.hello", "\"Hi {name}, see x-example.com\"", nameof(NewAddress))]
     [InlineData("home.hello", "\"Hi {name}, write to a@x.example\"", nameof(NewAddress))]
@@ -98,10 +119,19 @@ public class ServedWordsTests : IDisposable
     [Fact]
     public void Markup_or_an_address_the_built_line_already_has_may_stay()
     {
-        var (b, said) = Serve("""{ "home.help": "Read [the guide](https://tafs.bot/help)", "home.mail": "Mail HELP@Tafs.bot" }""");
+        var (b, said) = Serve("""{ "home.help": "Read [the guide](https://tafs.bot/help)", "home.mail": "Mail help@tafs.bot" }""");
         Assert.Equal(Taken, said["home.help"]);
         Assert.Equal(Taken, said["home.mail"]);
-        Assert.Equal("Mail HELP@Tafs.bot", b.Get("home.mail"));
+        Assert.Equal("Mail help@tafs.bot", b.Get("home.mail"));
+    }
+
+    /// <summary>An e-mail address is compared as written, as tafs's reference does: another case is another address.</summary>
+    [Fact]
+    public void An_address_in_another_case_is_another_address()
+    {
+        var (b, said) = Serve("""{ "home.mail": "Mail HELP@Tafs.bot" }""");
+        Assert.Equal(NewAddress, said["home.mail"]);
+        Assert.Equal("Write to help@tafs.bot", b.Get("home.mail"));
     }
 
     [Theory]
@@ -132,5 +162,34 @@ public class ServedWordsTests : IDisposable
         var (b, said) = Serve("""["home.hello"]""");
         Assert.Empty(said);
         Assert.Equal("Hello Rae", b.Get("home.hello", ("name", "Rae")));
+    }
+
+    /// <summary>
+    /// Every case of tafs's <c>vectors/served-words.json</c>, the same in every app: a served line is shown exactly where the
+    /// vector's <c>use</c> says, the build's own line (a plain line, a count's forms, or none), the served line and whether the
+    /// key is held as each case gives them.
+    /// </summary>
+    [Fact]
+    public void Every_case_of_the_shared_vector_is_shown_or_kept_as_it_says()
+    {
+        var v = JsonDocument.Parse(File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "shared", "vectors", "served-words.json"))).RootElement;
+        var cases = v.GetProperty("cases").EnumerateArray().ToList();
+        Assert.NotEmpty(cases);
+        foreach (var c in cases)
+        {
+            var key = c.GetProperty("key").GetString()!;
+            var built = c.GetProperty("built") switch
+            {
+                { ValueKind: JsonValueKind.String } t => new WordBook.Shape(t.GetString(), null),
+                { ValueKind: JsonValueKind.Object } o => new WordBook.Shape(null,
+                    o.EnumerateObject().ToDictionary(f => f.Name, f => f.Value.GetString()!)),
+                _ => null,
+            };
+            var held = c.TryGetProperty("held", out var h) && h.ValueKind == JsonValueKind.True
+                ? new ServedWords.HeldList(new HashSet<string>(), [], new HashSet<string> { key })
+                : ServedWords.HeldList.None;
+            var verdict = ServedWords.Check(key, c.GetProperty("served"), built, held);
+            Assert.True(c.GetProperty("use").GetBoolean() == (verdict == Taken), $"{c.GetProperty("name").GetString()}: {verdict}");
+        }
     }
 }
