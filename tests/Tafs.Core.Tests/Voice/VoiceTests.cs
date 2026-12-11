@@ -225,6 +225,11 @@ public class VoiceTests
         Assert.Equal((201, "{}"), await VoiceStart.AskWithinAsync(_ => Task.FromResult((201, "{}")), TimeSpan.FromSeconds(5)));
         Assert.Equal((403, "no"), await VoiceStart.AskWithinAsync(_ => Task.FromResult((403, "no")), TimeSpan.FromSeconds(5)));
 
+        // The clock checks only that it waited: the upper bounds are hang guards, never a timing claim. Under the full
+        // suite's load a 300 ms timer has fired 8 to 10 s late (CI run 48846195935 and the v1.2.15 release run 48891347602),
+        // so a 5 s bound failed a start that did give up at its wait. Giving up at the wait is the token's cancellation.
+        var guard = TimeSpan.FromSeconds(60);
+
         // Heeds its token: cancelled at the wait, and that cancellation is the token's.
         CancellationToken seen = default;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -236,20 +241,20 @@ public class VoiceTests
         }, TimeSpan.FromMilliseconds(300));
         Assert.Equal((0, ""), heeds);
         Assert.True(seen.IsCancellationRequested);
-        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), guard);
 
         // Ignores it: still back at the wait, and its late answer is dropped.
         var never = new TaskCompletionSource<(int, string)>();
         clock.Restart();
-        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => never.Task, TimeSpan.FromMilliseconds(300)).WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(5));
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => never.Task, TimeSpan.FromMilliseconds(300)).WaitAsync(guard));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromMilliseconds(250), guard);
         never.SetResult((200, "late"));
 
         // Not reached, or failing later: (0, ""), never an exception out of Talk.
         Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => throw new HttpRequestException("down"), TimeSpan.FromSeconds(5)));
         Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(async _ => { await Task.Yield(); throw new HttpRequestException("reset"); }, TimeSpan.FromSeconds(5)));
         var failsLate = new TaskCompletionSource<(int, string)>();
-        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => failsLate.Task, TimeSpan.FromMilliseconds(100)).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal((0, ""), await VoiceStart.AskWithinAsync(_ => failsLate.Task, TimeSpan.FromMilliseconds(100)).WaitAsync(guard));
         failsLate.SetException(new HttpRequestException("after"));
     }
 
