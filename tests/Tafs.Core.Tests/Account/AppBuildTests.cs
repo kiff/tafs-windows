@@ -52,6 +52,9 @@ public class AppBuildTests
             "https://api.kiff.dev/v1/me", "https://github.com/kiff/tafs-windows/releases", "https://api.github.com/repos/kiff/tafs-windows/releases/latest",
             "https://storage.example/upload", "http://cloud.tafs.kiff.dev/v1/me/voice", "https://cloud.tafs.kiff.dev.example.com/v1/me",
             "https://evil.example/cloud.tafs.kiff.dev", "wss://cloud.tafs.kiff.dev/v1/voice",
+            // A host that ends with tafs cloud's is another host.
+            "https://notcloud.tafs.kiff.dev/v1/me", "https://x.cloud.tafs.kiff.dev/v1/me",
+            "https://x" + KeptSessions.TafsCloudStream.Host + "/v1/tafs/t1/messages/stream",
         })
             Assert.Null(AppBuild.SentTo(new Uri(other), v));
         Assert.Null(AppBuild.SentTo(new Uri("/v1/me/voice", UriKind.Relative), v));
@@ -82,6 +85,24 @@ public class AppBuildTests
         Assert.Null(Sent(seen));
         await client.GetAsync("https://api.github.com/repos/kiff/tafs-windows/releases/latest");
         Assert.Null(Sent(seen));
+    }
+
+    /// <summary>
+    /// The handler the app's clients use sends the running app's own three numbers, never none: a release stamped 1.2.14 says
+    /// <c>windows/1.2.14</c>, or tafs cloud would read every build as 0.0.0 and give Windows no Talk. Under the test host the
+    /// running app is the host itself, so its version is what's expected here.
+    /// </summary>
+    [Fact]
+    public async Task The_app_s_handler_sends_the_running_app_s_own_version()
+    {
+        var running = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
+        Assert.NotNull(running);
+        var seen = new Seen();
+        using var client = new HttpClient(AppBuild.Handler(seen)) { BaseAddress = KeptSessions.TafsCloud };
+
+        await client.GetAsync("/v1/me/voice");
+
+        Assert.Equal("windows/" + Tafs.Core.Home.NewVersions.Three(running).ToString(3), Sent(seen));
     }
 
     /// <summary>
