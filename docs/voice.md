@@ -7,11 +7,10 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   its label (`voice.bubble.talk`). The composer's mic stays dictation. It is drawn only where tafs cloud's per-taf flag
   says `voice.available` (in `GET /v1/tafs/{id}/conversation`), where a tap does something for the account
   (`GET /v1/me/voice`: voice on, and consent A's words drawable while it isn't given), and never in a trial's chat.
-- **Its face** is the Calling mascot, the one the call shows, whatever the taf's state (`MascotMotion.TalkButtonFace`), its cut-out still 46 across inside the 56 (`Assets/Mascot`,
-  tafs's `docs/brand/mascot`). The taf's state stays on its row. A result arriving while the chat is on
-  screen (a run the chat showed working or waiting comes back done with something to show) shows Success, one bounce,
-  then Calling again; one first seen already done, or that came while the chat was unseen, shows none: the phones' rule
-  (`ResultArrived`).
+- **Its face** is the Calling still, the one the call shows, floating slowly, whatever the taf's state
+  (`MascotMotion.TalkButtonFace`), its cut-out 46 across inside the 56 (`Assets/Mascot`, tafs's `docs/brand/mascot`): no
+  rings (`MascotView.Rings` off) and no bounce, what the design draws for the button and nothing more. The taf's state
+  stays on its row.
 - **The mascot moves** as `simple`, every number from tafs's `vectors/mascot-motion.json` (`MascotMotion`, drawn by
   `MascotView`): it floats and breathes (Idle three loops, then rests), and the call's mascot, 200 in its 220 frame, is
   Calling, two rings pulsing. It moves only while it's on screen and Windows animates; with Windows' animation effects

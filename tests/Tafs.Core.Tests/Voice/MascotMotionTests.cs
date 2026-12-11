@@ -28,30 +28,6 @@ public class MascotMotionTests
         Assert.NotEqual("working", head.State);
     }
 
-    static RunResult Run(ResultState state, string? answer = "Three new mails.") =>
-        new("result.r1", DateTimeOffset.Parse("2026-12-08T05:00:00Z"), "s1", "r1", "By hand", state, false, null, answer, false);
-
-    [Fact]
-    public void SuccessIsAResultArrivingInTheChatNeverOneAlreadyThere()
-    {
-        var working = new Dictionary<string, ResultState> { ["result.r1"] = ResultState.Working };
-        Assert.True(MascotMotion.ResultArrived(working, [Run(ResultState.Done)]), "working, then done with an answer");
-        Assert.True(MascotMotion.ResultArrived(new Dictionary<string, ResultState> { ["result.r1"] = ResultState.Waiting },
-            [Run(ResultState.Done)]), "waiting, then done");
-        Assert.False(MascotMotion.ResultArrived(new Dictionary<string, ResultState>(), [Run(ResultState.Done)]),
-            "first seen already done: nothing says it arrived now");
-        Assert.False(MascotMotion.ResultArrived(new Dictionary<string, ResultState> { ["result.r1"] = ResultState.Done },
-            [Run(ResultState.Done)]), "done, read again");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Stopped)]), "stopped isn't a result");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: null)]), "done with nothing to show");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Working)]), "still working");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: "")]), "an empty answer is nothing to show");
-        Assert.False(MascotMotion.ResultArrived(working, [Run(ResultState.Done, answer: "  \n")]), "nor is a blank one");
-        Assert.True(MascotMotion.ResultArrived(working,
-            [Run(ResultState.Done, answer: null) with { Result = new TafResult("Mail", "Three new mails.", null, null) }]),
-            "done with a result card and no answer");
-    }
-
     [Fact]
     public void TheNumbersAreTheSharedFiles()
     {

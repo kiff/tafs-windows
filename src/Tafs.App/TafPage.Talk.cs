@@ -88,10 +88,9 @@ public sealed partial class TafPage
         HideCallBar();
         micMuted = false;
         TalkLayer.Visibility = Visibility.Collapsed;
-        // Another taf's face starts at its own state, with no bounce carried over.
+        // Another taf's faces are made afresh.
         TalkFace.Child = talkFace = null;
         CallFace.Child = callFace = null;
-        runsSeen = new Dictionary<string, Tafs.Core.Taf.ResultState>();
     }
 
     /// <summary>The call's mascot, calling.</summary>
@@ -100,38 +99,22 @@ public sealed partial class TafPage
     /// <summary>Talk's face, the Calling mascot, made for each opening.</summary>
     MascotView? talkFace;
 
-    /// <summary>The chat's results as last drawn, by id: a run seen working or waiting that comes back done is a Success.</summary>
-    IReadOnlyDictionary<string, Tafs.Core.Taf.ResultState> runsSeen = new Dictionary<string, Tafs.Core.Taf.ResultState>();
-
-    /// <summary>Talk's face: the Calling mascot, the one the call shows, whatever the taf's state.</summary>
-    static MascotState TafFace() => MascotMotion.TalkButtonFace;
-
     /// <summary>
-    /// The face: Calling, and Success, one bounce, when a result arrives while the chat is on screen (the phones' rule).
-    /// One that came while it was unseen shows none.
+    /// The face: the Calling still, floating slowly, whatever the taf's state, with no rings and no bounce: what the design
+    /// draws for the button, and nothing more.
     /// </summary>
     void ShowFace(bool drawn)
     {
-        var results = chat?.Results ?? [];
-        var arrived = MascotMotion.ResultArrived(runsSeen, results);
-        runsSeen = results.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.Last().State);
         talkFace?.Hide(!drawn);
-        if (!drawn) return;
-        if (talkFace is null)
+        if (!drawn || talkFace is not null) return;
+        talkFace = new MascotView(MascotMotion.Timing.ButtonFacePt, MascotMotion.Timing.ButtonPt, MascotMotion.TalkButtonFace)
         {
-            talkFace = new MascotView(MascotMotion.Timing.ButtonFacePt, MascotMotion.Timing.ButtonPt, TafFace())
-            {
-                InChat = true,
-                AfterSuccess = TafFace,
-                // Over the border's 1, so the 46 face sits in the middle of the whole 56.
-                Margin = new Thickness(-1),
-            };
-            TalkFace.Child = talkFace;
-            return;
-        }
-        if (arrived && talkFace.IsLoaded && IsLoaded) talkFace.Show(MascotState.Success);
-        // While it bounces it stays Success; it shows Calling again itself.
-        else if (talkFace.State != MascotState.Success) talkFace.Show(TafFace());
+            InChat = true,
+            Rings = false,
+            // Over the border's 1, so the 46 face sits in the middle of the whole 56.
+            Margin = new Thickness(-1),
+        };
+        TalkFace.Child = talkFace;
     }
 
     /// <summary>The account's voice, read with the chat; a read that doesn't come draws no Talk.</summary>
