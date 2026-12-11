@@ -146,6 +146,36 @@ public sealed class VoiceStart
     public static string SessionPath(string taf) => $"/v1/tafs/{CloudRead.PathPart(taf)}/voice/session";
 
     /// <summary>
+    /// How long a call's start waits for tafs cloud, as the iPhone's: Talk waits while it's asked, and a start sent over a
+    /// line that dropped could otherwise hang for the requests' 70 s before Talk can be tapped again.
+    /// </summary>
+    public static readonly TimeSpan Within = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// The start asked with <paramref name="post"/>, cancelled at <see cref="Within"/>: tafs cloud's status and body, or
+    /// (0, "") when it didn't answer in time or wasn't reached, which the chat says as "unavailable".
+    /// </summary>
+    public static Task<(int Status, string Body)> AskWithinAsync(Func<CancellationToken, Task<(int Status, string Body)>> post) =>
+        AskWithinAsync(post, Within);
+
+    internal static async Task<(int Status, string Body)> AskWithinAsync(Func<CancellationToken, Task<(int Status, string Body)>> post, TimeSpan within)
+    {
+        using var cut = new CancellationTokenSource(within);
+        Task<(int Status, string Body)> asked;
+        try { asked = post(cut.Token); }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException) { return (0, ""); }
+        // A post that doesn't heed the token still lets Talk back at the wait's end; what it answers later is dropped.
+        var late = Task.Delay(Timeout.InfiniteTimeSpan, cut.Token);
+        if (await Task.WhenAny(asked, late) != asked)
+        {
+            _ = asked.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            return (0, "");
+        }
+        try { return await asked; }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException) { return (0, ""); }
+    }
+
+    /// <summary>
     /// The start's body: the app's language, as the call is spoken in it, and this PC's zone where Windows names one as
     /// IANA does, so a "tomorrow at 9" said in the call is this PC's 9.
     /// </summary>

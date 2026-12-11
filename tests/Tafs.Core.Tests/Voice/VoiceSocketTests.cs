@@ -175,10 +175,10 @@ public class VoiceSocketTests
     [Fact]
     public void The_mic_counts_are_the_relays_keys_as_whole_numbers()
     {
-        var c = new MicCounts { Buffers = 5, Converted = 4, Failed = 1, Bytes = (long)int.MaxValue + 9, Sent = 3, SendFailed = 1, Peak = -2, Processed = true };
+        var c = new MicCounts { Buffers = 5, Converted = 4, Failed = 1, Bytes = (long)int.MaxValue + 9, Sent = 3, SendFailed = 1, Peak = -2, Processed = true, Played = 7, PlayDropped = 2 };
         var said = JsonNode.Parse(VoiceSocket.Mic(c))!.AsObject();
         Assert.Equal(
-            ["type", "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak"],
+            ["type", "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak", "played", "play_dropped"],
             said.Select(kv => kv.Key));
         Assert.Equal("mic", (string?)said["type"]);
         foreach (var (key, value) in said.Where(kv => kv.Key != "type"))
@@ -188,7 +188,7 @@ public class VoiceSocketTests
             Assert.InRange(n, 0, int.MaxValue);
             Assert.Equal(value.ToJsonString(), n.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
-        Assert.Equal([5L, 4, 1, int.MaxValue, 1, 24_000, 3, 1, 1, 0],
+        Assert.Equal([5L, 4, 1, int.MaxValue, 1, 24_000, 3, 1, 1, 0, 7, 2],
             said.Where(kv => kv.Key != "type").Select(kv => kv.Value!.GetValue<long>()));
         Assert.Equal(0, JsonNode.Parse(VoiceSocket.Mic(new MicCounts()))!["processed"]!.GetValue<int>());
         Assert.Equal(TimeSpan.FromSeconds(5), VoiceSocket.MicEvery);

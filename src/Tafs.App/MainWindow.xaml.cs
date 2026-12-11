@@ -1254,8 +1254,11 @@ public sealed partial class MainWindow : Window
     /// <summary>A change to a taf as the session (Setup's dial: a follow-up removed, every start paused, tafs' places set); none signed out.</summary>
     Func<HttpMethod, string, byte[]?, Task<CloudRead>>? cloudChange;
 
-    /// <summary>A post to tafs cloud as the session, its status and body as they came (Talk's, whose refusals it reads itself).</summary>
-    Func<string, string, Task<(int Status, string Body)>>? cloudPost;
+    /// <summary>
+    /// A post to tafs cloud as the session, its status and body as they came (Talk's, whose refusals it reads itself); cancelled
+    /// by its token (a call's start, at <c>VoiceStart.Within</c>), which reads as not reached.
+    /// </summary>
+    Func<string, string, CancellationToken, Task<(int Status, string Body)>>? cloudPost;
 
     int sessions;
 
@@ -1347,10 +1350,11 @@ public sealed partial class MainWindow : Window
         haltSend = path => CloudSendAsync(bearer, path, "{}"u8.ToArray());
         cloudSend = (path, body) => CloudSendAsync(bearer, path, body);
         cloudChange = (method, path, body) => CloudChangeAsync(bearer, method, path, body);
-        cloudPost = async (path, body) =>
+        cloudPost = async (path, body, cancel) =>
         {
-            try { return await KiffHttp.PostAsync(new Uri(HomeList.Api, path), System.Text.Encoding.UTF8.GetBytes(body), bearer, App.Words.Language); }
+            try { return await KiffHttp.PostAsync(new Uri(HomeList.Api, path), System.Text.Encoding.UTF8.GetBytes(body), bearer, App.Words.Language, cancel); }
             catch (System.Net.Http.HttpRequestException) { return (0, ""); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return (0, ""); }
         };
         // Streamed answers come from tafs cloud's streaming function, as the iPad's streamURL: its main host has no such route.
         cloudStream = (path, body, cancel) => KiffHttp.PostStreamAsync(new Uri(Tafs.Core.Kiff.KeptSessions.TafsCloudStream, path), body, bearer, App.Words.Language, cancel);
@@ -2196,7 +2200,7 @@ public sealed partial class MainWindow : Window
         var read = Of(shows == TalkScreen.Consent ? "consent_read" : "consent_given");
         return new TafTalk(
             path => Task.FromResult(path == Tafs.Core.Voice.VoiceAccount.MeVoice ? CloudRead.Of(read) : new CloudRead(null, Status: 404)),
-            (path, _) => Task.FromResult(path == Tafs.Core.Voice.VoiceAccount.ConsentPath
+            (path, _, _) => Task.FromResult(path == Tafs.Core.Voice.VoiceAccount.ConsentPath
                 ? (200, Of("consent_given").GetRawText())
                 : (Of("start").GetProperty("status").GetInt32(), Of("start").GetProperty("answer").GetRawText())),
             shows);

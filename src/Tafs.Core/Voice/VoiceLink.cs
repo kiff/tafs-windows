@@ -102,12 +102,21 @@ public static class VoiceLink
     /// open, the microphone's counts go too (<c>{type: mic}</c>), <paramref name="processed"/> saying whether it opened for
     /// voice processing.
     /// </summary>
-    public static Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+    public static Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Func<byte[], bool> play,
         Action flush, Action<Heard> heard, CancellationToken hangup, bool processed = false) =>
         RunAsync(socket, start, mic, play, flush, heard, hangup, processed, VoiceSocket.MicEvery);
 
-    /// <summary>The call with the counts' interval given.</summary>
-    internal static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+    /// <summary>A speaker that takes every frame it's given.</summary>
+    internal static Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+        Action flush, Action<Heard> heard, CancellationToken hangup, bool processed = false) =>
+        RunAsync(socket, start, mic, f => { play(f); return true; }, flush, heard, hangup, processed, VoiceSocket.MicEvery);
+
+    /// <summary>The call with the counts' interval given; <paramref name="play"/> says whether the speaker took the frame.</summary>
+    internal static Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Action<byte[]> play,
+        Action flush, Action<Heard> heard, CancellationToken hangup, bool processed, TimeSpan micEvery) =>
+        RunAsync(socket, start, mic, f => { play(f); return true; }, flush, heard, hangup, processed, micEvery);
+
+    internal static async Task<string?> RunAsync(WebSocket socket, VoiceStart start, ChannelReader<byte[]> mic, Func<byte[], bool> play,
         Action flush, Action<Heard> heard, CancellationToken hangup, bool processed, TimeSpan micEvery)
     {
         // Set the moment End call asks (or the screen goes): from then on, nothing from the microphone goes out, not
@@ -116,12 +125,15 @@ public static class VoiceLink
         // The voice's frames reach the speaker under this lock, and End call takes it to flush: no frame checked before
         // the tap is queued after its flush.
         var speaking = new object();
+        var counts = new MicCounts { Processed = processed };
         void Play(byte[] frame)
         {
-            lock (speaking)
+            bool took;
+            lock (speaking) took = Volatile.Read(ref hungUp) == 0 && play(frame);
+            lock (counts)
             {
-                if (Volatile.Read(ref hungUp) == 1) return;
-                play(frame);
+                if (took) counts.Played++;
+                else counts.PlayDropped++;
             }
         }
         using var sending = new SemaphoreSlim(1, 1);
@@ -161,7 +173,6 @@ public static class VoiceLink
                 catch (ObjectDisposedException) { }
             });
         });
-        var counts = new MicCounts { Processed = processed };
         var outward = SendMicAsync(mic, Send, heard, counts, done.Token);
         // The counts go on their own clock, so a microphone that gives nothing still reports its zeros; none after End call.
         var reporting = ReportMicAsync(

@@ -23,7 +23,9 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
 - **The call** is dark in both themes: the taf's name, its face, the status right under it and the latest words under
   that, then three soft lines: where the voice goes (`voice.call.line`), the minutes (`voice.call.minutes_left` or
   `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again; one End call.
-  Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`.
+  Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`. A start waits at
+  most 15 s for tafs cloud (`VoiceStart.Within`, `VoiceStart.AskWithinAsync`, as the iPhone's): one sent over a line
+  that dropped says `voice.call.unavailable` then and Talk can be tapped again, never after the requests' 70 s.
 - **The call's audio** (`VoiceAudio`, `VoiceLink`): the microphone is opened before a call is asked for, so a refused or
   missing one says so (`voice.call.mic_refused`) and spends no minutes. One audio graph at 24 kHz mono, for
   communications; the microphone goes out in 100 ms frames of 16-bit PCM; the voice is played as it comes, and a flush
@@ -41,7 +43,9 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   tafs cloud reads a call's zone from it, and sets the account's own zone only from a read of its setup. While the call
   is open, every 5 s the socket sends `{type: mic}` with the relay's keys (`MicCounts`, `VoiceSocket.Mic`): frames heard,
   those that were whole PCM and their bytes, those that weren't, the sends and failed sends, `processed` 1 (the
-  microphone opens for communications) and the loudest sample so far, each a whole number from 0 to 2^31−1.
+  microphone opens for communications), the loudest sample so far, and the taf's voice: frames the speaker took
+  (`played`) and frames it couldn't (`play_dropped`: no speaker, or End call already tapped), each a whole number from 0
+  to 2^31−1. So the relay's end says whether the taf was heard here, or whether no voice came.
 - **This build, to tafs cloud** (`AppBuild`): every request to tafs cloud's two hosts, reads included, carries
   `X-Tafs-App: windows/<x.y.z>`, this build's three numbers as the update check sends them. tafs cloud gives Talk, and a
   call's voice turns in the chat, only to a Windows build at or past the one it names, and none to a request without it.

@@ -554,11 +554,65 @@ public class VoiceLinkTests
         Assert.Equal(WebSocketMessageType.Text, type);
         var counts = JsonNode.Parse(said)!;
         Assert.Equal("mic", (string?)counts["type"]);
-        Assert.Equal([3, 2, 1, 9600, 1, 24_000, 2, 0, 1, 12345],
-            new[] { "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak" }
+        Assert.Equal([3, 2, 1, 9600, 1, 24_000, 2, 0, 1, 12345, 0, 0],
+            new[] { "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak", "played", "play_dropped" }
                 .Select(k => counts[k]!.GetValue<int>()));
         await SendText(relay, """{"type":"ended","reason":"hangup"}""");
         Assert.Null(await call.WaitAsync(Within));
+    }
+
+    /// <summary>
+    /// The taf's voice is counted as the speaker answers: a frame it took is <c>played</c>, one it couldn't take (no speaker)
+    /// is <c>play_dropped</c>, and so is one that comes after End call; a frame that isn't audio is neither.
+    /// </summary>
+    [Fact]
+    public async Task TheVoiceTheSpeakerTookAndDroppedGoInTheCounts()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var mic = Channel.CreateUnbounded<byte[]>();
+        var given = 0;
+        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, f => Interlocked.Increment(ref given) <= 2, () => { }, heard.Take, default,
+            processed: true, TimeSpan.FromMilliseconds(500));
+        await ReceiveAsync(relay);
+        for (var i = 0; i < 3; i++) await relay.SendAsync(new byte[480], WebSocketMessageType.Binary, true, CancellationToken.None);
+        await relay.SendAsync(new byte[] { 1, 2, 3 }, WebSocketMessageType.Binary, true, CancellationToken.None);
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        var counts = JsonNode.Parse(said)!;
+        Assert.Equal("mic", (string?)counts["type"]);
+        Assert.Equal(2, counts["played"]!.GetValue<int>());
+        Assert.Equal(1, counts["play_dropped"]!.GetValue<int>());
+        Assert.Equal(3, Volatile.Read(ref given));
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+    }
+
+    /// <summary>After End call, the voice that still comes isn't given to the speaker.</summary>
+    [Fact]
+    public async Task VoiceAfterEndCallIsntGivenToTheSpeaker()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var given = 0;
+        using var hangup = new CancellationTokenSource();
+        var call = VoiceLink.RunAsync(app, ContractStart(), Channel.CreateUnbounded<byte[]>().Reader, f => { Interlocked.Increment(ref given); return true; },
+            () => { }, new Heard().Take, hangup.Token, processed: true, TimeSpan.FromHours(1));
+        await ReceiveAsync(relay);
+        await relay.SendAsync(new byte[480], WebSocketMessageType.Binary, true, CancellationToken.None);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (Volatile.Read(ref given) < 1 && waited.Elapsed < Within) await Task.Delay(10);
+        await hangup.CancelAsync();
+        await relay.SendAsync(new byte[480], WebSocketMessageType.Binary, true, CancellationToken.None);
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(VoiceSocket.Hangup), JsonNode.Parse(said)));
+        var (closing, _) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Close, closing);
+        await relay.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+        Assert.Equal("hangup", await call.WaitAsync(Within));
+        Assert.Equal(1, Volatile.Read(ref given));
     }
 
     /// <summary>A microphone that gives nothing still reports: zeros, with the call's rate and channels.</summary>
@@ -575,8 +629,8 @@ public class VoiceLinkTests
         Assert.Equal(WebSocketMessageType.Text, type);
         var counts = JsonNode.Parse(said)!;
         Assert.Equal("mic", (string?)counts["type"]);
-        Assert.Equal([0, 0, 0, 0, 1, 24_000, 0, 0, 1, 0],
-            new[] { "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak" }
+        Assert.Equal([0, 0, 0, 0, 1, 24_000, 0, 0, 1, 0, 0, 0],
+            new[] { "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak", "played", "play_dropped" }
                 .Select(k => counts[k]!.GetValue<int>()));
         await SendText(relay, """{"type":"ended","reason":"hangup"}""");
         Assert.Null(await call.WaitAsync(Within));
