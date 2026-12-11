@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     /// <summary>
     /// No cookies and no redirects, so the request goes to GitHub's API only and carries only the app's User-Agent.
     /// </summary>
-    static readonly HttpClient Releases = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false })
+    static readonly HttpClient Releases = new(Tafs.Core.Account.AppBuild.Handler(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }))
     {
         Timeout = TimeSpan.FromSeconds(20),
     };

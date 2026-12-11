@@ -70,5 +70,6 @@ public static class NewVersions
     static bool IsFalse(JsonElement r, string name) => r.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.False;
 
     /// <summary>This app's version as a release's: its first three numbers (a release build is 1.0.0.&lt;run&gt;).</summary>
-    static Version Three(Version? v) => v is null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
+    /// <summary>A version as three numbers: what the update check and tafs cloud are told (1.2.14, never 1.2.14.0).</summary>
+    public static Version Three(Version? v) => v is null ? new Version(0, 0, 0) : new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
 }

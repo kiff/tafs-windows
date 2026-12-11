@@ -229,7 +229,8 @@ public class TafItemLayoutTests
         Assert.Contains("DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Coach.Attachments.MostDownloaded)", bare);
         Assert.Contains("DeliveredFiles.ReadBareAsync(FileFetch, url, Tafs.Core.Taf.TafItems.PreviewMostBytes)", picture);
         Assert.DoesNotContain("MostDownloaded", picture);
-        Assert.Contains("static readonly HttpClient FileFetch = new(new SocketsHttpHandler { AllowAutoRedirect = false })", main);
+        // No redirect followed; the build header goes only to tafs cloud (AppBuildTests), never to a file's host.
+        Assert.Contains("static readonly HttpClient FileFetch = new(Tafs.Core.Account.AppBuild.Handler(new SocketsHttpHandler { AllowAutoRedirect = false }))", main);
         foreach (var never in new[] { "Facts.Take(", ".Take(4)", "OrderBy", ".Sort(", "Reverse(" })
             Assert.DoesNotContain(never, code);
     }

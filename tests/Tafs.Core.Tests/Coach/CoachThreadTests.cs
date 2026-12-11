@@ -48,10 +48,32 @@ public class CoachThreadTests
     public void A_message_it_can_t_read_fails_the_thread_and_work_it_can_t_read_is_left_off()
     {
         Assert.Null(CoachThread.Read(Json("""{"messages": [{"at": "2026-11-15T09:00:00Z", "from": "owner", "text": "x"}]}""")));
-        Assert.Null(CoachThread.Read(Json("""{"messages": [{"at": "2026-11-15T09:00:00Z", "from": "bot", "text": "x", "session": "s"}]}""")));
+        Assert.Null(CoachThread.Read(Json("""{"messages": [{"at": "2026-11-15T09:00:00Z", "text": "x", "session": "s"}]}""")));
+        Assert.Null(CoachThread.Read(Json("""{"messages": [{"at": "2026-11-15T09:00:00Z", "from": 7, "text": "x", "session": "s"}]}""")));
         Assert.Null(CoachThread.Read(Json("""{"coach_lines": []}""")));
         var m = CoachThread.Read(Json("""{"messages": [{"at": "2026-11-15T09:00:00Z", "from": "taf", "text": "x", "session": "s", "work": {"ms": 1, "steps": [{"error": true}]}}]}"""))!;
         Assert.Null(m.Messages[0].Work);
+    }
+
+    /// <summary>
+    /// A sender this build doesn't draw (a call's voice, or one tafs cloud adds later) leaves that message out, never the thread:
+    /// the person's and the taf's messages around it stay, in order, and the read doesn't fail.
+    /// </summary>
+    [Fact]
+    public void A_message_from_a_sender_this_build_doesn_t_know_is_left_out_never_the_thread()
+    {
+        var thread = CoachThread.Read(Json("""
+            {"messages": [
+              {"at": "2026-12-06T09:00:00Z", "from": "owner", "kind": "message", "text": "Hello!", "session": "s1", "spoken": true},
+              {"at": "2026-12-06T09:00:01Z", "from": "voice", "kind": "message", "text": "Hi, I'm Rae.", "session": "s1", "spoken": true},
+              {"at": "2026-12-06T09:00:02Z", "from": "someone", "text": "x", "session": "s1"},
+              {"at": "2026-12-06T09:00:03Z", "from": "voice"},
+              {"at": "2026-12-06T09:00:04Z", "from": "taf", "text": "Done.", "session": "s1"}]}
+            """))!;
+
+        Assert.Equal(new[] { (ChatFrom.Owner, "Hello!"), (ChatFrom.Taf, "Done.") }, thread.Items.Select(i => (i.Message!.From, i.Message.Text)));
+        Assert.True(CoachThread.Known("owner") && CoachThread.Known("taf"));
+        Assert.False(CoachThread.Known("voice") || CoachThread.Known("Owner") || CoachThread.Known(""));
     }
 
     /// <summary>The iPad's loadSetupThread at launch: Coach's id, its newest conversation by when it was updated, then that one.</summary>

@@ -1,0 +1,48 @@
+using Tafs.Core.Home;
+using Tafs.Core.Kiff;
+
+namespace Tafs.Core.Account;
+
+/// <summary>
+/// This app's platform and version on every request to tafs cloud (<c>X-Tafs-App: windows/1.2.14</c>), reads included, as
+/// docs/voice.md has it: tafs cloud gives Talk, and a call's voice turns in the chat, only to a build at or past the one it
+/// names for Windows. Never to KIFF, storage, a download's link, GitHub or the relay: only tafs cloud's two hosts.
+/// </summary>
+public static class AppBuild
+{
+    public const string Header = "X-Tafs-App";
+
+    /// <summary><c>windows/</c> and this build's three numbers, as the update check's User-Agent has them.</summary>
+    public static string Value(Version? running) => "windows/" + NewVersions.Three(running).ToString(3);
+
+    /// <summary>The header a request to <paramref name="url"/> carries: tafs cloud's hosts over https only, else none.</summary>
+    public static (string Header, string Value)? SentTo(Uri? url, Version? running) =>
+        url is { IsAbsoluteUri: true } && url.Scheme == Uri.UriSchemeHttps
+        && (string.Equals(url.Host, KeptSessions.TafsCloud.Host, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(url.Host, KeptSessions.TafsCloudStream.Host, StringComparison.OrdinalIgnoreCase))
+            ? (Header, Value(running)) : null;
+
+    /// <summary>
+    /// The handler every <see cref="HttpClient"/> in the app is made over (<see cref="Handler"/>): it puts the header on a
+    /// request to tafs cloud, replacing any set before, and leaves every other request as it was.
+    /// </summary>
+    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            if (SentTo(request.RequestUri, running()) is { } h)
+            {
+                request.Headers.Remove(h.Header);
+                request.Headers.TryAddWithoutValidation(h.Header, h.Value);
+            }
+            return base.SendAsync(request, cancel);
+        }
+    }
+
+    /// <summary><paramref name="inner"/> with the header carried to tafs cloud, for this build's version.</summary>
+    public static HttpMessageHandler Handler(HttpMessageHandler inner, Version? running) => new Carrier(inner, () => running);
+
+    /// <summary><paramref name="inner"/> with the header carried to tafs cloud, for the running app's own version.</summary>
+    public static HttpMessageHandler Handler(HttpMessageHandler inner) =>
+        new Carrier(inner, () => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version);
+}
