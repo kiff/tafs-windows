@@ -192,4 +192,20 @@ public class ServedWordsTests : IDisposable
             Assert.True(c.GetProperty("use").GetBoolean() == (verdict == Taken), $"{c.GetProperty("name").GetString()}: {verdict}");
         }
     }
+    /// <summary>
+    /// What's compared is what a person could follow, not how it's written: placeholders in another order, the build's
+    /// domain in another case, and its phone number spaced another way are the build's own. Another number or domain isn't.
+    /// </summary>
+    [Theory]
+    [InlineData("{a} sent {b}", "{b} was sent by {a}", true)]
+    [InlineData("Visit tafs.bot", "Go to TAFS.Bot", true)]
+    [InlineData("Call +33 1 23 45 67 89", "Ring +33 (1) 23-45-67-89", true)]
+    [InlineData("Call +33 1 23 45 67 89", "Ring +33 1 23 45 67 80", false)]
+    [InlineData("Visit tafs.bot", "Visit tafs.biz", false)]
+    public void The_builds_own_placeholders_domain_and_phone_written_another_way_are_taken(string built, string served, bool taken)
+    {
+        var verdict = ServedWords.Check("home.x", JsonDocument.Parse(JsonSerializer.Serialize(served)).RootElement,
+            new WordBook.Shape(built, null), ServedWords.HeldList.None);
+        Assert.Equal(taken ? Taken : NewAddress, verdict);
+    }
 }
