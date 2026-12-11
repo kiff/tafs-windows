@@ -524,9 +524,18 @@ public class VoiceLinkTests
         var start = new VoiceStart { Call = s.Call, Url = url, Ticket = s.Ticket, VoiceSession = s.VoiceSession, MaxSeconds = s.MaxSeconds };
         Assert.Null(await VoiceLink.ConnectAsync(start));
     }
+    static byte[] Loudest(short sample)
+    {
+        var f = new byte[4800];
+        f[0] = (byte)sample;
+        f[1] = (byte)(sample >> 8);
+        return f;
+    }
+
     /// <summary>
-    /// While the call is open the microphone's counts go to the relay as <c>mic</c>, after the frames they count: each frame
-    /// heard, those that were audio and their bytes, those that weren't, the sends, and the loudest sample.
+    /// While the call is open the microphone's counts go to the relay as <c>mic</c> on their own clock: each frame heard,
+    /// those that were audio and their bytes, those that weren't, the sends, and the loudest sample so far, kept when a
+    /// quieter frame follows it.
     /// </summary>
     [Fact]
     public async Task TheCountsGoToTheRelayAsMicWhileTheCallIsOpen()
@@ -535,22 +544,38 @@ public class VoiceLinkTests
         using var _ = sockets;
         var heard = new Heard();
         var mic = Channel.CreateUnbounded<byte[]>();
-        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, _ => { }, () => { }, heard.Take, default, processed: true, TimeSpan.FromMilliseconds(300));
+        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, _ => { }, () => { }, heard.Take, default, processed: true, TimeSpan.FromMilliseconds(700));
         await ReceiveAsync(relay);
-        await mic.Writer.WriteAsync(new byte[4800]);
-        Assert.Equal(WebSocketMessageType.Binary, (await ReceiveAsync(relay)).Type);
+        await mic.Writer.WriteAsync(Loudest(12345));
         await mic.Writer.WriteAsync([1, 2, 3]);
-        await Task.Delay(400);
-        var loud = new byte[4800];
-        loud[0] = 0x39;
-        loud[1] = 0x30;
-        await mic.Writer.WriteAsync(loud);
-        Assert.Equal(WebSocketMessageType.Binary, (await ReceiveAsync(relay)).Type);
+        await mic.Writer.WriteAsync(Loudest(200));
+        for (var i = 0; i < 2; i++) Assert.Equal(WebSocketMessageType.Binary, (await ReceiveAsync(relay)).Type);
         var (type, said) = await ReceiveAsync(relay);
         Assert.Equal(WebSocketMessageType.Text, type);
         var counts = JsonNode.Parse(said)!;
         Assert.Equal("mic", (string?)counts["type"]);
         Assert.Equal([3, 2, 1, 9600, 1, 24_000, 2, 0, 1, 12345],
+            new[] { "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak" }
+                .Select(k => counts[k]!.GetValue<int>()));
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+    }
+
+    /// <summary>A microphone that gives nothing still reports: zeros, with the call's rate and channels.</summary>
+    [Fact]
+    public async Task AnEmptyMicrophoneStillReportsItsZeros()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var mic = Channel.CreateUnbounded<byte[]>();
+        var call = VoiceLink.RunAsync(app, ContractStart(), mic.Reader, _ => { }, () => { }, heard.Take, default, processed: true, TimeSpan.FromMilliseconds(200));
+        await ReceiveAsync(relay);
+        var (type, said) = await ReceiveAsync(relay);
+        Assert.Equal(WebSocketMessageType.Text, type);
+        var counts = JsonNode.Parse(said)!;
+        Assert.Equal("mic", (string?)counts["type"]);
+        Assert.Equal([0, 0, 0, 0, 1, 24_000, 0, 0, 1, 0],
             new[] { "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed", "processed", "peak" }
                 .Select(k => counts[k]!.GetValue<int>()));
         await SendText(relay, """{"type":"ended","reason":"hangup"}""");
