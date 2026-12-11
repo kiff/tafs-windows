@@ -112,7 +112,7 @@ public class AppBuildTests
     [Fact]
     public void Every_http_client_in_the_app_is_made_over_the_handler()
     {
-        var made = new Regex(@"new\s+HttpClient\s*\(|HttpClient\s+\w+\s*=\s*new\s*\(");
+        var made = new Regex(@"new\s+HttpClient\b\s*[({]?|HttpClient\s+\w+\s*=\s*new\s*[({]");
         var found = 0;
         foreach (var folder in new[] { Path.Combine(RepoFiles.Root, "src", "Tafs.App"), Path.Combine(RepoFiles.Root, "src", "Tafs.Core") })
             foreach (var file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
@@ -122,6 +122,8 @@ public class AppBuildTests
                 foreach (Match m in made.Matches(code))
                 {
                     found++;
+                    // A client made with no parentheses (new HttpClient { … }, or new() { … }) has no handler at all.
+                    Assert.False(m.Value.EndsWith('{'), $"{Path.GetFileName(file)}: an HttpClient made without AppBuild.Handler");
                     var args = code.Substring(m.Index + m.Length, Math.Min(200, code.Length - m.Index - m.Length));
                     Assert.True(args.TrimStart().StartsWith("Tafs.Core.Account.AppBuild.Handler(", StringComparison.Ordinal)
                         || args.TrimStart().StartsWith("AppBuild.Handler(", StringComparison.Ordinal),

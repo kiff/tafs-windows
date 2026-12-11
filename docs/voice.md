@@ -46,7 +46,10 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   `X-Tafs-App: windows/<x.y.z>`, this build's three numbers as the update check sends them. tafs cloud gives Talk, and a
   call's voice turns in the chat, only to a Windows build at or past the one it names, and none to a request without it.
   Every `HttpClient` in the app is made over `AppBuild.Handler`, which puts it only on tafs cloud's hosts over https:
-  never KIFF, storage, a download's link, GitHub or the relay.
+  never KIFF, storage, a download's link, GitHub or the relay. The handler sees the request as the app made it: a client
+  that follows redirects (`KiffHttp`'s `Client`, `Patient`, `Storage` and `Streaming`) would carry it on if tafs cloud
+  ever answered a 3xx to another host, as .NET carries every header but `Authorization`. tafs cloud doesn't redirect, and
+  the header holds only the platform and the version.
 - **A call's turns in the chat:** tafs cloud serves them only to a chat read that asks (`?spoken_turns=1`), and this
   build doesn't ask yet. A message from a sender this build doesn't draw (`from: "voice"`, the voice's own turn, or one
   added later) is left out of the thread, never the thread with it (`CoachThread.Known`): a newer tafs cloud can't
