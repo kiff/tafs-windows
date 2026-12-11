@@ -50,6 +50,42 @@ public static class VoiceSocket
 
     public const string Hangup = """{"type":"hangup"}""";
 
+    /// <summary>The microphone's counts go to the relay this often while the call is open, as the phones send theirs.</summary>
+    public static readonly TimeSpan MicEvery = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The microphone's counts so far, as <c>{type: mic}</c> with the relay's keys: whole numbers from 0 to 2^31−1, each
+    /// count held there once it gets that far.
+    /// </summary>
+    public static string Mic(MicCounts c)
+    {
+        static long Whole(long n) => Math.Clamp(n, 0, int.MaxValue);
+        return JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["type"] = "mic",
+            ["buffers"] = Whole(c.Buffers),
+            ["converted"] = Whole(c.Converted),
+            ["failed"] = Whole(c.Failed),
+            ["bytes"] = Whole(c.Bytes),
+            ["channels"] = 1,
+            ["rate"] = SampleRate,
+            ["sent"] = Whole(c.Sent),
+            ["send_failed"] = Whole(c.SendFailed),
+            ["processed"] = c.Processed ? 1 : 0,
+            ["peak"] = Whole(c.Peak),
+        });
+    }
+
+    /// <summary>A frame's loudest sample, 0 to 32768 (the most negative sample counts as 32768); 0 for one that isn't audio.</summary>
+    public static int Peak(ReadOnlySpan<byte> frame)
+    {
+        if (!AudioOk(frame)) return 0;
+        var most = 0;
+        for (var i = 0; i < frame.Length; i += 2)
+            most = Math.Max(most, Math.Abs((int)(short)(frame[i] | (frame[i + 1] << 8))));
+        return most;
+    }
+
     /// <summary>An audio frame either way: whole 16-bit samples, not empty, at most 16 KB.</summary>
     public static bool AudioOk(ReadOnlySpan<byte> frame) => frame.Length > 0 && frame.Length % 2 == 0 && frame.Length <= MaxFrame;
 
@@ -64,6 +100,33 @@ public static class VoiceSocket
             sum += x * x;
         }
         return Math.Min(Math.Sqrt(sum / (frame.Length / 2)) * 2, 1);
+    }
+}
+
+/// <summary>
+/// What the microphone did since the call's socket opened: each frame it gave (<see cref="Buffers"/>), those that were whole
+/// 16-bit PCM (<see cref="Converted"/>, with their <see cref="Bytes"/>) or not (<see cref="Failed"/>), the sends of those
+/// to the relay (<see cref="Sent"/>, <see cref="SendFailed"/>), whether the microphone opened for voice processing, and the
+/// loudest sample so far.
+/// </summary>
+public sealed class MicCounts
+{
+    public long Buffers, Converted, Failed, Bytes, Sent, SendFailed, Peak;
+    public bool Processed;
+
+    /// <summary>One frame from the microphone, counted: true where it's audio to send.</summary>
+    public bool Heard(ReadOnlySpan<byte> frame)
+    {
+        Buffers++;
+        if (!VoiceSocket.AudioOk(frame))
+        {
+            Failed++;
+            return false;
+        }
+        Converted++;
+        Bytes += frame.Length;
+        Peak = Math.Max(Peak, VoiceSocket.Peak(frame));
+        return true;
     }
 }
 

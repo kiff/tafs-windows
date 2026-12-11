@@ -38,6 +38,9 @@ sealed class VoiceAudio : IDisposable
         this.voice = voice;
     }
 
+    /// <summary>The microphone opens for communications, where Windows processes the voice: the relay's <c>processed</c>.</summary>
+    public const bool Processed = true;
+
     /// <summary>The microphone's 100 ms frames, 16-bit PCM.</summary>
     public ChannelReader<byte[]> Mic => mic.Reader;
 

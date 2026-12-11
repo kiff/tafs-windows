@@ -43,6 +43,20 @@ public static class AccountTimeZone
 
     public static byte[] Body(string zone) => JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string> { ["time_zone"] = zone });
 
+    /// <summary>The header a POST to tafs cloud carries this PC's zone in, as the phones send theirs.</summary>
+    public const string Header = "X-Time-Zone";
+
+    /// <summary>
+    /// The zone a POST to <paramref name="url"/> carries (a call's start, a message to a taf, a card's answer): only to tafs
+    /// cloud's hosts, never KIFF's, and none where Windows' zone has no IANA name. tafs cloud reads a call's zone from it; the
+    /// account's own zone isn't changed by it.
+    /// </summary>
+    public static (string Header, string Value)? SentTo(Uri url, string? zone) =>
+        zone is { Length: > 0 } && url.IsAbsoluteUri
+        && (string.Equals(url.Host, KeptSessions.TafsCloud.Host, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(url.Host, KeptSessions.TafsCloudStream.Host, StringComparison.OrdinalIgnoreCase))
+            ? (Header, zone) : null;
+
     /// <summary>This PC's zone as KIFF names zones (IANA, "Europe/Paris"); none when Windows' zone has no IANA name.</summary>
     public static string? ThisPc(TimeZoneInfo local) =>
         local.HasIanaId ? local.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(local.Id, out var iana) ? iana : null;

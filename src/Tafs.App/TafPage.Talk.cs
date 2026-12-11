@@ -246,7 +246,7 @@ public sealed partial class TafPage
     async Task<bool> StartCallAsync(TafTalk talk, string id, TafOpening mine, VoiceAudio? audio)
     {
         var w = App.Words;
-        var (status, body) = await talk.Post(VoiceStart.SessionPath(id), VoiceStart.Body(CallLanguage(w.Language)));
+        var (status, body) = await talk.Post(VoiceStart.SessionPath(id), VoiceStart.Body(CallLanguage(w.Language), Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local)));
         // An answer for a page since opened on another taf is dropped.
         if (!Here(mine)) return true;
         VoiceStart? start = null;
@@ -358,8 +358,9 @@ public sealed partial class TafPage
             if (socket is null) c.EndHere("error");
             else
             {
+                // The microphone opens for communications, so Windows processes the voice (VoiceAudio): processed is 1.
                 var why = await Task.Run(() => VoiceLink.RunAsync(socket, start, audio.Mic, audio.Play, audio.Flush,
-                    h => queue.TryEnqueue(() => OnHeard(c, h)), hangup.Token));
+                    h => queue.TryEnqueue(() => OnHeard(c, h)), hangup.Token, processed: VoiceAudio.Processed));
                 if (why == "error") VoiceLink.Log(VoiceSocket.SocketFailedLine(0, true, dialled.ElapsedMilliseconds));
                 if (why is not null) c.EndHere(why);
             }

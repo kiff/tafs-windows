@@ -130,7 +130,20 @@ public class VoiceTests
         Assert.DoesNotContain(s.Ticket, shown);
         Assert.DoesNotContain(s.VoiceSession, shown);
         Assert.Equal("/v1/tafs/taf%2F1%20x/voice/session", VoiceStart.SessionPath("taf/1 x"));
-        Assert.True(JsonNode.DeepEquals(a["start"]!["request"], JsonNode.Parse(VoiceStart.Body("en-GB"))));
+        // The contract's request, with this PC's zone where Windows names one; none where it doesn't.
+        Assert.True(JsonNode.DeepEquals(a["start"]!["request"], JsonNode.Parse(VoiceStart.Body("en-GB", null))));
+        var zoned = a["start"]!["request"]!.DeepClone();
+        zoned["time_zone"] = "Europe/Paris";
+        Assert.True(JsonNode.DeepEquals(zoned, JsonNode.Parse(VoiceStart.Body("en-GB", "Europe/Paris"))));
+        Assert.True(JsonNode.DeepEquals(a["start"]!["request"], JsonNode.Parse(VoiceStart.Body("en-GB", ""))));
+        // The call screen's start sends it.
+        var talk = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.Talk.cs"));
+        Assert.Contains("VoiceStart.Body(CallLanguage(w.Language), Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local))", talk);
+        // The microphone opens for communications, so the counts say processed 1, and the call screen passes it on.
+        Assert.Contains("processed: VoiceAudio.Processed)", talk);
+        var audio = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "VoiceAudio.cs"));
+        Assert.Contains("public const bool Processed = true;", audio);
+        Assert.Contains("graph.CreateDeviceInputNodeAsync(MediaCategory.Communications)", audio);
         foreach (var (key, to) in new[]
                  {
                      ("url", "\"ws://voice.example.test\""), ("url", "\"https://voice.example.test\""), ("url", "\"wss://\""),

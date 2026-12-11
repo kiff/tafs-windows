@@ -110,4 +110,42 @@ public class AccountTimeZoneTests
     [Fact]
     public void This_PC_s_zone_is_its_IANA_name() =>
         Assert.Equal("Europe/Paris", AccountTimeZone.ThisPc(TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "Romance Standard Time" : "Europe/Paris")));
+    /// <summary>
+    /// This PC's zone goes on a POST to tafs cloud's two hosts only: never to KIFF or planque, never as an empty header, and
+    /// only where Windows names it as IANA does.
+    /// </summary>
+    [Fact]
+    public void The_zone_goes_only_to_tafs_cloud()
+    {
+        Assert.Equal(("X-Time-Zone", "Europe/Paris"), AccountTimeZone.SentTo(new Uri(KeptSessions.TafsCloud, "/v1/tafs/t/messages"), "Europe/Paris"));
+        Assert.Equal(("X-Time-Zone", "Asia/Tokyo"), AccountTimeZone.SentTo(new Uri(KeptSessions.TafsCloudStream, "/v1/tafs/t/messages"), "Asia/Tokyo"));
+        Assert.Null(AccountTimeZone.SentTo(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, "/v1/approvals/window"), "Europe/Paris"));
+        Assert.Null(AccountTimeZone.SentTo(new Uri(PlanqueProof.Api, "/v1/devices"), "Europe/Paris"));
+        Assert.Null(AccountTimeZone.SentTo(new Uri(KeptSessions.TafsCloud, "/v1/tafs/t/messages"), null));
+        Assert.Null(AccountTimeZone.SentTo(new Uri(KeptSessions.TafsCloud, "/v1/tafs/t/messages"), ""));
+    }
+
+    /// <summary>
+    /// In the app, the zone rides on the session's POSTs and the streamed message, and on none of the reads: tafs cloud sets
+    /// the account's zone from a read of its setup, never from these.
+    /// </summary>
+    [Fact]
+    public void The_app_sends_the_zone_on_its_posts_and_not_its_reads()
+    {
+        var source = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "KiffHttp.cs"));
+        string Method(string head)
+        {
+            var at = source.IndexOf(head, StringComparison.Ordinal);
+            Assert.True(at > 0, head);
+            var next = source.IndexOf("    public static ", at + head.Length, StringComparison.Ordinal);
+            return source[at..(next < 0 ? source.Length : next)];
+        }
+        Assert.Contains("CarryZone(request, url);", Method("public static async Task<(int Status, string Body, HttpResponseMessage? Open)> PostStreamAsync("));
+        Assert.Contains("CarryZone(request, url);", Method("public static async Task<(int Status, string Body)> PostAsync(Uri url,"));
+        Assert.DoesNotContain("CarryZone", Method("public static async Task<(int Status, string Body, HttpResponseMessage? Open)> GetStreamAsync("));
+        Assert.DoesNotContain("CarryZone", Method("public static async Task<(int Status, string Body)> GetAsync("));
+        Assert.Contains("AccountTimeZone.SentTo(url, Tafs.Core.Account.AccountTimeZone.ThisPc(TimeZoneInfo.Local))", source);
+        // The header is written in one place.
+        Assert.DoesNotContain("X-Time-Zone", source);
+    }
 }
