@@ -186,6 +186,8 @@ public sealed partial class TafPage : Page
             ShowWork();
             if (openCard is { } open) OpenItem(open);
             if (tab == TafTab.Chat) ShowChat();
+            if (tab == TafTab.Card) ShowCards();
+            if (tab == TafTab.Setup) ShowSetup();
         };
         // A resize can take the side column in or out.
         TabBody.SizeChanged += (_, _) => ShowSide(redraw: false);

@@ -71,6 +71,22 @@ public class ThemeBrushTests
         Assert.Contains("ActualThemeChanged += (_, _) =>\n        {\n            ShowWork();",
             RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs").Replace("\r\n", "\n"));
 
+    /// <summary>
+    /// A taf's page draws again the tab that's shown: its Card tab (the Versions' badge) and Setup tab (a door's knocks, a door
+    /// from another application) kept their old theme.
+    /// </summary>
+    [Theory]
+    [InlineData("if (tab == TafTab.Chat) ShowChat();")]
+    [InlineData("if (tab == TafTab.Card) ShowCards();")]
+    [InlineData("if (tab == TafTab.Setup) ShowSetup();")]
+    public void A_taf_draws_the_tab_shown_again_when_its_theme_changes(string redraw)
+    {
+        var code = RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs").Replace("\r\n", "\n");
+        var at = code.IndexOf("ActualThemeChanged += (_, _) =>", StringComparison.Ordinal);
+        Assert.True(at >= 0);
+        Assert.Contains(redraw, code[at..code.IndexOf("\n        };", at, StringComparison.Ordinal)]);
+    }
+
     static string Body(string file, string signature)
     {
         var code = RepoFiles.Read(file).Replace("\r\n", "\n");
