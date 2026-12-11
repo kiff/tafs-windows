@@ -2148,8 +2148,9 @@ public sealed partial class MainWindow : Window
             () => SigningTime.Next(DateTimeOffset.UtcNow), () => gen == sessions, SessionStore.Why,
             // Connecting the app the card asks for (P9): in KIFF's window, opened with this PC's passkey.
             (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)));
-        // Windows Hello names the act: the card's own title, as Coach shows it.
-        using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.title"));
+        // Windows Hello names the act: the card's own title, as Coach shows it, or else the card's own heading ("Coach asks
+        // you to approve"), a held line.
+        using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
         try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)

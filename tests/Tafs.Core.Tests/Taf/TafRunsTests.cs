@@ -31,7 +31,8 @@ public class TafRunsTests
         Assert.Equal(new RunReport("sess3", "idle", "Evidence went on the disputes; one waits for you.",
             "From the Record — done: 5 · waiting for you: 1 · refused: 2"), TafRuns.ReadReport(Answer("taf-run-report.json")));
         Assert.Equal(new RunReport("sess3", "running", "", null), TafRuns.ReadReport(Answer("taf-run-report-running.json")));
-        Assert.Equal(new RunReport("sess1", "terminated", "", null), TafRuns.ReadReport(Answer("taf-run-report-terminated.json")));
+        Assert.Equal(new RunReport("sess1", "terminated", "", "From the Record — done: 1 · refused: 1 · failed: 1"),
+            TafRuns.ReadReport(Answer("taf-run-report-terminated.json")));
         Assert.Null(TafRuns.ReadReport(JsonDocument.Parse("""{"session": "s"}""").RootElement));
     }
 

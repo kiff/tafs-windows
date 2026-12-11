@@ -150,6 +150,9 @@ public partial class App : Application
         Shipped = shipped;
         Words = WordBook.Load(strings, AppLanguage.Resolve(Option("--lang"), KeptLanguage(),
             Windows.System.UserProfile.GlobalizationPreferences.Languages.Append(CultureInfo.CurrentUICulture.Name), shipped));
+        // tafs cloud's served words, as kept from the last ask, laid over the built-in lines before anything shows. A
+        // screenshot draws the build's own.
+        if (Option("--screenshot") is null) Words = ServedWordsCache.AtOpen(Words, ServedWordsAsk.Folder, strings);
         FollowDirection(Words.Language);
         FollowScript(Words.Language);
 
