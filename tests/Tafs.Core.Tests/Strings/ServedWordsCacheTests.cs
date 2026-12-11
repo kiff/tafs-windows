@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Strings;
@@ -92,5 +93,67 @@ public sealed class ServedWordsCacheTests : IDisposable
         Assert.Equal("/v1/app/words?lang=pt-BR", ServedWordsCache.RequestPath("pt-BR"));
         Assert.Equal("/v1/app/words?lang=a%26b%3Dc", ServedWordsCache.RequestPath("a&b=c"));
         Assert.Null(ServedWordsCache.IfNoneMatch(null));
+    }
+
+    [Fact]
+    public void An_ask_is_due_at_the_first_activation_then_once_an_hour()
+    {
+        var at = new DateTimeOffset(2026, 12, 11, 9, 0, 0, TimeSpan.Zero);
+        Assert.True(ServedWordsCache.Due(null, at));
+        Assert.False(ServedWordsCache.Due(at, at));
+        Assert.False(ServedWordsCache.Due(at, at.AddMinutes(59)));
+        Assert.True(ServedWordsCache.Due(at, at.AddHours(1)));
+        // A clock set back never stops the asking.
+        Assert.True(ServedWordsCache.Due(at, at.AddMinutes(-5)));
+    }
+
+    [Fact]
+    public void The_open_lays_the_kept_pack_over_the_build_and_never_a_held_key()
+    {
+        var strings = Path.Combine(folder, "strings");
+        Directory.CreateDirectory(Path.Combine(strings, "fr"));
+        File.WriteAllText(Path.Combine(strings, "fr", "home.json"), """{ "home.title": "Accueil", "home.plain": "Vos tafs" }""");
+        File.WriteAllText(Path.Combine(strings, "fr", "approval.json"), """{ "approval.sign": "Approuver" }""");
+        File.WriteAllText(Path.Combine(strings, "held.json"), """{ "files": ["approval"] }""");
+        var built = WordBook.Load(strings, "fr");
+
+        Assert.Same(built, ServedWordsCache.AtOpen(built, folder, strings));
+
+        ServedWordsCache.Answered(folder, "fr", 200,
+            Body("""{"lang": "fr", "version": "v8", "lines": {"home.title": "Page d'accueil", "approval.sign": "Signer"}}"""));
+        var opened = ServedWordsCache.AtOpen(built, folder, strings);
+        Assert.Equal("Page d'accueil", opened.Get("home.title"));
+        Assert.Equal("Vos tafs", opened.Get("home.plain"));
+        Assert.Equal("Approuver", opened.Get("approval.sign"));
+        Assert.Equal("Accueil", built.Get("home.title"));
+    }
+
+    static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
+
+    /// <summary>
+    /// The app opens with the kept pack laid over its words before the window is made, and a screenshot draws the build's
+    /// own; it asks again on each activation, at most once an hour, never for a screenshot.
+    /// </summary>
+    [Fact]
+    public void The_app_lays_the_kept_pack_at_launch_and_asks_on_each_return()
+    {
+        var app = App("App.xaml.cs");
+        var opened = app.IndexOf("if (Option(\"--screenshot\") is null) Words = ServedWordsCache.AtOpen(Words, ServedWordsAsk.Folder, strings);", StringComparison.Ordinal);
+        Assert.True(opened > 0);
+        Assert.True(opened < app.IndexOf("window = new MainWindow(", StringComparison.Ordinal));
+        Assert.Contains("if (screenshot is null) ServedWordsAsk.AskIfDue(App.Words.Language);", App("MainWindow.Order.cs"));
+    }
+
+    /// <summary>The ask goes to tafs cloud alone, with no session, follows no redirect, and reads no answer past the cap.</summary>
+    [Fact]
+    public void The_ask_carries_no_session_and_reads_at_most_the_cap()
+    {
+        var ask = App("ServedWordsAsk.cs");
+        Assert.Contains("new HttpClientHandler { AllowAutoRedirect = false }", ask);
+        Assert.Contains("BaseAddress = KeptSessions.TafsCloud,", ask);
+        Assert.Contains("MaxResponseContentBufferSize = ServedWordsCache.MostBytes,", ask);
+        Assert.Contains("if (!ServedWordsCache.Due(lastAsked, now)) return;", ask);
+        Assert.DoesNotContain("Authorization", ask);
+        Assert.DoesNotContain("Bearer", ask);
     }
 }

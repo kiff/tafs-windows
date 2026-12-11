@@ -19,6 +19,24 @@ public static class ServedWordsCache
     /// <summary>The most a kept or served pack may weigh; past it, it isn't read or kept.</summary>
     public const int MostBytes = 4 * 1024 * 1024;
 
+    /// <summary>How long a running app waits before it asks again: the first activation asks, then at most once an hour.</summary>
+    public static readonly TimeSpan AskEvery = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Whether to ask tafs cloud now: never asked in this run, or an hour gone since the last ask (a clock set back asks too,
+    /// so a wrong clock never stops the asking).
+    /// </summary>
+    public static bool Due(DateTimeOffset? lastAsked, DateTimeOffset now) =>
+        lastAsked is not { } last || now - last >= AskEvery || now < last;
+
+    /// <summary>
+    /// The book the app opens with: <paramref name="built"/>, with the pack kept for its language laid over it key by key
+    /// (<see cref="WordBook.WithServed"/>, held keys from the build's own <c>held.json</c> in <paramref name="stringsRoot"/>);
+    /// the built book as it is when nothing is kept, or what's kept can't be read.
+    /// </summary>
+    public static WordBook AtOpen(WordBook built, string folder, string stringsRoot) =>
+        Load(folder, built.Language) is { } kept ? built.WithServed(kept.Lines, ServedWords.HeldList.Read(stringsRoot), out _) : built;
+
     public static string FileName(string lang) => $"words-{lang}.json";
 
     public static string RequestPath(string lang) => $"/v1/app/words?lang={Uri.EscapeDataString(lang)}";
