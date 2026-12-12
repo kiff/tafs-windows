@@ -18,6 +18,23 @@ public class DataExportTests
 
     static CloudRead Answer(string json) => CloudRead.Of(JsonDocument.Parse(json).RootElement.Clone());
 
+    // Save reads a fresh link after the pick: a download no longer kept says the shared line, never nothing; one preparing
+    // or failed is left to its row; a read that didn't go says why, or that it's on our side.
+    [Fact]
+    public void Save_says_a_download_no_longer_kept_is_gone()
+    {
+        var gone = En.Get("export.download_gone");
+        Assert.Contains("no longer kept", gone);
+        Assert.Equal(gone, DataExport.SaveRefused(En, DataExport.Read(Answer("""{"status": "none"}""")).State, null));
+        Assert.Null(DataExport.SaveRefused(En, new DataExportState(DataExportStatus.Preparing), null));
+        Assert.Null(DataExport.SaveRefused(En, new DataExportState(DataExportStatus.Failed), null));
+        Assert.Equal("No connection", DataExport.SaveRefused(En, null, "No connection"));
+        Assert.Equal(En.Get("error.ours"), DataExport.SaveRefused(En, null, null));
+        var fr = WordBook.Load(SharedFiles.Strings, "fr");
+        Assert.Equal(fr.Get("export.download_gone"), DataExport.SaveRefused(fr, new DataExportState(DataExportStatus.None), null));
+        Assert.NotEqual(gone, fr.Get("export.download_gone"));
+    }
+
     [Fact]
     public void Each_status_reads_as_tafs_cloud_says_it()
     {

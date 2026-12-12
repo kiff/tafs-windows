@@ -99,6 +99,19 @@ public static class DataExport
         _ => null,
     };
 
+    /// <summary>
+    /// What Save says when its fresh read after the pick isn't a ready download with its link. A download no longer kept
+    /// (none: its 24 hours are over, or a new one replaced it) says so in the shared line, as the phones and the Mac do: it
+    /// was made, so never "couldn't be prepared", and never nothing after the person picked a place. A preparing or failed
+    /// one is left to its row's own line; a read that didn't go says why, or that it's on our side.
+    /// </summary>
+    public static string? SaveRefused(WordBook w, DataExportState? state, string? why) => state?.Status switch
+    {
+        DataExportStatus.None => w.Get("export.download_gone"),
+        null => why ?? w.Get("error.ours"),
+        _ => why,
+    };
+
     /// <summary>Under Ready only: how long the download is kept, and that a new one replaces it.</summary>
     public static string? KeptLine(WordBook w, DataExportState? state) =>
         state?.Status == DataExportStatus.Ready ? w.Get("export.download_kept") : null;
