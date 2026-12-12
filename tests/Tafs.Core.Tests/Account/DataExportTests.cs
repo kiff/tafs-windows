@@ -31,7 +31,42 @@ public class DataExportTests
         Assert.Equal(DataExportStatus.Ready, ready.Status);
         Assert.Equal(50331648, ready.Size);
         Assert.Equal(new Uri("https://files.example/x.zip?sig=1"), ready.Url);
-        Assert.Equal("tafs-data-2026-12-07.zip", DataExport.FileName(ready));
+        Assert.Equal("tafs-data-2026-12-07.zip", DataExport.FileName(ready, TimeZoneInfo.Utc));
+    }
+
+    private static TimeZoneInfo Zone(string name, double hours) =>
+        TimeZoneInfo.CreateCustomTimeZone(name, TimeSpan.FromHours(hours), name, name);
+
+    /// <summary>The zip is named for the day it was asked on this computer's clock, as the Mac and iPhone name it.</summary>
+    [Fact]
+    public void The_file_is_named_for_the_local_day_it_was_asked()
+    {
+        var paris = Zone("Paris", 1);
+        var la = Zone("Los Angeles", -8);
+        // 00:30 in Paris on 12 Dec is still 11 Dec in UTC and in Los Angeles.
+        var late = new DataExportState(DataExportStatus.Ready, "2026-12-11T23:30:00.000Z");
+        Assert.Equal("tafs-data-2026-12-12.zip", DataExport.FileName(late, paris));
+        Assert.Equal("tafs-data-2026-12-11.zip", DataExport.FileName(late, TimeZoneInfo.Utc));
+        Assert.Equal("tafs-data-2026-12-11.zip", DataExport.FileName(late, la));
+        // 17:00 in Los Angeles on 11 Dec is already 12 Dec in UTC.
+        var evening = new DataExportState(DataExportStatus.Ready, "2026-12-12T01:00:00Z");
+        Assert.Equal("tafs-data-2026-12-11.zip", DataExport.FileName(evening, la));
+        Assert.Equal("tafs-data-2026-12-12.zip", DataExport.FileName(evening, paris));
+        // An offset in the answer doesn't decide the day: the computer's zone does.
+        var offset = new DataExportState(DataExportStatus.Ready, "2026-12-09T00:30:00+02:00");
+        Assert.Equal("tafs-data-2026-12-08.zip", DataExport.FileName(offset, paris));
+        Assert.Equal("tafs-data-2026-12-09.zip", DataExport.FileName(offset, Zone("Tokyo", 9)));
+    }
+
+    /// <summary>The app's name reads this PC's zone, never UTC.</summary>
+    [Fact]
+    public void The_app_names_it_by_this_pcs_zone()
+    {
+        var core = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Account", "DataExport.cs"));
+        Assert.Contains("FileName(DataExportState state) => FileName(state, TimeZoneInfo.Local);", core);
+        Assert.DoesNotContain("UtcDateTime", core);
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("DataExport.FileName(data ?? new DataExportState(DataExportStatus.Ready));", page);
     }
 
     /// <summary>Ready is only ready with an https link that carries no user; an unknown status is none, to start again.</summary>
