@@ -72,12 +72,18 @@ public partial class PublicTextTests
         return null;
     }
 
-    /// <summary>Each run of a hyphenated word's parts: "a-b-c" gives a, a-b, a-b-c, b, b-c and c.</summary>
+    /// <summary>
+    /// A name has at most this many "-"-joined parts, so runs are tried only that long: a word anyone can write, of
+    /// thousands of parts, costs a few times its length, never its square.
+    /// </summary>
+    const int RunParts = 8;
+
+    /// <summary>Each run of a hyphenated word's parts, up to <see cref="RunParts"/>: "a-b-c" gives a, a-b, a-b-c, b, b-c and c.</summary>
     static IEnumerable<string> Runs(string word)
     {
         var parts = word.Split('-');
         for (var i = 0; i < parts.Length; i++)
-            for (var j = i + 1; j <= parts.Length; j++)
+            for (var j = i + 1; j <= Math.Min(parts.Length, i + RunParts); j++)
                 yield return string.Join('-', parts[i..j]);
     }
 
@@ -149,6 +155,24 @@ public partial class PublicTextTests
         try { Assert.NotNull(Problem($"as {made}'s table has it")); }
         finally { TextNames.Remove(Hash(made)); }
         Assert.All(TextNames, n => Assert.Matches("^[0-9a-f]{16}$", n));
+    }
+
+    [Fact]
+    public void A_word_of_many_parts_is_read_quickly_and_a_name_deep_in_it_is_found()
+    {
+        // 20,000 parts, as anyone could write in a review: read in well under the check's time, name or no name.
+        var made = "a-made-up-name";
+        var many = string.Join('-', Enumerable.Repeat("x", 20000));
+        var deep = string.Join('-', Enumerable.Repeat("x", 10000).Append(made).Concat(Enumerable.Repeat("x", 10000)));
+        Names.Add(Hash(made));
+        try
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Null(Problem($"a {many} table"));
+            Assert.NotNull(Problem($"a {deep} table"));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"read in {watch.Elapsed}");
+        }
+        finally { Names.Remove(Hash(made)); }
     }
 
     /// <summary>
