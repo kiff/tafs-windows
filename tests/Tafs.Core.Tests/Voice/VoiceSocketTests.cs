@@ -108,13 +108,38 @@ public class VoiceSocketTests
     [InlineData("""{"type":"state","state":"dancing"}""")]
     [InlineData("""{"type":"state","state":"sending"}""")]
     [InlineData("""{"type":"words","text":"no turn"}""")]
-    [InlineData("""{"type":"open_url","url":"https://example.test"}""")]
+    [InlineData("""{"type":5}""")]
     [InlineData("""{"type":"held","id":"c-1"}""")]
     public void WhatTheContractDoesntNameEndsTheCall(string bad)
     {
         var call = new Call();
         Assert.Equal(Then.End, call.TakeText(bad));
         Assert.Equal("error", call.Ended);
+    }
+
+    /// <summary>
+    /// A type the contract doesn't name is read and left: the call goes on as it was, so a type the relay adds later can't
+    /// end a call on an app built before it.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"type":"minutes","included_seconds_left":120}""")]
+    [InlineData("""{"type":"nudge","on":true}""")]
+    [InlineData("""{"type":"low_credit","left_seconds":90,"credits_per_minute":10}""")]
+    [InlineData("""{"type":"open_url","url":"https://example.test"}""")]
+    [InlineData("""{"type":"surprise"}""")]
+    public void ATypeTheContractDoesntNameKeepsTheCall(string other)
+    {
+        Assert.IsType<FromRelay.Other>(FromRelay.Read(other));
+        var call = new Call();
+        Assert.Equal(Then.Show, call.TakeText("""{"type":"words","turn":"t1","text":"Book the dentist"}"""));
+        Assert.Equal(Then.Show, call.TakeText("""{"type":"state","state":"listening"}"""));
+        Assert.Equal(Then.Show, call.TakeText(other));
+        Assert.Null(call.Ended);
+        Assert.Equal(Doing.Listening, call.Doing!.Doing);
+        Assert.Equal("Book the dentist", call.Words);
+        Assert.Empty(call.Sent);
+        Assert.Empty(call.Held);
+        Assert.Equal(Then.StopPlaying, call.TakeText("""{"type":"flush"}"""));
     }
 
     [Fact]

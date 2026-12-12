@@ -131,7 +131,7 @@ public class VoiceLinkTests
     }
 
     [Fact]
-    public async Task AMessageTheContractDoesntNameEndsTheCall()
+    public async Task ANamedMessageNotAsTheContractSaysEndsTheCall()
     {
         var (app, relay, sockets) = await PairAsync();
         using var _ = sockets;
@@ -139,9 +139,27 @@ public class VoiceLinkTests
         var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, heard);
         await ReceiveAsync(relay);
         await SendText(relay, """{"type":"state","state":"listening"}""");
-        await SendText(relay, """{"type":"surprise"}""");
+        await SendText(relay, """{"type":"held","id":"c-1"}""");
         Assert.Equal("error", await call.WaitAsync(Within));
         Assert.Equal(2, heard.Texts.Count);
+    }
+
+    /// <summary>A type the contract doesn't name is left: not handed on, and the call goes on until the relay ends it.</summary>
+    [Fact]
+    public async Task ATypeTheContractDoesntNameKeepsTheCall()
+    {
+        var (app, relay, sockets) = await PairAsync();
+        using var _ = sockets;
+        var heard = new Heard();
+        var call = Run(app, Channel.CreateUnbounded<byte[]>().Reader, heard);
+        await ReceiveAsync(relay);
+        await SendText(relay, """{"type":"state","state":"listening"}""");
+        await SendText(relay, """{"type":"minutes","included_seconds_left":120}""");
+        await SendText(relay, """{"type":"surprise"}""");
+        await SendText(relay, """{"type":"state","state":"speaking"}""");
+        await SendText(relay, """{"type":"ended","reason":"hangup"}""");
+        Assert.Null(await call.WaitAsync(Within));
+        Assert.Equal(["""{"type":"state","state":"listening"}""", """{"type":"state","state":"speaking"}""", """{"type":"ended","reason":"hangup"}"""], heard.Texts);
     }
 
     /// <summary>

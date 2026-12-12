@@ -182,13 +182,26 @@ public abstract record FromRelay
 
     public sealed record Ended(string Reason) : FromRelay;
 
-    /// <summary>None for anything the contract doesn't name: the call ends.</summary>
+    /// <summary>
+    /// A message whose type the contract doesn't name: read and left, never shown and never a hang-up, so a type the relay
+    /// adds later can't end a call on an app built before it.
+    /// </summary>
+    public sealed record Other(string Type) : FromRelay;
+
+    /// <summary>The types the contract names. Any other type is <see cref="Other"/>.</summary>
+    static readonly HashSet<string> Named = ["state", "flush", "words", "note", "sent", "cancelled", "held", "ended"];
+
+    /// <summary>
+    /// None for what isn't a message (not JSON, or no type) or a named type that isn't as the contract says: the call
+    /// ends. A type the contract doesn't name is <see cref="Other"/>.
+    /// </summary>
     public static FromRelay? Read(string text)
     {
         JsonElement v;
         try { v = JsonDocument.Parse(text).RootElement.Clone(); }
         catch (JsonException) { return null; }
         string? S(string k) => Lenient.Text(v, k);
+        if (S("type") is { } type && !Named.Contains(type)) return new Other(type);
         return S("type") switch
         {
             "state" => S("state") switch
@@ -258,7 +271,10 @@ public sealed class Call
 
     public List<string> Held { get; } = [];
 
-    /// <summary>A message's text from the relay. One the contract doesn't name ends the call (<c>error</c>).</summary>
+    /// <summary>
+    /// A message's text from the relay. One that isn't a message, or a named type not as the contract says, ends the call
+    /// (<c>error</c>); a type the contract doesn't name changes nothing.
+    /// </summary>
     public Then TakeText(string text)
     {
         if (FromRelay.Read(text) is { } m) return Take(m);
@@ -292,6 +308,8 @@ public sealed class Call
             case FromRelay.Ended e:
                 Ended = e.Reason;
                 return Then.End;
+            case FromRelay.Other:
+                return Then.Show;
         }
         return Then.Show;
     }
