@@ -279,6 +279,8 @@ public static class VoiceLink
             if (tooLong) return "error";
             var text = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
             var read = FromRelay.Read(text);
+            // A type the contract doesn't name is left here: not handed on, and not the end of the call.
+            if (read is FromRelay.Other) continue;
             if (read is FromRelay.Flush) flush();
             heard(new Heard.Text(text));
             // The relay said why; a message the contract doesn't name ends it here.

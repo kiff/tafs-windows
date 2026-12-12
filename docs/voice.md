@@ -36,7 +36,9 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   once more, 1 s later, and never again after a socket opened (its hello has used the ticket); the call says Connecting…
   throughout, and End call stops it before any hello. Each failure leaves `voice_socket_failed status=… opened=…
   after_ms=…` in the debugger's output, numbers only. Then the hello first, within 5 s. An
-  `ended`, or a message the contract doesn't name, ends the call; End call sends `hangup`. Ended, why stays on screen a
+  `ended`, or a message that isn't one (not JSON, no type, or a named type not as the contract says), ends the call; a
+  type the contract doesn't name is read and left, never a hang-up (`FromRelay.Other`), so a type the relay adds later
+  can't end a call on an app built before it. End call sends `hangup`. Ended, why stays on screen a
   moment, then the chat, landed at its newest even if it was scrolled up before Talk (`CallLanding`, once; as Android and
   the iPhone); `consent` asks consent A again at the next tap; `signed_out` signs out.
 - **The call made small** (design/voice-f-mockup, "During the call, made small"): the chevron at the call's top start
