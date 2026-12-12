@@ -22,19 +22,25 @@ public partial class PublicTextTests
     /// <summary>This file: its patterns and examples say what's caught, so it's the one place they may be written.</summary>
     const string Self = "tests/Tafs.Core.Tests/Ci/PublicTextTests.cs";
 
-    /// <summary>The names, as the first 16 hex digits of each one's SHA-256. To add one: <c>printf %s NAME | sha256sum | cut -c1-16</c>.</summary>
+    /// <summary>
+    /// The names, as the first 16 hex digits of each one's SHA-256: the shared list, the same in every public repository,
+    /// pinned below by its digest. To add one: <c>printf %s NAME | sha256sum | cut -c1-16</c>, in every repository at once.
+    /// The reviewers' own logins are in it: GitHub reads them in CODEOWNERS, which isn't checked for names.
+    /// </summary>
     static readonly HashSet<string> Names =
     [
-        "3c32e58c6fc3cf62", "20cca48ece26c362", "f5068c4b858ead38", "fe9c6bd7a66301f4", "50077b782480811e",
-        "be896ac583d76627", "afb42e3f1a4bce7e", "d419916f176e52d3", "bd184cdc7aea9ef8", "ab63a9b276c86bec",
-        "2ad06b22b301f873", "3c00d0a9d4c2eb08", "018a7f9527b114ab", "94c6cdf43ac3f929", "4a25962615e31ac6",
-        // The reviewers' own logins: GitHub reads them in CODEOWNERS, which isn't checked for names; nowhere else names them.
-        "53dd1be914bd441c", "f66e74c6b8883a1f", "3726111e555e250c",
-        // Older names for the same lanes.
-        "d184eb5cf606a3eb", "d1cac6ef5a9ddbd1", "a74b534355e685fc", "ea0edce134693c74", "cb722454717333e5",
-        // A lane added later.
-        "6ce2da740ecd217f",
+        "018a7f9527b114ab", "0344d07edb285217", "20cca48ece26c362", "21f4f8f2bc86bc89", "2ad06b22b301f873", "3726111e555e250c",
+        "3c00d0a9d4c2eb08", "3c32e58c6fc3cf62", "4a25962615e31ac6", "50077b782480811e", "53dd1be914bd441c", "6ce2da740ecd217f",
+        "94c6cdf43ac3f929", "a74b534355e685fc", "ab63a9b276c86bec", "afb42e3f1a4bce7e", "b19bcb7210dc28b5", "bd184cdc7aea9ef8",
+        "be896ac583d76627", "cb722454717333e5", "d184eb5cf606a3eb", "d1cac6ef5a9ddbd1", "d419916f176e52d3", "ea0edce134693c74",
+        "f5068c4b858ead38", "f66e74c6b8883a1f", "f7e70b38b6f58885", "fd4341df4c430ac6", "fe9c6bd7a66301f4",
     ];
+
+    /// <summary>
+    /// The shared list's one name checked in a pull request's text only elsewhere, where it's also an infrastructure id;
+    /// here no file uses it, so it's checked everywhere, as <see cref="Names"/>.
+    /// </summary>
+    static readonly HashSet<string> TextNames = ["6661e32e60209123"];
 
     /// <summary>
     /// What a line may never say, names aside: the private issues, a manager's credit, a rule dated by its day, or a status
@@ -59,7 +65,7 @@ public partial class PublicTextTests
     {
         if (Said().IsMatch(line)) return "a thread, a manager's credit, a dated rule, a status line or a coding session's link";
         // Lowercased first, so a name that starts a sentence, or is written with capitals, is still a name.
-        if (names && Word().Matches(line.ToLowerInvariant()).Any(m => Names.Contains(Hash(m.Value)))) return "a team's name for one of its lanes";
+        if (names && Word().Matches(line.ToLowerInvariant()).Any(m => Names.Contains(Hash(m.Value)) || TextNames.Contains(Hash(m.Value)))) return "a team's name for one of its lanes";
         return null;
     }
 
@@ -120,6 +126,19 @@ public partial class PublicTextTests
         }
         finally { Names.Remove(Hash(made)); }
         Assert.All(Names, n => Assert.Matches("^[0-9a-f]{16}$", n));
+    }
+
+    /// <summary>
+    /// The list is the shared one, as it is: its count and the SHA-256 of its names sorted, one per line, so a name dropped
+    /// or changed here, or one repository's list drifting from the others, fails.
+    /// </summary>
+    [Fact]
+    public void The_names_are_the_shared_list()
+    {
+        Assert.Equal(29, Names.Count);
+        var sorted = string.Concat(Names.Order(StringComparer.Ordinal).Select(n => n + "\n"));
+        Assert.Equal("9d1998ed546a9365", Hash(sorted));
+        Assert.Equal(new[] { "6661e32e60209123" }, TextNames.ToArray());
     }
 
     [Theory]
