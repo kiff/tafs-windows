@@ -126,6 +126,12 @@ public partial class PublicTextTests
         }
         finally { Names.Remove(Hash(made)); }
         Assert.All(Names, n => Assert.Matches("^[0-9a-f]{16}$", n));
+        // A name in TextNames is matched too, not only listed: the same made-up word, there alone.
+        Assert.Null(Problem($"as {made}'s table has it"));
+        TextNames.Add(Hash(made));
+        try { Assert.NotNull(Problem($"as {made}'s table has it")); }
+        finally { TextNames.Remove(Hash(made)); }
+        Assert.All(TextNames, n => Assert.Matches("^[0-9a-f]{16}$", n));
     }
 
     /// <summary>
