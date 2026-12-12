@@ -164,7 +164,8 @@ public sealed partial class AccountPage : Page
             if (opening != mine) return;
             if (state is not { Status: DataExportStatus.Ready, Url: { } link })
             {
-                (data, dataWhy) = (state ?? data, why ?? (state is null ? w.Get("error.ours") : null));
+                // Gone after its 24 hours says so (export.download_gone); a preparing or failed one shows on its row.
+                (data, dataWhy) = (state ?? data, DataExport.SaveRefused(w, state, why));
                 Show();
                 return;
             }

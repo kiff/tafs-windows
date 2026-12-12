@@ -228,7 +228,10 @@ and this PC shows what tafs cloud says.
 - **Save:** Windows' save dialog comes first. Then a fresh read gives the link (it lasts a minute), and the .zip streams
   into `<name>.part` beside the file picked: https only, no session, no redirect, never held in memory and written
   nowhere else. The part replaces the picked file only once the download is whole and the session that started it is
-  still the one signed in. A save that doesn't finish removes the part and leaves the picked file as it was.
+  still the one signed in. A save that doesn't finish removes the part and leaves the picked file as it was. If that fresh
+  read finds the download no longer kept (its 24 hours are over, or a new one replaced it), the row shows the tap again with
+  the shared line "This download is no longer kept. Start a new one from Download my data." (`export.download_gone`), as
+  the phones and the Mac say (`DataExport.SaveRefused`).
 - **Differences:** there's no Share, which would write the .zip somewhere before the person picks where it goes.
 
 ## Devices (`Devices`, `DevicesPage`)
