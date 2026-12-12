@@ -65,8 +65,20 @@ public partial class PublicTextTests
     {
         if (Said().IsMatch(line)) return "a thread, a manager's credit, a dated rule, a status line or a coding session's link";
         // Lowercased first, so a name that starts a sentence, or is written with capitals, is still a name.
-        if (names && Word().Matches(line.ToLowerInvariant()).Any(m => Names.Contains(Hash(m.Value)) || TextNames.Contains(Hash(m.Value)))) return "a team's name for one of its lanes";
+        // Every run of a word's "-"-joined parts counts, so a name inside a longer hyphenated word ("<name>-like",
+        // "pre-<name>") is still that name, as the merge's own check and tafs' public_text.py read it.
+        if (names && Word().Matches(line.ToLowerInvariant()).SelectMany(m => Runs(m.Value))
+                .Any(r => Names.Contains(Hash(r)) || TextNames.Contains(Hash(r)))) return "a team's name for one of its lanes";
         return null;
+    }
+
+    /// <summary>Each run of a hyphenated word's parts: "a-b-c" gives a, a-b, a-b-c, b, b-c and c.</summary>
+    static IEnumerable<string> Runs(string word)
+    {
+        var parts = word.Split('-');
+        for (var i = 0; i < parts.Length; i++)
+            for (var j = i + 1; j <= parts.Length; j++)
+                yield return string.Join('-', parts[i..j]);
     }
 
     [Fact]
@@ -117,7 +129,12 @@ public partial class PublicTextTests
             // At the start of a sentence, or in capitals: still the name.
             Assert.NotNull(Problem($"{char.ToUpperInvariant(made[0])}{made[1..]}'s table has it."));
             Assert.NotNull(Problem($"as {made.ToUpperInvariant()} wrote"));
-            Assert.Null(Problem($"as {made}-plus has it"));
+            // Inside a longer hyphenated word, still the name; a word that only shares some parts, or a longer last part, isn't.
+            Assert.NotNull(Problem($"as {made}-plus has it"));
+            Assert.NotNull(Problem($"a pre-{made} table"));
+            Assert.NotNull(Problem($"an x-{made}-y table"));
+            Assert.Null(Problem("a made-up-name table"));
+            Assert.Null(Problem($"as {made}s have it"));
             // An @-mention is still the name, in any case.
             Assert.NotNull(Problem($"// thanks @{made}"));
             Assert.NotNull(Problem($"cc @{made.ToUpperInvariant()}"));
