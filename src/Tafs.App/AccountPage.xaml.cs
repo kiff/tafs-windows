@@ -150,37 +150,58 @@ public sealed partial class AccountPage : Page
         var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
         picker.FileTypeChoices.Add("ZIP", [".zip"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
-        if (await picker.PickSaveFileAsync() is not { } target || opening != mine) return;
+        var asked = DateTime.UtcNow;
+        if (await picker.PickSaveFileAsync() is not { } target) return;
         var path = target.Path;
-        // The link lasts a minute: read now, after the pick.
-        var (_, state, why) = DataExport.Read(await calls.Read());
-        if (opening != mine) return;
-        if (state is not { Status: DataExportStatus.Ready, Url: { } link })
-        {
-            (data, dataWhy) = (state ?? data, why ?? (state is null ? w.Get("error.ours") : null));
-            Show();
-            return;
-        }
-        data = state;
-        (dataBusy, dataWhy) = (true, null);
-        Show();
+        // For a new name, the dialog has already put an empty file there: a save that doesn't finish removes it.
+        var placeholder = new FileInfo(path) is { Exists: true } f && DataExport.MadeByTheDialog(f.Length, f.CreationTimeUtc, asked);
         var saved = false;
         try
         {
-            await using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-                saved = await calls.Download(link, file);
-            if (!saved) File.Delete(path);
+            if (opening != mine) return;
+            // The link lasts a minute: read now, after the pick.
+            var (_, state, why) = DataExport.Read(await calls.Read());
+            if (opening != mine) return;
+            if (state is not { Status: DataExportStatus.Ready, Url: { } link })
+            {
+                (data, dataWhy) = (state ?? data, why ?? (state is null ? w.Get("error.ours") : null));
+                Show();
+                return;
+            }
+            data = state;
+            (dataBusy, dataWhy) = (true, null);
+            Show();
+            // Written beside the picked file and moved onto it only once whole, as the phones and the Mac do: a download
+            // that fails (a link run out, no network, a sign-out) removes only its .part, and a file the person picked to
+            // replace stays theirs.
+            var part = path + ".part";
+            try
+            {
+                await using (var file = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+                    saved = await calls.Download(link, file);
+                if (saved && opening == mine) File.Move(part, path, overwrite: true);
+                else saved = false;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                saved = false;
+                dataWhy = e.Message;
+            }
+            if (!saved)
+            {
+                // What was written is removed, as a download that failed.
+                try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+            }
+            dataBusy = false;
+            if (opening != mine) return;
+            if (!saved) dataWhy ??= w.Get("error.ours");
+            Show();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        finally
         {
-            dataWhy = e.Message;
-            // What was written is removed, as a download that failed.
-            try { File.Delete(path); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+            if (!saved && placeholder)
+                try { File.Delete(path); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
         }
-        dataBusy = false;
-        if (opening != mine) return;
-        if (!saved) dataWhy ??= w.Get("error.ours");
-        Show();
     }
 
     /// <summary>

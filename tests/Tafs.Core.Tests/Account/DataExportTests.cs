@@ -31,7 +31,42 @@ public class DataExportTests
         Assert.Equal(DataExportStatus.Ready, ready.Status);
         Assert.Equal(50331648, ready.Size);
         Assert.Equal(new Uri("https://files.example/x.zip?sig=1"), ready.Url);
-        Assert.Equal("tafs-data-2026-12-07.zip", DataExport.FileName(ready));
+        Assert.Equal("tafs-data-2026-12-07.zip", DataExport.FileName(ready, TimeZoneInfo.Utc));
+    }
+
+    private static TimeZoneInfo Zone(string name, double hours) =>
+        TimeZoneInfo.CreateCustomTimeZone(name, TimeSpan.FromHours(hours), name, name);
+
+    /// <summary>The zip is named for the day it was asked on this computer's clock, as the Mac and iPhone name it.</summary>
+    [Fact]
+    public void The_file_is_named_for_the_local_day_it_was_asked()
+    {
+        var paris = Zone("Paris", 1);
+        var la = Zone("Los Angeles", -8);
+        // 00:30 in Paris on 12 Dec is still 11 Dec in UTC and in Los Angeles.
+        var late = new DataExportState(DataExportStatus.Ready, "2026-12-11T23:30:00.000Z");
+        Assert.Equal("tafs-data-2026-12-12.zip", DataExport.FileName(late, paris));
+        Assert.Equal("tafs-data-2026-12-11.zip", DataExport.FileName(late, TimeZoneInfo.Utc));
+        Assert.Equal("tafs-data-2026-12-11.zip", DataExport.FileName(late, la));
+        // 17:00 in Los Angeles on 11 Dec is already 12 Dec in UTC.
+        var evening = new DataExportState(DataExportStatus.Ready, "2026-12-12T01:00:00Z");
+        Assert.Equal("tafs-data-2026-12-11.zip", DataExport.FileName(evening, la));
+        Assert.Equal("tafs-data-2026-12-12.zip", DataExport.FileName(evening, paris));
+        // An offset in the answer doesn't decide the day: the computer's zone does.
+        var offset = new DataExportState(DataExportStatus.Ready, "2026-12-09T00:30:00+02:00");
+        Assert.Equal("tafs-data-2026-12-08.zip", DataExport.FileName(offset, paris));
+        Assert.Equal("tafs-data-2026-12-09.zip", DataExport.FileName(offset, Zone("Tokyo", 9)));
+    }
+
+    /// <summary>The app's name reads this PC's zone, never UTC.</summary>
+    [Fact]
+    public void The_app_names_it_by_this_pcs_zone()
+    {
+        var core = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Account", "DataExport.cs"));
+        Assert.Contains("FileName(DataExportState state) => FileName(state, TimeZoneInfo.Local);", core);
+        Assert.DoesNotContain("UtcDateTime", core);
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("DataExport.FileName(data ?? new DataExportState(DataExportStatus.Ready));", page);
     }
 
     /// <summary>Ready is only ready with an https link that carries no user; an unknown status is none, to start again.</summary>
@@ -153,6 +188,62 @@ public class DataExportTests
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
         Assert.Contains("saved = await calls.Download(link, file);", page);
         Assert.DoesNotContain("KiffHttp.DownloadToAsync", page);
+    }
+
+    /// <summary>
+    /// "Download my data"'s .zip comes only from the link tafs cloud gave: its client follows no redirect (a 3xx is no
+    /// success, so the save reads as failed), takes https only with no user info, and sends no session.
+    /// </summary>
+    [Fact]
+    public void The_download_follows_no_redirect_and_sends_no_session()
+    {
+        var http = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "KiffHttp.cs"));
+        Assert.Contains("static readonly HttpClient Downloads = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false }))", http);
+        Assert.Contains("if (link.Scheme != Uri.UriSchemeHttps || link.UserInfo.Length > 0) return false;", http);
+        Assert.Contains("if (!answer.IsSuccessStatusCode) return false;", http);
+        var start = http.IndexOf("public static async Task<bool> DownloadToAsync(", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var end = http.IndexOf("\n    }\n", start, StringComparison.Ordinal);
+        Assert.True(end > start);
+        Assert.DoesNotContain("Authorization", http[start..end]);
+    }
+
+    /// <summary>
+    /// Save writes to the picked file's name with .part added and moves it onto the picked file only once the download
+    /// is whole and the session is the one that started it: a download that fails removes only the .part, so a file the
+    /// person agreed to replace is never lost with nothing in its place.
+    /// </summary>
+    [Fact]
+    public void A_save_replaces_the_picked_file_only_once_the_download_is_whole()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("var part = path + \".part\";", page);
+        Assert.Contains("new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true)", page);
+        var downloaded = page.IndexOf("saved = await calls.Download(link, file);", StringComparison.Ordinal);
+        var moved = page.IndexOf("if (saved && opening == mine) File.Move(part, path, overwrite: true);", StringComparison.Ordinal);
+        Assert.True(downloaded > 0 && moved > downloaded, $"{downloaded} {moved}");
+        Assert.Contains("try { File.Delete(part); }", page);
+        // The picked path is removed only when it's the dialog's own empty file and nothing was saved.
+        var guard = page.IndexOf("if (!saved && placeholder)", StringComparison.Ordinal);
+        var removed = page.IndexOf("File.Delete(path)", StringComparison.Ordinal);
+        Assert.True(guard > 0 && removed > guard && page.IndexOf("File.Delete(path)", removed + 1, StringComparison.Ordinal) < 0, $"{guard} {removed}");
+        Assert.True(page.IndexOf("var asked = DateTime.UtcNow;", StringComparison.Ordinal) < page.IndexOf("await picker.PickSaveFileAsync()", StringComparison.Ordinal));
+        Assert.Contains("DataExport.MadeByTheDialog(f.Length, f.CreationTimeUtc, asked)", page);
+        Assert.DoesNotContain("new FileStream(path,", page);
+    }
+
+    /// <summary>
+    /// Windows' save dialog puts an empty file at a new name: a save that doesn't finish removes that one, never a file the
+    /// person had before the dialog opened, or one with anything in it.
+    /// </summary>
+    [Fact]
+    public void Only_the_dialogs_own_empty_file_is_removed_when_a_save_fails()
+    {
+        var asked = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc);
+        Assert.True(DataExport.MadeByTheDialog(0, asked.AddSeconds(3), asked));
+        Assert.True(DataExport.MadeByTheDialog(0, asked, asked));
+        Assert.False(DataExport.MadeByTheDialog(0, asked.AddDays(-2), asked));
+        Assert.False(DataExport.MadeByTheDialog(12, asked.AddSeconds(3), asked));
     }
 
     [Fact]

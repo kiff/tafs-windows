@@ -226,8 +226,9 @@ and this PC shows what tafs cloud says.
   shows. Ready, with its size and Save. Failed, or a ready whose link isn't plain https, says it couldn't be prepared, with
   Try again. A status this PC doesn't know reads as none, and the tap is offered again.
 - **Save:** Windows' save dialog comes first. Then a fresh read gives the link (it lasts a minute), and the .zip streams
-  straight into the file picked: https only, no session, no redirect, never held in memory and never written anywhere
-  else first. A save that doesn't finish removes what it wrote.
+  into `<name>.part` beside the file picked: https only, no session, no redirect, never held in memory and written
+  nowhere else. The part replaces the picked file only once the download is whole and the session that started it is
+  still the one signed in. A save that doesn't finish removes the part and leaves the picked file as it was.
 - **Differences:** there's no Share, which would write the .zip somewhere before the person picks where it goes.
 
 ## Devices (`Devices`, `DevicesPage`)

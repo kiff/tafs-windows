@@ -120,8 +120,20 @@ public static class DataExport
         };
     }
 
-    /// <summary>The file's name, as tafs cloud names the download: <c>tafs-data-{date}.zip</c>, from when it was asked.</summary>
-    public static string FileName(DataExportState state) =>
+    /// <summary>
+    /// Whether the file at the picked path is the empty one Windows' save dialog put there for a new name: nothing in it,
+    /// and made once the dialog opened ([askedUtc]). A save that doesn't finish removes that one, so no empty .zip is left
+    /// behind, and never a file the person already had (one made before the dialog, or with anything in it).
+    /// </summary>
+    public static bool MadeByTheDialog(long length, DateTime createdUtc, DateTime askedUtc) => length == 0 && createdUtc >= askedUtc;
+
+    /// <summary>The file's name, <c>tafs-data-{date}.zip</c>, for the day it was asked on this computer's clock:
+    /// the person's own day, as the Mac and iPhone name it, not tafs cloud's UTC day.</summary>
+    public static string FileName(DataExportState state) => FileName(state, TimeZoneInfo.Local);
+
+    /// <summary>The file's name for the day it was asked in <paramref name="zone"/>.</summary>
+    public static string FileName(DataExportState state, TimeZoneInfo zone) =>
         DateTimeOffset.TryParse(state.At, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
-            ? $"tafs-data-{at.UtcDateTime:yyyy-MM-dd}.zip" : "tafs-data.zip";
+            ? $"tafs-data-{TimeZoneInfo.ConvertTime(at, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.zip"
+            : "tafs-data.zip";
 }
