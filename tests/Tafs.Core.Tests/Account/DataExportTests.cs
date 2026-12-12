@@ -155,6 +155,24 @@ public class DataExportTests
         Assert.DoesNotContain("KiffHttp.DownloadToAsync", page);
     }
 
+    /// <summary>
+    /// "Download my data"'s .zip comes only from the link tafs cloud gave: its client follows no redirect (a 3xx is no
+    /// success, so the save reads as failed), takes https only with no user info, and sends no session.
+    /// </summary>
+    [Fact]
+    public void The_download_follows_no_redirect_and_sends_no_session()
+    {
+        var http = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "KiffHttp.cs"));
+        Assert.Contains("static readonly HttpClient Downloads = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false }))", http);
+        Assert.Contains("if (link.Scheme != Uri.UriSchemeHttps || link.UserInfo.Length > 0) return false;", http);
+        Assert.Contains("if (!answer.IsSuccessStatusCode) return false;", http);
+        var start = http.IndexOf("public static async Task<bool> DownloadToAsync(", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var end = http.IndexOf("\n    }\n", start, StringComparison.Ordinal);
+        Assert.True(end > start);
+        Assert.DoesNotContain("Authorization", http[start..end]);
+    }
+
     [Fact]
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));
