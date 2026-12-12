@@ -173,6 +173,25 @@ public class DataExportTests
         Assert.DoesNotContain("Authorization", http[start..end]);
     }
 
+    /// <summary>
+    /// Save writes to the picked file's name with .part added and moves it onto the picked file only once the download
+    /// is whole and the session is the one that started it: a download that fails removes only the .part, so a file the
+    /// person agreed to replace is never lost with nothing in its place.
+    /// </summary>
+    [Fact]
+    public void A_save_replaces_the_picked_file_only_once_the_download_is_whole()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("var part = path + \".part\";", page);
+        Assert.Contains("new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true)", page);
+        var downloaded = page.IndexOf("saved = await calls.Download(link, file);", StringComparison.Ordinal);
+        var moved = page.IndexOf("if (saved && opening == mine) File.Move(part, path, overwrite: true);", StringComparison.Ordinal);
+        Assert.True(downloaded > 0 && moved > downloaded, $"{downloaded} {moved}");
+        Assert.Contains("try { File.Delete(part); }", page);
+        Assert.DoesNotContain("File.Delete(path)", page);
+        Assert.DoesNotContain("new FileStream(path,", page);
+    }
+
     [Fact]
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));

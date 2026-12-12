@@ -165,17 +165,26 @@ public sealed partial class AccountPage : Page
         (dataBusy, dataWhy) = (true, null);
         Show();
         var saved = false;
+        // Written beside the picked file and moved onto it only once whole, as the phones and the Mac do: a download
+        // that fails (a link run out, no network, a sign-out) removes only its .part, and a file the person picked to
+        // replace stays theirs.
+        var part = path + ".part";
         try
         {
-            await using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            await using (var file = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true))
                 saved = await calls.Download(link, file);
-            if (!saved) File.Delete(path);
+            if (saved && opening == mine) File.Move(part, path, overwrite: true);
+            else saved = false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            saved = false;
             dataWhy = e.Message;
+        }
+        if (!saved)
+        {
             // What was written is removed, as a download that failed.
-            try { File.Delete(path); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+            try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
         }
         dataBusy = false;
         if (opening != mine) return;
