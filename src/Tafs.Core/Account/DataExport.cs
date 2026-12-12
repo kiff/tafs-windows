@@ -120,8 +120,13 @@ public static class DataExport
         };
     }
 
-    /// <summary>The file's name, as tafs cloud names the download: <c>tafs-data-{date}.zip</c>, from when it was asked.</summary>
-    public static string FileName(DataExportState state) =>
+    /// <summary>The file's name, <c>tafs-data-{date}.zip</c>, for the day it was asked on this computer's clock:
+    /// the person's own day, as the Mac and iPhone name it, not tafs cloud's UTC day.</summary>
+    public static string FileName(DataExportState state) => FileName(state, TimeZoneInfo.Local);
+
+    /// <summary>The file's name for the day it was asked in <paramref name="zone"/>.</summary>
+    public static string FileName(DataExportState state, TimeZoneInfo zone) =>
         DateTimeOffset.TryParse(state.At, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
-            ? $"tafs-data-{at.UtcDateTime:yyyy-MM-dd}.zip" : "tafs-data.zip";
+            ? $"tafs-data-{TimeZoneInfo.ConvertTime(at, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.zip"
+            : "tafs-data.zip";
 }
