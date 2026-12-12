@@ -9,6 +9,7 @@ using Tafs.Core.Ci;
 //   Tafs.Ci sync                           fetch words and contracts at the pin into shared/
 //   Tafs.Ci drift                          fail when the pin is more than 7 days or 20 commits behind main
 //   Tafs.Ci xaml-keys                      fail on a key given twice in one of the app's resource dictionaries
+//   Tafs.Ci release-json <setup>...        a release's release.json, from its setups' own signatures, to stdout
 var root = FindRoot();
 var config = PartsConfig.Parse(File.ReadAllText(Path.Combine(root, "ci", "parts.json")));
 var pin = SharedPin.Parse(File.ReadAllText(Path.Combine(root, "shared-pin.json")));
@@ -22,6 +23,7 @@ try
         "sync" => Sync(),
         "drift" => await Drift(),
         "xaml-keys" => XamlKeysCheck(),
+        "release-json" => ReleaseJson(args.Skip(1).ToArray()),
         "cldr" => await Cldr(),
         _ => Usage(),
     };
@@ -30,6 +32,21 @@ catch (Exception e) when (e is InvalidDataException or InvalidOperationException
 {
     Console.Error.WriteLine(e.Message);
     return 1;
+}
+
+// release.json for kiff.dev's download page (ReleaseSigner): signed, with its signer, only when every setup given carries a
+// signature by the same certificate. Each setup's signer goes to stderr, for the run's log.
+int ReleaseJson(string[] setups)
+{
+    if (setups.Length == 0) return Usage();
+    var signers = setups.Select(f =>
+    {
+        var signer = ReleaseSigner.SignerOf(File.ReadAllBytes(f));
+        Console.Error.WriteLine($"{Path.GetFileName(f)}: {(signer is null ? "not signed" : $"signed by {signer}")}");
+        return signer;
+    }).ToList();
+    Console.Write(ReleaseSigner.Json(signers));
+    return 0;
 }
 
 int XamlKeysCheck()
@@ -111,7 +128,7 @@ async Task<int> Cldr()
 
 int Usage()
 {
-    Console.Error.WriteLine("usage: Tafs.Ci parts [--base <ref> | --all | --only <part|all>] | test <part>... | all | sync | drift | xaml-keys");
+    Console.Error.WriteLine("usage: Tafs.Ci parts [--base <ref> | --all | --only <part|all>] | test <part>... | all | sync | drift | xaml-keys | release-json <setup>...");
     Console.Error.WriteLine("parts: " + string.Join(", ", config.Parts.Keys));
     return 2;
 }

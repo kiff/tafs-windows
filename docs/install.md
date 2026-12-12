@@ -88,6 +88,11 @@ The **MSIX** is built too, for the day it's signed.
   and `-arm64.exe`, so the page serves them once published, and the draft's title says **beta, not signed yet**. Every
   desktop app ships as a public beta, signed or not, with notes that say so; signing follows as an update (the owner's
   rule of 18 Nov). Its notes carry the SHA-256s too.
+- **`release.json`**, attached beside the setups, tells kiff.dev's download page whether this release is signed, and by
+  whom: `{"signed":true,"signer":"Kiff Agents OÜ"}` (the Ü written as `\u00DC`) only when both setups carry a signature
+  by the same certificate, read from the setups themselves (`Tafs.Ci release-json`, `src/Tafs.Core/Ci/ReleaseSigner.cs`),
+  else `{"signed":false,"signer":null}`. A signed run whose setups don't read that way, or a signature that can't be read,
+  fails before the draft. The page reads a release without the file (v1.2.15 and earlier) as unsigned.
 - **Its notes:** each version's are in `release-notes/v<version>.md`, in the setup's 8 languages and v1.0.0's order
   (English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português). They're put on the draft by hand,
   above the SHA-256 lines and the run that CI writes there, so the hashes stay CI's own.
