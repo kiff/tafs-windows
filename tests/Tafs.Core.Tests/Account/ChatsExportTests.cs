@@ -87,6 +87,26 @@ public class ChatsExportTests
         Assert.False(Directory.Exists(folder));
     }
 
+    /// <summary>
+    /// A refusal that says why in the person's words (the export's cap, 503 export_too_many_chats) says those, not to check the
+    /// connection; one with only tafs cloud's error, in English, still says to check the connection. Nothing is written.
+    /// </summary>
+    [Fact]
+    public async Task A_refusal_with_the_persons_words_says_them()
+    {
+        var folder = Folder();
+        const string line = "Vous avez trop de conversations avec un taf pour toutes les exporter d'un coup : rien n'a été exporté.";
+        var capped = CloudRead.Answered(En, 503, $$"""{"error":"more than 200 chats with one taf to export at once","code":"export_too_many_chats","words":"{{line}}"}""");
+        var (files, why) = await ChatsExport.RunAsync(En, _ => Task.FromResult(capped), folder);
+        Assert.Null(files);
+        Assert.Equal(line, why);
+        var english = CloudRead.Answered(En, 503, """{"error":"more than 200 chats with one taf to export at once"}""");
+        Assert.Equal("Your chats weren't exported. Check your connection and try again.", (await ChatsExport.RunAsync(En, _ => Task.FromResult(english), folder)).Why);
+        var blank = CloudRead.Answered(En, 503, """{"error":"x","words":"  "}""");
+        Assert.Equal("Your chats weren't exported. Check your connection and try again.", (await ChatsExport.RunAsync(En, _ => Task.FromResult(blank), folder)).Why);
+        Assert.False(Directory.Exists(folder));
+    }
+
     /// <summary>Files Windows won't write say this PC couldn't save them.</summary>
     [Fact]
     public async Task Files_that_cant_be_written_say_so()
