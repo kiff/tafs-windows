@@ -188,8 +188,27 @@ public class DataExportTests
         var moved = page.IndexOf("if (saved && opening == mine) File.Move(part, path, overwrite: true);", StringComparison.Ordinal);
         Assert.True(downloaded > 0 && moved > downloaded, $"{downloaded} {moved}");
         Assert.Contains("try { File.Delete(part); }", page);
-        Assert.DoesNotContain("File.Delete(path)", page);
+        // The picked path is removed only when it's the dialog's own empty file and nothing was saved.
+        var guard = page.IndexOf("if (!saved && placeholder)", StringComparison.Ordinal);
+        var removed = page.IndexOf("File.Delete(path)", StringComparison.Ordinal);
+        Assert.True(guard > 0 && removed > guard && page.IndexOf("File.Delete(path)", removed + 1, StringComparison.Ordinal) < 0, $"{guard} {removed}");
+        Assert.True(page.IndexOf("var asked = DateTime.UtcNow;", StringComparison.Ordinal) < page.IndexOf("await picker.PickSaveFileAsync()", StringComparison.Ordinal));
+        Assert.Contains("DataExport.MadeByTheDialog(f.Length, f.CreationTimeUtc, asked)", page);
         Assert.DoesNotContain("new FileStream(path,", page);
+    }
+
+    /// <summary>
+    /// Windows' save dialog puts an empty file at a new name: a save that doesn't finish removes that one, never a file the
+    /// person had before the dialog opened, or one with anything in it.
+    /// </summary>
+    [Fact]
+    public void Only_the_dialogs_own_empty_file_is_removed_when_a_save_fails()
+    {
+        var asked = new DateTime(2026, 12, 12, 14, 0, 0, DateTimeKind.Utc);
+        Assert.True(DataExport.MadeByTheDialog(0, asked.AddSeconds(3), asked));
+        Assert.True(DataExport.MadeByTheDialog(0, asked, asked));
+        Assert.False(DataExport.MadeByTheDialog(0, asked.AddDays(-2), asked));
+        Assert.False(DataExport.MadeByTheDialog(12, asked.AddSeconds(3), asked));
     }
 
     [Fact]
