@@ -194,8 +194,10 @@ in **People & apps**.
 Ported from the iPad's `ExportChatsSection` (ExportChatsView.swift), `AppModel.exportChats` and `TafsCloud.exportChats`
 / `splitExport`, for a KIFF account, after Language.
 - **The read:** `GET /v1/me/chats/export` from tafs cloud, as the session. `readable` is the text file; the rest is the
-  JSON file, indented, its keys sorted at every level, slashes and letters left as they are. An answer that isn't an
-  object, or a read that fails, says "Your chats weren't exported. Check your connection and try again."
+  JSON file, indented, its keys sorted at every level, slashes and letters left as they are. A refusal that says why in
+  the person's words (tafs cloud's `words`, as for more chats with one taf than one export takes, 503
+  `export_too_many_chats`) says those. An answer that isn't an object, a read that fails, or a refusal with no `words`
+  says "Your chats weren't exported. Check your connection and try again."
 - **The files:** `tafs-chats.json` and `tafs-chats.txt`, in tafs's folder under Windows' temporary folder. It's removed
   and made again at each export, and removed at every session change (sign-in, pairing, sign-out), so a person's chats
   don't stay on this PC after them. Files Windows won't write say "this Windows PC couldn't save the files."

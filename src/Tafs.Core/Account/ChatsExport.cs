@@ -101,13 +101,16 @@ public static class ChatsExport
     }
 
     /// <summary>
-    /// The export, as <c>exportChats</c>: tafs cloud's answer split and written. A read that didn't come, or isn't an export,
-    /// says to check the connection; files that couldn't be written say this PC couldn't save them.
+    /// The export, as <c>exportChats</c>: tafs cloud's answer split and written. A refusal that says why in the person's words
+    /// (tafs cloud's <c>words</c>: more chats with one taf than one export takes, <c>export_too_many_chats</c>) says those; a
+    /// read that didn't come, a refusal with none, or an answer that isn't an export says to check the connection; files that
+    /// couldn't be written say this PC couldn't save them.
     /// </summary>
     public static async Task<(IReadOnlyList<string>? Files, string? Why)> RunAsync(WordBook w, Func<string, Task<Taf.CloudRead>> read, string folder)
     {
-        var answer = (await read(Path)).Answer;
-        if (answer is not { } a || Split(a) is not { } export) return (null, w.Get("connect.chats_were_not_exported_check"));
+        var r = await read(Path);
+        if (r.Answer is null && r.Words?.Trim() is { Length: > 0 } words) return (null, words);
+        if (r.Answer is not { } a || Split(a) is not { } export) return (null, w.Get("connect.chats_were_not_exported_check"));
         try
         {
             return (Write(folder, export.Json, export.Text), null);
