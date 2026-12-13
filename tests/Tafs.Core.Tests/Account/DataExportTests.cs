@@ -328,4 +328,42 @@ public class DataExportTests
         Assert.Equal(En.Get("error.not_allowed"), DataExport.Read(En, r).Why);
         Assert.Equal(0, reads);
     }
+
+    /// <summary>
+    /// A Save that had its link and didn't finish says the shared line for where it failed, as the phones and the Mac do: a
+    /// download that stopped asks to check the connection, a file this PC couldn't write asks for space or another place.
+    /// Never "error.ours" (the server answered) and never the system's own message.
+    /// </summary>
+    [Fact]
+    public void A_save_that_fails_says_whether_the_download_stopped_or_the_file_wasnt_written()
+    {
+        var stopped = DataExport.SaveFailed(En, DataExport.SaveFailure.Stopped);
+        Assert.Equal(En.Get("export.download_stopped"), stopped);
+        Assert.Contains("connection", stopped);
+        var notWritten = DataExport.SaveFailed(En, DataExport.SaveFailure.NotWritten);
+        Assert.Equal("Your data wasn't saved: this Windows PC couldn't save the file. Free up some space or choose another place, then try again.", notWritten);
+        Assert.DoesNotContain("{device}", notWritten);
+        var fr = WordBook.Load(SharedFiles.Strings, "fr");
+        Assert.Equal(fr.Get("export.download_not_saved", ("device", fr.Get("device.windows"))), DataExport.SaveFailed(fr, DataExport.SaveFailure.NotWritten));
+        Assert.NotEqual(En.Get("error.ours"), stopped);
+
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
+        var end = page.IndexOf("\n    }\n", start, StringComparison.Ordinal);
+        Assert.True(start > 0 && end > start, $"{start} {end}");
+        var save = page[start..end];
+        Assert.DoesNotContain("error.ours", save);
+        Assert.DoesNotContain("e.Message", save);
+        Assert.Contains("failed = DataExport.SaveFailure.NotWritten;", save);
+        Assert.Contains("if (!saved) dataWhy = DataExport.SaveFailed(w, failed);", save);
+
+        // The download keeps its own failures (false) apart from a write that fails, which it throws to the page.
+        var http = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "KiffHttp.cs"));
+        var down = http.IndexOf("public static async Task<bool> DownloadToAsync(", StringComparison.Ordinal);
+        var downEnd = http.IndexOf("\n    }\n", down, StringComparison.Ordinal);
+        var download = http[down..downEnd];
+        Assert.Contains("catch (Exception e) when (e is OperationCanceledException || (!writing && e is HttpRequestException or IOException)) { return false; }", download);
+        Assert.True(download.IndexOf("writing = true;", StringComparison.Ordinal) < download.IndexOf("await to.WriteAsync(", StringComparison.Ordinal));
+        Assert.DoesNotContain("CopyToAsync", download);
+    }
 }
