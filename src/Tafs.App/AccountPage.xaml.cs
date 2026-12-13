@@ -102,7 +102,8 @@ public sealed partial class AccountPage : Page
         // Until tafs cloud has said where the download stands, a read that didn't go keeps Export my chats, and Delete
         // account its export_first line.
         if (DataExport.KeepsExport(off, state, data)) return;
-        (dataOff, dataWhy) = (off, why);
+        // A read that only failed says nothing under the row: the poll reads again in 5 s.
+        (dataOff, dataWhy) = (off, DataExport.PolledWhy(read, why, dataWhy));
         data = state ?? (off ? null : data);
         Show();
         // A refused read (signed out, not allowed) says why under the row and stops reading: 5 s later it would say the same.
