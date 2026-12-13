@@ -16,8 +16,10 @@ public sealed record StepWords(string Title = "", string Done = "", string Skip 
 /// </summary>
 /// <param name="Handoff">KIFF's hand-off id: what the answer names and signs.</param>
 /// <param name="TafName">Home's steps name their taf; null when tafs cloud didn't.</param>
+/// <param name="Session">The chat that asked, to go back to once the step is answered on Needs you: only the person's own chat
+/// with this taf; null for a step from another member's run, a door's or a schedule's.</param>
 public sealed record YourStep(string Handoff, string Run = "", string? TafId = null, string? TafName = null, string What = "", string Why = "",
-    string? Link = null, string? LinkHost = null, string Since = "", string Expires = "", StepWords? Words = null)
+    string? Link = null, string? LinkHost = null, string Since = "", string Expires = "", StepWords? Words = null, string? Session = null)
 {
     public StepWords Said => Words ?? new StepWords();
 }
@@ -105,8 +107,15 @@ public static class YourSteps
             ? new StepWords(Text(w, "title") ?? "", Text(w, "done") ?? "", Text(w, "skip") ?? "", Text(w, "open"), Text(w, "line") ?? "")
             : new StepWords();
         return new(handoff, Text(s, "run") ?? "", tafId, tafName, Text(s, "what") ?? "", Text(s, "why") ?? "",
-            Text(s, "link"), Text(s, "link_host"), Text(s, "since") ?? "", Text(s, "expires") ?? "", words);
+            Text(s, "link"), Text(s, "link_host"), Text(s, "since") ?? "", Text(s, "expires") ?? "", words,
+            Text(s, "session")?.Trim() is { Length: > 0 } session ? session : null);
     }
+
+    /// <summary>
+    /// The taf whose chat asked for the step, to open once it's answered on Needs you, as the iPad goes back to the chat that asked:
+    /// only when tafs cloud named the chat (<c>session</c>) and the taf. Null, and Needs you stays.
+    /// </summary>
+    public static string? AskedIn(YourStep step) => step.Session is not null && step.TafId is { Length: > 0 } taf ? taf : null;
 
     /// <summary>
     /// The vendor's page, only as tafs cloud vouched for it (the iPad's <c>openLink</c>): an https link with its host apart and

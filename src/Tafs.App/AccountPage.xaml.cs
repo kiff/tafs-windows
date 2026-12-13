@@ -95,7 +95,7 @@ public sealed partial class AccountPage : Page
     {
         if (opening.Data is not { } calls || opening.Sample) return;
         var mine = opening;
-        var (off, state, why) = DataExport.Read(await calls.Read());
+        var (off, state, why) = DataExport.Read(App.Words, await calls.Read());
         if (opening != mine) return;
         // Until tafs cloud has said where the download stands, a read that didn't go keeps Export my chats, and Delete
         // account its export_first line.
@@ -128,10 +128,10 @@ public sealed partial class AccountPage : Page
         var mine = opening;
         (dataBusy, dataWhy) = (true, null);
         Show();
-        var answer = await calls.Start();
+        var answer = await DataExport.StartAsync(calls.Start, calls.Read);
         dataBusy = false;
         if (opening != mine) return;
-        var (off, state, why) = DataExport.Read(answer);
+        var (off, state, why) = DataExport.Read(App.Words, answer);
         (dataOff, data, dataWhy) = (off, state ?? data, why);
         Show();
         if (data?.Status == DataExportStatus.Preparing) StartDataPoll();
@@ -160,7 +160,7 @@ public sealed partial class AccountPage : Page
         {
             if (opening != mine) return;
             // The link lasts a minute: read now, after the pick.
-            var (_, state, why) = DataExport.Read(await calls.Read());
+            var (_, state, why) = DataExport.Read(App.Words, await calls.Read());
             if (opening != mine) return;
             if (state is not { Status: DataExportStatus.Ready, Url: { } link })
             {

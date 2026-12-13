@@ -244,11 +244,11 @@ public sealed partial class MainWindow : Window
 
         SignInPage.PairInsteadChosen += OpenPairing;
         NeedsYouPage.AddThisDeviceChosen += OpenPairing;
-        NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done);
+        NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
         // Your step draws again with each answer from Windows, as every approval's gate does.
         HelloState.Changed += () => DispatcherQueue.TryEnqueue(() => { if (Pages.Content is NeedsYouPage or TafPage) ShowSteps(); });
-        NeedsYouPage.HeldAnswerChosen += (call, answer) => _ = AnswerHeldAsync(call, answer);
+        NeedsYouPage.HeldAnswerChosen += (call, answer) => _ = AnswerHeldAsync(call, answer, fromNeedsYou: true);
         NeedsYouPage.AllowChosen += call => _ = OpenAllowAsync(call);
         NeedsYouPage.InstallChosen += call => _ = InstallFromHoldAsync(call);
         // "Change the limit in Coach mode": Coach improving the call's taf, as the iPad's improveTaf.
@@ -892,6 +892,7 @@ public sealed partial class MainWindow : Window
         var reading = sessions;
         var bearer = session.AccessToken;
         var taf = TafOf(call);
+        var callWent = false;
         var calls = new AllowCalls(
             async round =>
             {
@@ -930,10 +931,15 @@ public sealed partial class MainWindow : Window
                     () => reading == sessions, SessionStore.Why);
                 // The Card changed, and with the switch on the call went: Needs you and Home read again.
                 if (confirmed.Done && cloudRead is { } again) _ = ReadHomeAsync(again);
+                if (confirmed.Done && HoldAllow.SendsHeld(body)) callWent = true;
                 return confirmed;
             },
             HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);
         await AllowDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, call, calls);
+        // The call went with the Card: the run that paused on it goes on now, and from Needs you back to the chat that asked,
+        // as after Approve once. Once the sheet has closed, so nothing moves under it.
+        if (callWent && reading == sessions && taf is not null && call.KiffId is { } hold)
+            await GoOnAsync(bearer, taf, hold, call.Summary, fromNeedsYou: true, reading);
     }
 
     /// <summary>
@@ -942,7 +948,7 @@ public sealed partial class MainWindow : Window
     /// signed by the session's device key. Taken, the call leaves Needs you and Home is read again; not taken, why shows
     /// at the top and a lasting refusal stays with the call. A sign-out meanwhile ends it quietly.
     /// </summary>
-    async Task AnswerHeldAsync(HeldCall call, HeldAnswer answer, bool installed = false)
+    async Task AnswerHeldAsync(HeldCall call, HeldAnswer answer, bool installed = false, bool fromNeedsYou = false)
     {
         var w = App.Words;
         if (App.Sessions.Kept() is not { } session || sampleHeld || call.KiffId is not { } id || sendingHolds.Contains(id)) return;
@@ -996,13 +1002,8 @@ public sealed partial class MainWindow : Window
             // (HeldContinue).
             if (call.Agent is { } agent && home?.Tafs.FirstOrDefault(t => t.Agent == agent) is { } taf)
             {
-                var went = await CloudSendAsync(bearer, HeldContinue.Path(taf.Id, id), "{}"u8.ToArray());
+                await GoOnAsync(bearer, taf.Id, id, call.Summary, fromNeedsYou, reading);
                 if (reading != sessions) return;
-                if (HeldContinue.Said(w, call.Summary, went) is { } said)
-                {
-                    needsYouError = said;
-                    ShowSteps();
-                }
             }
             await reread;
             return;
@@ -1011,6 +1012,33 @@ public sealed partial class MainWindow : Window
         if (answered.Lasting is { } code) lastingRefusals[id] = code;
         ShowHeld(held);
         ShowSteps();
+    }
+
+    /// <summary>
+    /// The paused run asked to go on now, as the iPad's continueHeld (kiff/tafs#206), by its taf's id in tafs cloud: a run that
+    /// had already ended says so on Needs you, in tafs cloud's words; one KIFF's alert already continued says nothing
+    /// (HeldContinue). Gone on, from Needs you, back to the chat that asked when tafs cloud names it, on the call's own taf.
+    /// </summary>
+    async Task GoOnAsync(string bearer, string taf, string hold, string summary, bool fromNeedsYou, int reading)
+    {
+        var went = await CloudSendAsync(bearer, HeldContinue.Path(taf, hold), "{}"u8.ToArray());
+        if (reading != sessions) return;
+        if (HeldContinue.Said(App.Words, summary, went) is { } said)
+        {
+            needsYouError = said;
+            ShowSteps();
+        }
+        else if (fromNeedsYou && HeldContinue.BackTo(went, taf) is { } chat) BackToChat(chat);
+    }
+
+    /// <summary>
+    /// Back to the chat that asked, once an answer given on Needs you went, as the iPad: the taf's page on its chat. Only while
+    /// Needs you is still shown (someone who moved on during the round trip stays where they went), and only for a taf Home
+    /// lists, never the sample's.
+    /// </summary>
+    void BackToChat(string taf)
+    {
+        if (Pages.Content is NeedsYouPage && home?.Tafs.Any(t => t.Id == taf) == true) OpenBeside(typeof(TafPage), OpenTaf(App.Words, taf));
     }
 
     /// <summary>The alerts card on Needs you, for this account while its alerts are off here (<see cref="AlertsScreen.Offers"/>).</summary>
@@ -1104,7 +1132,7 @@ public sealed partial class MainWindow : Window
     /// tafs cloud's words, signed with the session's device key over <c>kiff.handoff.v1</c>, and posted. Answered or ended, it
     /// leaves the list; answered, Home is read again. Not answered, it stays with why. A sign-out meanwhile ends it quietly.
     /// </summary>
-    async Task AnswerStepAsync(YourStep step, bool done)
+    async Task AnswerStepAsync(YourStep step, bool done, bool fromNeedsYou = false)
     {
         var w = App.Words;
         var session = App.Sessions.Kept();
@@ -1147,6 +1175,8 @@ public sealed partial class MainWindow : Window
         ShowSteps();
         // On a taf's page, its work read again, as the iPad's onTaf: the request's line comes back as tafs cloud now says it.
         if (outcome is StepAnswered.Answered or StepAnswered.Ended && Pages.Content is TafPage tafPage) tafPage.StepAnswered();
+        // Answered on Needs you: back to the chat that asked, when Home named it (the step's session).
+        if (outcome == StepAnswered.Answered && fromNeedsYou && YourSteps.AskedIn(step) is { } asked) BackToChat(asked);
         // The lists read again, as the iPad's refresh once KIFF took the answer, and for a step that ended meanwhile too:
         // it leaves the list, so Home's count follows it at once.
         if (outcome is StepAnswered.Answered or StepAnswered.Ended && cloudRead is { } read) await ReadHomeAsync(read);

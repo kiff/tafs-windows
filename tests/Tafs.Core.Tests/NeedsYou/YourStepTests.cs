@@ -208,4 +208,18 @@ public class YourStepTests
         Assert.Equal(new HelloNotReady(line, OpensSettings: false, ChecksAgain: false), YourSteps.NotReady(w, HelloReadiness.Unsupported));
         Assert.Equal("ms-settings:signinoptions", YourSteps.HelloSettings.OriginalString);
     }
+
+    [Fact]
+    public void A_step_names_the_chat_that_asked_only_with_its_session_and_its_taf()
+    {
+        var plain = Home(Step())![0];
+        Assert.Null(plain.Session);
+        Assert.Null(YourSteps.AskedIn(plain));
+        var asked = Home(Step().Replace("\"run\":\"run_1\"", "\"run\":\"run_1\",\"session\":\" s_9 \""))![0];
+        Assert.Equal("s_9", asked.Session);
+        Assert.Equal("depl_1", YourSteps.AskedIn(asked));
+        // A blank session is none; a session with no taf has nowhere to go back to.
+        Assert.Null(Home(Step().Replace("\"run\":\"run_1\"", "\"run\":\"run_1\",\"session\":\"  \""))![0].Session);
+        Assert.Null(YourSteps.AskedIn(asked with { TafId = null }));
+    }
 }

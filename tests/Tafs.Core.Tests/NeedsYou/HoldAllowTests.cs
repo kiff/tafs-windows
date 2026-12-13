@@ -758,4 +758,14 @@ public class HoldAllowTests
         Assert.Equal(new Terms(card.Current).GetHashCode(), new Terms(card.Current).GetHashCode());
         Assert.Equal("shop", new Terms(card, card.Current).Domain);
     }
+
+    /// <summary>The confirm sends the held call too only when its body carries <c>hold</c>: then the run is asked to go on.</summary>
+    [Fact]
+    public void The_confirm_lets_the_call_go_only_with_its_hold()
+    {
+        Assert.True(HoldAllow.SendsHeld(HoldAllow.ConfirmBody("v3", ("ce_9", 3))));
+        Assert.False(HoldAllow.SendsHeld(HoldAllow.ConfirmBody("v3", null)));
+        Assert.False(HoldAllow.SendsHeld("not json"u8.ToArray()));
+        Assert.False(HoldAllow.SendsHeld("""{"version":"v3","hold":null}"""u8.ToArray()));
+    }
 }
