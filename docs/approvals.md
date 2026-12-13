@@ -162,8 +162,11 @@ and the Card step's confirm carrying the person's kinds.
   changed Card asks again, and are cleared at sign-out, at an account switch and with the conversation.
 - **KIFF's preview.** With picks, the draft is read again with them written in (`KiffDrafts.PickedPath`:
   `GET /v1/me/agent-drafts/{id}?kind=<action>:<kind>`, once for each, form-encoded, in the actions' order), and the Card
-  is drawn from that read, "You said…" lines included. A preview read for other picks, at another version, or refused is
-  never kept.
+  is drawn from that read, "You said…" lines included. A preview is taken only for the picks it was read for, unchanged
+  since (`KindPicks.Seq`): a late answer for picks since taken back and said again changes nothing. A refused preview, or
+  one at another version, drops the picks, as on the iPhone and the Mac, and the reason is said under the kinds
+  (`KindPicks.WhyFor`: KIFF's, or "the Card changed") until the person picks again. A tool KIFF doesn't know whose class
+  is already a read is never offered "It only reads".
 - **The confirm.** The Card step's confirm, signed with Windows Hello, carries `kinds` (each pick by tool) and
   `kinds_said` (each Card's digest from the preview, by the Card's `id`) beside `version` (`ToolKinds.ToConfirm`,
   `CoachApproval.ConfirmRequest`). Picks with no preview read for exactly them ask nothing: the card says the Card

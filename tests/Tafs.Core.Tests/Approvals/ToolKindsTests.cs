@@ -299,10 +299,9 @@ public class ToolKindsTests
         Assert.True(kept.SayReads(d, "details"));
         Assert.False(kept.ToConfirm(d).Ok);
         var key = ToolKinds.PickKey(d);
-        kept.TookPreview(key, None, Draft(Previewed()));
-        kept.TookPreview(key, kept.For(d), Draft(Previewed("v3")));
+        kept.TookPreview(key, None, kept.Seq, Draft(Previewed()), null, "changed");
         Assert.Null(kept.PreviewOf(d));
-        kept.TookPreview(key, kept.For(d), Draft(Previewed()));
+        kept.TookPreview(key, kept.For(d), kept.Seq, Draft(Previewed()), null, "changed");
         Assert.NotNull(kept.PreviewOf(d));
         Assert.Equal("ks_abc", kept.ToConfirm(d).Picked!.Said["crd_1"]);
         // Taken back: no picks, no preview, the confirm as before.
@@ -338,5 +337,63 @@ public class ToolKindsTests
         Assert.Equal("""{"kinds":{"stripe_get_balance":"read"},"kinds_said":{"crd_1":"ks_1"},"version":"v3"}""", System.Text.Encoding.UTF8.GetString(body));
         Assert.Null(CoachApproval.ConfirmRequest(kiff, picked with { Said = new Dictionary<string, string>() }));
         Assert.Null(CoachApproval.ConfirmRequest(kiff, picked with { Kinds = new Dictionary<string, string>() }));
+    }
+
+    [Fact]
+    public void A_late_preview_for_earlier_picks_never_replaces_or_drops_the_current_one()
+    {
+        var d = Draft(UnknownReadFloor);
+        var key = ToolKinds.PickKey(d);
+        var kept = new KindPicks();
+        // Said, taken back, said again: read 1 was for the first picks, read 2 for these, the same picks.
+        Assert.True(kept.SayReads(d, "details"));
+        var (first, seq1) = (kept.For(d), kept.Seq);
+        Assert.True(kept.SayReads(d, "details"));
+        Assert.True(kept.SayReads(d, "details"));
+        var (now, seq2) = (kept.For(d), kept.Seq);
+        Assert.True(ToolKinds.SamePicks(first, now));
+        kept.TookPreview(key, now, seq2, Draft(Previewed()), null, "changed");
+        kept.TookPreview(key, first, seq1, Draft(Previewed().Replace("ks_abc", "ks_old")), null, "changed");
+        kept.TookPreview(key, first, seq1, null, "KIFF is offline", "changed");
+        Assert.Equal("ks_abc", kept.ToConfirm(d).Picked!.Said["crd_1"]);
+        // A late answer for other picks changes nothing either.
+        kept.TookPreview(key, new Dictionary<string, ToolKind> { ["label"] = ToolKind.Irreversible }, seq2, null, "KIFF is offline", "changed");
+        Assert.Equal("ks_abc", kept.ToConfirm(d).Picked!.Said["crd_1"]);
+        Assert.Null(kept.WhyFor(d));
+    }
+
+    [Fact]
+    public void A_refused_preview_or_one_at_another_version_drops_the_picks_and_says_why()
+    {
+        var d = Draft(UnknownReadFloor);
+        var key = ToolKinds.PickKey(d);
+        var kept = new KindPicks();
+        Assert.True(kept.SayReads(d, "details"));
+        kept.TookPreview(key, kept.For(d), kept.Seq, null, "KIFF is offline", "changed");
+        Assert.Empty(kept.For(d));
+        Assert.Equal((true, (KindsPicked?)null), kept.ToConfirm(d));
+        Assert.Equal("KIFF is offline", kept.WhyFor(d));
+        // Picking again clears the reason; a preview at another version drops the picks with the Card's words.
+        Assert.True(kept.SayReads(d, "details"));
+        Assert.Null(kept.WhyFor(d));
+        kept.TookPreview(key, kept.For(d), kept.Seq, Draft(Previewed("v3")), null, "The Card changed");
+        Assert.Empty(kept.For(d));
+        Assert.Equal("The Card changed", kept.WhyFor(d));
+        // The panel says it under the kinds.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id)", page);
+        Assert.Contains("kindPicks.TookPreview(ToolKinds.PickKey(draft), picks, seq, preview, why,", page);
+    }
+
+    [Fact]
+    public void A_tool_kiff_doesnt_know_whose_class_is_a_read_is_never_offered_it_only_reads()
+    {
+        var rows = ToolKinds.Rows(Cards("""{"action":"lookup","title":"Look up","tool_class":"read","kind_floor":"read","kind_unknown":true}"""));
+        Assert.Equal(Sureness.Unknown, rows[0].Sureness);
+        Assert.False(rows[0].SaysReads);
+        Assert.Null(ToolKinds.SayReads(rows, None, "lookup"));
+        var line = ToolKinds.Lines(En, rows, "Stripe")!.Groups.Single().Rows.Single();
+        Assert.Null(line.SayReads);
+        Assert.Equal("not known", line.Mark);
     }
 }

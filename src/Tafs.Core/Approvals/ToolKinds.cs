@@ -29,7 +29,11 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
-public sealed record KindLines(string Heading, string? UnknownCount, IReadOnlyList<KindGroup> Groups);
+public sealed record KindLines(string Heading, string? UnknownCount, IReadOnlyList<KindGroup> Groups)
+{
+    /// <summary>Why the person's picks were dropped: KIFF's preview for them was refused, or the Card changed.</summary>
+    public string? Refused { get; init; }
+}
 
 /// <summary>One kind's tools: "Reads · always allowed", then each.</summary>
 public sealed record KindGroup(ToolKind Kind, string Heading, IReadOnlyList<KindRowLine> Rows);

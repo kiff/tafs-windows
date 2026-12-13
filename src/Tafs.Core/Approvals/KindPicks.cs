@@ -9,13 +9,23 @@ public sealed class KindPicks
 {
     readonly Dictionary<string, IReadOnlyDictionary<string, ToolKind>> picks = [];
     readonly Dictionary<string, (IReadOnlyDictionary<string, ToolKind> ReadFor, AgentDraft Shown)> previews = [];
+    readonly Dictionary<string, string> why = [];
+
+    /// <summary>
+    /// Moved on by every change of the picks: a preview read is taken only at the count it was read for, so a late answer for
+    /// picks since taken back and said again never replaces or drops the current one.
+    /// </summary>
+    public long Seq { get; private set; }
+
+    /// <summary>Why the person's picks on <paramref name="draft"/> were dropped (<c>kindPickWhy</c>): KIFF's reason, or the Card changed.</summary>
+    public string? WhyFor(AgentDraft draft) => why.GetValueOrDefault(ToolKinds.PickKey(draft));
 
     static readonly IReadOnlyDictionary<string, ToolKind> None = new Dictionary<string, ToolKind>();
 
     /// <summary>The picks kept for <paramref name="draft"/>: none is empty.</summary>
     public IReadOnlyDictionary<string, ToolKind> For(AgentDraft draft) => picks.GetValueOrDefault(ToolKinds.PickKey(draft), None);
 
-    public bool IsEmpty => picks.Count == 0 && previews.Count == 0;
+    public bool IsEmpty => picks.Count == 0 && previews.Count == 0 && why.Count == 0;
 
     /// <summary>
     /// The person says a tool KIFF doesn't know only reads, on the Card of <paramref name="draft"/> (<c>pickKind</c>): kept only where
@@ -32,17 +42,31 @@ public sealed class KindPicks
         else if (ToolKinds.SayReads(ToolKinds.Rows(draft.Cards), now, action) is { } said) next = said;
         else return false;
         previews.Remove(key);
+        why.Remove(key);
+        Seq++;
         if (next.Count == 0) picks.Remove(key);
         else picks[key] = next;
         return true;
     }
 
-    /// <summary>A preview read for the picks under <paramref name="key"/> (<c>readKindPreview</c>): kept only if the picks are still those and the draft read is that id and version. A failed read keeps none.</summary>
-    public void TookPreview(string key, IReadOnlyDictionary<string, ToolKind> readFor, AgentDraft? read)
+    /// <summary>
+    /// A preview read for the picks under <paramref name="key"/> (<c>readKindPreview</c>), taken only if the picks are still those,
+    /// unchanged since (<paramref name="seq"/>, <see cref="Seq"/> when it was asked for): a late answer for earlier picks changes
+    /// nothing. Read at this id and version, it's kept and drawn. Refused (<paramref name="refused"/>, KIFF's reason), or read at
+    /// another version, the picks go with it, as on the iPhone and the Mac, and why is kept (<paramref name="changed"/> for a
+    /// changed Card).
+    /// </summary>
+    public void TookPreview(string key, IReadOnlyDictionary<string, ToolKind> readFor, long seq, AgentDraft? read, string? refused, string changed)
     {
-        if (!picks.TryGetValue(key, out var now) || !ToolKinds.SamePicks(now, readFor)) return;
-        if (read is not null && ToolKinds.PickKey(read) == key) previews[key] = (readFor, read);
-        else previews.Remove(key);
+        if (seq != Seq || !picks.TryGetValue(key, out var now) || !ToolKinds.SamePicks(now, readFor)) return;
+        if (read is not null && ToolKinds.PickKey(read) == key)
+        {
+            previews[key] = (readFor, read);
+            return;
+        }
+        picks.Remove(key);
+        previews.Remove(key);
+        why[key] = read is not null ? changed : refused ?? changed;
     }
 
     /// <summary>The preview drawn for <paramref name="draft"/>: only one read for exactly the picks kept now.</summary>
@@ -63,5 +87,6 @@ public sealed class KindPicks
     {
         picks.Clear();
         previews.Clear();
+        why.Clear();
     }
 }

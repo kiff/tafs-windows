@@ -1012,6 +1012,7 @@ public sealed partial class CoachPanel : UserControl
         AutomationProperties.SetAutomationId(section, "approval.kinds");
         section.Children.Add(Words(kinds.Heading.ToUpper(new System.Globalization.CultureInfo(App.Words.Language)), 11, "TafsEyebrow"));
         if (kinds.UnknownCount is { } unknown) section.Children.Add(Words(unknown, 13, "TafsAmberWords"));
+        if (kinds.Refused is { } refused) section.Children.Add(Words(refused, 13, "TafsNoText"));
         foreach (var group in kinds.Groups)
         {
             section.Children.Add(Words(group.Heading, 13, "TafsInkText"));
@@ -1179,7 +1180,7 @@ public sealed partial class CoachPanel : UserControl
             foreach (var line in shownDraft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             // What the Card being approved may do, by kind, as tafs cloud classed each tool, with "It only reads" where KIFF allows it.
             if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)
-                card.Children.Add(KindsSection(kinds, draft.Id));
+                card.Children.Add(KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id));
             box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
         }
         // Its Card not read yet, while the card waits: said, never a blank.
@@ -1296,10 +1297,11 @@ public sealed partial class CoachPanel : UserControl
         Redraw();
         var picks = kindPicks.For(draft);
         if (picks.Count == 0 || DraftAt is not { } read || KiffDrafts.PickedPath(draft.Id, picks) is not { } path) return;
-        var gen = generation;
-        var (preview, _) = await read(path);
+        var (gen, seq) = (generation, kindPicks.Seq);
+        var (preview, why) = await read(path);
         if (gen != generation) return;
-        kindPicks.TookPreview(ToolKinds.PickKey(draft), picks, preview);
+        // Refused, the picks go with KIFF's reason, as on the iPhone and the Mac.
+        kindPicks.TookPreview(ToolKinds.PickKey(draft), picks, seq, preview, why, App.Words.Get("version.out_of_date_card"));
         Redraw();
     }
 
