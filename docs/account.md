@@ -223,8 +223,11 @@ and this PC shows what tafs cloud says.
   /v1/accounts/{t}/export/mine` always, and `GET /v1/accounts/{t}/export` only for someone KIFF gives `account.export`. A
   key that can't sign sends none, and tafs cloud leaves planque's part out. This PC never calls planque's export itself.
 - **The row, by status:** Preparing, with a spinner and "You can leave this screen", read again every 5 s while Account
-  shows. Ready, with its size and Save. Failed, or a ready whose link isn't plain https, says it couldn't be prepared, with
-  Try again. A status this PC doesn't know reads as none, and the tap is offered again.
+  shows (`DataExport.KeepsReading`). A read refused while it's preparing (401 or 403, `DataExport.Refused`) says why
+  under the row and stops reading: 5 s later it would get the same answer. It reads again when Account shows again. A
+  read that didn't go for another reason (offline, a 500) keeps reading. Ready, with its size and Save. Failed, or a
+  ready whose link isn't plain https, says it couldn't be prepared, with Try again. A status this PC doesn't know reads
+  as none, and the tap is offered again.
 - **A tap that got no answer** (offline, or timed out, `DataExport.StartAsync`) may still have reached tafs cloud, so the
   state is read once: preparing shows as preparing, and the offline line only when that read gets no answer either.
 - **A refusal** (`DataExport.Why`): tafs cloud's `words` when it sends them, in the person's language. With none, the

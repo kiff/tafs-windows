@@ -147,6 +147,37 @@ public class DataExportTests
         Assert.NotEqual(En.Get("error.youre_signed_out"), En.Get("export.download_failed"));
     }
 
+    /// <summary>
+    /// A read refused while the download is preparing (401: the session ended; 403: not allowed) says why under the row and
+    /// stops the 5 s reads: reading again would get the same answer. A read that didn't go for another reason keeps reading.
+    /// </summary>
+    [Fact]
+    public void A_read_refused_while_preparing_is_said_and_stops_the_poll()
+    {
+        var preparing = new DataExportState(DataExportStatus.Preparing);
+        var signedOut = CloudRead.Refused(En, 401, """{"error": "KIFF did not accept this sign-in"}""");
+        Assert.True(DataExport.Refused(signedOut));
+        Assert.True(DataExport.Refused(CloudRead.Refused(En, 403, """{"error": "forbidden"}""")));
+        Assert.Equal(En.Get("error.youre_signed_out"), DataExport.Read(En, signedOut).Why);
+        Assert.False(DataExport.KeepsReading(preparing, DataExport.Refused(signedOut)));
+
+        foreach (var other in new[] { CloudRead.Unreached(En), CloudRead.Refused(En, 500, """{"error": "boom"}"""), CloudRead.Refused(En, 503, "") })
+        {
+            Assert.False(DataExport.Refused(other));
+            Assert.True(DataExport.KeepsReading(preparing, DataExport.Refused(other)));
+        }
+        Assert.False(DataExport.Refused(Answer("""{"status": "preparing"}""")));
+        Assert.True(DataExport.KeepsReading(preparing, false));
+        Assert.False(DataExport.KeepsReading(new DataExportState(DataExportStatus.Ready), false));
+        Assert.False(DataExport.KeepsReading(null, false));
+
+        // The page asks this rule after each read and each tap, and stops the timer when it says no.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
+        Assert.Contains("if (DataExport.KeepsReading(data, DataExport.Refused(read))) StartDataPoll();\n        else StopDataPoll();", page.ReplaceLineEndings("\n"));
+        Assert.Contains("if (DataExport.KeepsReading(data, DataExport.Refused(answer))) StartDataPoll();", page);
+        Assert.DoesNotContain("data?.Status == DataExportStatus.Preparing) StartDataPoll()", page);
+    }
+
     /// <summary>The tap carries planque's signatures as given; the account's only when there is one; none at all is {}.</summary>
     [Fact]
     public void The_tap_carries_planque_s_signatures_as_given()

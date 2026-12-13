@@ -57,7 +57,8 @@ public sealed partial class AccountPage : Page
     IReadOnlyList<string>? exported;
 
     // Download my data: off until tafs cloud says it has it (then Export my chats stays); where it stands; why a read or a
-    // save didn't go; and whether a save is on its way. Read again every 5 s while it's preparing, while Account shows.
+    // save didn't go; and whether a save is on its way. Read again every 5 s while it's preparing, while Account shows,
+    // until a read is refused.
     bool dataOff = true;
     DataExportState? data;
     string? dataWhy;
@@ -95,7 +96,8 @@ public sealed partial class AccountPage : Page
     {
         if (opening.Data is not { } calls || opening.Sample) return;
         var mine = opening;
-        var (off, state, why) = DataExport.Read(App.Words, await calls.Read());
+        var read = await calls.Read();
+        var (off, state, why) = DataExport.Read(App.Words, read);
         if (opening != mine) return;
         // Until tafs cloud has said where the download stands, a read that didn't go keeps Export my chats, and Delete
         // account its export_first line.
@@ -103,7 +105,8 @@ public sealed partial class AccountPage : Page
         (dataOff, dataWhy) = (off, why);
         data = state ?? (off ? null : data);
         Show();
-        if (data?.Status == DataExportStatus.Preparing) StartDataPoll();
+        // A refused read (signed out, not allowed) says why under the row and stops reading: 5 s later it would say the same.
+        if (DataExport.KeepsReading(data, DataExport.Refused(read))) StartDataPoll();
         else StopDataPoll();
     }
 
@@ -134,7 +137,7 @@ public sealed partial class AccountPage : Page
         var (off, state, why) = DataExport.Read(App.Words, answer);
         (dataOff, data, dataWhy) = (off, state ?? data, why);
         Show();
-        if (data?.Status == DataExportStatus.Preparing) StartDataPoll();
+        if (DataExport.KeepsReading(data, DataExport.Refused(answer))) StartDataPoll();
     }
 
     /// <summary>

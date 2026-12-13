@@ -64,6 +64,18 @@ public static class DataExport
     }
 
     /// <summary>
+    /// Whether tafs cloud refused the read (401: the session ended; 403: not allowed). Reading again every 5 s can't change
+    /// that answer, so the row says why and stops reading until Account shows again or the person taps.
+    /// </summary>
+    public static bool Refused(CloudRead read) => read.Status is 401 or 403;
+
+    /// <summary>
+    /// Whether the row reads again in 5 s: only while the download shown is preparing and the last read wasn't refused. A
+    /// read that didn't go for another reason (offline, a 500) keeps reading.
+    /// </summary>
+    public static bool KeepsReading(DataExportState? shown, bool refused) => shown?.Status == DataExportStatus.Preparing && !refused;
+
+    /// <summary>
     /// The tap, as the phones and the Mac make it: a start that got no answer (offline, or timed out) may still have reached tafs
     /// cloud and begun preparing, so the state is read once, and what that read says stands: preparing, a refusal, or offline
     /// when it gets no answer either. A start that was answered is never read again here.
