@@ -162,7 +162,21 @@ public class ToolKindsTests
     public void Coachs_approval_draws_it_under_the_card_being_approved()
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
-        Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service)) is { } kinds)", page);
+        Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)", page);
+        // The Card's lines are KIFF's preview's, with the person's kinds written in, once one is read for exactly those picks.
+        Assert.Contains("var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;", page);
+        Assert.Contains("foreach (var line in shownDraft.CardLines(w)", page);
+        // Approve holds the picks to that preview before anything is asked, and the kinds go on the one confirm.
+        var approve = page[page.IndexOf("async Task ApproveAsync(CoachCard c", StringComparison.Ordinal)..];
+        var (held, refused, asked) = (approve.IndexOf("kindPicks.ToConfirm(held)", StringComparison.Ordinal),
+            approve.IndexOf("version.out_of_date_card", StringComparison.Ordinal), approve.IndexOf("noAppDraft, kinds); }", StringComparison.Ordinal));
+        Assert.True(held > 0 && held < refused && refused < asked);
+        // Picks and previews go with the account, and with the conversation.
+        Assert.Contains("kindPicks.Clear();", page);
+        var chats = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs"));
+        Assert.Contains("kindPicks.Clear();", chats);
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds); }", main);
     }
 
     // With no grant and no service, the "why" lines name "the vendor", as the approval's own line does.
@@ -203,5 +217,126 @@ public class ToolKindsTests
         Assert.Equal(ToolKind.Write, rows[0].Kind);
         // At the floor: the person's lowered kind stands.
         Assert.Equal(ToolKind.Read, rows[1].Kind);
+    }
+
+    const string UnknownReadFloor = """
+        {"id":"drf_1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"crd_1","grants":[
+          {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
+          {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible"},
+          {"action":"export","title":"Export","tool_class":"irreversible","kind_unknown":true},
+          {"action":"guess","title":"Balance","tool_class":"irreversible","kind_floor":"read"}]}]}
+        """;
+
+    static AgentDraft Draft(string json) => KiffDrafts.Read(JsonDocument.Parse(json).RootElement)!;
+
+    static string Previewed(string version = "v2") =>
+        UnknownReadFloor.Replace("\"version\":\"v2\"", $"\"version\":\"{version}\"").Replace("\"id\":\"crd_1\",", "\"id\":\"crd_1\",\"kinds_said\":\"ks_abc\",");
+
+    [Fact]
+    public void Only_a_tool_kiff_doesnt_know_on_a_read_floor_may_be_said_to_only_read()
+    {
+        var rows = ToolKinds.Rows(Draft(UnknownReadFloor).Cards);
+        Assert.Equal(["details"], rows.Where(r => r.SaysReads).Select(r => r.Action));
+        Assert.Equal(ToolKind.Read, ToolKinds.SayReads(rows, None, "details")!["details"]);
+        foreach (var a in new[] { "label", "export", "guess", "nothing" }) Assert.Null(ToolKinds.SayReads(rows, None, a));
+    }
+
+    [Fact]
+    public void A_picked_row_stays_under_its_class_and_says_the_person_said_it()
+    {
+        var rows = ToolKinds.Rows(Draft(UnknownReadFloor).Cards);
+        (ToolKind Kind, KindRowLine Row) Row(KindLines l, string a)
+        {
+            var g = l.Groups.Single(g => g.Rows.Any(r => r.Action == a));
+            return (g.Kind, g.Rows.Single(r => r.Action == a));
+        }
+        var l = ToolKinds.Lines(En, rows, "Stripe")!;
+        var details = Row(l, "details").Row;
+        Assert.False(details.Picked);
+        Assert.Null(details.TakeBack);
+        Assert.Equal("It only reads", details.SayReads!.Value.Say);
+        Assert.StartsWith("KIFF doesn't know API details. You're saying it only reads", details.SayReads!.Value.Said);
+        Assert.Null(Row(l, "export").Row.SayReads);
+        Assert.Null(Row(l, "label").Row.SayReads);
+
+        l = ToolKinds.Lines(En, rows, "Stripe", new Dictionary<string, ToolKind> { ["details"] = ToolKind.Read })!;
+        var (kind, picked) = Row(l, "details");
+        Assert.Equal(ToolKind.Irreversible, kind);
+        Assert.True(picked.Picked);
+        Assert.Equal("you said it only reads", picked.Mark);
+        Assert.Null(picked.Why);
+        Assert.Null(picked.SayReads);
+        Assert.Equal("Can't be undone", picked.TakeBack);
+        // A pick on a row that doesn't offer it is never drawn as said.
+        l = ToolKinds.Lines(En, rows, "Stripe", new Dictionary<string, ToolKind> { ["guess"] = ToolKind.Read })!;
+        Assert.False(Row(l, "guess").Row.Picked);
+    }
+
+    [Fact]
+    public void A_confirm_carries_picks_only_with_a_preview_read_for_them()
+    {
+        var d = Draft(UnknownReadFloor);
+        var picks = new Dictionary<string, ToolKind> { ["details"] = ToolKind.Read };
+        var preview = Draft(Previewed());
+        Assert.Equal((true, (KindsPicked?)null), ToolKinds.ToConfirm(d, null, null));
+        Assert.Equal((true, (KindsPicked?)null), ToolKinds.ToConfirm(d, None, null));
+        Assert.False(ToolKinds.ToConfirm(d, picks, null).Ok);
+        Assert.False(ToolKinds.ToConfirm(d, picks, (new Dictionary<string, ToolKind> { ["details"] = ToolKind.Delete }, preview)).Ok);
+        Assert.False(ToolKinds.ToConfirm(d, picks, (picks, Draft(Previewed("v3")))).Ok);
+        Assert.False(ToolKinds.ToConfirm(d, picks, (picks, d)).Ok);
+        var (ok, picked) = ToolKinds.ToConfirm(d, picks, (picks, preview));
+        Assert.True(ok);
+        Assert.Equal("read", picked!.Kinds["details"]);
+        Assert.Equal("ks_abc", picked.Said["crd_1"]);
+    }
+
+    [Fact]
+    public void The_picks_are_kept_by_draft_and_version_and_held_to_kiffs_preview()
+    {
+        var d = Draft(UnknownReadFloor);
+        var kept = new KindPicks();
+        Assert.False(kept.SayReads(d, "label"));
+        Assert.True(kept.SayReads(d, "details"));
+        Assert.False(kept.ToConfirm(d).Ok);
+        var key = ToolKinds.PickKey(d);
+        kept.TookPreview(key, None, Draft(Previewed()));
+        kept.TookPreview(key, kept.For(d), Draft(Previewed("v3")));
+        Assert.Null(kept.PreviewOf(d));
+        kept.TookPreview(key, kept.For(d), Draft(Previewed()));
+        Assert.NotNull(kept.PreviewOf(d));
+        Assert.Equal("ks_abc", kept.ToConfirm(d).Picked!.Said["crd_1"]);
+        // Taken back: no picks, no preview, the confirm as before.
+        Assert.True(kept.SayReads(d, "details"));
+        Assert.True(kept.IsEmpty);
+        Assert.Equal((true, (KindsPicked?)null), kept.ToConfirm(d));
+        // A changed Card asks again.
+        Assert.True(kept.SayReads(d, "details"));
+        Assert.Equal((true, (KindsPicked?)null), kept.ToConfirm(Draft(Previewed("v3"))));
+        kept.Clear();
+        Assert.True(kept.IsEmpty);
+    }
+
+    [Fact]
+    public void A_preview_is_an_unsigned_read_of_each_pick_and_a_cards_digest_is_read_leniently()
+    {
+        Assert.Null(KiffDrafts.PickedPath("drf_1", None));
+        Assert.Equal("/v1/me/agent-drafts/drf%20s%2F1?kind=a+tool%2Fx%3Aread&kind=stripe_get_balance%3Aread",
+            KiffDrafts.PickedPath("drf s/1", new Dictionary<string, ToolKind> { ["stripe_get_balance"] = ToolKind.Read, ["a tool/x"] = ToolKind.Read }));
+        var d = Draft("""{"id":"d","agent_id":"a","status":"draft","version":"1","cards":[{"id":"crd_1","kinds_said":"ks_1"},{"kinds_said":["x"]}]}""");
+        Assert.Equal(("crd_1", "ks_1"), (d.Cards![0].Id, d.Cards[0].KindsSaid));
+        Assert.Null(d.Cards[1].KindsSaid);
+    }
+
+    [Fact]
+    public void The_confirm_carries_the_kinds_beside_the_version_never_half_a_pair()
+    {
+        var kiff = new Tafs.Core.Coach.ApprovalKiff("drf_1", "v3");
+        Assert.Equal("""{"version":"v3"}""", System.Text.Encoding.UTF8.GetString(CoachApproval.ConfirmRequest(kiff)!.Value.Body));
+        var picked = new KindsPicked(new Dictionary<string, string> { ["stripe_get_balance"] = "read" }, new Dictionary<string, string> { ["crd_1"] = "ks_1" });
+        var (path, body) = CoachApproval.ConfirmRequest(kiff, picked)!.Value;
+        Assert.Equal("/v1/me/agent-drafts/drf_1/confirm", path);
+        Assert.Equal("""{"kinds":{"stripe_get_balance":"read"},"kinds_said":{"crd_1":"ks_1"},"version":"v3"}""", System.Text.Encoding.UTF8.GetString(body));
+        Assert.Null(CoachApproval.ConfirmRequest(kiff, picked with { Said = new Dictionary<string, string>() }));
+        Assert.Null(CoachApproval.ConfirmRequest(kiff, picked with { Kinds = new Dictionary<string, string>() }));
     }
 }

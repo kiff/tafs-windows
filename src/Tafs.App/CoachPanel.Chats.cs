@@ -289,6 +289,7 @@ public sealed partial class CoachPanel
             grants = null;
             drafts.Clear();
             draftErrors.Clear();
+            kindPicks.Clear();
             ShowConversation();
         }
     }

@@ -140,7 +140,8 @@ here confirms anything.
 ## What the Card may do, by kind (`ToolKinds`)
 
 Under the Card being approved, Coach's approval says what the taf may do, by kind, as Android's and the iPhone's
-`ToolKinds` (design `coach-tool-kinds`, §2). Display only: changing a kind and signing it come in their own changes.
+`ToolKinds` (design `coach-tool-kinds`, §2), with "It only reads" on a tool KIFF doesn't know, KIFF's preview for it,
+and the Card step's confirm carrying the person's kinds.
 
 - **From KIFF's drafted grants, never from a tool's name:** `tool_class` (the tool's kind), `kind` (the kind the grant
   signs, when it isn't the class), `kind_floor` (the least strict kind the person may pick), `kind_known` (review
@@ -154,6 +155,19 @@ Under the Card being approved, Coach's approval says what the taf may do, by kin
   know is said under the heading.
 - **The choices** (for the change sheet): from the floor up, never into money; a read floor offers "only reads" and the
   class and stricter, never a change.
+- **"It only reads"** is offered on one row only: a tool KIFF doesn't know (`kind_unknown`) on a read floor above its
+  class (`ToolKindRow.SaysReads`). Pressed, KIFF's words for it (`may_do.kind.you_say_reads`, naming the tool) are said
+  first, and OK alone keeps the pick. The row stays under its class, marked "you said it only reads", with its class's
+  name to take the pick back. Picks are kept by the draft's id and version (`KindPicks`, `ToolKinds.PickKey`), so a
+  changed Card asks again, and are cleared at sign-out, at an account switch and with the conversation.
+- **KIFF's preview.** With picks, the draft is read again with them written in (`KiffDrafts.PickedPath`:
+  `GET /v1/me/agent-drafts/{id}?kind=<action>:<kind>`, once for each, form-encoded, in the actions' order), and the Card
+  is drawn from that read, "You said…" lines included. A preview read for other picks, at another version, or refused is
+  never kept.
+- **The confirm.** The Card step's confirm, signed with Windows Hello, carries `kinds` (each pick by tool) and
+  `kinds_said` (each Card's digest from the preview, by the Card's `id`) beside `version` (`ToolKinds.ToConfirm`,
+  `CoachApproval.ConfirmRequest`). Picks with no preview read for exactly them ask nothing: the card says the Card
+  changed (`version.out_of_date_card`). With no picks the body is `{"version":…}` as before; half a pair signs nothing.
 - **Never under the Card approved next**, which is dimmed and not signed now.
 
 ## Raise the limit and Decline: Windows Hello's passkey, then the device key

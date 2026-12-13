@@ -1369,6 +1369,7 @@ public sealed partial class MainWindow : Window
         // Given with the answers, once this person may use Coach (AllowCoachAsync).
         CoachMode.Approves = Tafs.Core.Coach.CoachStart.MayStart(session);
         CoachMode.Drafts = async id => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, Tafs.Core.Approvals.KiffDrafts.Path(id)));
+        CoachMode.DraftAt = async path => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, path));
         // Coach's conversation carries this PC's planque proof, read-only and signed with no prompt, so tafs cloud marks its
         // approval and sign-in cards with wider, as the iPad's and the Mac's thread reads. No proof, it reads unmarked.
         CoachMode.Read = async path =>
@@ -1552,6 +1553,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Approve = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
+        CoachMode.DraftAt = null;
         CoachMode.Forget();
     }
 
@@ -1744,7 +1746,7 @@ public sealed partial class MainWindow : Window
         ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
-            CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft);
+            CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds);
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
     }
@@ -2138,7 +2140,8 @@ public sealed partial class MainWindow : Window
     /// and the report signed by the TPM device key, which asks no one, with a fresh proof.
     /// </summary>
     async Task<Tafs.Core.Coach.ApproveResult> ApproveCardAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, string? conversation,
-        string? shownDigest, string? shownDraft, ProfileWords? shownWords = null, Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
+        string? shownDigest, string? shownDraft, ProfileWords? shownWords = null, Tafs.Core.Approvals.AgentDraft? noAppDraft = null,
+        Tafs.Core.Approvals.KindsPicked? kinds = null)
     {
         var w = App.Words;
         var bearer = session.AccessToken;
@@ -2187,7 +2190,7 @@ public sealed partial class MainWindow : Window
         // Windows Hello names the act: the card's own title, as Coach shows it, or else the card's own heading ("Coach asks
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
-        try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft); }
+        try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {

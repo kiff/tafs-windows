@@ -159,9 +159,30 @@ public static class CoachApproval
             _ => null,
         };
 
-    /// <summary>KIFF's confirm of the draft the ask names, at its version, as the iPad's <c>KIFFClient.confirmDraft(id:version:)</c>.</summary>
-    public static (string Path, byte[] Body) ConfirmRequest(ApprovalKiff kiff) =>
-        (KiffDrafts.Path(kiff.Draft) + "/confirm", Encoding.UTF8.GetBytes(new JsonObject { ["version"] = kiff.Version }.ToJsonString()));
+    /// <summary>
+    /// KIFF's confirm of the draft the ask names, at its version, as the iPad's <c>KIFFClient.confirmDraft(id:version:)</c>; with the
+    /// person's kinds (<see cref="ToolKinds.ToConfirm"/>), <c>kinds</c> by tool and <c>kinds_said</c> by Card beside the version, in
+    /// sorted keys, as <c>confirmDraft(id:version:kinds:kindsSaid:)</c>. None for half a pair: one never goes without the other.
+    /// </summary>
+    public static (string Path, byte[] Body)? ConfirmRequest(ApprovalKiff kiff, KindsPicked? kinds = null)
+    {
+        var body = new JsonObject();
+        if (kinds is not null)
+        {
+            if (kinds.Kinds.Count == 0 || kinds.Said.Count == 0) return null;
+            body["kinds"] = Sorted(kinds.Kinds);
+            body["kinds_said"] = Sorted(kinds.Said);
+        }
+        body["version"] = kiff.Version;
+        return (KiffDrafts.Path(kiff.Draft) + "/confirm", Encoding.UTF8.GetBytes(body.ToJsonString()));
+    }
+
+    static JsonObject Sorted(IReadOnlyDictionary<string, string> m)
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in m.OrderBy(p => p.Key, StringComparer.Ordinal)) o[k] = v;
+        return o;
+    }
 
     /// <summary>
     /// Approve on a Coach card, as the iPad's <c>approve</c>: tafs cloud decides. This PC sends that Approve was tapped, with
@@ -177,9 +198,10 @@ public static class CoachApproval
     /// that draft. It sends no grant and the words' version as the one shown, and signs only the Card.
     /// </summary>
     /// <param name="noAppDraft">KIFF's draft as this PC read it, for a no-app card; ignored for a card that names a grant.</param>
+    /// <param name="kinds">The person's kinds on the Card step, from KIFF's preview read for exactly those picks (<see cref="ToolKinds.ToConfirm"/>): none, the confirm as before.</param>
     public static async Task<ApproveResult> ApproveAsync(WordBook w, string coach, CoachCard card, string tenant, string? session,
         string? shownDigest, string? shownDraft, ApproveCalls calls, Tafs.Core.Kiff.ProfileWords? shownWords = null,
-        Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
+        Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null)
     {
         var grant = card.Grant;
         if (grant is null)
@@ -235,7 +257,8 @@ public static class CoachApproval
         // and no update changes it.
         if (ask.Step != "cards" || ask.Kiff is not { } kiff) return new(w.Get("approval.device_can_not_approve_approve"));
 
-        var (path, body) = ConfirmRequest(kiff);
+        // The person's kinds go on this one confirm, held to KIFF's preview before anything was asked.
+        if (ConfirmRequest(kiff, kinds) is not var (path, body)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         (string Header, string Value) signature;
         try { signature = await calls.SignConfirm(path, body); }
         // Windows Hello closed: nothing approved, and the card says the request is kept, as Refuse and Your step do.

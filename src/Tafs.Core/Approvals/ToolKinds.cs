@@ -19,7 +19,14 @@ public enum Sureness
 }
 
 /// <summary>One tool of a drafted Card, by the kind it signs: the grant's own kind, else the tool's class.</summary>
-public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, ToolKind ToolClass, Sureness Sureness, IReadOnlyList<ToolKind> Choices);
+public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, ToolKind ToolClass, Sureness Sureness, IReadOnlyList<ToolKind> Choices)
+{
+    /// <summary>
+    /// KIFF doesn't know the tool and its app marks it read-only (<c>kind_floor: read</c> above a read class, with KIFF's
+    /// <c>kind_unknown</c> mark): the one row the person may say only reads, as on Android and the iPhone.
+    /// </summary>
+    public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read;
+}
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
 public sealed record KindLines(string Heading, string? UnknownCount, IReadOnlyList<KindGroup> Groups);
@@ -28,7 +35,20 @@ public sealed record KindLines(string Heading, string? UnknownCount, IReadOnlyLi
 public sealed record KindGroup(ToolKind Kind, string Heading, IReadOnlyList<KindRowLine> Rows);
 
 /// <summary>One tool: its title, how sure KIFF is ("✓ known", "? guessed", "not known"), and why, said when the mark is pressed.</summary>
-public sealed record KindRowLine(string Action, string Title, Sureness Sureness, string? Mark, string? Why);
+public sealed record KindRowLine(string Action, string Title, Sureness Sureness, string? Mark, string? Why)
+{
+    /// <summary>The person said it only reads (<c>you_said_reads</c>): it stays under its class, marked so.</summary>
+    public bool Picked { get; init; }
+
+    /// <summary>"It only reads", offered on a row that <see cref="ToolKindRow.SaysReads"/> and isn't picked, and the words said before OK keeps it (<c>you_say_reads</c>).</summary>
+    public (string Say, string Said)? SayReads { get; init; }
+
+    /// <summary>On a picked row, the drafted kind's name: picking it takes the pick back, as on Android.</summary>
+    public string? TakeBack { get; init; }
+}
+
+/// <summary>What a setup confirm carries for the person's picks: each kind by tool, and each Card's <c>kinds_said</c> by its id.</summary>
+public sealed record KindsPicked(IReadOnlyDictionary<string, string> Kinds, IReadOnlyDictionary<string, string> Said);
 
 /// <summary>
 /// What a taf may do, by kind (design <c>coach-tool-kinds</c>, §2), under Coach's drafted Card, as Android's and the iPhone's
@@ -147,12 +167,15 @@ public static class ToolKinds
     /// The section's words for these rows, <paramref name="app"/> naming the vendor. None when there are no rows: nothing is drawn
     /// for a Card whose grants KIFF sent no class for.
     /// </summary>
-    public static KindLines? Lines(WordBook w, IReadOnlyList<ToolKindRow> rows, string app)
+    public static KindLines? Lines(WordBook w, IReadOnlyList<ToolKindRow> rows, string app, IReadOnlyDictionary<string, ToolKind>? picks = null)
     {
         if (rows.Count == 0) return null;
         var unknown = rows.Count(r => r.Sureness == Sureness.Unknown);
-        var groups = Groups(rows).Select(g => new KindGroup(g.Kind, $"{Name(w, g.Kind)} · {Rule(w, g.Kind)}",
-            g.Rows.Select(r => r.Sureness switch
+        bool Said(ToolKindRow r) => r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
+        KindRowLine Line(ToolKindRow r) => Said(r)
+            ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null) { Picked = true, TakeBack = Name(w, r.Kind) }
+            : Marked(r) with { SayReads = r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
+        KindRowLine Marked(ToolKindRow r) => r.Sureness switch
             {
                 Sureness.Known => new KindRowLine(r.Action, r.Title, r.Sureness, "✓ " + w.Get("may_do.kind.known"), w.Get("may_do.kind.known_why", ("app", app))),
                 // "{app} marks it as read-only" only where KIFF's floor is a read: else it just asks each time.
@@ -160,7 +183,42 @@ public static class ToolKinds
                     ? w.Get("may_do.kind.unknown_why", ("app", app)) : w.Get("may_do.kind.unknown_why_write")),
                 Sureness.Guessed => new KindRowLine(r.Action, r.Title, r.Sureness, "? " + w.Get("may_do.kind.guessed"), w.Get("may_do.kind.guessed_why")),
                 _ => new KindRowLine(r.Action, r.Title, r.Sureness, null, null),
-            }).ToList())).ToList();
+            };
+        var groups = Groups(rows).Select(g => new KindGroup(g.Kind, $"{Name(w, g.Kind)} · {Rule(w, g.Kind)}",
+            g.Rows.Select(Line).ToList())).ToList();
         return new KindLines(w.Get("may_do.heading"), unknown > 0 ? w.Count("may_do.kind.unknown_count", unknown) : null, groups);
     }
+
+    /// <summary>
+    /// The person's pick on the approval: "It only reads", and only on a row that <see cref="ToolKindRow.SaysReads"/>. None for any
+    /// other row: nothing changes, and nothing is ever picked that KIFF wouldn't take.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ToolKind>? SayReads(IReadOnlyList<ToolKindRow> rows, IReadOnlyDictionary<string, ToolKind> picks, string action) =>
+        rows.FirstOrDefault(r => r.Action == action) is { SaysReads: true } ? Pick(rows, picks, action, ToolKind.Read) : null;
+
+    /// <summary>The key a draft's picks are kept by: its id and version, so a changed Card asks again.</summary>
+    public static string PickKey(AgentDraft d) => $"{d.Id}@{d.Version}";
+
+    /// <summary>
+    /// What a setup confirm of <paramref name="draft"/> carries (<c>kindsToConfirm</c>): <c>(true, null)</c> with no picks, the confirm
+    /// as before; <c>(true, picked)</c> with a preview read for exactly these picks, at this draft's id and version, whose Cards carry
+    /// <c>kinds_said</c>; <c>(false, null)</c> otherwise: picks with no such preview are never signed unshown, and the Card is read again.
+    /// </summary>
+    public static (bool Ok, KindsPicked? Picked) ToConfirm(AgentDraft draft, IReadOnlyDictionary<string, ToolKind>? picks,
+        (IReadOnlyDictionary<string, ToolKind> ReadFor, AgentDraft Shown)? preview)
+    {
+        if (picks is not { Count: > 0 }) return (true, null);
+        if (preview is not { } p || !SamePicks(p.ReadFor, picks) || PickKey(p.Shown) != PickKey(draft)) return (false, null);
+        var said = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var c in p.Shown.Cards ?? [])
+            if (c.Id is { } id && c.KindsSaid is { } k) said[id] = k;
+        if (said.Count == 0) return (false, null);
+        var kinds = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (a, k) in picks) kinds[a] = Wire(k);
+        return (true, new KindsPicked(kinds, said));
+    }
+
+    /// <summary>The same picks: each tool, each kind.</summary>
+    public static bool SamePicks(IReadOnlyDictionary<string, ToolKind> a, IReadOnlyDictionary<string, ToolKind> b) =>
+        a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var k) && k == p.Value);
 }
