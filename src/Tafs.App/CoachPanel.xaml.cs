@@ -5,6 +5,8 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
+using KindLines = Tafs.Core.Approvals.KindLines;
+using ToolKinds = Tafs.Core.Approvals.ToolKinds;
 using Windows.UI.ViewManagement;
 
 namespace Tafs.App;
@@ -990,6 +992,38 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>
+    /// What the Card being approved may do, by kind, as the iPad's: KIFF's count of tools it doesn't know, then each kind
+    /// with its rule, and each tool under it. A tool's mark (known, not known, guessed) says why when tapped. Display only:
+    /// changing a kind and signing it come in their own changes.
+    /// </summary>
+    UIElement KindsSection(KindLines kinds)
+    {
+        var section = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
+        AutomationProperties.SetAutomationId(section, "approval.kinds");
+        section.Children.Add(Words(kinds.Heading.ToUpper(new System.Globalization.CultureInfo(App.Words.Language)), 11, "TafsEyebrow"));
+        if (kinds.UnknownCount is { } unknown) section.Children.Add(Words(unknown, 13, "TafsAmberWords"));
+        foreach (var group in kinds.Groups)
+        {
+            section.Children.Add(Words(group.Heading, 13, "TafsInkText"));
+            foreach (var row in group.Rows)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0) };
+                line.Children.Add(Words(row.Title, 13, "TafsSoftText"));
+                section.Children.Add(line);
+                if (row.Mark is not { } mark || row.Why is not { } whyWords) continue;
+                var why = Words(whyWords, 12, "TafsSoftText");
+                (why.Margin, why.Visibility) = (new Thickness(12, 0, 0, 0), Visibility.Collapsed);
+                var button = new HyperlinkButton { Content = mark, FontSize = 12, Padding = new Thickness(0) };
+                AutomationProperties.SetName(button, $"{row.Title}: {mark}");
+                button.Click += (_, _) => why.Visibility = why.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                line.Children.Add(button);
+                section.Children.Add(why);
+            }
+        }
+        return section;
+    }
+
+    /// <summary>
     /// tafs cloud's line for a sign-in wider than the job, in amber after a warning mark, as one thing Narrator reads: the
     /// sign-in asks for more access than the taf uses, and the taf still uses only its own tools.
     /// </summary>
@@ -1103,6 +1137,10 @@ public sealed partial class CoachPanel : UserControl
             if (next) card.Children.Add(Words(c.Signs!.Words!, 13, "TafsSoftText"));
             else card.Children.Add(Words(draft.CardTitle(w).ToUpper(upper), 11, "TafsEyebrow"));
             foreach (var line in draft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
+            // What the Card being approved may do, by kind, as tafs cloud classed each tool: display only, the change sheet
+            // and signing the picked kinds come in their own changes.
+            if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorWords(grant?.Vendor ?? c.Service ?? "")) is { } kinds)
+                card.Children.Add(KindsSection(kinds));
             box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
         }
         // Its Card not read yet, while the card waits: said, never a blank.

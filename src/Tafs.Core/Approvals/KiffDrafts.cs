@@ -19,8 +19,13 @@ public sealed record DraftResources(string Parameter, IReadOnlyList<string>? Val
 /// </summary>
 public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyList<DraftCap>? PerActionMax = null,
     DraftResources? Resources = null, IReadOnlyList<string>? EntityStates = null, IReadOnlyList<string>? NextSteps = null,
-    IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false)
+    IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false,
+    string? ToolClass = null, string? Kind = null, string? KindFloor = null, bool KindKnown = false, bool KindUnknown = false)
 {
+    // ToolClass, Kind, KindFloor, KindKnown and KindUnknown: KIFF's kind for the tool, the kind the grant signs when it isn't the
+    // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
+    // (ToolKinds). Read leniently and never checked by IsGrant: a field of another shape is none, and never stops the draft from
+    // showing.
     /// <summary>
     /// What only KIFF's own lines can word: an opening (K4: "May do what can't be undone"), a scope to named values ("only to:
     /// …"), or a purchase rule. Windows' own lines name none of them, so a Card with one of these and no KIFF lines would read as
@@ -270,6 +275,9 @@ public static class KiffDrafts
     /// </summary>
     static bool IsScale(JsonElement s) => Shape.Int(s) && s.GetDouble() <= KiffAmount.MaxScale;
 
+    /// <summary>A kind field's text, trimmed, or none when it's missing, blank or of another shape.</summary>
+    static string? Kinded(JsonElement g, string name) => Lenient.Text(g, name)?.Trim() is { Length: > 0 } t ? t : null;
+
     static DraftCard Card(JsonElement c)
     {
         static IReadOnlyList<T>? List<T>(JsonElement o, string n, Func<JsonElement, T> each) =>
@@ -283,7 +291,8 @@ public static class KiffDrafts
                 Lenient.Field(g, "resources") is { ValueKind: JsonValueKind.Object } r ? new DraftResources(Lenient.Text(r, "parameter")!, Texts(r, "values")) : null,
                 Texts(g, "entity_states"), Texts(g, "next_steps"),
                 List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))),
-                Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) })),
+                Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) },
+                Kinded(g, "tool_class"), Kinded(g, "kind"), Kinded(g, "kind_floor"), Lenient.Bool(g, "kind_known"), Lenient.Bool(g, "kind_unknown"))),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
             T("on_exceed"), Texts(c, "lines"), T("revises"),

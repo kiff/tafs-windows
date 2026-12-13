@@ -137,6 +137,25 @@ here confirms anything.
 - **The Card's name:** the name the draft was submitted with ("Refunds assistant's Card"), never its agent id; else
   "The taf's Card".
 
+## What the Card may do, by kind (`ToolKinds`)
+
+Under the Card being approved, Coach's approval says what the taf may do, by kind, as Android's and the iPhone's
+`ToolKinds` (design `coach-tool-kinds`, §2). Display only: changing a kind and signing it come in their own changes.
+
+- **From KIFF's drafted grants, never from a tool's name:** `tool_class` (the tool's kind), `kind` (the kind the grant
+  signs, when it isn't the class), `kind_floor` (the least strict kind the person may pick), `kind_known` (review
+  covers the tool) and `kind_unknown` (no rule knows it). Each is read leniently: a field of another shape is none,
+  and never stops the draft from showing. A grant with no class KIFF names isn't drawn.
+- **The kinds, least strict first:** reads, changes, can't be undone, deletes, money; each with its rule ("Reads ·
+  always allowed", "Money · asks you every time").
+- **How sure KIFF is:** "✓ known" from `kind_known`, "not known" from `kind_unknown` only, "? guessed" where the floor
+  is below the class, and no mark otherwise. Tapping a mark says why: a tool KIFF doesn't know on a read floor says
+  the app marks it read-only, and one on any other floor only that it asks each time. The count of tools KIFF doesn't
+  know is said under the heading.
+- **The choices** (for the change sheet): from the floor up, never into money; a read floor offers "only reads" and the
+  class and stricter, never a change.
+- **Never under the Card approved next**, which is dimmed and not signed now.
+
 ## Raise the limit and Decline: Windows Hello's passkey, then the device key
 
 KIFF takes these two only signed by the device key (`KIFF-Device-Signature`, its signed routes), never
