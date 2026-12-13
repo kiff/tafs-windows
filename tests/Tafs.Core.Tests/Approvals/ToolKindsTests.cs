@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Tafs.Core.Approvals;
+using Tafs.Core.Coach;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -161,7 +162,34 @@ public class ToolKindsTests
     public void Coachs_approval_draws_it_under_the_card_being_approved()
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
-        Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorWords(grant?.Vendor ?? c.Service ?? \"\")) is { } kinds)", page);
+        Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service)) is { } kinds)", page);
+    }
+
+    // With no grant and no service, the "why" lines name "the vendor", as the approval's own line does.
+    [Fact]
+    public void With_no_vendor_to_name_the_lines_say_the_vendor()
+    {
+        var vendor = ApprovalCard.VendorOrThe(En, null);
+        Assert.Equal(En.Get("coach.the_vendor"), vendor);
+        Assert.Equal(ApprovalCard.VendorWords("stripe"), ApprovalCard.VendorOrThe(En, "stripe"));
+        var l = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"list","tool_class":"read","kind_known":true}""")), vendor)!;
+        var why = l.Groups.Single().Rows.Single().Why!;
+        Assert.Contains(vendor, why);
+        Assert.DoesNotContain("for .", why);
+    }
+
+    // Class write, signed irreversible, on a write floor: picks are held to the signed kind.
+    [Fact]
+    public void A_pick_is_held_to_the_signed_kind_not_the_class()
+    {
+        var rows = ToolKinds.Rows(Cards("""{"action":"send","tool_class":"write","kind_floor":"write","kind":"irreversible"}"""));
+        Assert.Equal(ToolKind.Irreversible, rows[0].Kind);
+        var lower = ToolKinds.Pick(rows, None, "send", ToolKind.Write)!;
+        Assert.Equal(ToolKind.Write, lower["send"]);
+        Assert.Equal([("send", ToolKind.Write)], ToolKinds.Lowered(rows, lower).Select(l => (l.Row.Action, l.Kind)));
+        var back = ToolKinds.Pick(rows, lower, "send", ToolKind.Irreversible)!;
+        Assert.Empty(back);
+        Assert.Empty(ToolKinds.Lowered(rows, back));
     }
 
     [Fact]

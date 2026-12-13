@@ -1139,7 +1139,7 @@ public sealed partial class CoachPanel : UserControl
             foreach (var line in draft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             // What the Card being approved may do, by kind, as tafs cloud classed each tool: display only, the change sheet
             // and signing the picked kinds come in their own changes.
-            if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorWords(grant?.Vendor ?? c.Service ?? "")) is { } kinds)
+            if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service)) is { } kinds)
                 card.Children.Add(KindsSection(kinds));
             box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
         }
