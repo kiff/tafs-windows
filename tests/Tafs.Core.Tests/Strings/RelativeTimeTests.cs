@@ -149,6 +149,31 @@ public class LocaleTests
     [InlineData("en", false)]
     [InlineData("hi", false)]
     public void Arabic_letters_join(string language, bool joined) => Assert.Equal(joined, Locale.JoinedScript(language));
+
+    /// <summary>
+    /// The small spaced headings drop the monospaced face and the spacing in a script spacing pulls apart (the iPad's
+    /// <c>Eyebrow.ideographic</c>), and keep both in Latin, Cyrillic, Hebrew, Georgian and Armenian.
+    /// </summary>
+    [Theory]
+    [InlineData("ja", true)]
+    [InlineData("ko", true)]
+    [InlineData("zh-Hant", true)]
+    [InlineData("ar", true)]
+    [InlineData("ur", true)]
+    [InlineData("hi", true)]
+    [InlineData("ne", true)]
+    [InlineData("bn", true)]
+    [InlineData("th", true)]
+    [InlineData("lo", true)]
+    [InlineData("km", true)]
+    [InlineData("en", false)]
+    [InlineData("pt-BR", false)]
+    [InlineData("bg", false)]
+    [InlineData("he", false)]
+    [InlineData("ka", false)]
+    [InlineData("hy", false)]
+    public void Small_headings_drop_the_spaced_face_where_spacing_breaks_the_word(string language, bool plain) =>
+        Assert.Equal(plain, Locale.PlainEyebrow(language));
 }
 
 [Part("strings")]

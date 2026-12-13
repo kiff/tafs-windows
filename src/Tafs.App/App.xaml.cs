@@ -111,14 +111,15 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Spaced capitals (<c>TafsEyebrow</c>) are a Latin look: in Hangul, kana, Han and Arabic the monospaced face and the
-    /// spacing are dropped, as the iPad's <c>Eyebrow.ideographic</c>, since spacing pulls Arabic's joined letters apart.
+    /// Spaced capitals (<c>TafsEyebrow</c>) are a Latin look: in Hangul, kana, Han, Arabic, Devanagari, Bengali, Thai, Lao and
+    /// Khmer the monospaced face and the spacing are dropped (<see cref="Tafs.Core.Words.Locale.PlainEyebrow"/>), as the
+    /// iPad's <c>Eyebrow.ideographic</c>, since spacing pulls joined letters, a headstroke and stacked marks apart.
     /// </summary>
     static void FollowScript(string language)
     {
         // Monospaced text in a language whose letters join is drawn in the plain face (Monospace.Face).
         if (Tafs.Core.Words.Locale.JoinedScript(language)) Current.Resources["TafsMono"] = Microsoft.UI.Xaml.Media.FontFamily.XamlAutoFontFamily;
-        if (language is not ("ja" or "ko" or "zh-Hant" or "ar" or "ur")) return;
+        if (!Tafs.Core.Words.Locale.PlainEyebrow(language)) return;
         if (!Current.Resources.TryGetValue("TafsEyebrow", out var found) || found is not Style eyebrow) return;
         // The style itself, changed before anything draws with it (a style is sealed once used): Theme.xaml's own templates
         // reach it inside their dictionary, where a replacement at the app's level wouldn't. Its size and theme-following

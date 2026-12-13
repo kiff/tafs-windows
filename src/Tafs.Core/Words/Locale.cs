@@ -39,6 +39,15 @@ public static class Locale
     public static bool JoinedScript(string language) => language.Split('-')[0] is "ar" or "ur";
 
     /// <summary>
+    /// Whether a language's small spaced headings (<c>TafsEyebrow</c>) drop the monospaced face and the spacing, as the iPad's
+    /// <c>Eyebrow.ideographic</c>: Hangul, kana and Han, Arabic's and Urdu's joined letters, Devanagari's and Bengali's
+    /// headstroke (Hindi, Nepali, Bengali) and Thai's, Lao's and Khmer's stacked marks, which spacing pulls apart. Georgian
+    /// and Armenian neither join nor stack, so they keep the spaced face.
+    /// </summary>
+    public static bool PlainEyebrow(string language) =>
+        language is "zh-Hant" || language.Split('-')[0] is "ja" or "ko" or "ar" or "ur" or "hi" or "ne" or "bn" or "th" or "lo" or "km";
+
+    /// <summary>
     /// Whether a language reads right to left, from CLDR's data for it (<c>TextInfo.IsRightToLeft</c>), as the iPad reads
     /// <c>Locale.Language.characterDirection</c>: a language added later, or one written in another script (<c>uz-Arab</c>),
     /// needs no list changed here. A tag that isn't one reads left to right. Of tafs's, Arabic, Hebrew and Urdu.
