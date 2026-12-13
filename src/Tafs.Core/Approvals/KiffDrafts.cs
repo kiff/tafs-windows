@@ -211,6 +211,35 @@ public static class KiffDrafts
             : Path(id) + "?" + string.Join("&", picks.OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => "kind=" + QueryPart($"{p.Key}:{ToolKinds.Wire(p.Value)}")));
 
+    /// <summary>
+    /// KIFF's preview of Setup's read Card for a connection's re-ask (cloud's <c>previewSetupReads</c>): the unsigned
+    /// <c>GET /v1/me/setup-reads/preview?grant=&lt;grant&gt;&amp;tool=&lt;name&gt;…</c>, every tool the re-ask names, form-encoded. It
+    /// issues nothing. No <c>kind</c>: this PC signs no pick, so it reads the Card as the approve without picks would issue it.
+    /// None with no tools or more than KIFF takes (10).
+    /// </summary>
+    public static string? SetupReadsPreviewPath(string grant, IReadOnlyList<string> tools) =>
+        grant.Length == 0 || tools.Count is 0 or > 10 ? null
+            : "/v1/me/setup-reads/preview?" + string.Join("&", tools.Select(t => "tool=" + QueryPart(t)).Prepend("grant=" + QueryPart(grant)));
+
+    /// <summary>
+    /// Setup's read Card for <paramref name="grant"/> (<c>setup-reads-&lt;grant&gt;</c>) as KIFF's preview answers it: the Card itself,
+    /// or the Card of that id in its <c>cards</c>. None when it isn't one, is in another shape, or is another Card.
+    /// </summary>
+    public static DraftCard? SetupReadsCard(JsonElement body, string grant)
+    {
+        var id = "setup-reads-" + grant;
+        JsonElement card;
+        if (Lenient.Field(body, "cards") is { } cards)
+        {
+            if (cards.ValueKind != JsonValueKind.Array) return null;
+            var found = cards.EnumerateArray().Where(c => Lenient.Text(c, "id") == id).ToList();
+            if (found.Count == 0) return null;
+            card = found[0];
+        }
+        else card = body;
+        return IsTerms(card, card: true) && Card(card) is { } read && read.Id == id ? read : null;
+    }
+
     /// <summary>A query value as a form encodes it: unreserved characters as they are, a space as <c>+</c>, every other byte as <c>%XX</c>.</summary>
     static string QueryPart(string s)
     {

@@ -32,6 +32,9 @@ public sealed record GrantAction(string Id, string Words, string How, string? St
 /// <summary>A browser connection's Chrome: planque's id for it, its name as paired, and the sites the connection opens.</summary>
 public sealed record ChromeConnection(string ChromeId, string? ChromeName, IReadOnlyList<string> Sites);
 
+/// <summary>planque's <c>setup_reads_ask</c> on a grant: every Setup read on it, in KIFF's names, sorted, and the digest the approve signs.</summary>
+public sealed record SetupReadsAsk(IReadOnlyList<string> Tools, string Digest);
+
 public sealed record PlanqueGrant(string Id, string Status, string Text, string Digest, GrantRequest Request, IReadOnlyList<(string At, string What)> Events)
 {
     public string? StatusWords { get; init; }
@@ -62,6 +65,11 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     public bool DigestMatches { get; init; }
     /// <summary>The connection's <c>kiff.profile.v1</c> in the request, as planque sent it: its digest covers it.</summary>
     public JcsValue? Profile { get; init; }
+    /// <summary>
+    /// Setup's reads asked again on this connection (planque's re-ask): waiting for the owner's approve, which re-issues
+    /// Setup's read Card. Read leniently (<see cref="PlanqueGrants.ReadsAsk"/>).
+    /// </summary>
+    public SetupReadsAsk? SetupReadsAsk { get; init; }
 
     /// <summary>The vendor's name, as planque gives it, else its server.</summary>
     public string Vendor => VendorName ?? Request.Server;
@@ -172,7 +180,26 @@ public static class PlanqueGrants
             Actions = Lenient.Field(g, "actions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(Action).ToList() : null,
             Tools = Words("tools"), Reason = T(g, "reason"), SignedIn = Flag(g, "signed_in"), HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
+            SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
         };
+    }
+
+    /// <summary>
+    /// A grant's <c>setup_reads_ask</c>: its tools and digest, or none when it's any other shape, has no tools or no digest. It
+    /// never fails the grant's read.
+    /// </summary>
+    public static SetupReadsAsk? ReadsAsk(JsonElement? a)
+    {
+        if (a is not { ValueKind: JsonValueKind.Object } o) return null;
+        if (Lenient.Field(o, "digest") is not { ValueKind: JsonValueKind.String } d || d.GetString() is not { } digest || digest.Trim().Length == 0) return null;
+        if (Lenient.Field(o, "tools") is not { ValueKind: JsonValueKind.Array } t) return null;
+        var tools = new List<string>();
+        foreach (var e in t.EnumerateArray())
+        {
+            if (e.ValueKind != JsonValueKind.String || e.GetString() is not { } name || name.Trim().Length == 0) return null;
+            tools.Add(name);
+        }
+        return tools.Count == 0 ? null : new SetupReadsAsk(tools, digest);
     }
 
     /// <summary>

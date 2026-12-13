@@ -1370,6 +1370,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Approves = Tafs.Core.Coach.CoachStart.MayStart(session);
         CoachMode.Drafts = async id => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, Tafs.Core.Approvals.KiffDrafts.Path(id)));
         CoachMode.DraftAt = async path => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, path));
+        CoachMode.KiffAt = path => KiffReadAsync(bearer, path);
         // Coach's conversation carries this PC's planque proof, read-only and signed with no prompt, so tafs cloud marks its
         // approval and sign-in cards with wider, as the iPad's and the Mac's thread reads. No proof, it reads unmarked.
         CoachMode.Read = async path =>
@@ -1554,6 +1555,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
         CoachMode.DraftAt = null;
+        CoachMode.KiffAt = null;
         CoachMode.Forget();
     }
 

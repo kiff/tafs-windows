@@ -171,20 +171,32 @@ public static class ToolKinds
     /// The section's words for these rows, <paramref name="app"/> naming the vendor. None when there are no rows: nothing is drawn
     /// for a Card whose grants KIFF sent no class for.
     /// </summary>
-    public static KindLines? Lines(WordBook w, IReadOnlyList<ToolKindRow> rows, string app, IReadOnlyDictionary<string, ToolKind>? picks = null)
+    public static KindLines? Lines(WordBook w, IReadOnlyList<ToolKindRow> rows, string app, IReadOnlyDictionary<string, ToolKind>? picks = null) =>
+        LinesIn(w, rows, app, picks, here: true);
+
+    /// <summary>
+    /// The section for a Card this PC can't sign a pick on: Setup's read Card on a connection's re-ask, whose "It only reads"
+    /// only the phone's approval key signs. No row offers it here; a row that would says the person can say so when they approve
+    /// on their phone or iPad (<c>unknown_why_phone</c>), and every other unknown row just asks each time.
+    /// </summary>
+    public static KindLines? LinesOnPhone(WordBook w, IReadOnlyList<ToolKindRow> rows, string app) => LinesIn(w, rows, app, null, here: false);
+
+    static KindLines? LinesIn(WordBook w, IReadOnlyList<ToolKindRow> rows, string app, IReadOnlyDictionary<string, ToolKind>? picks, bool here)
     {
         if (rows.Count == 0) return null;
         var unknown = rows.Count(r => r.Sureness == Sureness.Unknown);
-        bool Said(ToolKindRow r) => r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
+        bool Said(ToolKindRow r) => here && r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
         KindRowLine Line(ToolKindRow r) => Said(r)
             ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null) { Picked = true, TakeBack = Name(w, r.Kind) }
-            : Marked(r) with { SayReads = r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
+            : Marked(r) with { SayReads = here && r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
         KindRowLine Marked(ToolKindRow r) => r.Sureness switch
             {
                 Sureness.Known => new KindRowLine(r.Action, r.Title, r.Sureness, "✓ " + w.Get("may_do.kind.known"), w.Get("may_do.kind.known_why", ("app", app))),
-                // "{app} marks it as read-only" only where KIFF's floor is a read: else it just asks each time.
-                Sureness.Unknown => new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.unknown"), r.Choices is [ToolKind.Read, ..]
-                    ? w.Get("may_do.kind.unknown_why", ("app", app)) : w.Get("may_do.kind.unknown_why_write")),
+                // "{app} marks it as read-only: you can say so" only on a row that offers it (SaysReads, the phones'
+                // mayBeSaidToRead): else it just asks each time. Where the pick isn't signed here, it says where it is.
+                Sureness.Unknown => new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.unknown"), !r.SaysReads
+                    ? w.Get("may_do.kind.unknown_why_write")
+                    : here ? w.Get("may_do.kind.unknown_why", ("app", app)) : w.Get("may_do.kind.unknown_why_phone", ("app", app))),
                 Sureness.Guessed => new KindRowLine(r.Action, r.Title, r.Sureness, "? " + w.Get("may_do.kind.guessed"), w.Get("may_do.kind.guessed_why")),
                 _ => new KindRowLine(r.Action, r.Title, r.Sureness, null, null),
             };

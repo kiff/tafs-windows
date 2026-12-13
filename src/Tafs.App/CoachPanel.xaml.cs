@@ -353,6 +353,15 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>The person's kinds on each approval's Card, and KIFF's previews for them.</summary>
     readonly KindPicks kindPicks = new();
 
+    /// <summary>KIFF's read at a path as the session, for its preview of Setup's read Card (<see cref="KiffDrafts.SetupReadsPreviewPath"/>).</summary>
+    public Func<string, Task<CloudRead>>? KiffAt { get; set; }
+
+    /// <summary>
+    /// KIFF's preview of Setup's read Card for a connection's re-ask, by grant, with the re-ask's digest it was read for: its kinds
+    /// are drawn on the re-ask's card, never once the re-ask is another.
+    /// </summary>
+    readonly Dictionary<string, (string Digest, Tafs.Core.Approvals.DraftCard Card)> setupReadsCards = [];
+
     /// <summary>The grants and drafts the thread's approvals name, as last read (the iPad's <c>grants</c> and <c>setupDrafts</c>).</summary>
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants;
     readonly Dictionary<string, Tafs.Core.Approvals.AgentDraft> drafts = [];
@@ -512,7 +521,25 @@ public sealed partial class CoachPanel : UserControl
         if (approvals.Count == 0) return;
         if (Grants is { } readGrants && await readGrants() is { } read && gen == generation) grants = read;
         foreach (var id in approvals.Select(c => c.Draft).OfType<string>().Distinct()) await ReadDraftAsync(id, gen);
+        await ReadSetupReadsAsync(approvals, gen);
         if (gen == generation) Redraw();
+    }
+
+    /// <summary>
+    /// KIFF's preview of Setup's read Card for each re-ask an approval card waits on, unsigned, as the session: its kinds are drawn
+    /// on the card, with "It only reads" pointed to the phone. One that isn't read draws no kinds; the card still says what it does.
+    /// </summary>
+    async Task ReadSetupReadsAsync(IReadOnlyList<CoachCard> approvals, int gen)
+    {
+        if (KiffAt is not { } read || grants is null) return;
+        foreach (var grant in approvals.Where(c => c.Kind == "approval").Select(c => grants.FirstOrDefault(g => g.Id == c.Grant)).OfType<Tafs.Core.Kiff.PlanqueGrant>().DistinctBy(g => g.Id))
+        {
+            if (ApprovalCard.Reask(grant) is not { } ask || setupReadsCards.TryGetValue(grant.Id, out var had) && had.Digest == ask.Digest) continue;
+            if (KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools) is not { } path) continue;
+            var answer = await read(path);
+            if (gen != generation) return;
+            if (answer.Answer is { } body && KiffDrafts.SetupReadsCard(body, grant.Id) is { } card) setupReadsCards[grant.Id] = (ask.Digest, card);
+        }
     }
 
     /// <summary>
@@ -1187,6 +1214,16 @@ public sealed partial class CoachPanel : UserControl
         else if (!noApp && c.Draft is { } wanted && draft is null && !(thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref)))
             box.Children.Add(DraftNotRead(wanted));
         else if (grant is not null && ApprovalCard.CardNextWords(c) is { } nextWords) box.Children.Add(Words(nextWords, 13, "TafsSoftText"));
+        // Setup's reads asked again on the connected grant, while the card waits: what Setup's read Card may do, by kind, from
+        // KIFF's preview for exactly that re-ask, with "It only reads" pointed to the phone.
+        if (state == ApprovalState.NeedsYou && !ApprovalCard.Replaced(thread, c.Id) && ApprovalCard.Reask(grant) is { } reask
+            && setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest
+            && ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card]), ApprovalCard.VendorOrThe(w, grant.Vendor)) is { } setupKinds)
+        {
+            var section = KindsSection(setupKinds, "");
+            AutomationProperties.SetAutomationId(section, "approval.setup-reads");
+            box.Children.Add(section);
+        }
         // A sign-in wider than the job, in tafs cloud's words, above the buttons: read before anyone approves.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
         if (failed) box.Children.Add(Words(why is null ? w.Get("coach.did_not_go_through_nothing") : w.Get("coach.answer.failed_why", ("value", why)), 14, "TafsNoText"));
@@ -1216,7 +1253,9 @@ public sealed partial class CoachPanel : UserControl
             // A grant with a profile is approved only with KIFF's words for exactly it read and shown.
             var shownWords = grant is { Profile: not null } && !connected ? WordsFor(grant).Words : null;
             // A no-app card is ready only as the phones' check says (NoAppApprovable); any other, with its grant as before.
-            var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && !(connected && draft is null)
+            // A re-ask of Setup's reads on a connected grant is approved with its own digest alone: no draft, no profile words.
+            var reasked = ApprovalCard.Reask(grant) is not null && c.Draft is null;
+            var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && (!(connected && draft is null) || reasked)
                 && !(!connected && grant.Profile is not null && shownWords is null);
             var on = Approve is not null && answer is not null && ready && !busy;
             var approve = new Button
@@ -1224,7 +1263,7 @@ public sealed partial class CoachPanel : UserControl
                 Content = w.Get(approving == c.Id ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
-            approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null);
+            approve.Click += (_, _) => _ = ApproveAsync(c, ApprovalCard.ShownDigest(grant), approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null);
             Grid.SetColumn(approve, 1);
             buttons.Children.Add(approve);
         }
