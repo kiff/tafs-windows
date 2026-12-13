@@ -471,6 +471,44 @@ public class ToolKindsTests
         Assert.Null(KiffDrafts.SetupReadsCard(J("""{"id":"setup-reads-g1","grants":[{"title":"no action"}]}"""), "g1"));
     }
 
+    /// <summary>
+    /// A Shopify order desk, connected, whose Setup is asked again for four reads: the order list KIFF knows is a read, a stock
+    /// level KIFF doesn't know on a read floor under a write class, a customer search whose class is already a read, and a fraud
+    /// check KIFF doesn't know on a write floor. From planque's re-ask to the lines and the approve's body: one preview read with
+    /// every tool, only the stock level points to the phone, nothing is offered here, and the approve carries the re-ask's
+    /// digest alone.
+    /// </summary>
+    [Fact]
+    public void A_shopify_order_desk_s_reask_names_the_phone_only_where_the_pick_is_offered()
+    {
+        var ask = Tafs.Core.Kiff.PlanqueGrants.ReadsAsk(JsonDocument.Parse("""
+            {"tools":["shopify_list_orders","shopify_get_inventory_level","shopify_search_customers","shopify_order_risk"],"digest":"sha256:shop-ask"}
+            """).RootElement)!;
+        Assert.Equal("/v1/me/setup-reads/preview?grant=g1&tool=shopify_list_orders&tool=shopify_get_inventory_level&tool=shopify_search_customers&tool=shopify_order_risk",
+            KiffDrafts.SetupReadsPreviewPath("g1", ask.Tools));
+        var answer = JsonDocument.Parse("""
+            {"cards":[{"id":"setup-reads-g2","grants":[]},{"id":"setup-reads-g1","subject":"setup","grants":[
+              {"action":"shopify_list_orders","title":"List orders","tool_class":"read","kind":"read","kind_known":true},
+              {"action":"shopify_get_inventory_level","title":"Read a stock level","tool_class":"write","kind_floor":"read","kind_unknown":true},
+              {"action":"shopify_search_customers","title":"Search customers","tool_class":"read","kind_floor":"read","kind_unknown":true},
+              {"action":"shopify_order_risk","title":"Check an order's fraud risk","tool_class":"write","kind_floor":"write","kind_unknown":true}],
+              "lines":["Setup may read Shopify: up to 50 reads a day"]}]}
+            """).RootElement;
+        var card = KiffDrafts.SetupReadsCard(answer, "g1")!;
+        var rows = ToolKinds.LinesOnPhone(En, ToolKinds.Rows([card]), "Shopify")!.Groups.SelectMany(g => g.Rows).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, r => { Assert.Null(r.SayReads); Assert.False(r.Picked); });
+        KindRowLine Row(string a) => rows.Single(r => r.Action == a);
+        Assert.Equal(Sureness.Known, Row("shopify_list_orders").Sureness);
+        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Shopify marks it as read-only: if it only reads, you can say so when you approve on your phone or iPad.",
+            Row("shopify_get_inventory_level").Why);
+        const string plain = "KIFF doesn't know what this tool does, so it asks you each time.";
+        Assert.Equal(plain, Row("shopify_search_customers").Why);
+        Assert.Equal(plain, Row("shopify_order_risk").Why);
+        Assert.Single(rows, r => r.Why?.Contains("iPad") == true);
+        Assert.Equal("""{"digest":"sha256:shop-ask"}""", System.Text.Encoding.UTF8.GetString(Tafs.Core.Kiff.ApprovalWindow.ApproveBody(ask.Digest, null, null, null)));
+    }
+
     [Fact]
     public void The_panel_draws_a_reasks_kinds_and_approves_it_with_its_own_digest()
     {
