@@ -263,8 +263,8 @@ public class CoachApprovalTests
             },
             () => "2026-11-15T22:30:00.123Z", () => current, e => $"0x{e.HResult:X8}");
 
-        public Task<ApproveResult> Approve(CoachCard? card = null, string? shownDraft = "v3") =>
-            CoachApproval.ApproveAsync(En, "taf_coach", card ?? Card, "t_01", "s1", Digest, shownDraft, Calls);
+        public Task<ApproveResult> Approve(CoachCard? card = null, string? shownDraft = "v3", Tafs.Core.Approvals.KindsPicked? kinds = null) =>
+            CoachApproval.ApproveAsync(En, "taf_coach", card ?? Card, "t_01", "s1", Digest, shownDraft, Calls, kinds: kinds);
     }
 
     static readonly CoachCard Card = new("approval", "a1") { Grant = "g_01", Draft = "d_01" };
@@ -285,6 +285,21 @@ public class CoachApprovalTests
         Assert.Equal("""{"result":"confirmed","session":"s1"}""", fakes.ReportSent);
         Assert.Equal("proof2", fakes.ReportProof);
         Assert.StartsWith("t=2026-11-15T22:30:00.123Z,v1=", fakes.ReportHeader);
+    }
+
+    /// <summary>The person's kinds go on the one confirm Windows Hello signs, beside the version; half a pair signs nothing.</summary>
+    [Fact]
+    public async Task The_persons_kinds_go_on_the_one_signed_confirm()
+    {
+        var picked = new Tafs.Core.Approvals.KindsPicked(new Dictionary<string, string> { ["stripe_get_balance"] = "read" },
+            new Dictionary<string, string> { ["crd_1"] = "ks_1" });
+        var fakes = new Fakes();
+        Assert.Equal(new ApproveResult("Approved", ReadAgain: true), await fakes.Approve(kinds: picked));
+        Assert.Contains("""hello /v1/me/agent-drafts/d_01/confirm {"kinds":{"stripe_get_balance":"read"},"kinds_said":{"crd_1":"ks_1"},"version":"v3"}""", fakes.Sent);
+        var half = new Fakes();
+        Assert.Equal(new ApproveResult(En.Get("version.out_of_date_card"), ReadAgain: true),
+            await half.Approve(kinds: picked with { Said = new Dictionary<string, string>() }));
+        Assert.DoesNotContain(half.Sent, s => s.StartsWith("hello", StringComparison.Ordinal) || s.StartsWith("confirm", StringComparison.Ordinal));
     }
 
     /// <summary>KIFF's refusal or no answer is reported as failed, with why: never an answer, only what happened.</summary>

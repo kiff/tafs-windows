@@ -62,7 +62,7 @@ public static class ApprovalCard
     {
         var signed = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft.CardTitle(w) : null;
         var title = c.Title?.Trim() is { Length: > 0 } t ? t : null;
-        var vendor = (grant?.Vendor ?? c.Service) is { } v ? VendorWords(v) : w.Get("coach.the_vendor");
+        var vendor = VendorOrThe(w, grant?.Vendor ?? c.Service);
         if (state == ApprovalState.Done && thread.AnswerTo(c.Id)?.Text.StartsWith("already approved", StringComparison.Ordinal) == true)
             return $"{w.Get("coach.already_approved")} · {signed ?? title ?? vendor}";
         if (signed is not null) return w.Get("coach.answer.approved_title", ("title", signed));
@@ -83,6 +83,9 @@ public static class ApprovalCard
         c.Draft is null && c.Signs?.Card != true && c.ConnectionDone is null ? c.Signs?.Words : null;
 
     /// <summary>A vendor's host in words, as the iPad's <c>vendorWords</c>: "mcp.stripe.com" reads "Stripe".</summary>
+    /// <summary>The vendor's words, or "the vendor" with none to name (`coach.the_vendor`).</summary>
+    public static string VendorOrThe(WordBook w, string? vendor) => vendor is { } v ? VendorWords(v) : w.Get("coach.the_vendor");
+
     public static string VendorWords(string vendor)
     {
         var v = vendor.ToLowerInvariant();

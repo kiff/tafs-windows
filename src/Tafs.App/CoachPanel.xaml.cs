@@ -5,6 +5,11 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
+using KiffDrafts = Tafs.Core.Approvals.KiffDrafts;
+using KindLines = Tafs.Core.Approvals.KindLines;
+using KindPicks = Tafs.Core.Approvals.KindPicks;
+using KindsPicked = Tafs.Core.Approvals.KindsPicked;
+using ToolKinds = Tafs.Core.Approvals.ToolKinds;
 using Windows.UI.ViewManagement;
 
 namespace Tafs.App;
@@ -303,7 +308,7 @@ public sealed partial class CoachPanel : UserControl
     /// Approve on an approval card, as the iPad's <c>approve</c> (<see cref="CoachApproval.ApproveAsync"/>): the card, its
     /// conversation, and the digest and draft version it showed. None signed out, for the sample or a screenshot.
     /// </summary>
-    public Func<CoachCard, string?, string?, string?, Tafs.Core.Kiff.ProfileWords?, Tafs.Core.Approvals.AgentDraft?, Task<ApproveResult>>? Approve { get; set; }
+    public Func<CoachCard, string?, string?, string?, Tafs.Core.Kiff.ProfileWords?, Tafs.Core.Approvals.AgentDraft?, KindsPicked?, Task<ApproveResult>>? Approve { get; set; }
 
     /// <summary>KIFF's words for a grant's profile, read with the session and checked against it, or why not (P9).</summary>
     public Func<Tafs.Core.Kiff.PlanqueGrant, Task<(Tafs.Core.Kiff.ProfileWords? Words, string? Why)>>? ReadProfileWords { get; set; }
@@ -342,6 +347,12 @@ public sealed partial class CoachPanel : UserControl
     internal string? CoachId => coach;
     public Func<string, Task<(Tafs.Core.Approvals.AgentDraft? Draft, string? Why)>>? Drafts { get; set; }
 
+    /// <summary>KIFF's draft read at a path as the session: the preview with the person's kinds written in (<see cref="KiffDrafts.PickedPath"/>).</summary>
+    public Func<string, Task<(Tafs.Core.Approvals.AgentDraft? Draft, string? Why)>>? DraftAt { get; set; }
+
+    /// <summary>The person's kinds on each approval's Card, and KIFF's previews for them.</summary>
+    readonly KindPicks kindPicks = new();
+
     /// <summary>The grants and drafts the thread's approvals name, as last read (the iPad's <c>grants</c> and <c>setupDrafts</c>).</summary>
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants;
     readonly Dictionary<string, Tafs.Core.Approvals.AgentDraft> drafts = [];
@@ -364,6 +375,7 @@ public sealed partial class CoachPanel : UserControl
         grants = null;
         drafts.Clear();
         draftErrors.Clear();
+        kindPicks.Clear();
         approving = null;
         // The last account's files picked for a message go with it.
         coachTray?.Clear();
@@ -990,6 +1002,66 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>
+    /// What the Card being approved may do, by kind, as the iPad's: KIFF's count of tools it doesn't know, then each kind
+    /// with its rule, and each tool under it. A tool's mark (known, not known, guessed) says why when tapped. Display only:
+    /// changing a kind and signing it come in their own changes.
+    /// </summary>
+    UIElement KindsSection(KindLines kinds, string draft)
+    {
+        var section = new StackPanel { Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
+        AutomationProperties.SetAutomationId(section, "approval.kinds");
+        section.Children.Add(Words(kinds.Heading.ToUpper(new System.Globalization.CultureInfo(App.Words.Language)), 11, "TafsEyebrow"));
+        if (kinds.UnknownCount is { } unknown) section.Children.Add(Words(unknown, 13, "TafsAmberWords"));
+        if (kinds.Refused is { } refused) section.Children.Add(Words(refused, 13, "TafsNoText"));
+        foreach (var group in kinds.Groups)
+        {
+            section.Children.Add(Words(group.Heading, 13, "TafsInkText"));
+            foreach (var row in group.Rows)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0) };
+                line.Children.Add(Words(row.Title, 13, "TafsSoftText"));
+                section.Children.Add(line);
+                // "It only reads", said back before OK keeps it; on a picked row, its class's name takes it back.
+                if (row.SayReads is { } say)
+                {
+                    var sayButton = new HyperlinkButton { Content = say.Say, FontSize = 12, Padding = new Thickness(0) };
+                    AutomationProperties.SetAutomationId(sayButton, "kinds.say_reads." + row.Action);
+                    var action = row.Action;
+                    sayButton.Click += async (_, _) =>
+                    {
+                        var ask = new ContentDialog
+                        {
+                            XamlRoot = XamlRoot, Content = new TextBlock { Text = say.Said, TextWrapping = TextWrapping.Wrap },
+                            PrimaryButtonText = App.Words.Get("common.ok"), CloseButtonText = App.Words.Get("common.cancel"),
+                            DefaultButton = ContentDialogButton.Close,
+                        };
+                        if (await ask.ShowAsync() == ContentDialogResult.Primary) await SayReadsAsync(draft, action);
+                    };
+                    line.Children.Add(sayButton);
+                }
+                else if (row.TakeBack is { } back)
+                {
+                    var backButton = new HyperlinkButton { Content = back, FontSize = 12, Padding = new Thickness(0) };
+                    AutomationProperties.SetAutomationId(backButton, "kinds.unsay_reads." + row.Action);
+                    var action = row.Action;
+                    backButton.Click += async (_, _) => await SayReadsAsync(draft, action);
+                    line.Children.Add(backButton);
+                }
+                if (row.Picked && row.Mark is { } saidMark) line.Children.Add(Words(saidMark, 12, "TafsAmberWords"));
+                if (row.Mark is not { } mark || row.Why is not { } whyWords) continue;
+                var why = Words(whyWords, 12, "TafsSoftText");
+                (why.Margin, why.Visibility) = (new Thickness(12, 0, 0, 0), Visibility.Collapsed);
+                var button = new HyperlinkButton { Content = mark, FontSize = 12, Padding = new Thickness(0) };
+                AutomationProperties.SetName(button, $"{row.Title}: {mark}");
+                button.Click += (_, _) => why.Visibility = why.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+                line.Children.Add(button);
+                section.Children.Add(why);
+            }
+        }
+        return section;
+    }
+
+    /// <summary>
     /// tafs cloud's line for a sign-in wider than the job, in amber after a warning mark, as one thing Narrator reads: the
     /// sign-in asks for more access than the taf uses, and the taf still uses only its own tools.
     /// </summary>
@@ -1102,7 +1174,13 @@ public sealed partial class CoachPanel : UserControl
             var card = new StackPanel { Spacing = 6 };
             if (next) card.Children.Add(Words(c.Signs!.Words!, 13, "TafsSoftText"));
             else card.Children.Add(Words(draft.CardTitle(w).ToUpper(upper), 11, "TafsEyebrow"));
-            foreach (var line in draft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
+            // With the person's kinds, KIFF's draft read with them written in: its lines, with "You said…", are what's drawn and
+            // signed. None read yet for these picks: the Card as drafted, and Approve reads it again instead of signing.
+            var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;
+            foreach (var line in shownDraft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
+            // What the Card being approved may do, by kind, as tafs cloud classed each tool, with "It only reads" where KIFF allows it.
+            if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)
+                card.Children.Add(KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id));
             box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
         }
         // Its Card not read yet, while the card waits: said, never a blank.
@@ -1209,10 +1287,41 @@ public sealed partial class CoachPanel : UserControl
     /// Approve tapped, as the iPad's <c>approve</c>: one approval at a time, the card's note cleared, then what it came to in
     /// its note, and the thread read again when tafs cloud says so. Signed out meanwhile, nothing is shown.
     /// </summary>
+    /// <summary>
+    /// The person says a tool KIFF doesn't know only reads, or takes it back (<c>pickKind</c>): KIFF's draft is then read with the
+    /// picks written in (<c>readKindPreview</c>), and the Card is drawn from it.
+    /// </summary>
+    async Task SayReadsAsync(string id, string action)
+    {
+        if (!drafts.TryGetValue(id, out var draft) || !kindPicks.SayReads(draft, action)) return;
+        Redraw();
+        var picks = kindPicks.For(draft);
+        if (picks.Count == 0 || DraftAt is not { } read || KiffDrafts.PickedPath(draft.Id, picks) is not { } path) return;
+        var (gen, seq) = (generation, kindPicks.Seq);
+        var (preview, why) = await read(path);
+        if (gen != generation) return;
+        // Refused, the picks go with KIFF's reason, as on the iPhone and the Mac.
+        kindPicks.TookPreview(ToolKinds.PickKey(draft), picks, seq, preview, why, App.Words.Get("version.out_of_date_card"));
+        Redraw();
+    }
+
     async Task ApproveAsync(CoachCard c, string? shownDigest, string? shownDraft, Tafs.Core.Kiff.ProfileWords? shownWords = null,
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
         if (Approve is not { } approve || thread is not { } shownThread) return;
+        // The person's kinds, held to KIFF's preview read for exactly those picks: none read for them, nothing is asked.
+        KindsPicked? kinds = null;
+        if (c.Draft is { } named && drafts.TryGetValue(named, out var held))
+        {
+            var (ok, picked) = kindPicks.ToConfirm(held);
+            if (!ok)
+            {
+                notes[c.Id] = App.Words.Get("version.out_of_date_card");
+                Redraw();
+                return;
+            }
+            kinds = picked;
+        }
         if (approving is not null)
         {
             notes[c.Id] = App.Words.Get("connect.another_approval");
@@ -1225,7 +1334,7 @@ public sealed partial class CoachPanel : UserControl
         Redraw();
         ApproveResult result;
         // Whatever goes wrong, the card never stays "Approving…": it says why.
-        try { result = await approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft); }
+        try { result = await approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds); }
         catch (Exception e) { result = new(App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}")), ReadAgain: true); }
         finally { if (gen == generation) approving = null; }
         if (gen != generation || result.Stop) return;

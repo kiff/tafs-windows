@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Tafs.Core.Coach;
 using Tafs.Core.Record;
@@ -19,8 +20,13 @@ public sealed record DraftResources(string Parameter, IReadOnlyList<string>? Val
 /// </summary>
 public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyList<DraftCap>? PerActionMax = null,
     DraftResources? Resources = null, IReadOnlyList<string>? EntityStates = null, IReadOnlyList<string>? NextSteps = null,
-    IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false)
+    IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false,
+    string? ToolClass = null, string? Kind = null, string? KindFloor = null, bool KindKnown = false, bool KindUnknown = false)
 {
+    // ToolClass, Kind, KindFloor, KindKnown and KindUnknown: KIFF's kind for the tool, the kind the grant signs when it isn't the
+    // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
+    // (ToolKinds). Read leniently and never checked by IsGrant: a field of another shape is none, and never stops the draft from
+    // showing.
     /// <summary>
     /// What only KIFF's own lines can word: an opening (K4: "May do what can't be undone"), a scope to named values ("only to:
     /// …"), or a purchase rule. Windows' own lines name none of them, so a Card with one of these and no KIFF lines would read as
@@ -55,6 +61,13 @@ public sealed record DraftCard(IReadOnlyList<DraftGrant>? Grants, IReadOnlyList<
     string? Location = null, string? ValidFrom = null, string? ValidUntil = null, string? HoldExpiry = null, string? RevokedAt = null,
     string? Id = null)
 {
+    /// <summary>
+    /// KIFF's digest of the lines the person read for their kinds (<c>kinds_said</c>), on a draft read with their picks written in
+    /// (<see cref="KiffDrafts.PickedPath"/>): what a confirm with those picks carries, by the Card's <see cref="Id"/>. Read
+    /// leniently, never failing the draft, and never on a revision's <c>current</c>.
+    /// </summary>
+    public string? KindsSaid { get; init; }
+
     public bool AsksPastLimits => OnExceed == "owner";
     public bool IsUnchanged => Unchanged == true && Current is not null;
 
@@ -189,6 +202,30 @@ public static class KiffDrafts
     public static string Path(string id) => "/v1/me/agent-drafts/" + CloudRead.PathPart(id);
 
     /// <summary>
+    /// The draft with the person's kinds written in, as the session (<c>draftPicked</c>): <c>GET …/agent-drafts/{id}?kind=&lt;action&gt;:&lt;kind&gt;</c>,
+    /// once for each pick, in the actions' order, form-encoded. Its Cards' "You said…" lines and each Card's <c>kinds_said</c> are
+    /// what a confirm with these picks is held to. None with no picks: that's the plain read.
+    /// </summary>
+    public static string? PickedPath(string id, IReadOnlyDictionary<string, ToolKind> picks) =>
+        picks.Count == 0 ? null
+            : Path(id) + "?" + string.Join("&", picks.OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => "kind=" + QueryPart($"{p.Key}:{ToolKinds.Wire(p.Value)}")));
+
+    /// <summary>A query value as a form encodes it: unreserved characters as they are, a space as <c>+</c>, every other byte as <c>%XX</c>.</summary>
+    static string QueryPart(string s)
+    {
+        var b = new StringBuilder();
+        foreach (var x in Encoding.UTF8.GetBytes(s))
+        {
+            if (x is >= (byte)'A' and <= (byte)'Z' or >= (byte)'a' and <= (byte)'z' or >= (byte)'0' and <= (byte)'9' or (byte)'-' or (byte)'.' or (byte)'_' or (byte)'*')
+                b.Append((char)x);
+            else if (x == (byte)' ') b.Append('+');
+            else b.Append('%').Append(x.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        return b.ToString();
+    }
+
+    /// <summary>
     /// A draft as KIFF answered it, or why it couldn't be read, as the iPad's <c>readCardDraft</c> keeps its
     /// <c>setupDraftErrors</c>: KIFF's own reason when it refused or wasn't reached, "KIFF didn't answer as expected" for an
     /// answer it can't read.
@@ -270,6 +307,9 @@ public static class KiffDrafts
     /// </summary>
     static bool IsScale(JsonElement s) => Shape.Int(s) && s.GetDouble() <= KiffAmount.MaxScale;
 
+    /// <summary>A kind field's text, trimmed, or none when it's missing, blank or of another shape.</summary>
+    static string? Kinded(JsonElement g, string name) => Lenient.Text(g, name)?.Trim() is { Length: > 0 } t ? t : null;
+
     static DraftCard Card(JsonElement c)
     {
         static IReadOnlyList<T>? List<T>(JsonElement o, string n, Func<JsonElement, T> each) =>
@@ -283,13 +323,15 @@ public static class KiffDrafts
                 Lenient.Field(g, "resources") is { ValueKind: JsonValueKind.Object } r ? new DraftResources(Lenient.Text(r, "parameter")!, Texts(r, "values")) : null,
                 Texts(g, "entity_states"), Texts(g, "next_steps"),
                 List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))),
-                Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) })),
+                Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) },
+                Kinded(g, "tool_class"), Kinded(g, "kind"), Kinded(g, "kind_floor"), Lenient.Bool(g, "kind_known"), Lenient.Bool(g, "kind_unknown"))),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
             T("on_exceed"), Texts(c, "lines"), T("revises"),
             Lenient.Field(c, "current") is { ValueKind: JsonValueKind.Object } cur ? Card(cur) : null,
             Lenient.Field(c, "unchanged") is { ValueKind: JsonValueKind.True or JsonValueKind.False } u ? u.GetBoolean() : null,
             T("subject"), Texts(c, "subjects"), T("domain"), T("environment"), T("location"), T("valid_from"), T("valid_until"),
-            T("hold_expiry"), T("revoked_at"), T("id"));
+            T("hold_expiry"), T("revoked_at"), T("id"))
+        { KindsSaid = Kinded(c, "kinds_said") };
     }
 }

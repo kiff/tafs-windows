@@ -137,6 +137,42 @@ here confirms anything.
 - **The Card's name:** the name the draft was submitted with ("Refunds assistant's Card"), never its agent id; else
   "The taf's Card".
 
+## What the Card may do, by kind (`ToolKinds`)
+
+Under the Card being approved, Coach's approval says what the taf may do, by kind, as Android's and the iPhone's
+`ToolKinds` (design `coach-tool-kinds`, §2), with "It only reads" on a tool KIFF doesn't know, KIFF's preview for it,
+and the Card step's confirm carrying the person's kinds.
+
+- **From KIFF's drafted grants, never from a tool's name:** `tool_class` (the tool's kind), `kind` (the kind the grant
+  signs, when it isn't the class), `kind_floor` (the least strict kind the person may pick), `kind_known` (review
+  covers the tool) and `kind_unknown` (no rule knows it). Each is read leniently: a field of another shape is none,
+  and never stops the draft from showing. A grant with no class KIFF names isn't drawn, and a `kind` below the floor (one KIFF refuses) is drawn at the class.
+- **The kinds, least strict first:** reads, changes, can't be undone, deletes, money; each with its rule ("Reads ·
+  always allowed", "Money · asks you every time").
+- **How sure KIFF is:** "✓ known" from `kind_known`, "not known" from `kind_unknown` only, "? guessed" where the floor
+  is below the class, and no mark otherwise. Tapping a mark says why: a tool KIFF doesn't know on a read floor says
+  the app marks it read-only, and one on any other floor only that it asks each time. The count of tools KIFF doesn't
+  know is said under the heading.
+- **The choices** (for the change sheet): from the floor up, never into money; a read floor offers "only reads" and the
+  class and stricter, never a change.
+- **"It only reads"** is offered on one row only: a tool KIFF doesn't know (`kind_unknown`) on a read floor above its
+  class (`ToolKindRow.SaysReads`). Pressed, KIFF's words for it (`may_do.kind.you_say_reads`, naming the tool) are said
+  first, and OK alone keeps the pick. The row stays under its class, marked "you said it only reads", with its class's
+  name to take the pick back. Picks are kept by the draft's id and version (`KindPicks`, `ToolKinds.PickKey`), so a
+  changed Card asks again, and are cleared at sign-out, at an account switch and with the conversation.
+- **KIFF's preview.** With picks, the draft is read again with them written in (`KiffDrafts.PickedPath`:
+  `GET /v1/me/agent-drafts/{id}?kind=<action>:<kind>`, once for each, form-encoded, in the actions' order), and the Card
+  is drawn from that read, "You said…" lines included. A preview is taken only for the picks it was read for, unchanged
+  since (`KindPicks.Seq`): a late answer for picks since taken back and said again changes nothing. A refused preview, or
+  one at another version, drops the picks, as on the iPhone and the Mac, and the reason is said under the kinds
+  (`KindPicks.WhyFor`: KIFF's, or "the Card changed") until the person picks again. A tool KIFF doesn't know whose class
+  is already a read is never offered "It only reads".
+- **The confirm.** The Card step's confirm, signed with Windows Hello, carries `kinds` (each pick by tool) and
+  `kinds_said` (each Card's digest from the preview, by the Card's `id`) beside `version` (`ToolKinds.ToConfirm`,
+  `CoachApproval.ConfirmRequest`). Picks with no preview read for exactly them ask nothing: the card says the Card
+  changed (`version.out_of_date_card`). With no picks the body is `{"version":…}` as before; half a pair signs nothing.
+- **Never under the Card approved next**, which is dimmed and not signed now.
+
 ## Raise the limit and Decline: Windows Hello's passkey, then the device key
 
 KIFF takes these two only signed by the device key (`KIFF-Device-Signature`, its signed routes), never
