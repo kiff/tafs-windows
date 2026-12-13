@@ -156,6 +156,7 @@ public sealed partial class AccountPage : Page
         // For a new name, the dialog has already put an empty file there: a save that doesn't finish removes it.
         var placeholder = new FileInfo(path) is { Exists: true } f && DataExport.MadeByTheDialog(f.Length, f.CreationTimeUtc, asked);
         var saved = false;
+        var failed = DataExport.SaveFailure.Stopped;
         try
         {
             if (opening != mine) return;
@@ -185,8 +186,9 @@ public sealed partial class AccountPage : Page
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                // This PC couldn't write the file (the download's own failures come back as false, never thrown).
                 saved = false;
-                dataWhy = e.Message;
+                failed = DataExport.SaveFailure.NotWritten;
             }
             if (!saved)
             {
@@ -195,7 +197,7 @@ public sealed partial class AccountPage : Page
             }
             dataBusy = false;
             if (opening != mine) return;
-            if (!saved) dataWhy ??= w.Get("error.ours");
+            if (!saved) dataWhy = DataExport.SaveFailed(w, failed);
             Show();
         }
         finally

@@ -238,7 +238,12 @@ and this PC shows what tafs cloud says.
   still the one signed in. A save that doesn't finish removes the part and leaves the picked file as it was. If that fresh
   read finds the download no longer kept (its 24 hours are over, or a new one replaced it), the row shows the tap again with
   the shared line "This download is no longer kept. Start a new one from Download my data." (`export.download_gone`), as
-  the phones and the Mac say (`DataExport.SaveRefused`).
+  the phones and the Mac say (`DataExport.SaveRefused`). A save that had its link and didn't finish says why in the
+  shared lines (`DataExport.SaveFailed`): a download that stopped (a link run out, no network, a sign-out) is "Your data
+  didn't download. Check your connection and try again." (`export.download_stopped`), and a file this PC couldn't write
+  (a full disk, a place it may not write) is "Your data wasn't saved: this Windows PC couldn't save the file…"
+  (`export.download_not_saved`). `KiffHttp.DownloadToAsync` keeps the two apart: its own failures come back as false, and
+  a write that fails is thrown to the page. Never `error.ours`, and never the system's own message.
 - **Differences:** there's no Share, which would write the .zip somewhere before the person picks where it goes.
 
 ## Devices (`Devices`, `DevicesPage`)

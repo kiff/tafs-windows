@@ -138,6 +138,26 @@ public static class DataExport
         _ => why,
     };
 
+    /// <summary>How a Save that had its link didn't finish.</summary>
+    public enum SaveFailure
+    {
+        /// <summary>The download stopped: the link ran out, the network went, or tafs cloud didn't send it whole.</summary>
+        Stopped,
+        /// <summary>This PC couldn't write the file: a full disk, or a place it may not write.</summary>
+        NotWritten,
+    }
+
+    /// <summary>
+    /// What Save says when it had its link and didn't finish, in the shared lines the phones and the Mac say: a download
+    /// that stopped asks to check the connection, and a file this PC couldn't write asks for space or another place.
+    /// Never "error.ours" (the server answered), and never the system's own message, which isn't in the person's words.
+    /// </summary>
+    public static string SaveFailed(WordBook w, SaveFailure how) => how switch
+    {
+        SaveFailure.NotWritten => w.Get("export.download_not_saved", ("device", w.Get("device.windows"))),
+        _ => w.Get("export.download_stopped"),
+    };
+
     /// <summary>Under Ready only: how long the download is kept, and that a new one replaces it.</summary>
     public static string? KeptLine(WordBook w, DataExportState? state) =>
         state?.Status == DataExportStatus.Ready ? w.Get("export.download_kept") : null;

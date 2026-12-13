@@ -44,21 +44,32 @@ static class KiffHttp
 
     /// <summary>
     /// "Download my data"'s .zip, from the minute's link tafs cloud gave (https only, no session), streamed straight into
-    /// <paramref name="to"/>, never held in memory. True once it's all written; false when it fails, and what was written is
-    /// the caller's to remove.
+    /// <paramref name="to"/>, never held in memory. True once it's all written; false when the download stops (a link run
+    /// out, no network, a sign-out), and what was written is the caller's to remove. A write to <paramref name="to"/> that
+    /// fails is thrown, so the caller can say it's this PC's.
     /// </summary>
     public static async Task<bool> DownloadToAsync(Uri link, Stream to, CancellationToken cancel = default)
     {
         if (link.Scheme != Uri.UriSchemeHttps || link.UserInfo.Length > 0) return false;
+        var writing = false;
         try
         {
             using var answer = await Downloads.GetAsync(link, HttpCompletionOption.ResponseHeadersRead, cancel);
             if (!answer.IsSuccessStatusCode) return false;
             await using var body = await answer.Content.ReadAsStreamAsync(cancel);
-            await body.CopyToAsync(to, 81920, cancel);
+            var buffer = new byte[81920];
+            int n;
+            while ((n = await body.ReadAsync(buffer, cancel)) > 0)
+            {
+                writing = true;
+                await to.WriteAsync(buffer.AsMemory(0, n), cancel);
+                writing = false;
+            }
             return true;
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { return false; }
+        // A read that fails, or a sign-out, stops the download (false). A write that fails is this PC's (a full disk, a
+        // place it may not write): it goes to the caller, which says so in its own line.
+        catch (Exception e) when (e is OperationCanceledException || (!writing && e is HttpRequestException or IOException)) { return false; }
     }
 
     /// <summary>A sent file's bytes, from the one-minute link tafs cloud gave (https only), with no session; none when it fails.</summary>
