@@ -54,14 +54,28 @@ public static class DataExport
 
     /// <summary>
     /// What a read said: none when tafs cloud has no download for this account (a 404: <c>data_export_off</c>, or a tafs cloud
-    /// from before it), and then the row stays Export my chats; else where it stands, or why it couldn't be read.
+    /// from before it), and then the row stays Export my chats; else where it stands, or why it couldn't be read (<see cref="Why"/>).
     /// </summary>
-    public static (bool Off, DataExportState? State, string? Why) Read(CloudRead read)
+    public static (bool Off, DataExportState? State, string? Why) Read(WordBook w, CloudRead read)
     {
         if (read.Status == 404) return (true, null, null);
-        if (read.Answer is not { ValueKind: JsonValueKind.Object } a) return (false, null, read.Why);
+        if (read.Answer is not { ValueKind: JsonValueKind.Object } a) return (false, null, Why(w, read));
         return (false, State(a), null);
     }
+
+    /// <summary>
+    /// Why a read or a tap didn't go, as the phones and the Mac say it: tafs cloud's <c>words</c> when it sent them, in the
+    /// person's language; not reached, the app's offline line; else the status's plain line where there is one (signed out, not
+    /// allowed), and otherwise that the download couldn't be prepared. Never tafs cloud's <c>error</c>, which is English and for
+    /// the code: an expired session's tap says it's signed out.
+    /// </summary>
+    public static string Why(WordBook w, CloudRead read) => read.Words?.Trim() is { Length: > 0 } words ? words : read.Status switch
+    {
+        0 => read.Why ?? w.Get("error.offline"),
+        401 => w.Get("error.youre_signed_out"),
+        403 => w.Get("error.not_allowed"),
+        _ => w.Get("export.download_failed"),
+    };
 
     /// <summary>
     /// tafs cloud's status, read strictly where it matters: ready only with an https link, else it isn't ready to save; an

@@ -108,6 +108,12 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
   Needs you, in tafs cloud's words (`run_ended`), and an unreached or other refusal says what didn't go through and why.
   A run KIFF's alert continued first answers 409 (`not_paused`): it went on, so nothing is said. KIFF's alert and the
   hold's expiry still continue a run this missed.
+- **Then back to the chat that asked** (`HeldContinue.AskingChat`, `BackToChat`): when the run went on and tafs cloud's
+  answer names the chat (`chat: {taf, session}`, only for the person's own chat with that taf: not a trial, a job's run, a
+  door's or another person's), an answer given on Needs you opens that taf on its chat, as the iPad goes back to the chat
+  that asked. Only while Needs you is still shown (someone who moved on during the round trip stays where they went), only
+  for the call's own taf, and only for a taf Home lists. With no `chat`, a 409, `run_ended` or a refusal, Needs you stays.
+  An answer given from Coach or a taf's page doesn't move.
 - **Allow this from now on**, below, for someone who manages Cards.
 - **Not yet:** Change the limit in Coach mode, with improving a taf; and installing the version Coach's hold names.
 
@@ -197,6 +203,9 @@ Ported from the iPad's `YourStepCard`, `TafsCloud.YourStep`, `KIFFClient.handoff
   5. A refusal says why in the app's words: KIFF's `error`, else its `reason`, among its six, else "KIFF didn't take the
      answer:" with the app's line (signed out of KIFF for a 401). It shows at the top of Needs you, in red.
   6. A sign-out at any point ends it quietly, sending nothing more.
+  7. Answered on Needs you, back to the chat that asked, as a held call's answer goes: Home's `session` on the step names
+     it (`YourStep.Session`, `YourSteps.AskedIn`), only for the person's own chat with that taf. With none, or a step that
+     ended meanwhile, Needs you stays; on a taf's page, the step's answer doesn't move.
 - **Not here:** a step on its taf's page (the request view), and Needs you's count, which counts held calls only.
 
 ## A saved sign-in a taf needs (`SignInNeeds`, `MainWindow.SignIns.cs`)

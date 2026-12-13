@@ -225,6 +225,11 @@ and this PC shows what tafs cloud says.
 - **The row, by status:** Preparing, with a spinner and "You can leave this screen", read again every 5 s while Account
   shows. Ready, with its size and Save. Failed, or a ready whose link isn't plain https, says it couldn't be prepared, with
   Try again. A status this PC doesn't know reads as none, and the tap is offered again.
+- **A refusal** (`DataExport.Why`): tafs cloud's `words` when it sends them, in the person's language. With none, the
+  status's plain line, as the phones and the Mac say it: an expired session (401) is "You're signed out. Sign in again."
+  (`error.youre_signed_out`), 403 is not allowed (`error.not_allowed`), not reached is the offline line, and anything else
+  (a 410 for an account being deleted, a 500) says the download couldn't be prepared (`export.download_failed`). Never
+  tafs cloud's `error`, which is English and for the code.
 - **Save:** Windows' save dialog comes first. Then a fresh read gives the link (it lasts a minute), and the .zip streams
   into `<name>.part` beside the file picked: https only, no session, no redirect, never held in memory and written
   nowhere else. The part replaces the picked file only once the download is whole and the session that started it is

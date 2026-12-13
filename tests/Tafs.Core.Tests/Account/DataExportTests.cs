@@ -25,7 +25,7 @@ public class DataExportTests
     {
         var gone = En.Get("export.download_gone");
         Assert.Contains("no longer kept", gone);
-        Assert.Equal(gone, DataExport.SaveRefused(En, DataExport.Read(Answer("""{"status": "none"}""")).State, null));
+        Assert.Equal(gone, DataExport.SaveRefused(En, DataExport.Read(En, Answer("""{"status": "none"}""")).State, null));
         Assert.Null(DataExport.SaveRefused(En, new DataExportState(DataExportStatus.Preparing), null));
         Assert.Null(DataExport.SaveRefused(En, new DataExportState(DataExportStatus.Failed), null));
         Assert.Equal("No connection", DataExport.SaveRefused(En, null, "No connection"));
@@ -38,11 +38,11 @@ public class DataExportTests
     [Fact]
     public void Each_status_reads_as_tafs_cloud_says_it()
     {
-        Assert.Equal(new DataExportState(DataExportStatus.None), DataExport.Read(Answer("""{"status": "none"}""")).State);
+        Assert.Equal(new DataExportState(DataExportStatus.None), DataExport.Read(En, Answer("""{"status": "none"}""")).State);
         Assert.Equal(new DataExportState(DataExportStatus.Preparing, "2026-12-08T18:00:00.000Z"),
-            DataExport.Read(Answer("""{"status": "preparing", "at": "2026-12-08T18:00:00.000Z"}""")).State);
-        Assert.Equal(DataExportStatus.Failed, DataExport.Read(Answer("""{"status": "failed"}""")).State!.Status);
-        var ready = DataExport.Read(Answer("""
+            DataExport.Read(En, Answer("""{"status": "preparing", "at": "2026-12-08T18:00:00.000Z"}""")).State);
+        Assert.Equal(DataExportStatus.Failed, DataExport.Read(En, Answer("""{"status": "failed"}""")).State!.Status);
+        var ready = DataExport.Read(En, Answer("""
             {"status": "ready", "at": "2026-12-07T21:54:00.000Z", "size": 50331648, "url": "https://files.example/x.zip?sig=1", "expires": "2026-12-07T21:55:00Z"}
             """)).State!;
         Assert.Equal(DataExportStatus.Ready, ready.Status);
@@ -98,7 +98,7 @@ public class DataExportTests
     [InlineData("""{}""", DataExportStatus.None)]
     public void A_ready_without_a_safe_link_or_an_unknown_status_is_never_saved(string json, DataExportStatus status)
     {
-        var state = DataExport.Read(Answer(json)).State!;
+        var state = DataExport.Read(En, Answer(json)).State!;
         Assert.Equal(status, state.Status);
         Assert.Null(state.Url);
     }
@@ -109,7 +109,7 @@ public class DataExportTests
     {
         foreach (var size in new[] { "-1", "\"48 MB\"", "1.5" })
         {
-            var state = DataExport.Read(Answer($$"""{"status": "ready", "url": "https://f.example/x.zip", "size": {{size}}}""")).State!;
+            var state = DataExport.Read(En, Answer($$"""{"status": "ready", "url": "https://f.example/x.zip", "size": {{size}}}""")).State!;
             Assert.Null(state.Size);
             Assert.Equal("Ready", DataExport.Line(En, state));
         }
@@ -119,14 +119,32 @@ public class DataExportTests
     [Fact]
     public void Off_keeps_Export_my_chats_and_a_refusal_says_why()
     {
-        var off = DataExport.Read(CloudRead.Refused(En, 404, """{"error": "data_export_off"}"""));
+        var off = DataExport.Read(En, CloudRead.Refused(En, 404, """{"error": "data_export_off"}"""));
         Assert.True(off.Off);
         Assert.Null(off.State);
 
-        var refused = DataExport.Read(CloudRead.Refused(En, 500, """{"error": "boom"}"""));
+        var refused = DataExport.Read(En, CloudRead.Refused(En, 500, """{"error": "boom"}"""));
         Assert.False(refused.Off);
         Assert.Null(refused.State);
-        Assert.Equal("boom", refused.Why);
+        // tafs cloud's error is English and for the code: never shown.
+        Assert.Equal(En.Get("export.download_failed"), refused.Why);
+    }
+
+    /// <summary>
+    /// A refusal with no words says its status's plain line in the person's language: an expired session's tap is signed out,
+    /// never "couldn't be prepared" and never tafs cloud's English error. Its words, when it sends them, come first.
+    /// </summary>
+    [Fact]
+    public void A_refusal_with_no_words_says_its_status_s_plain_line()
+    {
+        string? Why(int status, string body) => DataExport.Read(En, CloudRead.Refused(En, status, body)).Why;
+        Assert.Equal(En.Get("error.youre_signed_out"), Why(401, """{"error": "KIFF did not accept this sign-in"}"""));
+        Assert.Equal(En.Get("error.not_allowed"), Why(403, """{"error": "forbidden"}"""));
+        Assert.Equal(En.Get("export.download_failed"), Why(410, """{"error": "account being deleted"}"""));
+        Assert.Equal(En.Get("export.download_failed"), Why(503, ""));
+        Assert.Equal("Sign in again to download your data.", Why(401, """{"error": "x", "words": " Sign in again to download your data. "}"""));
+        Assert.Equal(En.Get("error.offline"), DataExport.Read(En, CloudRead.Unreached(En)).Why);
+        Assert.NotEqual(En.Get("error.youre_signed_out"), En.Get("export.download_failed"));
     }
 
     /// <summary>The tap carries planque's signatures as given; the account's only when there is one; none at all is {}.</summary>
