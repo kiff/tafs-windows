@@ -163,4 +163,17 @@ public class ToolKindsTests
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorWords(grant?.Vendor ?? c.Service ?? \"\")) is { } kinds)", page);
     }
+
+    [Fact]
+    public void A_signed_kind_below_kiffs_floor_is_drawn_at_the_class()
+    {
+        var rows = ToolKinds.Rows(Cards("""
+            {"action":"gmail_send","tool_class":"write","kind_floor":"write","kind":"read"},
+            {"action":"stripe_get_balance","tool_class":"irreversible","kind_floor":"read","kind":"read"}
+            """));
+        // Below the floor: KIFF refuses it, so it's never drawn as a read.
+        Assert.Equal(ToolKind.Write, rows[0].Kind);
+        // At the floor: the person's lowered kind stands.
+        Assert.Equal(ToolKind.Read, rows[1].Kind);
+    }
 }

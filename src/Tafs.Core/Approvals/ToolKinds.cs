@@ -65,8 +65,9 @@ public static class ToolKinds
         foreach (var g in (cards ?? []).SelectMany(c => c.Grants ?? []))
         {
             if (Of(g.ToolClass) is not { } cls || !seen.Add(g.Action)) continue;
-            var kind = Of(g.Kind) ?? cls;
             var floor = Of(g.KindFloor) ?? cls;
+            // A signed kind below KIFF's floor is one KIFF refuses: drawn at the class instead.
+            var kind = Of(g.Kind) is { } k && k >= floor ? k : cls;
             var sureness = g.KindKnown ? Sureness.Known
                 : g.KindUnknown ? Sureness.Unknown
                 : floor < cls ? Sureness.Guessed
