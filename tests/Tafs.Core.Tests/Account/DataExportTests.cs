@@ -316,7 +316,7 @@ public class DataExportTests
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));
 
-    /// <summary>A first read that didn't go keeps Export my chats; once a state was read, a failed read is said under the row.</summary>
+    /// <summary>A first read that didn't go keeps Export my chats; once a state was read, only a refused read is said under the row.</summary>
     [Fact]
     public void Export_my_chats_stays_until_tafs_cloud_says_where_the_download_stands()
     {
@@ -328,7 +328,29 @@ public class DataExportTests
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
         var read = page[page.IndexOf("async Task ReadDataAsync()", StringComparison.Ordinal)..];
         Assert.True(read.IndexOf("if (DataExport.KeepsExport(off, state, data)) return;", StringComparison.Ordinal)
-            < read.IndexOf("(dataOff, dataWhy) = (off, why);", StringComparison.Ordinal));
+            < read.IndexOf("(dataOff, dataWhy) = (off, DataExport.PolledWhy(read, why, dataWhy));", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A read that only failed while the row shows "Preparing…" says nothing under it, as on the phones and the Mac: what was
+    /// said stays, and the poll reads again. A refusal is still said, and a read that goes through clears the line.
+    /// </summary>
+    [Fact]
+    public void A_read_that_only_failed_while_preparing_says_nothing_and_the_poll_goes_on()
+    {
+        var preparing = new DataExportState(DataExportStatus.Preparing);
+        foreach (var failed in new[] { CloudRead.Unreached(En), CloudRead.Refused(En, 503, ""), CloudRead.Refused(En, 500, """{"error": "boom"}""") })
+        {
+            var why = DataExport.Read(En, failed).Why;
+            Assert.NotNull(why);
+            Assert.Null(DataExport.PolledWhy(failed, why, null));
+            Assert.Equal("Couldn't start it", DataExport.PolledWhy(failed, why, "Couldn't start it"));
+            Assert.True(DataExport.KeepsReading(preparing, DataExport.Refused(failed)));
+        }
+        var signedOut = CloudRead.Refused(En, 401, """{"error": "KIFF did not accept this sign-in"}""");
+        Assert.Equal(En.Get("error.youre_signed_out"), DataExport.PolledWhy(signedOut, DataExport.Read(En, signedOut).Why, null));
+        var through = Answer("""{"status": "preparing"}""");
+        Assert.Null(DataExport.PolledWhy(through, DataExport.Read(En, through).Why, "No connection"));
     }
 
     /// <summary>

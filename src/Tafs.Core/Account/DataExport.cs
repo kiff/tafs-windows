@@ -70,6 +70,14 @@ public static class DataExport
     public static bool Refused(CloudRead read) => read.Status is 401 or 403;
 
     /// <summary>
+    /// What the row says under it after a read of its state. A read that went through clears it; a refusal says why. A read
+    /// that only failed (offline, a 5xx, an answer that couldn't be read) leaves what was said: one missed read in a 5 s poll
+    /// is noise, and words under "Preparing…" would read as the download failing. The poll goes on, and Save's own fresh read
+    /// still says why, as on the phones and the Mac.
+    /// </summary>
+    public static string? PolledWhy(CloudRead read, string? why, string? shown) => why is null ? null : Refused(read) ? why : shown;
+
+    /// <summary>
     /// Whether the row reads again in 5 s: only while the download shown is preparing and the last read wasn't refused. A
     /// read that didn't go for another reason (offline, a 500) keeps reading.
     /// </summary>
