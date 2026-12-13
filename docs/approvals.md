@@ -145,7 +145,7 @@ Under the Card being approved, Coach's approval says what the taf may do, by kin
 - **From KIFF's drafted grants, never from a tool's name:** `tool_class` (the tool's kind), `kind` (the kind the grant
   signs, when it isn't the class), `kind_floor` (the least strict kind the person may pick), `kind_known` (review
   covers the tool) and `kind_unknown` (no rule knows it). Each is read leniently: a field of another shape is none,
-  and never stops the draft from showing. A grant with no class KIFF names isn't drawn.
+  and never stops the draft from showing. A grant with no class KIFF names isn't drawn, and a `kind` below the floor (one KIFF refuses) is drawn at the class.
 - **The kinds, least strict first:** reads, changes, can't be undone, deletes, money; each with its rule ("Reads ·
   always allowed", "Money · asks you every time").
 - **How sure KIFF is:** "✓ known" from `kind_known`, "not known" from `kind_unknown` only, "? guessed" where the floor
