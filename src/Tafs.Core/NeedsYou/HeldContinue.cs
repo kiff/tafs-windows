@@ -31,6 +31,12 @@ public static class HeldContinue
     }
 
     /// <summary>
+    /// The taf to go back to after an answer given on Needs you went: the chat tafs cloud names (<see cref="AskingChat"/>), only
+    /// on the held call's own taf. A chat named on another taf, or none, keeps Needs you.
+    /// </summary>
+    public static string? BackTo(CloudRead r, string taf) => AskingChat(r) is { } chat && chat.Taf == taf ? chat.Taf : null;
+
+    /// <summary>
     /// What Needs you says after it: nothing once tafs cloud took it, or when the run already went on (409, KIFF's alert
     /// continued it first); tafs cloud's own words when it sends them (the run had ended, in the owner's language); otherwise
     /// "{summary} didn't go through." with why.

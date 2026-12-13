@@ -299,4 +299,33 @@ public class DataExportTests
         Assert.True(read.IndexOf("if (DataExport.KeepsExport(off, state, data)) return;", StringComparison.Ordinal)
             < read.IndexOf("(dataOff, dataWhy) = (off, why);", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// A start that got no answer may still have reached tafs cloud: the state is read once, and offline is said only when that
+    /// read gets no answer either.
+    /// </summary>
+    [Fact]
+    public async Task A_start_with_no_answer_reads_the_state_once_before_saying_offline()
+    {
+        var reads = 0;
+        Task<CloudRead> Read(CloudRead r) { reads++; return Task.FromResult(r); }
+        var preparing = Answer("""{"status": "preparing", "at": "2026-12-08T18:00:00.000Z"}""");
+        // Timed out, then the read finds it preparing: preparing, not offline.
+        var r = await DataExport.StartAsync(() => Task.FromResult(CloudRead.Unreached(En)), () => Read(preparing));
+        Assert.Equal(DataExportStatus.Preparing, DataExport.Read(En, r).State!.Status);
+        Assert.Equal(1, reads);
+        // The read gets no answer either: offline.
+        r = await DataExport.StartAsync(() => Task.FromResult(CloudRead.Unreached(En)), () => Read(CloudRead.Unreached(En)));
+        Assert.Equal(En.Get("error.offline"), DataExport.Read(En, r).Why);
+        // The read is refused (signed out meanwhile): that refusal's line.
+        r = await DataExport.StartAsync(() => Task.FromResult(CloudRead.Unreached(En)), () => Read(CloudRead.Refused(En, 401, """{"error":"x"}""")));
+        Assert.Equal(En.Get("error.youre_signed_out"), DataExport.Read(En, r).Why);
+        // A start that was answered, taken or refused, is never read again.
+        reads = 0;
+        r = await DataExport.StartAsync(() => Task.FromResult(preparing), () => Read(CloudRead.Unreached(En)));
+        Assert.Equal(DataExportStatus.Preparing, DataExport.Read(En, r).State!.Status);
+        r = await DataExport.StartAsync(() => Task.FromResult(CloudRead.Refused(En, 403, "")), () => Read(preparing));
+        Assert.Equal(En.Get("error.not_allowed"), DataExport.Read(En, r).Why);
+        Assert.Equal(0, reads);
+    }
 }

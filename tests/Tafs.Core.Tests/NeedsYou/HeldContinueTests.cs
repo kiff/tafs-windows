@@ -52,4 +52,16 @@ public class HeldContinueTests
         Assert.Null(HeldContinue.AskingChat(Went("""{"code":"run_ended","chat":{"taf":"depl_1","session":"s_9"}}""", 404)));
         Assert.Null(HeldContinue.AskingChat(CloudRead.Unreached(En)));
     }
+
+    /// <summary>Back only to the held call's own taf: a chat named on another taf, or none, keeps Needs you.</summary>
+    [Fact]
+    public void Back_goes_only_to_the_call_s_own_taf()
+    {
+        var named = Went("""{"run":"r1","status":"PAUSED","chat":{"taf":"depl_1","session":"s_9"}}""");
+        Assert.Equal("depl_1", HeldContinue.BackTo(named, "depl_1"));
+        Assert.Null(HeldContinue.BackTo(named, "depl_2"));
+        Assert.Null(HeldContinue.BackTo(named, ""));
+        Assert.Null(HeldContinue.BackTo(Went("""{"run":"r1","status":"PAUSED"}"""), "depl_1"));
+        Assert.Null(HeldContinue.BackTo(CloudRead.Refused(En, 409, """{"chat":{"taf":"depl_1","session":"s_9"}}"""), "depl_1"));
+    }
 }

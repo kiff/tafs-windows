@@ -892,6 +892,7 @@ public sealed partial class MainWindow : Window
         var reading = sessions;
         var bearer = session.AccessToken;
         var taf = TafOf(call);
+        var callWent = false;
         var calls = new AllowCalls(
             async round =>
             {
@@ -930,10 +931,15 @@ public sealed partial class MainWindow : Window
                     () => reading == sessions, SessionStore.Why);
                 // The Card changed, and with the switch on the call went: Needs you and Home read again.
                 if (confirmed.Done && cloudRead is { } again) _ = ReadHomeAsync(again);
+                if (confirmed.Done && HoldAllow.SendsHeld(body)) callWent = true;
                 return confirmed;
             },
             HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);
         await AllowDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, call, calls);
+        // The call went with the Card: the run that paused on it goes on now, and from Needs you back to the chat that asked,
+        // as after Approve once. Once the sheet has closed, so nothing moves under it.
+        if (callWent && reading == sessions && taf is not null && call.KiffId is { } hold)
+            await GoOnAsync(bearer, taf, hold, call.Summary, fromNeedsYou: true, reading);
     }
 
     /// <summary>
@@ -996,16 +1002,8 @@ public sealed partial class MainWindow : Window
             // (HeldContinue).
             if (call.Agent is { } agent && home?.Tafs.FirstOrDefault(t => t.Agent == agent) is { } taf)
             {
-                var went = await CloudSendAsync(bearer, HeldContinue.Path(taf.Id, id), "{}"u8.ToArray());
+                await GoOnAsync(bearer, taf.Id, id, call.Summary, fromNeedsYou, reading);
                 if (reading != sessions) return;
-                if (HeldContinue.Said(w, call.Summary, went) is { } said)
-                {
-                    needsYouError = said;
-                    ShowSteps();
-                }
-                // Answered on Needs you: back to the chat that asked, when tafs cloud names it (HeldContinue.AskingChat).
-                // Only the call's own taf: a chat named on another stays here.
-                else if (fromNeedsYou && HeldContinue.AskingChat(went) is { } chat && chat.Taf == taf.Id) BackToChat(chat.Taf);
             }
             await reread;
             return;
@@ -1014,6 +1012,23 @@ public sealed partial class MainWindow : Window
         if (answered.Lasting is { } code) lastingRefusals[id] = code;
         ShowHeld(held);
         ShowSteps();
+    }
+
+    /// <summary>
+    /// The paused run asked to go on now, as the iPad's continueHeld (kiff/tafs#206), by its taf's id in tafs cloud: a run that
+    /// had already ended says so on Needs you, in tafs cloud's words; one KIFF's alert already continued says nothing
+    /// (HeldContinue). Gone on, from Needs you, back to the chat that asked when tafs cloud names it, on the call's own taf.
+    /// </summary>
+    async Task GoOnAsync(string bearer, string taf, string hold, string summary, bool fromNeedsYou, int reading)
+    {
+        var went = await CloudSendAsync(bearer, HeldContinue.Path(taf, hold), "{}"u8.ToArray());
+        if (reading != sessions) return;
+        if (HeldContinue.Said(App.Words, summary, went) is { } said)
+        {
+            needsYouError = said;
+            ShowSteps();
+        }
+        else if (fromNeedsYou && HeldContinue.BackTo(went, taf) is { } chat) BackToChat(chat);
     }
 
     /// <summary>

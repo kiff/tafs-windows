@@ -147,6 +147,18 @@ public static class HoldAllow
         return Encoding.UTF8.GetBytes(body.ToJsonString());
     }
 
+    /// <summary>Whether a confirm's body lets the held call go too (<see cref="ConfirmBody"/> with its hold).</summary>
+    public static bool SendsHeld(byte[] body)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            return json.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && json.RootElement.TryGetProperty("hold", out var hold) && hold.ValueKind == System.Text.Json.JsonValueKind.Object;
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
     /// <summary>
     /// The one signature and the confirm, as the iPad's <c>confirmAllow</c>: this PC's passkey asserts the confirm request
     /// itself (<paramref name="sign"/>), then it goes to KIFF (<paramref name="post"/>). Windows Hello closed sends nothing

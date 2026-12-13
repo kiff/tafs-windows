@@ -108,7 +108,9 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
   Needs you, in tafs cloud's words (`run_ended`), and an unreached or other refusal says what didn't go through and why.
   A run KIFF's alert continued first answers 409 (`not_paused`): it went on, so nothing is said. KIFF's alert and the
   hold's expiry still continue a run this missed.
-- **Then back to the chat that asked** (`HeldContinue.AskingChat`, `BackToChat`): when the run went on and tafs cloud's
+- **Allow this from now on, with the call let out too** (the confirm's body carries its `hold`, `HoldAllow.SendsHeld`): once
+  the sheet closes, the paused run is asked to go on the same way (`GoOnAsync`), and from Needs you goes back as below.
+- **Then back to the chat that asked** (`HeldContinue.AskingChat`, `HeldContinue.BackTo`, `BackToChat`): when the run went on and tafs cloud's
   answer names the chat (`chat: {taf, session}`, only for the person's own chat with that taf: not a trial, a job's run, a
   door's or another person's), an answer given on Needs you opens that taf on its chat, as the iPad goes back to the chat
   that asked. Only while Needs you is still shown (someone who moved on during the round trip stays where they went), only

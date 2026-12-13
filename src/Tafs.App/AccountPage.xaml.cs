@@ -128,7 +128,7 @@ public sealed partial class AccountPage : Page
         var mine = opening;
         (dataBusy, dataWhy) = (true, null);
         Show();
-        var answer = await calls.Start();
+        var answer = await DataExport.StartAsync(calls.Start, calls.Read);
         dataBusy = false;
         if (opening != mine) return;
         var (off, state, why) = DataExport.Read(App.Words, answer);

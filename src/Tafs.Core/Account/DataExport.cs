@@ -64,6 +64,18 @@ public static class DataExport
     }
 
     /// <summary>
+    /// The tap, as the phones and the Mac make it: a start that got no answer (offline, or timed out) may still have reached tafs
+    /// cloud and begun preparing, so the state is read once, and what that read says stands: preparing, a refusal, or offline
+    /// when it gets no answer either. A start that was answered is never read again here.
+    /// </summary>
+    public static async Task<CloudRead> StartAsync(Func<Task<CloudRead>> start, Func<Task<CloudRead>> read)
+    {
+        var started = await start();
+        if (started.Status != 0 || started.Answer is not null) return started;
+        return await read();
+    }
+
+    /// <summary>
     /// Why a read or a tap didn't go, as the phones and the Mac say it: tafs cloud's <c>words</c> when it sent them, in the
     /// person's language; not reached, the app's offline line; else the status's plain line where there is one (signed out, not
     /// allowed), and otherwise that the download couldn't be prepared. Never tafs cloud's <c>error</c>, which is English and for
