@@ -219,7 +219,10 @@ public class DataExportTests
         Assert.Null(await DataExport.KiffSignatureAsync("t_01", null, key, () => at));
     }
 
-    /// <summary>The app's tap signs it with the session's own TPM key, inside the view-only and key checks, and sends it.</summary>
+    /// <summary>
+    /// The app's tap signs it with the session's own TPM key, inside the key's check, and sends it. A view-only session signs it
+    /// too: it approves nothing, and KIFF asks a view-only desktop for it. planque's proofs stay past the view-only check.
+    /// </summary>
     [Fact]
     public void The_app_s_tap_signs_and_sends_kiff_signature_with_the_session_s_key()
     {
@@ -227,22 +230,43 @@ public class DataExportTests
         var tap = main[main.IndexOf("DataExportCalls? DataExportFor()", StringComparison.Ordinal)..];
         tap = tap[..tap.IndexOf("KiffHttp.DownloadToAsync", StringComparison.Ordinal)];
         var signed = tap.IndexOf("kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, ", StringComparison.Ordinal);
-        var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
-        Assert.True(view > 0 && signed > view, "after the view-only check");
-        // Inside it: the view check's one statement is the try that opens the key, and that try's braces are still open where
-        // KIFF's part is signed, so a view-only session signs nothing for KIFF either.
-        var guarded = tap[view..];
-        guarded = guarded["if (session.Mode != ApprovalMode.View)".Length..];
-        Assert.StartsWith("try", guarded.TrimStart());
-        var open = view + tap[view..].IndexOf('{');
+        var keyOpen = tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal);
+        Assert.True(keyOpen > 0 && signed > keyOpen, "with this session's key");
+        // Inside the try that opens the key: its braces are still open where KIFF's part is signed.
+        var tryOpen = tap.LastIndexOf('{', keyOpen);
+        Assert.Equal("try", tap[..tryOpen].TrimEnd()[^3..]);
         var depth = 0;
-        for (var i = open; i < signed; i++)
+        for (var i = tryOpen; i < signed; i++)
         {
             if (tap[i] == '{') depth++;
             else if (tap[i] == '}') depth--;
-            Assert.True(depth > 0, "signed inside the view-only check's block");
+            Assert.True(depth > 0, "signed inside the key's try");
         }
-        Assert.True(signed > tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal), "with this session's key");
+        // The view-only check holds planque's proofs only: its block closes before KIFF's part is signed.
+        var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        Assert.True(view > keyOpen, "the view-only check inside the key's try");
+        var open = view + "if (session.Mode != ApprovalMode.View)".Length;
+        Assert.Equal('{', tap[open..].TrimStart()[0]);
+        open = tap.IndexOf('{', open);
+        var close = open;
+        for (var d = 0; ; close++)
+        {
+            if (tap[close] == '{') d++;
+            else if (tap[close] == '}' && --d == 0) break;
+        }
+        foreach (var proof in new[] { "DataExport.MinePath(session.Tenant)", "DataExport.AccountPath(session.Tenant)" })
+        {
+            var at = tap.IndexOf(proof, StringComparison.Ordinal);
+            Assert.True(at > open && at < close, $"{proof} past the view-only check");
+        }
+        Assert.True(signed > close, "KIFF's part signed outside the view-only check, so a view-only session signs it");
+        // And nothing between that block and KIFF's part checks anything, so no guard of any spelling stands in front of it.
+        var between = tap[(close + 1)..signed];
+        Assert.DoesNotContain("if (", between);
+        Assert.DoesNotContain("session.Mode", between);
+        Assert.Equal(1, tap.Split("session.Mode").Length - 1);
+        // Nor a view-only check in another spelling (`session is { Mode: ApprovalMode.View }`), before the key or after the signing.
+        Assert.Equal(1, tap.Split("ApprovalMode.View").Length - 1);
         // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
         Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");
         Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
@@ -304,7 +328,7 @@ public class DataExportTests
     }
 
     [Fact]
-    public void The_app_signs_nothing_view_only_and_stops_a_save_when_the_session_ends()
+    public void The_app_signs_no_planque_proof_view_only_and_stops_a_save_when_the_session_ends()
     {
         // The calls in the app, read from its source: proofs only past the view-only check, and Save's stream on the
         // session's own token, which the session's end cancels.
