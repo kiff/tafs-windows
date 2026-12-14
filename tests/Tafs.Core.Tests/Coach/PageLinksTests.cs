@@ -46,6 +46,24 @@ public class PageLinksTests
         Assert.Equal(opens ? En.Get("chat.link_confirm_open") : null, PageLinks.Open(En, uri));
     }
 
+    /// <summary>
+    /// In Arabic, Hebrew and Urdu, right-to-left letters or a right-to-left override in a link's path or query show as their
+    /// <c>%</c> codes inside the one isolated run, so none of them can reorder what the person reads of the address.
+    /// </summary>
+    [Theory]
+    [InlineData("https://shop.example/\u0645\u0646\u062A\u062C/1", "https://shop.example/%D9%85%D9%86%D8%AA%D8%AC/1")]
+    [InlineData("https://shop.example/a\u202Egnp.exe", "https://shop.example/a%E2%80%AEgnp.exe")]
+    [InlineData("https://shop.example/a?q=\u05E9\u05DC\u05D5\u05DD", "https://shop.example/a?q=%D7%A9%D7%9C%D7%95%D7%9D")]
+    public void A_right_to_left_path_or_query_shows_as_its_codes_in_one_run_in_every_right_to_left_language(string written, string shown)
+    {
+        foreach (var language in new[] { "ar", "he", "ur" })
+        {
+            var body = PageLinks.Body(WordBook.Load(SharedFiles.Strings, language), new Uri(written));
+            Assert.Contains("\u2068" + shown + "\u2069", body, StringComparison.Ordinal);
+            Assert.Single(body, c => c == '\u2068');
+        }
+    }
+
     [Fact]
     public void The_confirm_shows_the_whole_address_isolated_left_to_right()
     {
