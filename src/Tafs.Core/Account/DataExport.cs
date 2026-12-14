@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
 using Tafs.Core.Words;
 
@@ -39,17 +40,37 @@ public static class DataExport
     /// <summary>Whether the account's planque part is signed for too: only for a person KIFF lets export the account.</summary>
     public static bool ExportsAccount(IEnumerable<string>? capabilities) => capabilities?.Contains(AccountExport) == true;
 
+    /// <summary>KIFF's whole-account export, which tafs cloud reads with this device's signature: <c>GET</c>, no body.</summary>
+    public const string KiffExportPath = "/v1/me/export";
+
     /// <summary>
-    /// The tap's body: planque's signatures, each a <c>Planque-Device-Signature</c> value (<c>t=…,v1=…,d=…</c>). With none,
-    /// an empty object: tafs cloud then leaves planque's part out and README.txt says so.
+    /// <c>kiff_signature</c>, only for an admin (KIFF's <c>account.export</c>): this PC's device key over KIFF's
+    /// <c>GET /v1/me/export</c> with no body (<c>kiff.request.v1</c>, <c>t=…,v1=…</c>), as Android's from 192. Exporting
+    /// approves nothing, so no prompt. tafs cloud passes it to KIFF as it came, and KIFF checks it and uses it once; this PC
+    /// never calls KIFF's export itself. Anyone else gets none, and README.txt says the account's part is exported on kiff.dev.
     /// </summary>
-    public static byte[] Body(string? mine, string? account = null)
+    public static async Task<string?> KiffSignatureAsync(string tenant, IEnumerable<string>? capabilities, IKiffSigner key,
+        Func<string> signedAt, CancellationToken cancel = default)
+    {
+        if (!ExportsAccount(capabilities)) return null;
+        var at = signedAt();
+        return KiffSigning.SignatureHeaderV1(at, await key.SignDerAsync(KiffSigning.RequestV1(tenant, "GET", KiffExportPath, [], at), cancel));
+    }
+
+    /// <summary>
+    /// The tap's body: planque's signatures, each a <c>Planque-Device-Signature</c> value (<c>t=…,v1=…,d=…</c>), and an
+    /// admin's <c>kiff_signature</c> (<see cref="KiffSignatureAsync"/>). With none, an empty object: tafs cloud then leaves
+    /// planque's part and the account's KIFF part out, and README.txt says so.
+    /// </summary>
+    public static byte[] Body(string? mine, string? account = null, string? kiff = null)
     {
         var signatures = new Dictionary<string, string>();
         if (mine is { Length: > 0 }) signatures["mine"] = mine;
         if (account is { Length: > 0 }) signatures["account"] = account;
-        return signatures.Count == 0 ? "{}"u8.ToArray()
-            : JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object> { ["planque_signatures"] = signatures });
+        var body = new Dictionary<string, object>();
+        if (signatures.Count > 0) body["planque_signatures"] = signatures;
+        if (kiff is { Length: > 0 }) body["kiff_signature"] = kiff;
+        return body.Count == 0 ? "{}"u8.ToArray() : JsonSerializer.SerializeToUtf8Bytes(body);
     }
 
     /// <summary>

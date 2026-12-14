@@ -190,6 +190,33 @@ public class DataExportTests
             Encoding.UTF8.GetString(DataExport.Body("t=1,v1=a,d=dev_1", "t=2,v1=b,d=dev_1")));
         Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body(null)));
         Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body("", null)));
+        Assert.Equal("""{"planque_signatures":{"mine":"t=1,v1=a,d=dev_1"},"kiff_signature":"t=3,v1=c"}""",
+            Encoding.UTF8.GetString(DataExport.Body("t=1,v1=a,d=dev_1", null, "t=3,v1=c")));
+        Assert.Equal("""{"kiff_signature":"t=3,v1=c"}""", Encoding.UTF8.GetString(DataExport.Body(null, null, "t=3,v1=c")));
+        Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body(null, null, "")));
+    }
+
+    /// <summary>
+    /// An admin's tap carries this PC's own signature over exactly KIFF's <c>GET /v1/me/export</c>, no body, as
+    /// <c>t=…,v1=…</c> with no device id; a member's carries none.
+    /// </summary>
+    [Fact]
+    public async Task An_admin_s_tap_signs_KIFF_s_whole_account_export_and_a_member_s_none()
+    {
+        using var key = new Tafs.Core.Tests.Kiff.TestSigner();
+        const string at = "2026-12-14T12:00:00.000Z";
+        var header = await DataExport.KiffSignatureAsync("t_01", ["members.manage", "account.export"], key, () => at);
+        var m = System.Text.RegularExpressions.Regex.Match(header!, "^t=([^,]+),v1=([^,]+)$");
+        Assert.True(m.Success, header);
+        Assert.Equal(at, m.Groups[1].Value);
+        var message = Tafs.Core.Kiff.KiffSigning.RequestV1("t_01", "GET", "/v1/me/export", [], at);
+        Assert.True(Tafs.Core.Tests.Kiff.TestSigner.Verify(key.PublicKeyDer, message, Convert.FromBase64String(m.Groups[2].Value)));
+        // Over that message only: another path, method or body doesn't verify.
+        Assert.False(Tafs.Core.Tests.Kiff.TestSigner.Verify(key.PublicKeyDer,
+            Tafs.Core.Kiff.KiffSigning.RequestV1("t_01", "GET", "/v1/me/export/mine", [], at), Convert.FromBase64String(m.Groups[2].Value)));
+
+        Assert.Null(await DataExport.KiffSignatureAsync("t_01", ["members.manage"], key, () => at));
+        Assert.Null(await DataExport.KiffSignatureAsync("t_01", null, key, () => at));
     }
 
     /// <summary>planque's paths, the tenant escaped; the account's part only for someone KIFF lets export the account.</summary>
