@@ -200,8 +200,8 @@ public class ApprovalCardTests
         Assert.Contains("if (!noApp && draft?.Cards is not null", card);
         Assert.Contains("var approvable = noApp ? c.NoAppApprovable(draft) : null;", card);
         Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
-        Assert.Contains("ApproveAsync(c, ApprovalCard.ShownDigest(grant), approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
-        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c))", card);
+        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
+        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(grant))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
         Assert.Contains("approval.device_can_not_approve_approve", card);
     }

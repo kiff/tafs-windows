@@ -40,17 +40,14 @@ public static class ApprovalCard
     public static bool OffersApprove(CoachCard c) => c.Grant is not null || c.NoAppWords is not null;
 
     /// <summary>
-    /// planque's re-ask of Setup's reads that this card's grant waits on: the grant connected, with a <c>setup_reads_ask</c>. The
-    /// card is then that re-ask's approval: approved with the digest alone, through the window, with no pick (the phone's
-    /// approval key alone signs "It only reads").
+    /// planque's re-ask of Setup's reads that this card's grant waits on: the grant connected, with a <c>setup_reads_ask</c>. Its
+    /// approve takes the approval key itself, which this PC doesn't hold (a tap in KIFF's window never counts for it), so the
+    /// card draws Setup's read Card by kind and points to the phone: no Approve here (<see cref="ApprovedHere"/>).
     /// </summary>
     public static SetupReadsAsk? Reask(PlanqueGrant? grant) => grant is { Connected: true, SetupReadsAsk: { } ask } ? ask : null;
 
-    /// <summary>
-    /// The digest this card shows, sent as <c>shown_digest</c> and signed in planque's approve: a re-ask's own digest while one
-    /// waits on the connected grant, else the grant's.
-    /// </summary>
-    public static string? ShownDigest(PlanqueGrant? grant) => Reask(grant)?.Digest ?? grant?.Digest;
+    /// <summary>Whether this PC may draw Approve for the card's grant: never while it waits on a re-ask of Setup's reads.</summary>
+    public static bool ApprovedHere(PlanqueGrant? grant) => Reask(grant) is null;
 
     /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
     public static bool Replaced(CoachThread thread, string id)

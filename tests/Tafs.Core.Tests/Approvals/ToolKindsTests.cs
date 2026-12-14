@@ -474,9 +474,8 @@ public class ToolKindsTests
     /// <summary>
     /// A Shopify order desk, connected, whose Setup is asked again for four reads: the order list KIFF knows is a read, a stock
     /// level KIFF doesn't know on a read floor under a write class, a customer search whose class is already a read, and a fraud
-    /// check KIFF doesn't know on a write floor. From planque's re-ask to the lines and the approve's body: one preview read with
-    /// every tool, only the stock level points to the phone, nothing is offered here, and the approve carries the re-ask's
-    /// digest alone.
+    /// check KIFF doesn't know on a write floor. From planque's re-ask to the lines: one preview read with every tool, only the
+    /// stock level points to the phone, and nothing is offered here.
     /// </summary>
     [Fact]
     public void A_shopify_order_desk_s_reask_names_the_phone_only_where_the_pick_is_offered()
@@ -506,21 +505,23 @@ public class ToolKindsTests
         Assert.Equal(plain, Row("shopify_search_customers").Why);
         Assert.Equal(plain, Row("shopify_order_risk").Why);
         Assert.Single(rows, r => r.Why?.Contains("iPad") == true);
-        Assert.Equal("""{"digest":"sha256:shop-ask"}""", System.Text.Encoding.UTF8.GetString(Tafs.Core.Kiff.ApprovalWindow.ApproveBody(ask.Digest, null, null, null)));
     }
 
     [Fact]
-    public void The_panel_draws_a_reasks_kinds_and_approves_it_with_its_own_digest()
+    public void The_panel_draws_a_reasks_kinds_and_never_approves_it_here()
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         // Drawn from KIFF's preview for exactly that re-ask, pointed to the phone; never the draft's picks.
         Assert.Contains("setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest", page);
         Assert.Contains("ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card])", page);
-        // Approved with the re-ask's digest as shown, and ready with no draft once a re-ask waits.
-        Assert.Contains("ApproveAsync(c, ApprovalCard.ShownDigest(grant),", page);
-        Assert.DoesNotContain("ApproveAsync(c, grant?.Digest,", page);
-        Assert.Contains("(!(connected && draft is null) || reasked)", page);
         Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
+        // No Approve for a re-ask on any PC, passkey or not: the gate line takes its place, and no tap goes to KIFF's window.
+        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(grant))", page);
+        Assert.Contains("approval.device_can_not_approve_approve", page);
+        Assert.DoesNotContain("ShownDigest", page);
+        Assert.DoesNotContain("reasked", page);
+        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", page);
+        Assert.Contains("&& !(connected && draft is null)", page);
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         Assert.Contains("CoachMode.KiffAt = path => KiffReadAsync(bearer, path);", main);
         Assert.Contains("CoachMode.KiffAt = null;", main);

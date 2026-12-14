@@ -38,24 +38,20 @@ public class PlanqueGrantsTests
     }
 
     [Fact]
-    public void A_reask_waits_only_on_a_connected_grant_and_its_card_shows_the_reasks_digest()
+    public void A_reask_waits_only_on_a_connected_grant_and_is_never_approved_on_this_pc()
     {
         const string ask = "\"setup_reads_ask\":{\"tools\":[\"stripe_get_balance\"],\"digest\":\"sha256:ask1\"},";
         var connected = Listed(Grant(more: ask).Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
         Assert.Equal("sha256:ask1", Tafs.Core.Coach.ApprovalCard.Reask(connected)!.Digest);
-        Assert.Equal("sha256:ask1", Tafs.Core.Coach.ApprovalCard.ShownDigest(connected));
-        // Pending, or connected with no re-ask: the grant's own digest, as before.
+        // Its approve takes the approval key, which this PC doesn't hold: no Approve here, whatever the session.
+        Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(connected));
+        // Pending, or connected with no re-ask: approved here as before.
         var pending = Listed(Grant(more: ask))[0];
         Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(pending));
-        Assert.Equal(pending.Digest, Tafs.Core.Coach.ApprovalCard.ShownDigest(pending));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(pending));
         var plain = Listed(Grant().Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
-        Assert.Equal(plain.Digest, Tafs.Core.Coach.ApprovalCard.ShownDigest(plain));
-        Assert.Null(Tafs.Core.Coach.ApprovalCard.ShownDigest(null));
-        // What the card sends: the re-ask's digest as shown, and planque's approve rebuilt from it alone, with no profile words.
-        var askBody = System.Text.Json.JsonDocument.Parse(Tafs.Core.Coach.CoachApproval.AskBody("g_01", Tafs.Core.Coach.ApprovalCard.ShownDigest(connected), null, null, "s1")).RootElement;
-        Assert.Equal("sha256:ask1", askBody.GetProperty("shown_digest").GetString());
-        Assert.False(askBody.TryGetProperty("words", out _));
-        Assert.Equal("""{"digest":"sha256:ask1"}""", Encoding.UTF8.GetString(ApprovalWindow.ApproveBody("sha256:ask1", null, null, null)));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(plain));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(null));
     }
 
     /// <summary>The iPad's testEveryCallIsSignedAndTheDigestIsChecked: only a grant whose digest is its request's matches.</summary>

@@ -1245,17 +1245,16 @@ public sealed partial class CoachPanel : UserControl
             IsEnabled = answer is not null && !busy };
         decline.Click += (_, _) => _ = AnswerAsync(thread, c.Id, "declined");
         buttons.Children.Add(decline);
-        // A no-app taf's card without tafs cloud's words for it is approved on another device: the gate line below.
-        if (Approves && ApprovalCard.OffersApprove(c))
+        // A no-app taf's card without tafs cloud's words for it is approved on another device: the gate line below. So is a
+        // re-ask of Setup's reads, whose approve takes the approval key this PC doesn't hold: never a tap in KIFF's window.
+        if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(grant))
         {
             // What's signed is seen first: a card with the taf's Card waits until that Card is read and drawn above.
             var connected = grant?.Connected == true;
             // A grant with a profile is approved only with KIFF's words for exactly it read and shown.
             var shownWords = grant is { Profile: not null } && !connected ? WordsFor(grant).Words : null;
             // A no-app card is ready only as the phones' check says (NoAppApprovable); any other, with its grant as before.
-            // A re-ask of Setup's reads on a connected grant is approved with its own digest alone: no draft, no profile words.
-            var reasked = ApprovalCard.Reask(grant) is not null && c.Draft is null;
-            var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && (!(connected && draft is null) || reasked)
+            var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null);
             var on = Approve is not null && answer is not null && ready && !busy;
             var approve = new Button
@@ -1263,7 +1262,7 @@ public sealed partial class CoachPanel : UserControl
                 Content = w.Get(approving == c.Id ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
-            approve.Click += (_, _) => _ = ApproveAsync(c, ApprovalCard.ShownDigest(grant), approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null);
+            approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null);
             Grid.SetColumn(approve, 1);
             buttons.Children.Add(approve);
         }
