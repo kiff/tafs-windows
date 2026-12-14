@@ -2059,8 +2059,9 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// "Download my data" as this session (<see cref="DataExport"/>): its read, and the tap, which carries planque's signatures
     /// made now by this PC's TPM device key, with no prompt: the person's own part (<c>GET …/export/mine</c>), and the account's
-    /// only for someone KIFF lets export it, with KIFF's <c>kiff_signature</c> for that admin too. A key that can't sign, or no
-    /// device yet, sends none, and tafs cloud leaves those parts out and says so in README.txt. None signed out.
+    /// only for someone KIFF lets export it, with KIFF's <c>kiff_signature</c> for that admin too. A key that can't sign sends
+    /// none of them, and no device yet sends none of planque's; tafs cloud leaves those parts out and says so in README.txt.
+    /// None signed out.
     /// </summary>
     DataExportCalls? DataExportFor()
     {
@@ -2079,8 +2080,11 @@ public sealed partial class MainWindow : Window
             try
             {
                 using var key = TpmKey.Open(session.KeyName);
-                // KIFF's whole-account part, for an admin only, signed before planque's, which need this PC's device id.
-                kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, () => SigningTime.Next(DateTimeOffset.UtcNow));
+                // KIFF's whole-account part, for an admin only. It names no device, so it's signed before planque's look
+                // this PC up, and on its own: a key that can't sign it still leaves planque's part to be tried.
+                try { kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, () => SigningTime.Next(DateTimeOffset.UtcNow), ends); }
+                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
+                    or InvalidOperationException or UnauthorizedAccessException) { }
                 async Task<string?> LoadDevice()
                 {
                     var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), bearer);

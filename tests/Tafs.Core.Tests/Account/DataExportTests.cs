@@ -231,6 +231,9 @@ public class DataExportTests
         Assert.True(view > 0 && signed > view, "after the view-only check");
         Assert.True(signed > tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal), "with this session's key");
         Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
+        // On its own: a key that can't sign KIFF's part still leaves planque's to be tried, and nothing escapes the tap.
+        Assert.Contains("try { kiff = await DataExport.KiffSignatureAsync(", tap);
+        Assert.Contains("SigningTime.Next(DateTimeOffset.UtcNow), ends); }\n                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException", tap);
     }
 
     /// <summary>planque's paths, the tenant escaped; the account's part only for someone KIFF lets export the account.</summary>
