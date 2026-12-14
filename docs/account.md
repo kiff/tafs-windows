@@ -173,6 +173,8 @@ in **People & apps**.
   iPad's and as KIFF allows:
   - **+ Group** by the title, and each group's ⋯ with **Rename** and **Delete**, for whoever manages people (KIFF's
     `members.manage`). Never on KIFF's default group, which is everyone on the account.
+    Create and Save stay off while the name, as typed, holds a character from the shared `hidden` list (one that
+    draws nothing or can't be seen), as KIFF refuses them in its shown name.
   - **+ Add someone to Support** under a group, for whoever manages it (they manage people, or they're its manager),
     on a PC whose passkey approves (see below).
     It opens the account's people not in it yet, each one tap, with **As the group's manager** first for whoever
