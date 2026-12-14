@@ -229,10 +229,26 @@ public class DataExportTests
         var signed = tap.IndexOf("kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, ", StringComparison.Ordinal);
         var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
         Assert.True(view > 0 && signed > view, "after the view-only check");
+        // Inside it: the view check's one statement is the try that opens the key, and that try's braces are still open where
+        // KIFF's part is signed, so a view-only session signs nothing for KIFF either.
+        var guarded = tap[view..];
+        guarded = guarded["if (session.Mode != ApprovalMode.View)".Length..];
+        Assert.StartsWith("try", guarded.TrimStart());
+        var open = view + tap[view..].IndexOf('{');
+        var depth = 0;
+        for (var i = open; i < signed; i++)
+        {
+            if (tap[i] == '{') depth++;
+            else if (tap[i] == '}') depth--;
+            Assert.True(depth > 0, "signed inside the view-only check's block");
+        }
         Assert.True(signed > tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal), "with this session's key");
         // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
         Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");
         Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
+        // The session is checked again after the signing and right before the send: a sign-in while it signed sends nothing.
+        var check = tap.IndexOf("if (gen != sessions) return CloudRead.Unreached(w);\n            return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account, kiff));", StringComparison.Ordinal);
+        Assert.True(check > signed, "the session checked after the signing, right before the send");
         // On its own: a key that can't sign KIFF's part still leaves planque's to be tried, and nothing escapes the tap.
         Assert.Contains("try { kiff = await DataExport.KiffSignatureAsync(", tap);
         Assert.Contains("SigningTime.Next(DateTimeOffset.UtcNow), ends); }\n                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException", tap);
