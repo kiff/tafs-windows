@@ -74,6 +74,70 @@ public class YourStepTests
         Assert.Null(YourSteps.OpenLink(Home(Step(link: "javascript:alert(1)"))![0]));
     }
 
+    /// <summary>
+    /// tafs cloud keeps a step's host as its link writes it, letters or punycode. The two are matched as each reads in ASCII, and
+    /// the line under the button shows the host in the ruled form: one script as its letters with its punycode beside them, a
+    /// label mixing scripts or in a script not listed as punycode alone, ASCII as it is. Batch 54's six steps are the first six.
+    /// </summary>
+    [Theory]
+    [InlineData("https://аррӏе.com/billing", "аррӏе.com", "аррӏе.com (xn--80ak6aa92e.com)")]
+    [InlineData("https://xn--80ak6aa92e.com/billing", "xn--80ak6aa92e.com", "аррӏе.com (xn--80ak6aa92e.com)")]
+    [InlineData("https://pаypal.com/billing", "pаypal.com", "xn--pypal-4ve.com")]
+    [InlineData("https://café.example/billing", "café.example", "café.example (xn--caf-dma.example)")]
+    [InlineData("https://login.microsoftonline.com.account-verify-security-check-portal.example/billing",
+        "login.microsoftonline.com.account-verify-security-check-portal.example",
+        "login.microsoftonline.com.account-verify-security-check-portal.example")]
+    [InlineData("https://dashboard.stripe.com/b", "dashboard.stripe.com", "dashboard.stripe.com")]
+    [InlineData("https://xn--80ak6aa92e.com/billing", "аррӏе.com", "аррӏе.com (xn--80ak6aa92e.com)")]
+    [InlineData("https://аррӏе.com/billing", "xn--80ak6aa92e.com", "аррӏе.com (xn--80ak6aa92e.com)")]
+    [InlineData("https://МОЙ.example/a", "мой.example", "мой.example (xn--i1afg.example)")]
+    [InlineData("https://உதாரணம்.example/a", "உதாரணம்.example", "xn--zkc6cc5bi7f6e.example")]
+    [InlineData("https://faß.example/a", "faß.example", "faß.example (xn--fa-hia.example)")]
+    [InlineData("https://مثال.example/a", "مثال.example", "مثال.example (xn--mgbh0fb.example)")]
+    public void A_step_s_host_matches_in_ASCII_and_shows_in_the_ruled_form(string link, string host, string shown)
+    {
+        Assert.Equal(shown, YourSteps.OpenLink(Home(Step(link: link, host: host))![0])?.Host);
+    }
+
+    [Theory]
+    [InlineData("https://pаypal.com/billing", "paypal.com")]
+    [InlineData("https://paypal.com/billing", "pаypal.com")]
+    [InlineData("https://аррӏе.com/billing", "apple.com")]
+    [InlineData("https://shop.example/a", "evil.example@shop.example")]
+    [InlineData("https://shop.example/a", "shop.example/a")]
+    [InlineData("https://shop.example/a", "shop.example:443")]
+    public void A_host_that_isn_t_the_link_s_own_or_isn_t_bare_is_no_button(string link, string host)
+    {
+        Assert.Null(YourSteps.OpenLink(Home(Step(link: link, host: host))![0]));
+    }
+
+    /// <summary>An address by number shows as it is, as the shared host table says; no other kind of host has a form to show.</summary>
+    [Fact]
+    public void An_address_by_number_shows_as_it_is()
+    {
+        Assert.Equal("192.168.1.10", Tafs.Core.Coach.PageLinks.HostShown(new Uri("https://192.168.1.10/x")));
+        Assert.Equal("[::1]", Tafs.Core.Coach.PageLinks.HostShown(new Uri("https://[::1]/x")));
+        Assert.Null(Tafs.Core.Coach.PageLinks.HostShown(new Uri("/x", UriKind.Relative)));
+    }
+
+    /// <summary>
+    /// The line under the step's button wraps and is never trimmed: a long host's end is the part someone registered, and a line
+    /// cut at the card's edge would name another place than the one the button opens. It runs left to right in every language,
+    /// so in Arabic the punycode in brackets can't move before the letters it spells.
+    /// </summary>
+    [Fact]
+    public void The_step_s_host_line_wraps_and_is_never_cut()
+    {
+        var card = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "StepCard.cs"));
+        var at = card.IndexOf("var host = new TextBlock { Text = link.Host", StringComparison.Ordinal);
+        Assert.True(at > 0);
+        var line = card[at..card.IndexOf("};", at, StringComparison.Ordinal)];
+        Assert.Contains("TextWrapping = TextWrapping.Wrap", line);
+        Assert.Contains("FlowDirection = FlowDirection.LeftToRight", line);
+        Assert.DoesNotContain("TextTrimming", line);
+        Assert.DoesNotContain("MaxLines", line);
+    }
+
     /// <summary>Only the hand-off is required; none is none; a step without its hand-off makes the list unreadable.</summary>
     [Fact]
     public void Home_s_steps_read_as_the_iPad_s()

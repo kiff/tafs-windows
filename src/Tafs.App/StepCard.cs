@@ -38,8 +38,10 @@ static class StepCard
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, link.Words);
             open.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(link.Url);
-            // Where it really goes, as tafs cloud read the link.
-            var host = new TextBlock { Text = link.Host, FontSize = 12, FontFamily = Monospace.Face, Style = Look("TafsDimText") };
+            // Where it really goes, as tafs cloud read the link: wrapped, never cut, as its end is the part someone registered;
+            // left to right in every language, so the punycode in brackets stays after the letters it spells.
+            var host = new TextBlock { Text = link.Host, FontSize = 12, FontFamily = Monospace.Face, Style = Look("TafsDimText"),
+                TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.LeftToRight };
             lines.Children.Add(new StackPanel { Spacing = 4, Children = { open, host } });
         }
         // Answering confirms with Windows Hello: until it's ready, why, in place of Done and Skip, as the iPad's ApprovalNotReady.

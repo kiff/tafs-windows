@@ -226,6 +226,26 @@ public static class PageLinks
     }
 
     /// <summary>
+    /// A link's whole host in the form every app shows where a link really goes (the host half of <c>vectors/link-hosts.json</c>):
+    /// a host whose every label is in one script (<see cref="SingleScript"/>) as its letters with its punycode in brackets; one
+    /// with a label that mixes scripts, is in a script not listed, or doesn't decode, as punycode alone; an ASCII host as it is.
+    /// An address by number as it is. Read as a browser reads it (UTS 46, nontransitional). None for an address with no host, or
+    /// a host with no punycode form to show.
+    /// </summary>
+    public static string? HostShown(Uri address)
+    {
+        if (!address.IsAbsoluteUri) return null;
+        if (address.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6) return address.Host;
+        if (address.HostNameType != UriHostNameType.Dns || address.IdnHost.ToLowerInvariant() is not { Length: > 0 } ascii
+            || !ascii.All(char.IsAscii))
+            return null;
+        string letters;
+        try { letters = new IdnMapping().GetUnicode(ascii); }
+        catch (ArgumentException) { return ascii; }
+        return letters == ascii || !letters.Split('.').All(SingleScript) ? ascii : letters + " (" + ascii + ")";
+    }
+
+    /// <summary>
     /// The host as the question shows it, as the iPad's <c>ChatLinks.host</c>: lowercased, a label that mixes scripts in
     /// punycode, no "www.". None for an address with no host.
     /// </summary>

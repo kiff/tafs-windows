@@ -119,17 +119,29 @@ public static class YourSteps
 
     /// <summary>
     /// The vendor's page, only as tafs cloud vouched for it (the iPad's <c>openLink</c>): an https link with its host apart and
-    /// the button's words. The host is tafs cloud's, never parsed here, and must be the link's own, so the line under the
-    /// button names where it really goes. Anything else is no button, only the words.
+    /// the button's words. tafs cloud's host must be the link's own, compared as each reads in ASCII (punycode), so a host
+    /// tafs cloud keeps in letters still matches its link. The line under the button names where it really goes in the ruled
+    /// form (<see cref="Coach.PageLinks.HostShown"/>): one script as its letters with its punycode beside them, a label mixing
+    /// scripts or in one not listed as punycode alone, never as letters that pass for another name. Anything else is no button,
+    /// only the words.
     /// </summary>
     public static (Uri Url, string Host, string Words)? OpenLink(YourStep step)
     {
         if (step.Link is not { } link || step.LinkHost is not { Length: > 0 } host || step.Said.Open is not { Length: > 0 } words
             || !Uri.TryCreate(link, UriKind.Absolute, out var url) || !string.Equals(url.Scheme, "https", StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(url.Host, host, StringComparison.OrdinalIgnoreCase))
+            || AsciiHost(host) is not { } vouched || !string.Equals(url.IdnHost, vouched, StringComparison.OrdinalIgnoreCase)
+            || Coach.PageLinks.HostShown(url) is not { } shown)
             return null;
-        return (url, host, words);
+        return (url, shown, words);
     }
+
+    /// <summary>
+    /// A bare host as a link's own host reads in ASCII; null for anything that is not a bare DNS host (tafs cloud vouches only
+    /// for a vendor's host, never an address).
+    /// </summary>
+    static string? AsciiHost(string host) =>
+        host.IndexOfAny([':', '/', '\\', '@', '?', '#', '%', ' ']) < 0 && Uri.TryCreate("https://" + host + "/", UriKind.Absolute, out var given)
+            && given.HostNameType == UriHostNameType.Dns ? given.IdnHost : null;
 
     /// <summary>Home's steps, less those answered here that it still lists; an answered step Home no longer lists is forgotten.</summary>
     public static IReadOnlyList<YourStep> Shown(IReadOnlyList<YourStep> listed, HashSet<string> answered)
