@@ -52,6 +52,39 @@ public class TaxIdsTests
     }
 
     [Fact]
+    public void An_id_typed_on_a_phone_keyboard_is_read_as_the_table_reads_it_and_kept_as_typed()
+    {
+        // Full-width forms (a Japanese or Chinese keyboard), the ideographic space between them.
+        Assert.Equal("２７ＡＡＰＦＵ０９３９Ｆ１ＺＷ", TaxIds.Of("２７ＡＡＰＦＵ０９３９Ｆ１ＺＷ", "IN"));
+        Assert.Equal("12\u3000345\u3000678\u3000901", TaxIds.Of("12\u3000345\u3000678\u3000901", "AU"));
+        // Arabic-Indic digits, and the Persian ones.
+        Assert.Equal("١٢٣٤٥٦٧٨٩٠١", TaxIds.Of("١٢٣٤٥٦٧٨٩٠١", "AU"));
+        Assert.Equal("۱۰۰۱۲۳۴۵۶۷۰۰۰۰۳", TaxIds.Of("۱۰۰۱۲۳۴۵۶۷۰۰۰۰۳", "AE"));
+        // The thin space, the en dash and the minus sign phones and PDFs put in.
+        Assert.NotNull(TaxIds.Of("12\u2009345\u2009678\u2009901", "AU"));
+        Assert.NotNull(TaxIds.Of("ATU\u201312345678", "AT"));
+        Assert.NotNull(TaxIds.Of("ATU\u221212345678", "AT"));
+        // Read as ASCII, the shape still has to fit: 14 digits aren't a TRN, and a full-width space inside isn't a separator
+        // until it's read as one, nor is any other script's digit.
+        Assert.Null(TaxIds.Of("١٠٠١٢٣٤٥٦٧٠٠٠٠", "AE"));
+        Assert.Null(TaxIds.Of("DE१२३४५६७८९", "DE"));
+        Assert.Equal('A', TaxIds.Ascii('Ａ'));
+        Assert.Equal('~', TaxIds.Ascii('～'));
+        Assert.Equal('[', TaxIds.Ascii('［'));
+        Assert.Equal('｟', TaxIds.Ascii('｟'));
+    }
+
+    [Fact]
+    public void Only_a_country_the_table_says_has_no_business_tax_id_asks_a_company_for_none()
+    {
+        Assert.True(TaxIds.AsksNone("KY"));
+        Assert.True(TaxIds.AsksNone("kw"));
+        Assert.False(TaxIds.AsksNone("DE"));
+        Assert.False(TaxIds.AsksNone("AI")); // a name with no shape: one is asked for, taken as typed
+        Assert.False(TaxIds.AsksNone("MC")); // not listed: one is asked for
+    }
+
+    [Fact]
     public void A_country_with_no_shape_or_not_listed_takes_one_printable_line_as_typed()
     {
         Assert.Equal("201912345K", TaxIds.Of("201912345K", "SG"));

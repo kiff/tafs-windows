@@ -121,6 +121,7 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
         }
 
         var vat = false;
+        var asksNone = false;
         if (body.TryGetProperty("invoice", out var invoice))
         {
             if (invoice.ValueKind != JsonValueKind.Object || !Only(invoice, "name", "address", "vat_number")) return "invoice";
@@ -131,9 +132,11 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
                 if (v.ValueKind != JsonValueKind.String || TaxIds.Of(v.GetString(), ia.GetProperty("country").GetString()!) is null) return "vat_number";
                 vat = true;
             }
+            asksNone = TaxIds.AsksNone(ia.GetProperty("country").GetString()!);
         }
         else if (company) return "invoice_needed";
-        if (company && !vat) return "vat_number";
+        // A country with no business tax id to ask for (contracts/tax-ids.json, `name: null`) asks a company for none.
+        if (company && !vat && !asksNone) return "vat_number";
 
         if (!body.TryGetProperty("documents_to", out var d) || d.ValueKind != JsonValueKind.Object
             || Get(d, "kind") is not { ValueKind: JsonValueKind.String } k) return "documents_to";
