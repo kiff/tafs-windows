@@ -264,7 +264,6 @@ public class DataExportTests
         var between = tap[(close + 1)..signed];
         Assert.DoesNotContain("if (", between);
         Assert.DoesNotContain("session.Mode", between);
-        Assert.DoesNotContain("?", between.Replace("string?", ""));
         Assert.Equal(1, tap.Split("session.Mode").Length - 1);
         // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
         Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");

@@ -2061,7 +2061,8 @@ public sealed partial class MainWindow : Window
     /// made now by this PC's TPM device key, with no prompt: the person's own part (<c>GET …/export/mine</c>), and the account's
     /// only for someone KIFF lets export it, with KIFF's <c>kiff_signature</c> for that admin too. A key that can't sign sends
     /// none of them, and no device yet sends none of planque's; tafs cloud leaves those parts out and says so in README.txt.
-    /// None signed out.
+    /// A view-only session signs none of planque's, as the phones', but still signs KIFF's for an admin: it approves nothing,
+    /// and KIFF asks a view-only desktop for it. None signed out.
     /// </summary>
     DataExportCalls? DataExportFor()
     {
@@ -2106,7 +2107,9 @@ public sealed partial class MainWindow : Window
                 catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
                     or InvalidOperationException or UnauthorizedAccessException) { }
             }
-            catch (System.Security.Cryptography.CryptographicException) { }
+            // A key that won't open, view-only too, signs nothing and the tap still goes.
+            catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
+                or InvalidOperationException or UnauthorizedAccessException) { }
             // Checked again before it goes: a sign-in while it signed sends nothing.
             if (gen != sessions) return CloudRead.Unreached(w);
             return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account, kiff));
