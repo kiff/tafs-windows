@@ -548,4 +548,37 @@ public class ToolKindsTests
         Assert.Contains("CoachMode.KiffAt = path => KiffReadAsync(bearer, path);", main);
         Assert.Contains("CoachMode.KiffAt = null;", main);
     }
+
+    const string RefundsDesk = """
+        {"id":"drf_refunds","agent_id":"agt_desk","status":"draft","version":"v7","cards":[{"id":"crd_refunds","grants":[
+          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
+          {"action":"stripe_list_charges","title":"List charges","tool_class":"read","kind_floor":"read"},
+          {"action":"stripe_create_refund","title":"Refund a charge","tool_class":"money"},
+          {"action":"stripe_update_customer","title":"Update a customer","tool_class":"write","kind_floor":"write","kind_unknown":true},
+          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true}]}]}
+        """;
+
+    [Fact]
+    public void A_refunds_desk_draft_offers_it_only_reads_on_the_balance_alone_and_signs_it_with_kiffs_preview()
+    {
+        // A real Card: a refunds desk on Stripe, KIFF unsure of three of its five tools.
+        var d = Draft(RefundsDesk);
+        var rows = ToolKinds.Rows(d.Cards);
+        Assert.Equal(
+            ["Read: stripe_list_charges,stripe_lookup", "Write: stripe_update_customer", "Irreversible: stripe_get_balance", "Money: stripe_create_refund"],
+            ToolKinds.Groups(rows).Select(g => $"{g.Kind}: {string.Join(",", g.Rows.Select(r => r.Action))}"));
+        // Only the balance read: the lookup's class is already a read, the customer update is on a write floor.
+        Assert.Equal(["stripe_get_balance"], rows.Where(r => r.SaysReads).Select(r => r.Action));
+        foreach (var a in new[] { "stripe_list_charges", "stripe_create_refund", "stripe_update_customer", "stripe_lookup" })
+            Assert.Null(ToolKinds.SayReads(rows, None, a));
+        var picks = ToolKinds.SayReads(rows, None, "stripe_get_balance")!;
+        Assert.Equal("/v1/me/agent-drafts/drf_refunds?kind=stripe_get_balance%3Aread", KiffDrafts.PickedPath(d.Id, picks));
+        var preview = Draft(RefundsDesk.Replace("\"id\":\"crd_refunds\",", "\"id\":\"crd_refunds\",\"kinds_said\":\"ks_r7\","));
+        Assert.False(ToolKinds.ToConfirm(d, picks, null).Ok);
+        var (ok, picked) = ToolKinds.ToConfirm(d, picks, (picks, preview));
+        Assert.True(ok);
+        var (path, body) = CoachApproval.ConfirmRequest(new Tafs.Core.Coach.ApprovalKiff(d.Id, d.Version), picked)!.Value;
+        Assert.Equal("/v1/me/agent-drafts/drf_refunds/confirm", path);
+        Assert.Equal("""{"kinds":{"stripe_get_balance":"read"},"kinds_said":{"crd_refunds":"ks_r7"},"version":"v7"}""", System.Text.Encoding.UTF8.GetString(body));
+    }
 }
