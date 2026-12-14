@@ -423,8 +423,9 @@ public class ToolKindsTests
         Assert.False(balance.Picked);
         Assert.Null(balance.TakeBack);
         Assert.Equal("not known", balance.Mark);
-        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Stripe marks it as read-only: if it only reads, you can say so when you approve on your phone or iPad.",
-            balance.Why);
+        // No phone people have approves a re-ask yet, so the card never sends them to one: it just asks each time.
+        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", balance.Why);
+        Assert.DoesNotContain("phone", balance.Why);
         // No device offers it on these: they just ask each time, here too (no "you can say so" for a choice none shows).
         foreach (var a in new[] { "stripe_lookup", "stripe_update" })
         {
@@ -437,23 +438,26 @@ public class ToolKindsTests
 
     [Theory]
     [MemberData(nameof(Shipped))]
-    public void The_phone_line_is_in_every_app_language(string lang)
+    public void A_reasks_card_sends_no_one_to_a_phone_in_any_app_language(string lang)
     {
+        // Until an Android build and an iPhone/iPad build that approve a re-ask are both in customers' hands, the card says
+        // only that the tool asks each time, in every language: never the phone line.
         var w = WordBook.Load(SharedFiles.Strings, lang);
         var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
         var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), "Stripe")!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_get_balance").Why!;
-        Assert.Contains("Stripe", why);
-        Assert.Contains("iPad", why);
+        Assert.Equal(w.Get("may_do.kind.unknown_why_write"), why);
+        Assert.NotEqual(w.Get("may_do.kind.unknown_why_phone", ("app", "Stripe")), why);
+        Assert.DoesNotContain("iPad", why);
     }
 
     [Theory]
     [MemberData(nameof(Shipped))]
-    public void A_two_word_vendor_shows_once_and_whole_in_the_phone_line_of_every_language(string lang)
+    public void A_two_word_vendor_shows_once_and_whole_in_the_held_phone_line_of_every_language(string lang)
     {
+        // The phone line is held off the card for now (above); its words stay ready for the day it comes back.
         const string vendor = "Microsoft 365";
         var w = WordBook.Load(SharedFiles.Strings, lang);
-        var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
-        var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), vendor)!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_get_balance").Why!;
+        var why = w.Get("may_do.kind.unknown_why_phone", ("app", vendor));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(why, vendor));
         Assert.DoesNotContain("{", why);
         Assert.DoesNotContain("}", why);
@@ -500,7 +504,7 @@ public class ToolKindsTests
     /// stock level points to the phone, and nothing is offered here.
     /// </summary>
     [Fact]
-    public void A_shopify_order_desk_s_reask_names_the_phone_only_where_the_pick_is_offered()
+    public void A_shopify_order_desk_s_reask_names_no_phone_while_no_phone_people_have_approves_it()
     {
         var ask = Tafs.Core.Kiff.PlanqueGrants.ReadsAsk(JsonDocument.Parse("""
             {"tools":["shopify_list_orders","shopify_get_inventory_level","shopify_search_customers","shopify_order_risk"],"digest":"sha256:shop-ask"}
@@ -521,12 +525,11 @@ public class ToolKindsTests
         Assert.All(rows, r => { Assert.Null(r.SayReads); Assert.False(r.Picked); });
         KindRowLine Row(string a) => rows.Single(r => r.Action == a);
         Assert.Equal(Sureness.Known, Row("shopify_list_orders").Sureness);
-        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Shopify marks it as read-only: if it only reads, you can say so when you approve on your phone or iPad.",
-            Row("shopify_get_inventory_level").Why);
         const string plain = "KIFF doesn't know what this tool does, so it asks you each time.";
+        Assert.Equal(plain, Row("shopify_get_inventory_level").Why);
         Assert.Equal(plain, Row("shopify_search_customers").Why);
         Assert.Equal(plain, Row("shopify_order_risk").Why);
-        Assert.Single(rows, r => r.Why?.Contains("iPad") == true);
+        Assert.DoesNotContain(rows, r => r.Why?.Contains("iPad") == true);
     }
 
     [Fact]

@@ -265,9 +265,9 @@ work, where the iPad's decoder fails the thread.
       (`approval.device_can_not_approve_approve`). While it waits, the card reads KIFF's unsigned preview of Setup's read
       Card for exactly that re-ask (`GET /v1/me/setup-reads/preview?grant=…&tool=…`, `KiffDrafts.SetupReadsPreviewPath`)
       and draws its kinds (`approval.setup-reads`) only while the digest it was read for is still the re-ask's. No row
-      offers "It only reads": a row that would says the person can say so when they approve on their phone or iPad
-      (`may_do.kind.unknown_why_phone`, with the app's name; right to left, the name sits in its own isolate), and every
-      other unknown row just asks each time (`ToolKinds.LinesOnPhone`).
+      offers "It only reads", and every unknown row just asks each time (`may_do.kind.unknown_why_write`,
+      `ToolKinds.LinesOnPhone`). The line that sends the person to their phone or iPad (`may_do.kind.unknown_why_phone`)
+      comes back only once an Android build and an iPhone/iPad build that approve a re-ask are both in customers' hands.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
     - **A taf with no app** (an approval naming KIFF's draft and no grant), as the phones' (kiff/tafs `ItemCards`):
       Approve is offered only under tafs cloud's checked words (`signs.card` true, a title, a text and `draft_version`:

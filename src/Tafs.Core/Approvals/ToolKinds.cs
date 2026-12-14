@@ -176,8 +176,10 @@ public static class ToolKinds
 
     /// <summary>
     /// The section for a Card this PC can't sign a pick on: Setup's read Card on a connection's re-ask, whose "It only reads"
-    /// only the phone's approval key signs. No row offers it here; a row that would says the person can say so when they approve
-    /// on their phone or iPad (<c>unknown_why_phone</c>), and every other unknown row just asks each time.
+    /// only the phone's approval key signs. No row offers it here, and every unknown row just asks each time
+    /// (<c>unknown_why_write</c>). The line that sends the person to their phone or iPad (<c>unknown_why_phone</c>) comes back
+    /// only once an Android build and an iPhone/iPad build that approve a re-ask are both in customers' hands: until then it
+    /// would point to an approval no phone people have can give.
     /// </summary>
     public static KindLines? LinesOnPhone(WordBook w, IReadOnlyList<ToolKindRow> rows, string app) => LinesIn(w, rows, app, null, here: false);
 
@@ -192,11 +194,11 @@ public static class ToolKinds
         KindRowLine Marked(ToolKindRow r) => r.Sureness switch
             {
                 Sureness.Known => new KindRowLine(r.Action, r.Title, r.Sureness, "✓ " + w.Get("may_do.kind.known"), w.Get("may_do.kind.known_why", ("app", app))),
-                // "{app} marks it as read-only: you can say so" only on a row that offers it (SaysReads, the phones'
-                // mayBeSaidToRead): else it just asks each time. Where the pick isn't signed here, it says where it is.
-                Sureness.Unknown => new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.unknown"), !r.SaysReads
-                    ? w.Get("may_do.kind.unknown_why_write")
-                    : here ? w.Get("may_do.kind.unknown_why", ("app", app)) : w.Get("may_do.kind.unknown_why_phone", ("app", app))),
+                // "{app} marks it as read-only: you can say so" only on a row this PC offers it on (SaysReads, the phones'
+                // mayBeSaidToRead, and here): else it just asks each time, a re-ask's card included (see LinesOnPhone).
+                Sureness.Unknown => new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.unknown"), here && r.SaysReads
+                    ? w.Get("may_do.kind.unknown_why", ("app", app))
+                    : w.Get("may_do.kind.unknown_why_write")),
                 Sureness.Guessed => new KindRowLine(r.Action, r.Title, r.Sureness, "? " + w.Get("may_do.kind.guessed"), w.Get("may_do.kind.guessed_why")),
                 _ => new KindRowLine(r.Action, r.Title, r.Sureness, null, null),
             };
