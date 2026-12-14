@@ -94,6 +94,8 @@ public class YourStepTests
     [InlineData("https://உதாரணம்.example/a", "உதாரணம்.example", "xn--zkc6cc5bi7f6e.example")]
     [InlineData("https://faß.example/a", "faß.example", "faß.example (xn--fa-hia.example)")]
     [InlineData("https://مثال.example/a", "مثال.example", "مثال.example (xn--mgbh0fb.example)")]
+    [InlineData("https://col·legi.cat/a", "col·legi.cat", "xn--collegi-xma.cat")]
+    [InlineData("https://аօ.example/a", "аօ.example", "xn--80a69d.example")]
     public void A_step_s_host_matches_in_ASCII_and_shows_in_the_ruled_form(string link, string host, string shown)
     {
         Assert.Equal(shown, YourSteps.OpenLink(Home(Step(link: link, host: host))![0])?.Host);
