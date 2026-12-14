@@ -627,6 +627,10 @@ public class CoachApprovalTests
         Assert.Equal(gate, critical.Result);
         Assert.Equal(0, critical.Connected);
         Assert.DoesNotContain(critical.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
+        // A re-ask's approve is sent as a "critical" connect: on a re-asked grant it still names no other device.
+        var reaskedCritical = await Run(connectCard, reasked: true, key: ", \"key\": \"critical\"");
+        Assert.Equal(reaskGate, reaskedCritical.Result);
+        Assert.Equal(0, reaskedCritical.Connected);
         // No re-ask and no critical key: connecting goes through KIFF's window, as before.
         Assert.Equal(1, (await Run(connectCard, reasked: false)).Connected);
     }
