@@ -98,6 +98,35 @@ public class PageLinksTests
         Assert.Equal("\u2066" + shown + "\u2069", PageLinks.Shown(uri));
     }
 
+    /// <summary>
+    /// The fallback, for a host not found where AbsoluteUri wrote it, fails closed: the same address rebuilt from its parts,
+    /// with the host in punycode and never in letters. Over every case of the shared host table, it's the address the confirm
+    /// shows with the letters and their brackets taken off.
+    /// </summary>
+    [Fact]
+    public void The_fallback_rebuilds_the_address_with_its_host_in_punycode()
+    {
+        var vector = JsonNode.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "link-hosts.json")))!;
+        foreach (var c in vector["cases"]!.AsArray())
+        {
+            var uri = new Uri((string)c!["address"]!);
+            if (uri.HostNameType != UriHostNameType.Dns) continue;
+            var built = PageLinks.FromParts(uri);
+            Assert.True(built.All(char.IsAscii), built);
+            var shown = (string)c["shown"]!;
+            var bracket = shown.LastIndexOf(" (xn--", StringComparison.Ordinal);
+            var expected = bracket < 0 ? shown : shown[..bracket].Replace(new System.Globalization.IdnMapping().GetUnicode(uri.IdnHost), uri.IdnHost, StringComparison.Ordinal);
+            Assert.Equal(expected, built);
+        }
+        Assert.Equal("https://x@xn--pypal-4ve.com:8443/a%20b?c=1#d", PageLinks.FromParts(new Uri("https://x@p\u0430ypal.com:8443/a b?c=1#d")));
+        Assert.Equal("https://user:pw@xn--caf-dma.example/", PageLinks.FromParts(new Uri("https://user:pw@caf\u00e9.example/")));
+        Assert.Equal("http://shop.example/", PageLinks.FromParts(new Uri("http://shop.example:80/")));
+        // No address .NET parses was found to reach the fallback (the user part, a port, an IDN, an RTL label all find the
+        // host), so it's checked in the source: Written falls back to these parts, never to AbsoluteUri's letters.
+        var source = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Coach", "PageLinks.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return FromParts(address);", source);
+    }
+
     [Fact]
     public void The_confirm_shows_the_whole_address_isolated_left_to_right()
     {

@@ -78,6 +78,13 @@ public static class DataExport
     public static string? PolledWhy(CloudRead read, string? why, string? shown) => why is null ? null : Refused(read) ? why : shown;
 
     /// <summary>
+    /// Whether a tap or a Save started on <paramref name="started"/> is still the account shown: the same calls, by reference.
+    /// Account's opening is a record that a theme tap or the account's read replaces with <c>with</c>, so comparing openings
+    /// would read those as another account and leave Save busy.
+    /// </summary>
+    public static bool SameCalls(object? shown, object? started) => started is not null && ReferenceEquals(shown, started);
+
+    /// <summary>
     /// Whether the row reads again in 5 s: only while the download shown is preparing and the last read wasn't refused. A
     /// read that didn't go for another reason (offline, a 500) keeps reading.
     /// </summary>

@@ -436,16 +436,19 @@ public class DataExportTests
         var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
         var save = page[start..page.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
         Assert.Contains("if (opening.Data is not { } calls || dataBusy) return;\n        var mine = opening;\n        dataBusy = true;\n        Show();\n        try { await SaveDataPickedAsync(calls, mine); }", save);
-        Assert.Contains("finally\n        {\n            // Only this account's Save frees the button: one Account showed again for another is already free.\n            if (opening == mine)\n            {\n                dataBusy = false;\n                Show();\n            }\n        }", save);
+        Assert.Contains("            if (DataExport.SameCalls(opening.Data, calls))\n            {\n                dataBusy = false;\n                Show();\n            }\n        }", save);
         Assert.Single(save.Split("dataBusy = false;")[1..]);
         var shown = page[page.IndexOf("protected override void OnNavigatedTo(", StringComparison.Ordinal)..];
         shown = shown[..shown.IndexOf("\n    }\n", StringComparison.Ordinal)];
         Assert.Contains("var was = opening;\n        opening = e.Parameter as AccountOpening ?? opening;", shown);
-        Assert.Contains("if (opening != was) dataBusy = false;", shown);
+        Assert.Contains("if (!DataExport.SameCalls(opening.Data, was.Data)) dataBusy = false;", shown);
         // The tap frees it the same way: only for the account it was made on.
         var tap = page[page.IndexOf("async Task StartDataAsync()", StringComparison.Ordinal)..];
         tap = tap[..tap.IndexOf("\n    }\n", StringComparison.Ordinal)];
-        Assert.Contains("if (opening != mine) return;\n        dataBusy = false;", tap);
+        Assert.Contains("var answer = await DataExport.StartAsync(calls.Start, calls.Read);\n        // A theme tap or the account's read replaces the opening, never the account: busy is freed for the same calls.\n        if (DataExport.SameCalls(opening.Data, calls)) dataBusy = false;\n        if (opening != mine)", tap);
+        // Busy is never freed by comparing openings: a theme tap or the account's read replaces the record with `with`.
+        Assert.DoesNotContain("opening == mine)\n            {\n                dataBusy", page);
+        Assert.Single(tap.Split("dataBusy = false;")[1..]);
         // The picker, the read and the download are all inside it, and set busy nowhere else.
         var picked = page[page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal)..];
         picked = picked[..picked.IndexOf("\n    }\n", StringComparison.Ordinal)];
@@ -453,6 +456,25 @@ public class DataExportTests
         Assert.DoesNotContain("dataBusy", picked);
         Assert.DoesNotContain("PickSaveFileAsync()", save);
     }
+
+    /// <summary>
+    /// A theme tap or the account's read during a tap or a Save replaces Account's opening with <c>with</c>: the account is
+    /// the same, so the button frees. Another account's calls never free it.
+    /// </summary>
+    [Fact]
+    public void A_theme_tap_during_a_save_still_frees_the_button()
+    {
+        var calls = new object();
+        var started = new Opening(calls, 0);
+        var themed = started with { Theme = 1 };
+        Assert.NotEqual(started, themed);
+        Assert.True(DataExport.SameCalls(themed.Data, started.Data));
+        Assert.True(DataExport.SameCalls((started with { Account = "read" }).Data, calls));
+        Assert.False(DataExport.SameCalls(new Opening(new object(), 0).Data, calls));
+        Assert.False(DataExport.SameCalls(null, null));
+    }
+
+    sealed record Opening(object? Data, int Theme, string? Account = null);
 
     /// <summary>A Save whose fresh read finds the download preparing again reads every 5 s, as the row's own reads do.</summary>
     [Fact]

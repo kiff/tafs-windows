@@ -84,7 +84,7 @@ public sealed partial class AccountPage : Page
         var was = opening;
         opening = e.Parameter as AccountOpening ?? opening;
         // A Save or a tap still under way for the account shown before is that one's: this one starts free.
-        if (opening != was) dataBusy = false;
+        if (!DataExport.SameCalls(opening.Data, was.Data)) dataBusy = false;
         chromesOffered = false;
         Show();
         _ = ReadSettingsAsync();
@@ -136,8 +136,13 @@ public sealed partial class AccountPage : Page
         (dataBusy, dataWhy) = (true, null);
         Show();
         var answer = await DataExport.StartAsync(calls.Start, calls.Read);
-        if (opening != mine) return;
-        dataBusy = false;
+        // A theme tap or the account's read replaces the opening, never the account: busy is freed for the same calls.
+        if (DataExport.SameCalls(opening.Data, calls)) dataBusy = false;
+        if (opening != mine)
+        {
+            Show();
+            return;
+        }
         var (off, state, why) = DataExport.Read(App.Words, answer);
         (dataOff, data, dataWhy) = (off, state ?? data, why);
         Show();
@@ -157,8 +162,9 @@ public sealed partial class AccountPage : Page
         try { await SaveDataPickedAsync(calls, mine); }
         finally
         {
-            // Only this account's Save frees the button: one Account showed again for another is already free.
-            if (opening == mine)
+            // Only this account's Save frees the button (a theme tap or the account's read changes the opening, not the
+            // account): one Account showed again for another is already free.
+            if (DataExport.SameCalls(opening.Data, calls))
             {
                 dataBusy = false;
                 Show();

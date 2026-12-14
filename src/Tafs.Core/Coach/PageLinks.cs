@@ -201,6 +201,18 @@ public static class PageLinks
     /// </summary>
     public static string Shown(Uri address) => "\u2066" + Written(address) + "\u2069";
 
+    /// <summary>The host in punycode; one .NET couldn't put in ASCII shows as its codes, never as letters.</summary>
+    static string AsciiHost(Uri address) => address.IdnHost.All(char.IsAscii) ? address.IdnHost : Uri.EscapeDataString(address.Host);
+
+    /// <summary>
+    /// The address built from its escaped parts with the host in punycode: the scheme and any user part as the parser read
+    /// them, the host, a port that isn't the scheme's own, the path and query, and the fragment.
+    /// </summary>
+    internal static string FromParts(Uri address) =>
+        address.GetComponents(UriComponents.Scheme | UriComponents.UserInfo, UriFormat.UriEscaped) + AsciiHost(address)
+        + (address.IsDefaultPort ? "" : ":" + address.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        + address.PathAndQuery + address.Fragment;
+
     static string Written(Uri address)
     {
         var escaped = address.AbsoluteUri;
@@ -209,11 +221,12 @@ public static class PageLinks
         // never a copy of the host written into that part.
         var at = address.GetComponents(UriComponents.Scheme | UriComponents.UserInfo, UriFormat.UriEscaped).Length;
         var shown = address.Host;
-        if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return escaped;
+        // Where the host isn't found as AbsoluteUri wrote it, the address is built again from its parts with the host in
+        // punycode: never AbsoluteUri's letters with nothing beside them.
+        if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return FromParts(address);
         var rest = escaped[(at + shown.Length)..];
-        var ascii = address.IdnHost;
-        // A host .NET couldn't put in punycode shows as its codes, never as letters with nothing beside them.
-        if (!ascii.All(char.IsAscii)) return escaped[..at] + Uri.EscapeDataString(shown) + rest;
+        var ascii = AsciiHost(address);
+        if (ascii != address.IdnHost) return escaped[..at] + ascii + rest;
         string letters;
         try { letters = new System.Globalization.IdnMapping().GetUnicode(ascii); }
         catch (ArgumentException) { letters = ascii; }
