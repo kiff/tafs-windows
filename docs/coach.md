@@ -471,7 +471,11 @@ send; it never sends. Not while improving a taf, which has its own lines. Read w
 
 The question and the refusal put the site the link really goes to on its own line first (the registrable domain, a label
 before a shared host such as github.io kept; a label mixing scripts in punycode), then the address: the link's real one,
-never its words, whole and isolated left to right (U+2066 … U+2069), so a right-to-left sentence can't reorder it. Closed,
+never its words, whole and isolated left to right (U+2066 … U+2069), so a right-to-left sentence can't reorder it. Its host
+is written as tafs's shared table says (`vectors/link-hosts.json`, `PageLinks.Shown`): every label in one script shows its
+letters with the punycode in brackets after the address, a label mixing scripts or in a script not listed shows punycode
+alone, and ASCII as it is. The host is the one the parser found, after any user part, so `https://x@pаypal.com/` shows
+`https://x@xn--pypal-4ve.com/`. Closed,
 nothing opens; the final open checks the address again.
 
 A written link whose words aren't its own host or address (`Markdown.LinkNote`) shows where it goes after them, dimmed and not
