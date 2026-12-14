@@ -254,7 +254,8 @@ work, where the iPad's decoder fails the thread.
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
     - **Setup's reads asked again** (planque's `setup_reads_ask` on a connected grant: the tools, in KIFF's names, and
-      the digest; `ApprovalCard.Reask`): its approve takes the approval key itself, which this PC doesn't hold, and a tap
+      the digest; `ApprovalCard.Reask`), on the card naming no taf's Card, as on the phones (a card approving a taf's Card
+      on the same grant isn't the re-ask): its approve takes the approval key itself, which this PC doesn't hold, and a tap
       in KIFF's window never counts for it. So the card has no Approve on any PC (`ApprovalCard.ApprovedHere`), and the
       button's place says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`). While it waits, the card reads KIFF's unsigned preview of Setup's read

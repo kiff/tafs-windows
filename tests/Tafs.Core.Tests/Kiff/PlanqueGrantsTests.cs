@@ -41,17 +41,22 @@ public class PlanqueGrantsTests
     public void A_reask_waits_only_on_a_connected_grant_and_is_never_approved_on_this_pc()
     {
         const string ask = "\"setup_reads_ask\":{\"tools\":[\"stripe_get_balance\"],\"digest\":\"sha256:ask1\"},";
+        var card = new Tafs.Core.Coach.CoachCard("approval", "c1") { Grant = "grt_1" };
         var connected = Listed(Grant(more: ask).Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
-        Assert.Equal("sha256:ask1", Tafs.Core.Coach.ApprovalCard.Reask(connected)!.Digest);
+        Assert.Equal("sha256:ask1", Tafs.Core.Coach.ApprovalCard.Reask(card, connected)!.Digest);
         // Its approve takes the approval key, which this PC doesn't hold: no Approve here, whatever the session.
-        Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(connected));
+        Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, connected));
+        // A card approving a taf's Card on the same grant isn't the re-ask, as on the phones: approved here as before.
+        var tafCard = card with { Draft = "drf_refunds" };
+        Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(tafCard, connected));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(tafCard, connected));
         // Pending, or connected with no re-ask: approved here as before.
         var pending = Listed(Grant(more: ask))[0];
-        Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(pending));
-        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(pending));
+        Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(card, pending));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, pending));
         var plain = Listed(Grant().Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
-        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(plain));
-        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(null));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, plain));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, null));
     }
 
     /// <summary>The iPad's testEveryCallIsSignedAndTheDigestIsChecked: only a grant whose digest is its request's matches.</summary>

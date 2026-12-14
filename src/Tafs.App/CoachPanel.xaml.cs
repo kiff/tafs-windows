@@ -385,6 +385,7 @@ public sealed partial class CoachPanel : UserControl
         drafts.Clear();
         draftErrors.Clear();
         kindPicks.Clear();
+        setupReadsCards.Clear();
         approving = null;
         // The last account's files picked for a message go with it.
         coachTray?.Clear();
@@ -532,9 +533,12 @@ public sealed partial class CoachPanel : UserControl
     async Task ReadSetupReadsAsync(IReadOnlyList<CoachCard> approvals, int gen)
     {
         if (KiffAt is not { } read || grants is null) return;
-        foreach (var grant in approvals.Where(c => c.Kind == "approval").Select(c => grants.FirstOrDefault(g => g.Id == c.Grant)).OfType<Tafs.Core.Kiff.PlanqueGrant>().DistinctBy(g => g.Id))
+        var reasks = approvals.Where(c => c.Kind == "approval")
+            .Select(c => (Card: c, Grant: grants.FirstOrDefault(g => g.Id == c.Grant)))
+            .Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null).Select(r => r.Grant!).DistinctBy(g => g.Id).ToList();
+        foreach (var grant in reasks)
         {
-            if (ApprovalCard.Reask(grant) is not { } ask || setupReadsCards.TryGetValue(grant.Id, out var had) && had.Digest == ask.Digest) continue;
+            if (grant.SetupReadsAsk is not { } ask || setupReadsCards.TryGetValue(grant.Id, out var had) && had.Digest == ask.Digest) continue;
             if (KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools) is not { } path) continue;
             var answer = await read(path);
             if (gen != generation) return;
@@ -1216,7 +1220,7 @@ public sealed partial class CoachPanel : UserControl
         else if (grant is not null && ApprovalCard.CardNextWords(c) is { } nextWords) box.Children.Add(Words(nextWords, 13, "TafsSoftText"));
         // Setup's reads asked again on the connected grant, while the card waits: what Setup's read Card may do, by kind, from
         // KIFF's preview for exactly that re-ask, with "It only reads" pointed to the phone.
-        if (state == ApprovalState.NeedsYou && !ApprovalCard.Replaced(thread, c.Id) && ApprovalCard.Reask(grant) is { } reask
+        if (state == ApprovalState.NeedsYou && !ApprovalCard.Replaced(thread, c.Id) && ApprovalCard.Reask(c, grant) is { } reask
             && setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest
             && ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card]), ApprovalCard.VendorOrThe(w, grant.Vendor)) is { } setupKinds)
         {
@@ -1247,7 +1251,7 @@ public sealed partial class CoachPanel : UserControl
         buttons.Children.Add(decline);
         // A no-app taf's card without tafs cloud's words for it is approved on another device: the gate line below. So is a
         // re-ask of Setup's reads, whose approve takes the approval key this PC doesn't hold: never a tap in KIFF's window.
-        if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(grant))
+        if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))
         {
             // What's signed is seen first: a card with the taf's Card waits until that Card is read and drawn above.
             var connected = grant?.Connected == true;

@@ -537,8 +537,13 @@ public class ToolKindsTests
         Assert.Contains("setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest", page);
         Assert.Contains("ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card])", page);
         Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
+        // Only the card that is the re-ask (no taf's Card) reads and draws Setup's reads, and sign-out forgets them.
+        Assert.Contains(".Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null)", page);
+        Assert.Contains("ApprovalCard.Reask(c, grant) is { } reask", page);
+        var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
+        Assert.Contains("setupReadsCards.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         // No Approve for a re-ask on any PC, passkey or not: the gate line takes its place, and no tap goes to KIFF's window.
-        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(grant))", page);
+        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", page);
         Assert.Contains("approval.device_can_not_approve_approve", page);
         Assert.DoesNotContain("ShownDigest", page);
         Assert.DoesNotContain("reasked", page);
