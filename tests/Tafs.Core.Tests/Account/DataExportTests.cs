@@ -219,6 +219,20 @@ public class DataExportTests
         Assert.Null(await DataExport.KiffSignatureAsync("t_01", null, key, () => at));
     }
 
+    /// <summary>The app's tap signs it with the session's own TPM key, inside the view-only and key checks, and sends it.</summary>
+    [Fact]
+    public void The_app_s_tap_signs_and_sends_kiff_signature_with_the_session_s_key()
+    {
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var tap = main[main.IndexOf("DataExportCalls? DataExportFor()", StringComparison.Ordinal)..];
+        tap = tap[..tap.IndexOf("KiffHttp.DownloadToAsync", StringComparison.Ordinal)];
+        var signed = tap.IndexOf("kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, ", StringComparison.Ordinal);
+        var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        Assert.True(view > 0 && signed > view, "after the view-only check");
+        Assert.True(signed > tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal), "with this session's key");
+        Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
+    }
+
     /// <summary>planque's paths, the tenant escaped; the account's part only for someone KIFF lets export the account.</summary>
     [Fact]
     public void planque_s_parts_are_the_person_s_own_and_the_account_s_only_for_an_admin()
