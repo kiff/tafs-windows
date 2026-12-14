@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Coach;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -46,6 +47,86 @@ public class PageLinksTests
         Assert.Equal(opens ? En.Get("chat.link_confirm_open") : null, PageLinks.Open(En, uri));
     }
 
+    /// <summary>
+    /// In Arabic, Hebrew and Urdu, right-to-left letters or a right-to-left override in a link's path or query show as their
+    /// <c>%</c> codes inside the one isolated run, so none of them can reorder what the person reads of the address.
+    /// </summary>
+    [Theory]
+    [InlineData("https://shop.example/\u0645\u0646\u062A\u062C/1", "https://shop.example/%D9%85%D9%86%D8%AA%D8%AC/1")]
+    [InlineData("https://shop.example/a\u202Egnp.exe", "https://shop.example/a%E2%80%AEgnp.exe")]
+    [InlineData("https://shop.example/a?q=\u05E9\u05DC\u05D5\u05DD", "https://shop.example/a?q=%D7%A9%D7%9C%D7%95%D7%9D")]
+    public void A_right_to_left_path_or_query_shows_as_its_codes_in_one_run_in_every_right_to_left_language(string written, string shown)
+    {
+        foreach (var language in new[] { "ar", "he", "ur" })
+        {
+            var body = PageLinks.Body(WordBook.Load(SharedFiles.Strings, language), new Uri(written));
+            Assert.Contains("\u2068" + shown + "\u2069", body, StringComparison.Ordinal);
+            Assert.Single(body, c => c == '\u2068');
+        }
+    }
+
+    /// <summary>
+    /// Every case of the shared host table (<c>shared/vectors/link-hosts.json</c>) shows as it says: an ASCII host as it is, a
+    /// one-script host as its letters with its punycode after the address, a mixed label or a script not listed as punycode
+    /// alone, the path and the query as their <c>%</c> codes.
+    /// </summary>
+    [Fact]
+    public void Every_case_of_the_shared_host_table_shows_as_it_says()
+    {
+        var vector = JsonNode.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "link-hosts.json")))!;
+        var cases = vector["cases"]!.AsArray();
+        Assert.True(cases.Count > 20);
+        foreach (var c in cases)
+        {
+            var address = (string)c!["address"]!;
+            Assert.True(Uri.TryCreate(address, UriKind.Absolute, out var uri), address);
+            Assert.Equal("\u2066" + (string)c["shown"]! + "\u2069", PageLinks.Shown(uri!));
+        }
+    }
+
+    /// <summary>
+    /// The host is found where the parser put it, after any user part: a lookalike behind "x@" shows in punycode as it does
+    /// without one, and a copy of the host written into the user part never takes the letters.
+    /// </summary>
+    [Theory]
+    [InlineData("https://x@p\u0430ypal.com/", "https://x@xn--pypal-4ve.com/")]
+    [InlineData("https://user:pw@caf\u00e9.example/a", "https://user:pw@caf\u00e9.example/a (xn--caf-dma.example)")]
+    [InlineData("https://caf\u00e9.example@caf\u00e9.example/", "https://caf%C3%A9.example@caf\u00e9.example/ (xn--caf-dma.example)")]
+    public void A_user_part_never_moves_where_the_host_shows(string written, string shown)
+    {
+        var uri = new Uri(written);
+        Assert.Equal("\u2066" + shown + "\u2069", PageLinks.Shown(uri));
+    }
+
+    /// <summary>
+    /// The fallback, for a host not found where AbsoluteUri wrote it, fails closed: the same address rebuilt from its parts,
+    /// with the host in punycode and never in letters. Over every case of the shared host table, it's the address the confirm
+    /// shows with the letters and their brackets taken off.
+    /// </summary>
+    [Fact]
+    public void The_fallback_rebuilds_the_address_with_its_host_in_punycode()
+    {
+        var vector = JsonNode.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "link-hosts.json")))!;
+        foreach (var c in vector["cases"]!.AsArray())
+        {
+            var uri = new Uri((string)c!["address"]!);
+            if (uri.HostNameType != UriHostNameType.Dns) continue;
+            var built = PageLinks.FromParts(uri);
+            Assert.True(built.All(char.IsAscii), built);
+            var shown = (string)c["shown"]!;
+            var bracket = shown.LastIndexOf(" (xn--", StringComparison.Ordinal);
+            var expected = bracket < 0 ? shown : shown[..bracket].Replace(new System.Globalization.IdnMapping().GetUnicode(uri.IdnHost), uri.IdnHost, StringComparison.Ordinal);
+            Assert.Equal(expected, built);
+        }
+        Assert.Equal("https://x@xn--pypal-4ve.com:8443/a%20b?c=1#d", PageLinks.FromParts(new Uri("https://x@p\u0430ypal.com:8443/a b?c=1#d")));
+        Assert.Equal("https://user:pw@xn--caf-dma.example/", PageLinks.FromParts(new Uri("https://user:pw@caf\u00e9.example/")));
+        Assert.Equal("http://shop.example/", PageLinks.FromParts(new Uri("http://shop.example:80/")));
+        // No address .NET parses was found to reach the fallback (the user part, a port, an IDN, an RTL label all find the
+        // host), so it's checked in the source: Written falls back to these parts, never to AbsoluteUri's letters.
+        var source = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Coach", "PageLinks.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return FromParts(address);", source);
+    }
+
     [Fact]
     public void The_confirm_shows_the_whole_address_isolated_left_to_right()
     {
@@ -53,9 +134,13 @@ public class PageLinksTests
         Assert.Equal("\u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Shown(uri));
         Assert.Equal("Open this link?", PageLinks.Title(En));
         Assert.Equal("It came from a page Coach read. It goes to: \u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Body(En, uri));
-        // In a right-to-left language too, the address stays one isolated run.
+        // In a right-to-left language too, the address stays one isolated run: the line's own isolate (U+2068 … U+2069) takes
+        // the place of U+2066, and the scheme's first letter sets it left to right. Compared ordinally: a culture compare skips
+        // both isolates and would pass with neither there.
         var ar = WordBook.Load(SharedFiles.Strings, "ar");
-        Assert.Contains("\u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Body(ar, uri));
+        var body = PageLinks.Body(ar, uri);
+        Assert.Contains("\u2068https://shop.example/a/b?c=1#d\u2069", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2066", body, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -81,7 +81,10 @@ public sealed partial class AccountPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         AutomationProperties.SetName(CloseButton, App.Words.Get("common.close"));
+        var was = opening;
         opening = e.Parameter as AccountOpening ?? opening;
+        // A Save or a tap still under way for the account shown before is that one's: this one starts free.
+        if (!DataExport.SameCalls(opening.Data, was.Data)) dataBusy = false;
         chromesOffered = false;
         Show();
         _ = ReadSettingsAsync();
@@ -102,7 +105,8 @@ public sealed partial class AccountPage : Page
         // Until tafs cloud has said where the download stands, a read that didn't go keeps Export my chats, and Delete
         // account its export_first line.
         if (DataExport.KeepsExport(off, state, data)) return;
-        (dataOff, dataWhy) = (off, why);
+        // A read that only failed says nothing under the row: the poll reads again in 5 s.
+        (dataOff, dataWhy) = (off, DataExport.PolledWhy(read, why, dataWhy));
         data = state ?? (off ? null : data);
         Show();
         // A refused read (signed out, not allowed) says why under the row and stops reading: 5 s later it would say the same.
@@ -132,8 +136,13 @@ public sealed partial class AccountPage : Page
         (dataBusy, dataWhy) = (true, null);
         Show();
         var answer = await DataExport.StartAsync(calls.Start, calls.Read);
-        dataBusy = false;
-        if (opening != mine) return;
+        // A theme tap or the account's read replaces the opening, never the account: busy is freed for the same calls.
+        if (DataExport.SameCalls(opening.Data, calls)) dataBusy = false;
+        if (opening != mine)
+        {
+            Show();
+            return;
+        }
         var (off, state, why) = DataExport.Read(App.Words, answer);
         (dataOff, data, dataWhy) = (off, state ?? data, why);
         Show();
@@ -141,14 +150,35 @@ public sealed partial class AccountPage : Page
     }
 
     /// <summary>
-    /// Save: where the person picks first, then a fresh minute's link, then the .zip streamed there, never into memory and
-    /// never anywhere else first. One that doesn't finish is removed.
+    /// Save, under way from the tap, as on the phones and the Mac: Save shows its ring while the picker is up, the link is read
+    /// and the file comes, so a second tap opens no second picker and no second download. Every way out offers Save again.
     /// </summary>
     async Task SaveDataAsync()
     {
         if (opening.Data is not { } calls || dataBusy) return;
-        var w = App.Words;
         var mine = opening;
+        dataBusy = true;
+        Show();
+        try { await SaveDataPickedAsync(calls, mine); }
+        finally
+        {
+            // Only this account's Save frees the button (a theme tap or the account's read changes the opening, not the
+            // account): one Account showed again for another is already free.
+            if (DataExport.SameCalls(opening.Data, calls))
+            {
+                dataBusy = false;
+                Show();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Save: where the person picks first, then a fresh minute's link, then the .zip streamed there, never into memory and
+    /// never anywhere else first. One that doesn't finish is removed.
+    /// </summary>
+    async Task SaveDataPickedAsync(DataExportCalls calls, AccountOpening mine)
+    {
+        var w = App.Words;
         var name = DataExport.FileName(data ?? new DataExportState(DataExportStatus.Ready));
         var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
         picker.FileTypeChoices.Add("ZIP", [".zip"]);
@@ -171,10 +201,12 @@ public sealed partial class AccountPage : Page
                 // Gone after its 24 hours says so (export.download_gone); a preparing or failed one shows on its row.
                 (data, dataWhy) = (state ?? data, DataExport.SaveRefused(w, state, why));
                 Show();
+                // One preparing again reads every 5 s, as the row's own reads do.
+                if (DataExport.KeepsReading(data, false)) StartDataPoll();
                 return;
             }
             data = state;
-            (dataBusy, dataWhy) = (true, null);
+            dataWhy = null;
             Show();
             // Written beside the picked file and moved onto it only once whole, as the phones and the Mac do: a download
             // that fails (a link run out, no network, a sign-out) removes only its .part, and a file the person picked to
@@ -198,7 +230,6 @@ public sealed partial class AccountPage : Page
                 // What was written is removed, as a download that failed.
                 try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
             }
-            dataBusy = false;
             if (opening != mine) return;
             if (!saved) dataWhy = DataExport.SaveFailed(w, failed);
             Show();

@@ -92,6 +92,9 @@ public class DataExportTests
     [InlineData("""{"status": "ready", "url": "http://files.example/x.zip"}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "ready", "url": "https://me:pw@files.example/x.zip"}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "ready", "url": "files/x.zip"}""", DataExportStatus.Failed)]
+    // A user hidden behind an encoded @, and a host:port that is really a user and a password in front of another host.
+    [InlineData("""{"status": "ready", "url": "https://files.example%40@s.example/x.zip"}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "ready", "url": "https://files.example:443@evil.example/x.zip"}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "ready", "url": 7}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "done"}""", DataExportStatus.None)]
     [InlineData("""{"status": 1}""", DataExportStatus.None)]
@@ -316,7 +319,7 @@ public class DataExportTests
     public void A_download_with_no_date_is_named_plainly() =>
         Assert.Equal("tafs-data.zip", DataExport.FileName(new DataExportState(DataExportStatus.Ready, "soon")));
 
-    /// <summary>A first read that didn't go keeps Export my chats; once a state was read, a failed read is said under the row.</summary>
+    /// <summary>A first read that didn't go keeps Export my chats; once a state was read, only a refused read is said under the row.</summary>
     [Fact]
     public void Export_my_chats_stays_until_tafs_cloud_says_where_the_download_stands()
     {
@@ -328,7 +331,29 @@ public class DataExportTests
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
         var read = page[page.IndexOf("async Task ReadDataAsync()", StringComparison.Ordinal)..];
         Assert.True(read.IndexOf("if (DataExport.KeepsExport(off, state, data)) return;", StringComparison.Ordinal)
-            < read.IndexOf("(dataOff, dataWhy) = (off, why);", StringComparison.Ordinal));
+            < read.IndexOf("(dataOff, dataWhy) = (off, DataExport.PolledWhy(read, why, dataWhy));", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A read that only failed while the row shows "Preparing…" says nothing under it, as on the phones and the Mac: what was
+    /// said stays, and the poll reads again. A refusal is still said, and a read that goes through clears the line.
+    /// </summary>
+    [Fact]
+    public void A_read_that_only_failed_while_preparing_says_nothing_and_the_poll_goes_on()
+    {
+        var preparing = new DataExportState(DataExportStatus.Preparing);
+        foreach (var failed in new[] { CloudRead.Unreached(En), CloudRead.Refused(En, 503, ""), CloudRead.Refused(En, 500, """{"error": "boom"}""") })
+        {
+            var why = DataExport.Read(En, failed).Why;
+            Assert.NotNull(why);
+            Assert.Null(DataExport.PolledWhy(failed, why, null));
+            Assert.Equal("Couldn't start it", DataExport.PolledWhy(failed, why, "Couldn't start it"));
+            Assert.True(DataExport.KeepsReading(preparing, DataExport.Refused(failed)));
+        }
+        var signedOut = CloudRead.Refused(En, 401, """{"error": "KIFF did not accept this sign-in"}""");
+        Assert.Equal(En.Get("error.youre_signed_out"), DataExport.PolledWhy(signedOut, DataExport.Read(En, signedOut).Why, null));
+        var through = Answer("""{"status": "preparing"}""");
+        Assert.Null(DataExport.PolledWhy(through, DataExport.Read(En, through).Why, "No connection"));
     }
 
     /// <summary>
@@ -379,7 +404,7 @@ public class DataExportTests
         Assert.NotEqual(En.Get("error.ours"), stopped);
 
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
-        var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
+        var start = page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal);
         var end = page.IndexOf("\n    }\n", start, StringComparison.Ordinal);
         Assert.True(start > 0 && end > start, $"{start} {end}");
         var save = page[start..end];
@@ -396,5 +421,92 @@ public class DataExportTests
         Assert.Contains("catch (Exception e) when (e is OperationCanceledException || (!writing && e is HttpRequestException or IOException)) { return false; }", download);
         Assert.True(download.IndexOf("writing = true;", StringComparison.Ordinal) < download.IndexOf("await to.WriteAsync(", StringComparison.Ordinal));
         Assert.DoesNotContain("CopyToAsync", download);
+    }
+
+    /// <summary>
+    /// A second Save before the first has started its download does nothing, as on the phones and the Mac: Save is busy from
+    /// the tap, before the picker and the fresh read, and every way out of it (the picker closed, a read that isn't a link, the
+    /// download done or failed) offers Save again. Account shown again for another account starts free, and the earlier
+    /// account's Save, when it ends, leaves that one's button alone.
+    /// </summary>
+    [Fact]
+    public void A_second_save_while_the_first_is_under_way_does_nothing()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
+        var save = page[start..page.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+        Assert.Contains("if (opening.Data is not { } calls || dataBusy) return;\n        var mine = opening;\n        dataBusy = true;\n        Show();\n        try { await SaveDataPickedAsync(calls, mine); }", save);
+        Assert.Contains("            if (DataExport.SameCalls(opening.Data, calls))\n            {\n                dataBusy = false;\n                Show();\n            }\n        }", save);
+        Assert.Single(save.Split("dataBusy = false;")[1..]);
+        var shown = page[page.IndexOf("protected override void OnNavigatedTo(", StringComparison.Ordinal)..];
+        shown = shown[..shown.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("var was = opening;\n        opening = e.Parameter as AccountOpening ?? opening;", shown);
+        Assert.Contains("if (!DataExport.SameCalls(opening.Data, was.Data)) dataBusy = false;", shown);
+        // The tap frees it the same way: only for the account it was made on.
+        var tap = page[page.IndexOf("async Task StartDataAsync()", StringComparison.Ordinal)..];
+        tap = tap[..tap.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("var answer = await DataExport.StartAsync(calls.Start, calls.Read);\n        // A theme tap or the account's read replaces the opening, never the account: busy is freed for the same calls.\n        if (DataExport.SameCalls(opening.Data, calls)) dataBusy = false;\n        if (opening != mine)", tap);
+        // Busy is never freed by comparing openings: a theme tap or the account's read replaces the record with `with`.
+        Assert.DoesNotContain("opening == mine)\n            {\n                dataBusy", page);
+        Assert.Single(tap.Split("dataBusy = false;")[1..]);
+        // The picker, the read and the download are all inside it, and set busy nowhere else.
+        var picked = page[page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal)..];
+        picked = picked[..picked.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("PickSaveFileAsync()", picked);
+        Assert.DoesNotContain("dataBusy", picked);
+        Assert.DoesNotContain("PickSaveFileAsync()", save);
+    }
+
+    /// <summary>
+    /// A theme tap or the account's read during a tap or a Save replaces Account's opening with <c>with</c>: the account is
+    /// the same, so the button frees. Another account's calls never free it.
+    /// </summary>
+    [Fact]
+    public void A_theme_tap_during_a_save_still_frees_the_button()
+    {
+        var calls = new object();
+        var started = new Opening(calls, 0);
+        var themed = started with { Theme = 1 };
+        Assert.NotEqual(started, themed);
+        Assert.True(DataExport.SameCalls(themed.Data, started.Data));
+        Assert.True(DataExport.SameCalls((started with { Account = "read" }).Data, calls));
+        Assert.False(DataExport.SameCalls(new Opening(new object(), 0).Data, calls));
+        Assert.False(DataExport.SameCalls(null, null));
+    }
+
+    sealed record Opening(object? Data, int Theme, string? Account = null);
+
+    /// <summary>A Save whose fresh read finds the download preparing again reads every 5 s, as the row's own reads do.</summary>
+    [Fact]
+    public void A_save_that_finds_it_preparing_again_keeps_reading()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        var picked = page[page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal)..];
+        picked = picked[..picked.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        var refused = picked.IndexOf("DataExport.SaveRefused(w, state, why)", StringComparison.Ordinal);
+        var poll = picked.IndexOf("if (DataExport.KeepsReading(data, false)) StartDataPoll();", StringComparison.Ordinal);
+        Assert.True(refused > 0 && poll > refused && poll < picked.IndexOf("return;", refused, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A late Save downloads only a link read at the tap, after the pick: the row's earlier link has a minute and may have run
+    /// out, so it's never fetched (tafs cloud's <c>ready</c>: "a minute's link only this session gets, read again before each
+    /// Save"), as Linux's <c>save_reads_its_link_after_the_pick</c>.
+    /// </summary>
+    [Fact]
+    public void A_late_save_downloads_only_the_link_read_after_the_pick()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        var start = page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal);
+        var picked = page[start..page.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+        var pick = picked.IndexOf("await picker.PickSaveFileAsync()", StringComparison.Ordinal);
+        var read = picked.IndexOf("DataExport.Read(App.Words, await calls.Read());", StringComparison.Ordinal);
+        Assert.True(pick > 0 && read > pick, $"the link is read before the pick: {pick} {read}");
+        var after = picked[read..];
+        // The link is that read's own, and nothing after it reaches for the row's.
+        Assert.Contains("if (state is not { Status: DataExportStatus.Ready, Url: { } link })", after);
+        Assert.DoesNotContain("data?.Url", picked);
+        Assert.DoesNotContain("data.Url", picked);
+        Assert.DoesNotContain("link =", after);
     }
 }

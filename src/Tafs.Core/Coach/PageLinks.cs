@@ -195,9 +195,44 @@ public static class PageLinks
     /// The address as the confirm shows it: whole, and isolated left to right (U+2066 … U+2069), so in Arabic, Hebrew or Urdu
     /// the sentence around it can't reorder its parts into an address that isn't the one that opens. It's the escaped form,
     /// the one that's launched: a direction mark or override, a space or a control inside it shows as its <c>%</c> code, so
-    /// nothing in the address can hide where it goes.
+    /// nothing in the address can hide where it goes. Its host as <c>vectors/link-hosts.json</c> says: a host whose every
+    /// label is in one script (<see cref="SingleScript"/>) as its letters, with its punycode in brackets after the whole
+    /// address; one with a label that mixes scripts, or that doesn't decode, as punycode alone; an ASCII host as it is.
     /// </summary>
-    public static string Shown(Uri address) => "\u2066" + address.AbsoluteUri + "\u2069";
+    public static string Shown(Uri address) => "\u2066" + Written(address) + "\u2069";
+
+    /// <summary>The host in punycode; one .NET couldn't put in ASCII shows as its codes, never as letters.</summary>
+    static string AsciiHost(Uri address) => address.IdnHost.All(char.IsAscii) ? address.IdnHost : Uri.EscapeDataString(address.Host);
+
+    /// <summary>
+    /// The address built from its escaped parts with the host in punycode: the scheme and any user part as the parser read
+    /// them, the host, a port that isn't the scheme's own, the path and query, and the fragment.
+    /// </summary>
+    internal static string FromParts(Uri address) =>
+        address.GetComponents(UriComponents.Scheme | UriComponents.UserInfo, UriFormat.UriEscaped) + AsciiHost(address)
+        + (address.IsDefaultPort ? "" : ":" + address.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        + address.PathAndQuery + address.Fragment;
+
+    static string Written(Uri address)
+    {
+        var escaped = address.AbsoluteUri;
+        if (address.HostNameType != UriHostNameType.Dns || address.Host.Length == 0) return escaped;
+        // AbsoluteUri writes the host as Unicode, where the parser placed it: after the scheme's "//" and any user part,
+        // never a copy of the host written into that part.
+        var at = address.GetComponents(UriComponents.Scheme | UriComponents.UserInfo, UriFormat.UriEscaped).Length;
+        var shown = address.Host;
+        // Where the host isn't found as AbsoluteUri wrote it, the address is built again from its parts with the host in
+        // punycode: never AbsoluteUri's letters with nothing beside them.
+        if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return FromParts(address);
+        var rest = escaped[(at + shown.Length)..];
+        var ascii = AsciiHost(address);
+        if (ascii != address.IdnHost) return escaped[..at] + ascii + rest;
+        string letters;
+        try { letters = new System.Globalization.IdnMapping().GetUnicode(ascii); }
+        catch (ArgumentException) { letters = ascii; }
+        if (letters == ascii || !letters.Split('.').All(SingleScript)) return escaped[..at] + ascii + rest;
+        return escaped[..at] + letters + rest + " (" + ascii + ")";
+    }
 
     /// <summary>The most characters a bare address shows in the chat (the iPad's <c>ChatLinks.cap</c>).</summary>
     public const int Cap = 64;
