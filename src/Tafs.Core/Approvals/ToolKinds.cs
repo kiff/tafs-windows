@@ -19,7 +19,8 @@ public enum Sureness
 }
 
 /// <summary>One tool of a drafted Card, by the kind it signs: the grant's own kind, else the tool's class.</summary>
-public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, ToolKind ToolClass, Sureness Sureness, IReadOnlyList<ToolKind> Choices)
+public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, ToolKind ToolClass, Sureness Sureness, IReadOnlyList<ToolKind> Choices,
+    bool KindFromPerson = false)
 {
     /// <summary>
     /// KIFF doesn't know the tool and its app marks it read-only (<c>kind_floor: read</c> above a read class, with KIFF's
@@ -28,10 +29,11 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read;
 
     /// <summary>
-    /// The person has already signed that this tool KIFF doesn't know only reads: the grant's <c>kind: read</c>, below its class,
-    /// on KIFF's read floor. KIFF runs it as a read within the Card's limits (<c>you_say_reads</c>' promise).
+    /// The person has already signed that this tool KIFF doesn't know only reads: on a row that <see cref="SaysReads"/>, the
+    /// grant's <c>kind: read</c> with <c>kind_from: person</c>, the only read KIFF issues below a class. KIFF runs it as a read
+    /// within the Card's limits (<c>you_say_reads</c>' promise).
     /// </summary>
-    public bool SignedReads => Sureness == Sureness.Unknown && Kind == ToolKind.Read && ToolClass > ToolKind.Read;
+    public bool SignedReads => SaysReads && Kind == ToolKind.Read && KindFromPerson;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
@@ -103,7 +105,7 @@ public static class ToolKinds
                 : floor < cls ? Sureness.Guessed
                 : Sureness.Unmarked;
             var title = g.Title?.Trim() is { Length: > 0 } t ? t : g.Action;
-            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls)));
+            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls), g.KindFromPerson));
         }
         return rows;
     }

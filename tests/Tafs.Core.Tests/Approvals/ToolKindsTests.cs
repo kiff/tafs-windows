@@ -400,12 +400,12 @@ public class ToolKindsTests
     /// <summary>
     /// Setup's read Card as KIFF serves it on a re-ask: three Stripe tools no rule knows, each irreversible by "unknown is closed"
     /// alone (the only class KIFF serves <c>kind_unknown</c> with). The vendor marks the first read-only, the second the person
-    /// already said only reads (its signed <c>kind: read</c>), and the third has no read-only mark.
+    /// already said only reads (its signed <c>kind: read</c>, <c>kind_from: person</c>), and the third has no read-only mark.
     /// </summary>
     const string SetupReadsPreview = """
         {"id":"setup-reads-g1","subject":"setup","grants":[
           {"action":"stripe_api_details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-          {"action":"stripe_report_run","title":"Run a report","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read"},
+          {"action":"stripe_report_run","title":"Run a report","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read","kind_from":"person"},
           {"action":"stripe_update","title":"Update","tool_class":"irreversible","kind_unknown":true}],
           "lines":["Setup may read Stripe: up to 50 reads a day"]}
         """;
@@ -448,6 +448,29 @@ public class ToolKindsTests
             Assert.Null(said.TakeBack);
         }
         Assert.Equal(here.UnknownCount, phone.UnknownCount);
+    }
+
+    [Fact]
+    public void Only_a_read_the_person_signed_on_a_row_that_may_be_said_to_only_read_is_drawn_as_said()
+    {
+        static ToolKindRow Row(string grant) => ToolKinds.Rows(Cards(grant)).Single();
+        Assert.True(Row("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read","kind_from":"person"}""").SignedReads);
+        // Not the person's: KIFF issues no such read, so it's drawn as a tool KIFF doesn't know, which asks each time.
+        var notTheirs = Row("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read"}""");
+        Assert.False(notTheirs.SignedReads);
+        var drawn = ToolKinds.LinesOnPhone(En, [notTheirs], "Stripe")!.Groups.Single().Rows.Single();
+        Assert.Equal("not known", drawn.Mark);
+        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", drawn.Why);
+        Assert.False(Row("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read","kind_from":"coach"}""").SignedReads);
+        // Money stays money, a read class has nothing below it, and a tool KIFF knows isn't the person's to say.
+        Assert.False(Row("""{"action":"x","tool_class":"money","kind_floor":"read","kind_unknown":true,"kind":"read","kind_from":"person"}""").SignedReads);
+        Assert.False(Row("""{"action":"x","tool_class":"read","kind_floor":"read","kind_unknown":true,"kind":"read","kind_from":"person"}""").SignedReads);
+        Assert.False(Row("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_known":true,"kind":"read","kind_from":"person"}""").SignedReads);
+        // A write floor: a read below it is one KIFF refuses, drawn at the class.
+        Assert.False(Row("""{"action":"x","tool_class":"write","kind_floor":"write","kind_unknown":true,"kind":"read","kind_from":"person"}""").SignedReads);
+        // The panel says the mark on its own, as it does a pick's.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("if (row.Why is null && row.Mark is { } saidMark) line.Children.Add(Words(saidMark, 12, \"TafsAmberWords\"));", page);
     }
 
     [Theory]

@@ -1078,7 +1078,8 @@ public sealed partial class CoachPanel : UserControl
                     backButton.Click += async (_, _) => await SayReadsAsync(draft, action);
                     line.Children.Add(backButton);
                 }
-                if (row.Picked && row.Mark is { } saidMark) line.Children.Add(Words(saidMark, 12, "TafsAmberWords"));
+                // A pick here, or a read the person already signed: the mark is said as it is, with nothing behind it.
+                if (row.Why is null && row.Mark is { } saidMark) line.Children.Add(Words(saidMark, 12, "TafsAmberWords"));
                 if (row.Mark is not { } mark || row.Why is not { } whyWords) continue;
                 var why = Words(whyWords, 12, "TafsSoftText");
                 (why.Margin, why.Visibility) = (new Thickness(12, 0, 0, 0), Visibility.Collapsed);
