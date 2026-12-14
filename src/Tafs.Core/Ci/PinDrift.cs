@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Tafs.Core.Ci;
 
 public sealed record DriftResult(bool Ok, TimeSpan Behind, int CommitsBehind, string Message);
@@ -10,6 +12,18 @@ public static class PinDrift
 {
     public const int MaxCommitsBehind = 20;
     public static readonly TimeSpan MaxTimeBehind = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The drift check on GitHub's compare answer (<c>compare/{pin}...main</c>): main's commits past the pin
+    /// (<c>ahead_by</c>), the first of them's date, and the pin's commits main doesn't have (<c>behind_by</c>).
+    /// </summary>
+    public static DriftResult FromCompare(JsonElement compare, DateTimeOffset now)
+    {
+        DateTimeOffset? first = compare.GetProperty("commits") is { ValueKind: JsonValueKind.Array } commits && commits.GetArrayLength() > 0
+            ? commits[0].GetProperty("commit").GetProperty("committer").GetProperty("date").GetDateTimeOffset()
+            : null;
+        return Evaluate(first, now, compare.GetProperty("ahead_by").GetInt32(), compare.GetProperty("behind_by").GetInt32());
+    }
 
     /// <param name="firstPastPin">When the first commit on main past the pin was made; none when main has none.</param>
     /// <param name="now">Now: how long this app has gone without that change is counted to it.</param>
