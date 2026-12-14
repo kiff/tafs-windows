@@ -596,6 +596,10 @@ public class CoachApprovalTests
     public async Task A_reask_is_never_signed_tapped_or_sent_from_this_pc()
     {
         var gate = new ApproveResult(En.Get("approval.device_can_not_approve_approve"));
+        // The re-ask's own card, and a taf's card on that grant, name no other device, since none people have approves a re-ask
+        // yet: it can't be approved here. A "critical" connect on a plain grant is a phone's: the other-device line.
+        var reaskGate = new ApproveResult(En.Get("approval.ask_cant_approve_here"));
+        Assert.NotEqual(gate, reaskGate);
         async Task<(ApproveResult Result, List<string> Sent, int Connected)> Run(CoachCard card, bool reasked, string key = "")
         {
             var fakes = new Fakes { AskAnswer = ConnectAsk.Replace("DIGEST", Digest, StringComparison.Ordinal).Replace("KEY", key, StringComparison.Ordinal) };
@@ -611,11 +615,11 @@ public class CoachApprovalTests
 
         // The re-ask's own card (no taf's Card): nothing is asked of tafs cloud, nothing signed, tapped or reported.
         var own = await Run(connectCard with { Draft = null }, reasked: true);
-        Assert.Equal(gate, own.Result);
+        Assert.Equal(reaskGate, own.Result);
         Assert.Empty(own.Sent);
         // A card naming a taf's Card on that grant: tafs cloud may still answer connect, and the window is never tapped.
         var taf = await Run(connectCard, reasked: true);
-        Assert.Equal(gate, taf.Result);
+        Assert.Equal(reaskGate, taf.Result);
         Assert.Equal(0, taf.Connected);
         Assert.DoesNotContain(taf.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("confirm ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
         // A connect that takes the approval key ("critical", a re-ask's approve), whatever this PC read of the grant: never this PC's.
@@ -623,6 +627,10 @@ public class CoachApprovalTests
         Assert.Equal(gate, critical.Result);
         Assert.Equal(0, critical.Connected);
         Assert.DoesNotContain(critical.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
+        // A re-ask's approve is sent as a "critical" connect: on a re-asked grant it still names no other device.
+        var reaskedCritical = await Run(connectCard, reasked: true, key: ", \"key\": \"critical\"");
+        Assert.Equal(reaskGate, reaskedCritical.Result);
+        Assert.Equal(0, reaskedCritical.Connected);
         // No re-ask and no critical key: connecting goes through KIFF's window, as before.
         Assert.Equal(1, (await Run(connectCard, reasked: false)).Connected);
     }

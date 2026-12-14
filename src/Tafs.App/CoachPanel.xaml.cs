@@ -1219,7 +1219,7 @@ public sealed partial class CoachPanel : UserControl
             box.Children.Add(DraftNotRead(wanted));
         else if (grant is not null && ApprovalCard.CardNextWords(c) is { } nextWords) box.Children.Add(Words(nextWords, 13, "TafsSoftText"));
         // Setup's reads asked again on the connected grant, while the card waits: what Setup's read Card may do, by kind, from
-        // KIFF's preview for exactly that re-ask, with "It only reads" pointed to the phone.
+        // KIFF's preview for exactly that re-ask. Its unknown rows name no phone until a phone people have approves it (ToolKinds.LinesOnPhone).
         if (state == ApprovalState.NeedsYou && !ApprovalCard.Replaced(thread, c.Id) && ApprovalCard.Reask(c, grant) is { } reask
             && setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest
             && ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card]), ApprovalCard.VendorOrThe(w, grant.Vendor)) is { } setupKinds)
@@ -1272,8 +1272,9 @@ public sealed partial class CoachPanel : UserControl
         }
         else
         {
-            // The iPad's ApprovalGate: this PC doesn't approve, and says so where Approve would be.
-            var gate = Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText");
+            // The iPad's ApprovalGate: this PC doesn't approve, and says so where Approve would be. A re-ask's card sends no one
+            // to another device, since none people have approves it yet (ApprovalCard.GateLine).
+            var gate = Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
             Grid.SetColumn(gate, 1);
             buttons.Children.Add(gate);
         }

@@ -207,8 +207,9 @@ public static class CoachApproval
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null, bool grantReasked = false)
     {
         var grant = card.Grant;
-        // The re-ask's own card (no taf's Card) is approved on the phone: nothing is asked, signed or sent from here.
-        if (grant is not null && grantReasked && card.Draft is null) return new(w.Get("approval.device_can_not_approve_approve"));
+        // The re-ask's own card (no taf's Card) isn't approved here: nothing is asked, signed or sent from here, and it sends no
+        // one to another device, since none people have approves it yet (ApprovalCard.GateLine).
+        if (grant is not null && grantReasked && card.Draft is null) return new(w.Get(ApprovalCard.ReaskCantApproveHere));
         if (grant is null)
         {
             if (card.NoAppApprovable(noAppDraft) is not { } words) return new(null);
@@ -236,8 +237,11 @@ public static class CoachApproval
         if (decision.Ask is not { } ask) return new(null);
         // Connecting a grant planque has asked again for Setup's reads, or a connect that takes the approval key (tafs cloud's
         // "critical", as a re-ask's approve is sent), is never this PC's: nothing is tapped or sent. The Card step keeps its
-        // key, "critical" included: this PC signs it with its passkey, as the approval flow's cases say.
-        if (ask.Step == "connect" && (grantReasked || ask.Key == "critical")) return new(w.Get("approval.device_can_not_approve_approve"));
+        // key, "critical" included: this PC signs it with its passkey, as the approval flow's cases say. On a re-asked grant it
+        // names no other device, since none people have approves a re-ask yet; a "critical" connect on a plain grant is a
+        // phone's, so it says to approve on another device.
+        if (ask.Step == "connect" && grantReasked) return new(w.Get(ApprovalCard.ReaskCantApproveHere));
+        if (ask.Step == "connect" && ask.Key == "critical") return new(w.Get("approval.device_can_not_approve_approve"));
         // What the card said this signs must be what it signs now: else it's out of date, and read again.
         if (!StepMatchesMark(card.Signs, ask.Step)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         // A no-app card signs the Card and nothing else.

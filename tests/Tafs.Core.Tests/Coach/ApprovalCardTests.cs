@@ -203,6 +203,7 @@ public class ApprovalCardTests
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
         Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
-        Assert.Contains("approval.device_can_not_approve_approve", card);
+        Assert.Contains("ApprovalCard.GateLine(w, c, grant)", card);
+        Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
     }
 }
