@@ -190,6 +190,68 @@ public class DataExportTests
             Encoding.UTF8.GetString(DataExport.Body("t=1,v1=a,d=dev_1", "t=2,v1=b,d=dev_1")));
         Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body(null)));
         Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body("", null)));
+        Assert.Equal("""{"planque_signatures":{"mine":"t=1,v1=a,d=dev_1"},"kiff_signature":"t=3,v1=c"}""",
+            Encoding.UTF8.GetString(DataExport.Body("t=1,v1=a,d=dev_1", null, "t=3,v1=c")));
+        Assert.Equal("""{"kiff_signature":"t=3,v1=c"}""", Encoding.UTF8.GetString(DataExport.Body(null, null, "t=3,v1=c")));
+        Assert.Equal("{}", Encoding.UTF8.GetString(DataExport.Body(null, null, "")));
+    }
+
+    /// <summary>
+    /// An admin's tap carries this PC's own signature over exactly KIFF's <c>GET /v1/me/export</c>, no body, as
+    /// <c>t=…,v1=…</c> with no device id; a member's carries none.
+    /// </summary>
+    [Fact]
+    public async Task An_admin_s_tap_signs_KIFF_s_whole_account_export_and_a_member_s_none()
+    {
+        using var key = new Tafs.Core.Tests.Kiff.TestSigner();
+        const string at = "2026-12-14T12:00:00.000Z";
+        var header = await DataExport.KiffSignatureAsync("t_01", ["members.manage", "account.export"], key, () => at);
+        var m = System.Text.RegularExpressions.Regex.Match(header!, "^t=([^,]+),v1=([^,]+)$");
+        Assert.True(m.Success, header);
+        Assert.Equal(at, m.Groups[1].Value);
+        var message = Tafs.Core.Kiff.KiffSigning.RequestV1("t_01", "GET", "/v1/me/export", [], at);
+        Assert.True(Tafs.Core.Tests.Kiff.TestSigner.Verify(key.PublicKeyDer, message, Convert.FromBase64String(m.Groups[2].Value)));
+        // Over that message only: another path, method or body doesn't verify.
+        Assert.False(Tafs.Core.Tests.Kiff.TestSigner.Verify(key.PublicKeyDer,
+            Tafs.Core.Kiff.KiffSigning.RequestV1("t_01", "GET", "/v1/me/export/mine", [], at), Convert.FromBase64String(m.Groups[2].Value)));
+
+        Assert.Null(await DataExport.KiffSignatureAsync("t_01", ["members.manage"], key, () => at));
+        Assert.Null(await DataExport.KiffSignatureAsync("t_01", null, key, () => at));
+    }
+
+    /// <summary>The app's tap signs it with the session's own TPM key, inside the view-only and key checks, and sends it.</summary>
+    [Fact]
+    public void The_app_s_tap_signs_and_sends_kiff_signature_with_the_session_s_key()
+    {
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var tap = main[main.IndexOf("DataExportCalls? DataExportFor()", StringComparison.Ordinal)..];
+        tap = tap[..tap.IndexOf("KiffHttp.DownloadToAsync", StringComparison.Ordinal)];
+        var signed = tap.IndexOf("kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, ", StringComparison.Ordinal);
+        var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        Assert.True(view > 0 && signed > view, "after the view-only check");
+        // Inside it: the view check's one statement is the try that opens the key, and that try's braces are still open where
+        // KIFF's part is signed, so a view-only session signs nothing for KIFF either.
+        var guarded = tap[view..];
+        guarded = guarded["if (session.Mode != ApprovalMode.View)".Length..];
+        Assert.StartsWith("try", guarded.TrimStart());
+        var open = view + tap[view..].IndexOf('{');
+        var depth = 0;
+        for (var i = open; i < signed; i++)
+        {
+            if (tap[i] == '{') depth++;
+            else if (tap[i] == '}') depth--;
+            Assert.True(depth > 0, "signed inside the view-only check's block");
+        }
+        Assert.True(signed > tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal), "with this session's key");
+        // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
+        Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");
+        Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
+        // The session is checked again after the signing and right before the send: a sign-in while it signed sends nothing.
+        var check = tap.IndexOf("if (gen != sessions) return CloudRead.Unreached(w);\n            return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account, kiff));", StringComparison.Ordinal);
+        Assert.True(check > signed, "the session checked after the signing, right before the send");
+        // On its own: a key that can't sign KIFF's part still leaves planque's to be tried, and nothing escapes the tap.
+        Assert.Contains("try { kiff = await DataExport.KiffSignatureAsync(", tap);
+        Assert.Contains("SigningTime.Next(DateTimeOffset.UtcNow), ends); }\n                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException", tap);
     }
 
     /// <summary>planque's paths, the tenant escaped; the account's part only for someone KIFF lets export the account.</summary>

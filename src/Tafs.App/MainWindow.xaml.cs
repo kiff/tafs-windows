@@ -2059,8 +2059,9 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// "Download my data" as this session (<see cref="DataExport"/>): its read, and the tap, which carries planque's signatures
     /// made now by this PC's TPM device key, with no prompt: the person's own part (<c>GET …/export/mine</c>), and the account's
-    /// only for someone KIFF lets export it. A key that can't sign, or no device yet, sends none, and tafs cloud leaves planque's
-    /// part out and says so in README.txt. None signed out.
+    /// only for someone KIFF lets export it, with KIFF's <c>kiff_signature</c> for that admin too. A key that can't sign sends
+    /// none of them, and no device yet sends none of planque's; tafs cloud leaves those parts out and says so in README.txt.
+    /// None signed out.
     /// </summary>
     DataExportCalls? DataExportFor()
     {
@@ -2073,7 +2074,7 @@ public sealed partial class MainWindow : Window
         return new(() => gen == sessions ? CloudReadAsync(bearer, DataExport.Path) : Task.FromResult(CloudRead.Unreached(w)), async () =>
         {
             if (gen != sessions) return CloudRead.Unreached(w);
-            string? mine = null, account = null;
+            string? mine = null, account = null, kiff = null;
             // A view-only session signs no planque proofs, as the phones': tafs cloud then leaves planque's part out.
             if (session.Mode != ApprovalMode.View)
             try
@@ -2087,16 +2088,25 @@ public sealed partial class MainWindow : Window
                     if (gen == sessions) deviceId = device;
                     return device;
                 }
-                mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
-                    "GET", DataExport.MinePath(session.Tenant), []);
-                if (DataExport.ExportsAccount(capabilities))
-                    account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
-                        "GET", DataExport.AccountPath(session.Tenant), []);
+                try
+                {
+                    mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                        "GET", DataExport.MinePath(session.Tenant), []);
+                    if (DataExport.ExportsAccount(capabilities))
+                        account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                            "GET", DataExport.AccountPath(session.Tenant), []);
+                }
+                catch (System.Security.Cryptography.CryptographicException) { }
+                // KIFF's whole-account part, for an admin only, as Android's: signed last, after the device read, so its time is
+                // fresh when it goes, and on its own, so a key that can't sign it leaves planque's part as signed.
+                try { kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, () => SigningTime.Next(DateTimeOffset.UtcNow), ends); }
+                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
+                    or InvalidOperationException or UnauthorizedAccessException) { }
             }
             catch (System.Security.Cryptography.CryptographicException) { }
             // Checked again before it goes: a sign-in while it signed sends nothing.
             if (gen != sessions) return CloudRead.Unreached(w);
-            return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account));
+            return await CloudSendAsync(bearer, DataExport.Path, DataExport.Body(mine, account, kiff));
         },
         // The .zip streamed into the file picked, stopped the moment this session ends.
         (link, to) => gen == sessions ? KiffHttp.DownloadToAsync(link, to, ends) : Task.FromResult(false));
