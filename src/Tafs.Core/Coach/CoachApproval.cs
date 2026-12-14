@@ -207,8 +207,9 @@ public static class CoachApproval
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null, bool grantReasked = false)
     {
         var grant = card.Grant;
-        // The re-ask's own card (no taf's Card) is approved on the phone: nothing is asked, signed or sent from here.
-        if (grant is not null && grantReasked && card.Draft is null) return new(w.Get("approval.device_can_not_approve_approve"));
+        // The re-ask's own card (no taf's Card) isn't approved here: nothing is asked, signed or sent from here, and it sends no
+        // one to another device, since none people have approves it yet (ApprovalCard.GateLine).
+        if (grant is not null && grantReasked && card.Draft is null) return new(w.Get(ApprovalCard.ReaskCantApproveHere));
         if (grant is null)
         {
             if (card.NoAppApprovable(noAppDraft) is not { } words) return new(null);

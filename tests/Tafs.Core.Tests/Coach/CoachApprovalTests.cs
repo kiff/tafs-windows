@@ -596,6 +596,9 @@ public class CoachApprovalTests
     public async Task A_reask_is_never_signed_tapped_or_sent_from_this_pc()
     {
         var gate = new ApproveResult(En.Get("approval.device_can_not_approve_approve"));
+        // The re-ask's own card names no other device, since none people have approves a re-ask yet: it can't be approved here.
+        var reaskGate = new ApproveResult(En.Get("approval.ask_cant_approve_here"));
+        Assert.NotEqual(gate, reaskGate);
         async Task<(ApproveResult Result, List<string> Sent, int Connected)> Run(CoachCard card, bool reasked, string key = "")
         {
             var fakes = new Fakes { AskAnswer = ConnectAsk.Replace("DIGEST", Digest, StringComparison.Ordinal).Replace("KEY", key, StringComparison.Ordinal) };
@@ -611,7 +614,7 @@ public class CoachApprovalTests
 
         // The re-ask's own card (no taf's Card): nothing is asked of tafs cloud, nothing signed, tapped or reported.
         var own = await Run(connectCard with { Draft = null }, reasked: true);
-        Assert.Equal(gate, own.Result);
+        Assert.Equal(reaskGate, own.Result);
         Assert.Empty(own.Sent);
         // A card naming a taf's Card on that grant: tafs cloud may still answer connect, and the window is never tapped.
         var taf = await Run(connectCard, reasked: true);

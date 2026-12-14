@@ -55,6 +55,19 @@ public static class ApprovalCard
     /// </summary>
     public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
 
+    /// <summary>
+    /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
+    /// (<see cref="ApprovedHere"/> false) isn't approved on any device people have yet, so it never sends anyone to another
+    /// device: it says the request can't be approved here and that they can decline it (<c>approval.ask_cant_approve_here</c>).
+    /// Every other card keeps the iPad's gate line (<c>approval.device_can_not_approve_approve</c>), since a phone approves
+    /// those. The "another device" line comes back on the re-ask's card with the phone line (<see cref="ToolKinds.LinesOnPhone"/>).
+    /// </summary>
+    public static string GateLine(WordBook w, CoachCard c, PlanqueGrant? grant) =>
+        w.Get(ApprovedHere(c, grant) ? "approval.device_can_not_approve_approve" : ReaskCantApproveHere);
+
+    /// <summary>What a re-ask of Setup's reads says on this PC, in place of Approve or of its approve's answer.</summary>
+    public const string ReaskCantApproveHere = "approval.ask_cant_approve_here";
+
     /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
     public static bool Replaced(CoachThread thread, string id)
     {

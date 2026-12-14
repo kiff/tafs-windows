@@ -46,10 +46,24 @@ public class PlanqueGrantsTests
         Assert.Equal("sha256:ask1", Tafs.Core.Coach.ApprovalCard.Reask(card, connected)!.Digest);
         // Its approve takes the approval key, which this PC doesn't hold: no Approve here, whatever the session.
         Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, connected));
+        // Where Approve would be, it sends no one to another device, since none people have approves a re-ask yet: it can't
+        // be approved here, and can be declined. In every language this PC ships, never the other-device line.
+        foreach (var lang in new[] { "en", "de", "es", "fr", "it", "nl", "pl", "pt", "pt-BR" })
+        {
+            var w = Tafs.Core.Words.WordBook.Load(Tafs.Core.Tests.Strings.SharedFiles.Strings, lang);
+            var gate = Tafs.Core.Coach.ApprovalCard.GateLine(w, card, connected);
+            Assert.Equal(w.Get("approval.ask_cant_approve_here"), gate);
+            Assert.NotEqual(w.Get("approval.device_can_not_approve_approve"), gate);
+            Assert.False(string.IsNullOrWhiteSpace(gate));
+        }
         // A card approving a taf's Card on the same grant isn't the re-ask, as on the phones: approved here as before.
         var tafCard = card with { Draft = "drf_refunds" };
         Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(tafCard, connected));
         Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(tafCard, connected));
+        // Every other card keeps the other-device line, since a phone approves those.
+        var en = Tafs.Core.Words.WordBook.Load(Tafs.Core.Tests.Strings.SharedFiles.Strings, "en");
+        Assert.Equal(en.Get("approval.device_can_not_approve_approve"), Tafs.Core.Coach.ApprovalCard.GateLine(en, tafCard, connected));
+        Assert.Equal(en.Get("approval.device_can_not_approve_approve"), Tafs.Core.Coach.ApprovalCard.GateLine(en, card, null));
         // Pending, or connected with no re-ask: approved here as before.
         var pending = Listed(Grant(more: ask))[0];
         Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(card, pending));

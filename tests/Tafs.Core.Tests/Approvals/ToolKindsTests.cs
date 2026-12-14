@@ -550,7 +550,9 @@ public class ToolKindsTests
         Assert.Contains("setupReadsCards.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         // No Approve for a re-ask on any PC, passkey or not: the gate line takes its place, and no tap goes to KIFF's window.
         Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", page);
-        Assert.Contains("approval.device_can_not_approve_approve", page);
+        // The gate line is GateLine's, so a re-ask's card sends no one to another device.
+        Assert.Contains("var gate = Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", page);
+        Assert.DoesNotContain("var gate = Words(w.Get(\"approval.device_can_not_approve_approve\")", page);
         Assert.DoesNotContain("ShownDigest", page);
         Assert.DoesNotContain("reasked", page);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", page);
