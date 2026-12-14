@@ -237,7 +237,9 @@ and this PC shows what tafs cloud says.
   (`error.youre_signed_out`), 403 is not allowed (`error.not_allowed`), not reached is the offline line, and anything else
   (a 410 for an account being deleted, a 500) says the download couldn't be prepared (`export.download_failed`). Never
   tafs cloud's `error`, which is English and for the code.
-- **Save:** Windows' save dialog comes first. Then a fresh read gives the link (it lasts a minute), and the .zip streams
+- **Save:** it's under way from the tap, as on the phones and the Mac: Save shows its ring while the dialog is up, the link
+  is read and the file comes, so a second tap opens no second dialog and no second download, and every way out offers Save
+  again (`SaveDataAsync`). Windows' save dialog comes first. Then a fresh read gives the link (it lasts a minute), and the .zip streams
   into `<name>.part` beside the file picked: https only, no session, no redirect, never held in memory and written
   nowhere else. The part replaces the picked file only once the download is whole and the session that started it is
   still the one signed in. A save that doesn't finish removes the part and leaves the picked file as it was. If that fresh
