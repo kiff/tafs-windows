@@ -222,6 +222,10 @@ and this PC shows what tafs cloud says.
   signed now by this PC's TPM device key, with no Windows Hello, over planque's own request: `GET
   /v1/accounts/{t}/export/mine` always, and `GET /v1/accounts/{t}/export` only for someone KIFF gives `account.export`. A
   key that can't sign sends none, and tafs cloud leaves planque's part out. This PC never calls planque's export itself.
+  - For that admin, the tap also carries `kiff_signature` (`DataExport.KiffSignatureAsync`), as Android's from 192: the same
+    key, with no Windows Hello, over KIFF's `GET /v1/me/export` with no body (`kiff.request.v1`, `t=…,v1=…`). tafs cloud
+    passes it to KIFF as it came, and the .zip gets the account's KIFF part. A member, a view-only session or a key that
+    can't sign sends none, and README.txt says that part is exported on kiff.dev. This PC never calls KIFF's export itself.
 - **The row, by status:** Preparing, with a spinner and "You can leave this screen", read again every 5 s while Account
   shows (`DataExport.KeepsReading`). A read refused while it's preparing (401 or 403, `DataExport.Refused`) says why
   under the row and stops reading: 5 s later it would get the same answer. It reads again when Account shows again. A
