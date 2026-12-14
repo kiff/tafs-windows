@@ -64,8 +64,8 @@ public class TaxIdsTests
         Assert.NotNull(TaxIds.Of("12\u2009345\u2009678\u2009901", "AU"));
         Assert.NotNull(TaxIds.Of("ATU\u201312345678", "AT"));
         Assert.NotNull(TaxIds.Of("ATU\u221212345678", "AT"));
-        // Read as ASCII, the shape still has to fit: 14 digits aren't a TRN, and a full-width space inside isn't a separator
-        // until it's read as one, nor is any other script's digit.
+        // Read as ASCII, the shape still has to fit: 14 digits aren't a TRN, and another script's digits (Devanagari) aren't
+        // read as anything.
         Assert.Null(TaxIds.Of("١٠٠١٢٣٤٥٦٧٠٠٠٠", "AE"));
         Assert.Null(TaxIds.Of("DE१२३४५६७८९", "DE"));
         Assert.Equal('A', TaxIds.Ascii('Ａ'));
