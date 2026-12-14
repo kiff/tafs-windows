@@ -120,11 +120,11 @@ public class ToolKindsTests
     public void The_section_says_each_kind_and_how_sure_kiff_is_in_the_shared_words()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"list","title":"Look up payments","tool_class":"read","kind_known":true},
-            {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible"},
-            {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-            {"action":"export","title":"Export a report","tool_class":"irreversible","kind_unknown":true},
-            {"action":"refund","title":"Refund a payment","tool_class":"money"}
+            {"action":"list","title":"Look up payments","tool_class":"read","kind_known":true,"gate":"none"},
+            {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible","gate":"closed"},
+            {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},
+            {"action":"export","title":"Export a report","tool_class":"irreversible","kind_unknown":true,"gate":"asks"},
+            {"action":"refund","title":"Refund a payment","tool_class":"money","gate":"asks"}
             """));
         var l = ToolKinds.Lines(En, rows, "Stripe")!;
         Assert.Equal("What this taf may do", l.Heading);
@@ -152,8 +152,16 @@ public class ToolKindsTests
         foreach (var k in Enum.GetValues<ToolKind>())
         {
             Assert.False(string.IsNullOrWhiteSpace(ToolKinds.Name(w, k)));
-            Assert.False(string.IsNullOrWhiteSpace(ToolKinds.Rule(w, k)));
+            foreach (var gate in Enum.GetValues<Gate>())
+                foreach (var guard in new[] { false, true })
+                    Assert.False(string.IsNullOrWhiteSpace(w.Get(ToolKinds.RuleKey(gate, k, guard))));
         }
+        // The keys an access gate, an opening for some values and a not-known why are drawn with.
+        foreach (var key in new[] { "access_asks", "access_closed", "access_every", "unknown_why_closed_write", "unknown_why_gate_missing", "unknown_why_hands_out" })
+            Assert.False(string.IsNullOrWhiteSpace(w.Get("may_do.kind." + key)));
+        Assert.Contains("RULE", w.Get("may_do.kind.access_else", ("rule", "RULE")));
+        Assert.Contains("RULE", w.Get("may_do.kind.rule_when", ("rule", "RULE"), ("when", "WHEN")));
+        Assert.Contains("WHEN", w.Get("may_do.kind.rule_when", ("rule", "RULE"), ("when", "WHEN")));
         Assert.NotNull(ToolKinds.Lines(w, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true}""")), "Stripe"));
     }
 
@@ -186,7 +194,7 @@ public class ToolKindsTests
         var vendor = ApprovalCard.VendorOrThe(En, null);
         Assert.Equal(En.Get("coach.the_vendor"), vendor);
         Assert.Equal(ApprovalCard.VendorWords("stripe"), ApprovalCard.VendorOrThe(En, "stripe"));
-        var l = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"list","tool_class":"read","kind_known":true}""")), vendor)!;
+        var l = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"list","tool_class":"read","kind_known":true,"gate":"none"}""")), vendor)!;
         var why = l.Groups.Single().Rows.Single().Why!;
         Assert.Contains(vendor, why);
         Assert.DoesNotContain("for .", why);
@@ -399,9 +407,9 @@ public class ToolKindsTests
 
     const string SetupReadsPreview = """
         {"id":"setup-reads-g1","subject":"setup","grants":[
-          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true},
-          {"action":"stripe_update","title":"Update","tool_class":"write","kind_floor":"write","kind_unknown":true}],
+          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},
+          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks"},
+          {"action":"stripe_update","title":"Update","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks"}],
           "lines":["Setup may read Stripe: up to 50 reads a day"]}
         """;
 
@@ -513,10 +521,10 @@ public class ToolKindsTests
             KiffDrafts.SetupReadsPreviewPath("g1", ask.Tools));
         var answer = JsonDocument.Parse("""
             {"cards":[{"id":"setup-reads-g2","grants":[]},{"id":"setup-reads-g1","subject":"setup","grants":[
-              {"action":"shopify_list_orders","title":"List orders","tool_class":"read","kind":"read","kind_known":true},
-              {"action":"shopify_get_inventory_level","title":"Read a stock level","tool_class":"write","kind_floor":"read","kind_unknown":true},
-              {"action":"shopify_search_customers","title":"Search customers","tool_class":"read","kind_floor":"read","kind_unknown":true},
-              {"action":"shopify_order_risk","title":"Check an order's fraud risk","tool_class":"write","kind_floor":"write","kind_unknown":true}],
+              {"action":"shopify_list_orders","title":"List orders","tool_class":"read","kind":"read","kind_known":true,"gate":"none"},
+              {"action":"shopify_get_inventory_level","title":"Read a stock level","tool_class":"write","kind_floor":"read","kind_unknown":true,"gate":"asks"},
+              {"action":"shopify_search_customers","title":"Search customers","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks"},
+              {"action":"shopify_order_risk","title":"Check an order's fraud risk","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks"}],
               "lines":["Setup may read Shopify: up to 50 reads a day"]}]}
             """).RootElement;
         var card = KiffDrafts.SetupReadsCard(answer, "g1")!;
@@ -593,5 +601,78 @@ public class ToolKindsTests
         var (path, body) = CoachApproval.ConfirmRequest(new Tafs.Core.Coach.ApprovalKiff(d.Id, d.Version), picked)!.Value;
         Assert.Equal("/v1/me/agent-drafts/drf_refunds/confirm", path);
         Assert.Equal("""{"kinds":{"stripe_get_balance":"read"},"kinds_said":{"crd_refunds":"ks_r7"},"version":"v7"}""", System.Text.Encoding.UTF8.GetString(body));
+    }
+
+    /// <summary>
+    /// One kind, two rules: a refund KIFF serves as asking and a payout lookup it serves as closed are two headings, never one
+    /// heading over both; and two asks that hold for different values are two headings, each with KIFF's own words.
+    /// </summary>
+    [Fact]
+    public void One_heading_never_holds_two_served_rules()
+    {
+        var rows = ToolKinds.Rows(Cards("""
+            {"action":"refund","title":"Refund a payment","tool_class":"money","gate":"asks"},
+            {"action":"payouts","title":"Look up payouts","tool_class":"money","gate":"closed"},
+            {"action":"test_refund","title":"Refund a test payment","tool_class":"money","gate":"asks","gate_when":"only when livemode is false"},
+            {"action":"invite","title":"Invite a member","tool_class":"irreversible","gate":"asks","gate_why":"access","gate_else":"limits"}
+            """));
+        var l = ToolKinds.Lines(En, rows, "Stripe")!;
+        Assert.Equal(4, l.Groups.Count);
+        Assert.Equal(["invite"], l.Groups[0].Rows.Select(r => r.Action));
+        Assert.Equal(2, l.Groups[0].Lines.Count);
+        Assert.All(l.Groups.Skip(1), g => Assert.Empty(g.Lines));
+        Assert.Equal([["refund"], ["test_refund"], ["payouts"]], l.Groups.Skip(1).Select(g => g.Rows.Select(r => r.Action).ToArray()));
+        Assert.Contains("only when livemode is false", l.Groups[2].Heading);
+        Assert.Equal("Money · " + En.Get("may_do.kind.closed"), l.Groups[3].Heading);
+        // A reviewed tool KIFF served no gate for is not known, never its kind's softer line.
+        var bare = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_known":true}""")), "Stripe")!;
+        Assert.Equal(En.Get("may_do.kind.unknown"), bare.Groups.Single().Rows.Single().Mark);
+        Assert.Equal(En.Get("may_do.kind.unknown_why_gate_missing"), bare.Groups.Single().Rows.Single().Why);
+        Assert.EndsWith(En.Get("may_do.kind.unknown"), bare.Groups.Single().Heading);
+    }
+
+    /// <summary>
+    /// The shared vector (tafs <c>vectors/card-gate.json</c>, one case for each combination KIFF's gate can take at kiff/cloud
+    /// <c>card_gate.go</c>), the same on every app: each grant's row draws the rule KIFF serves, inside <c>rule_when</c> with
+    /// KIFF's own words when it holds only for some values, the access lines under it in order, and the not-known why.
+    /// </summary>
+    [Fact]
+    public void Every_case_of_the_shared_gate_vector_draws_as_it_says()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "card-gate.json")));
+        var cases = doc.RootElement.GetProperty("cases").EnumerateArray().ToList();
+        Assert.True(cases.Count >= 30, "the vector holds every case");
+        string Word(string key, string? rule = null) =>
+            key == "may_do.kind.access_else" ? En.Get(key, ("rule", Word(rule!))) : En.Get(key, ("app", "Stripe"));
+        foreach (var c in cases)
+        {
+            var name = c.GetProperty("name").GetString()!;
+            var grant = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(c.GetProperty("grant").GetRawText())!;
+            grant["action"] = JsonDocument.Parse("\"t\"").RootElement.Clone();
+            var row = Assert.Single(ToolKinds.Rows(Cards(JsonSerializer.Serialize(grant))));
+            var rule = Word(c.GetProperty("rule").GetString()!);
+            var expected = c.GetProperty("rule_when").GetBoolean()
+                ? En.Get("may_do.kind.rule_when", ("rule", rule), ("when", grant["gate_when"].GetString()!))
+                : rule;
+            Assert.True(expected == ToolKinds.Rule(En, row), $"{name}: rule");
+            var lines = c.GetProperty("lines").EnumerateArray()
+                .Select(l => Word(l.GetProperty("key").GetString()!, l.TryGetProperty("rule", out var r) ? r.GetString() : null)).ToList();
+            Assert.True(lines.SequenceEqual(ToolKinds.AccessLines(En, row)), $"{name}: lines");
+            // The why as the section draws it, under the row's not-known mark; none for a row with no such mark.
+            var why = c.GetProperty("why").ValueKind == JsonValueKind.Null ? null : Word(c.GetProperty("why").GetString()!);
+            var line = ToolKinds.Lines(En, [row], "Stripe", None)!.Groups.Single().Rows.Single();
+            Assert.True(why == (line.Mark == En.Get("may_do.kind.unknown") ? line.Why : null), $"{name}: why");
+            Assert.True(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups.Single().Lines.SequenceEqual(lines), $"{name}: the section's lines");
+        }
+    }
+
+    /// <summary>Windows keeps no copy of KIFF's rule: nothing here works out a gate from a grant's openings or the Card's counts.</summary>
+    [Fact]
+    public void No_gate_is_worked_out_on_this_pc()
+    {
+        var src = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Approvals", "ToolKinds.cs"));
+        Assert.DoesNotContain(".Opens", src);
+        Assert.DoesNotContain("Aggregates", src);
+        Assert.Contains("Gate = GateOf(g.Gate)", src);
     }
 }
