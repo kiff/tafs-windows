@@ -147,12 +147,22 @@ and the Card step's confirm carrying the person's kinds.
   signs, when it isn't the class), `kind_floor` (the least strict kind the person may pick), `kind_known` (review
   covers the tool) and `kind_unknown` (no rule knows it). Each is read leniently: a field of another shape is none,
   and never stops the draft from showing. A grant with no class KIFF names isn't drawn, and a `kind` below the floor (one KIFF refuses) is drawn at the class.
-- **The kinds, least strict first:** reads, changes, can't be undone, deletes, money; each with its rule ("Reads ·
-  always allowed", "Money · asks you every time").
-- **How sure KIFF is:** "✓ known" from `kind_known`, "not known" from `kind_unknown` only, "? guessed" where the floor
-  is below the class, and no mark otherwise. Tapping a mark says why: a tool KIFF doesn't know on a read floor says
-  the app marks it read-only, and one on any other floor only that it asks each time. The count of tools KIFF doesn't
-  know is said under the heading.
+- **The kinds, least strict first:** reads, changes, can't be undone, deletes, money.
+- **Each heading's rule is the gate KIFF serves, never worked out here** (kiff/cloud `handlers/card_gate.go`; tafs
+  `vectors/card-gate.json`, run case by case in `ToolKindsTests`). Each grant carries `gate`: `none` draws the kind's
+  own rule ("Reads · always allowed"), then `closed`, `asks` ("asks you every time" for money), `limits` (KIFF's daily
+  safety limit alone with `gate_limit: guard`), `open`, and `unknown`. A grant with no gate, or one this app doesn't
+  know (`Gate.Missing`), reads "not known", never a softer line. With `gate_when` the rule is drawn inside
+  `may_do.kind.rule_when`, with KIFF's own words for the values it holds for. With `gate_why: access`, the lines under
+  the heading say which calls ask or are closed, then what the tool's other calls get (`gate_else`), or that every call
+  can give someone access when there's no `gate_else` (`ToolKinds.AccessLines`). Rows of one kind with different gates
+  are different headings: one heading never holds two rules. Nothing reads a grant's openings or the Card's counts for this.
+- **How sure KIFF is:** "✓ known" from `kind_known`, "? guessed" where the floor is below the class, and no mark
+  otherwise. "not known" from `kind_unknown`, or for any row whose gate is `unknown` or not served. Tapping a mark says
+  why, by the gate (`ToolKinds.UnknownWhyKey`): asks says it asks each time (on a read floor this PC offers the pick
+  on, that the app marks it read-only), closed that KIFF refuses it, unknown that KIFF can't yet say whether a call
+  hands out access, and no gate that it isn't known. A tool signed a read and counted (`limits`, `open`) has no why. The
+  count of tools KIFF doesn't know (`kind_unknown`) is said under the heading.
 - **The choices** (for the change sheet): from the floor up, never into money; a read floor offers "only reads" and the
   class and stricter, never a change.
 - **"It only reads"** is offered on one row only: a tool KIFF doesn't know (`kind_unknown`) on a read floor above its

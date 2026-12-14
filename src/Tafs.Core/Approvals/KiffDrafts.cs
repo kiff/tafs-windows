@@ -23,6 +23,20 @@ public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyLi
     IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false,
     string? ToolClass = null, string? Kind = null, string? KindFloor = null, bool KindKnown = false, bool KindUnknown = false)
 {
+    /// <summary>
+    /// What KIFF does with the grant's calls on this Card (kiff/cloud <c>handlers/card_gate.go</c>): <c>none</c>, <c>closed</c>,
+    /// <c>asks</c>, <c>limits</c>, <c>open</c> or <c>unknown</c>. Served, never worked out here from the class or the openings.
+    /// </summary>
+    public string? Gate { get; init; }
+    /// <summary>KIFF's own words for the values an opening holds for (<c>gate_when</c>), drawn as served.</summary>
+    public string? GateWhen { get; init; }
+    /// <summary><c>access</c> when only the calls that may hand out access get <see cref="Gate"/> (<c>gate_why</c>).</summary>
+    public string? GateWhy { get; init; }
+    /// <summary>What the tool's other calls get with an access gate (<c>gate_else</c>).</summary>
+    public string? GateElse { get; init; }
+    /// <summary><c>guard</c> when the only count a <c>limits</c> gate rests on is KIFF's daily safety limit (<c>gate_limit</c>).</summary>
+    public string? GateLimit { get; init; }
+
     // ToolClass, Kind, KindFloor, KindKnown and KindUnknown: KIFF's kind for the tool, the kind the grant signs when it isn't the
     // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
     // (ToolKinds). Read leniently and never checked by IsGrant: a field of another shape is none, and never stops the draft from
@@ -353,7 +367,12 @@ public static class KiffDrafts
                 Texts(g, "entity_states"), Texts(g, "next_steps"),
                 List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))),
                 Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) },
-                Kinded(g, "tool_class"), Kinded(g, "kind"), Kinded(g, "kind_floor"), Lenient.Bool(g, "kind_known"), Lenient.Bool(g, "kind_unknown"))),
+                Kinded(g, "tool_class"), Kinded(g, "kind"), Kinded(g, "kind_floor"), Lenient.Bool(g, "kind_known"), Lenient.Bool(g, "kind_unknown"))
+                {
+                    // The gate KIFF serves on the grant, read leniently as the kind fields are: another shape is none.
+                    Gate = Kinded(g, "gate"), GateWhen = Lenient.Text(g, "gate_when") is { } gw && !string.IsNullOrWhiteSpace(gw) ? gw : null, GateWhy = Kinded(g, "gate_why"),
+                    GateElse = Kinded(g, "gate_else"), GateLimit = Kinded(g, "gate_limit"),
+                }),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
             T("on_exceed"), Texts(c, "lines"), T("revises"),

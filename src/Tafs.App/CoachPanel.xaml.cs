@@ -1047,6 +1047,8 @@ public sealed partial class CoachPanel : UserControl
         foreach (var group in kinds.Groups)
         {
             section.Children.Add(Words(group.Heading, 13, "TafsInkText"));
+            // For an access gate: which calls ask or are closed, then what the tool's other calls get, as KIFF serves them.
+            foreach (var accessLine in group.Lines) section.Children.Add(Words(accessLine, 12, "TafsSoftText"));
             foreach (var row in group.Rows)
             {
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0) };
