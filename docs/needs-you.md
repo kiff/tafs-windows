@@ -182,8 +182,10 @@ Ported from the iPad's `YourStepCard`, `TafsCloud.YourStep`, `KIFFClient.handoff
   Home's own lines stay and the steps stay as they were.
 - **Its card,** first on Needs you: tafs cloud's title as the eyebrow; the taf's name, 14 semibold; what, 16 semibold;
   why, 14 soft. The vendor's page is an outlined button only when tafs cloud vouched for the link (https, its host given
-  apart and the link's own, and the button's words), with the host under it, 12 mono dim. Anything else is the words
-  only. **Done** and **Skip** show only when this PC can answer: the session's device key is here, and the person
+  apart and the link's own, compared as each reads in punycode, and the button's words), with the host under it, 12 mono
+  dim, wrapped and never cut. The host shows as every app shows where a link goes (`PageLinks.HostShown`): one script as
+  its letters with its punycode in brackets, a label mixing scripts or in a script not listed as punycode alone, ASCII as
+  it is. Anything else is the words only. **Done** and **Skip** show only when this PC can answer: the session's device key is here, and the person
   answers the account's holds (KIFF's `holds.answer`). They're off while answering. "Nothing waiting" needs no step.
 - **Windows Hello not ready** (`YourSteps.NotReady`, the iPad's `ApprovalNotReady`): once a step is listed, the window
   asks Windows whether Hello can confirm here (`UserConsentVerifier.CheckAvailabilityAsync`). Until it can, the card says
