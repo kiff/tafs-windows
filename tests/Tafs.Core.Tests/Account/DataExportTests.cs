@@ -426,7 +426,8 @@ public class DataExportTests
     /// <summary>
     /// A second Save before the first has started its download does nothing, as on the phones and the Mac: Save is busy from
     /// the tap, before the picker and the fresh read, and every way out of it (the picker closed, a read that isn't a link, the
-    /// download done or failed, the account switched) offers Save again.
+    /// download done or failed) offers Save again. Account shown again for another account starts free, and the earlier
+    /// account's Save, when it ends, leaves that one's button alone.
     /// </summary>
     [Fact]
     public void A_second_save_while_the_first_is_under_way_does_nothing()
@@ -435,13 +436,34 @@ public class DataExportTests
         var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
         var save = page[start..page.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
         Assert.Contains("if (opening.Data is not { } calls || dataBusy) return;\n        var mine = opening;\n        dataBusy = true;\n        Show();\n        try { await SaveDataPickedAsync(calls, mine); }", save);
-        Assert.Contains("finally\n        {\n            dataBusy = false;", save);
+        Assert.Contains("finally\n        {\n            // Only this account's Save frees the button: one Account showed again for another is already free.\n            if (opening == mine)\n            {\n                dataBusy = false;\n                Show();\n            }\n        }", save);
+        Assert.Single(save.Split("dataBusy = false;")[1..]);
+        var shown = page[page.IndexOf("protected override void OnNavigatedTo(", StringComparison.Ordinal)..];
+        shown = shown[..shown.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("var was = opening;\n        opening = e.Parameter as AccountOpening ?? opening;", shown);
+        Assert.Contains("if (opening != was) dataBusy = false;", shown);
+        // The tap frees it the same way: only for the account it was made on.
+        var tap = page[page.IndexOf("async Task StartDataAsync()", StringComparison.Ordinal)..];
+        tap = tap[..tap.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("if (opening != mine) return;\n        dataBusy = false;", tap);
         // The picker, the read and the download are all inside it, and set busy nowhere else.
         var picked = page[page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal)..];
         picked = picked[..picked.IndexOf("\n    }\n", StringComparison.Ordinal)];
         Assert.Contains("PickSaveFileAsync()", picked);
         Assert.DoesNotContain("dataBusy", picked);
         Assert.DoesNotContain("PickSaveFileAsync()", save);
+    }
+
+    /// <summary>A Save whose fresh read finds the download preparing again reads every 5 s, as the row's own reads do.</summary>
+    [Fact]
+    public void A_save_that_finds_it_preparing_again_keeps_reading()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        var picked = page[page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal)..];
+        picked = picked[..picked.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        var refused = picked.IndexOf("DataExport.SaveRefused(w, state, why)", StringComparison.Ordinal);
+        var poll = picked.IndexOf("if (DataExport.KeepsReading(data, false)) StartDataPoll();", StringComparison.Ordinal);
+        Assert.True(refused > 0 && poll > refused && poll < picked.IndexOf("return;", refused, StringComparison.Ordinal));
     }
 
     /// <summary>

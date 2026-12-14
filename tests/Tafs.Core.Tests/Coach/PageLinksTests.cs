@@ -84,6 +84,20 @@ public class PageLinksTests
         }
     }
 
+    /// <summary>
+    /// The host is found where the parser put it, after any user part: a lookalike behind "x@" shows in punycode as it does
+    /// without one, and a copy of the host written into the user part never takes the letters.
+    /// </summary>
+    [Theory]
+    [InlineData("https://x@p\u0430ypal.com/", "https://x@xn--pypal-4ve.com/")]
+    [InlineData("https://user:pw@caf\u00e9.example/a", "https://user:pw@caf\u00e9.example/a (xn--caf-dma.example)")]
+    [InlineData("https://caf\u00e9.example@caf\u00e9.example/", "https://caf%C3%A9.example@caf\u00e9.example/ (xn--caf-dma.example)")]
+    public void A_user_part_never_moves_where_the_host_shows(string written, string shown)
+    {
+        var uri = new Uri(written);
+        Assert.Equal("\u2066" + shown + "\u2069", PageLinks.Shown(uri));
+    }
+
     [Fact]
     public void The_confirm_shows_the_whole_address_isolated_left_to_right()
     {

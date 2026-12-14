@@ -81,7 +81,10 @@ public sealed partial class AccountPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         AutomationProperties.SetName(CloseButton, App.Words.Get("common.close"));
+        var was = opening;
         opening = e.Parameter as AccountOpening ?? opening;
+        // A Save or a tap still under way for the account shown before is that one's: this one starts free.
+        if (opening != was) dataBusy = false;
         chromesOffered = false;
         Show();
         _ = ReadSettingsAsync();
@@ -133,8 +136,8 @@ public sealed partial class AccountPage : Page
         (dataBusy, dataWhy) = (true, null);
         Show();
         var answer = await DataExport.StartAsync(calls.Start, calls.Read);
-        dataBusy = false;
         if (opening != mine) return;
+        dataBusy = false;
         var (off, state, why) = DataExport.Read(App.Words, answer);
         (dataOff, data, dataWhy) = (off, state ?? data, why);
         Show();
@@ -154,8 +157,12 @@ public sealed partial class AccountPage : Page
         try { await SaveDataPickedAsync(calls, mine); }
         finally
         {
-            dataBusy = false;
-            if (opening == mine) Show();
+            // Only this account's Save frees the button: one Account showed again for another is already free.
+            if (opening == mine)
+            {
+                dataBusy = false;
+                Show();
+            }
         }
     }
 
@@ -188,6 +195,8 @@ public sealed partial class AccountPage : Page
                 // Gone after its 24 hours says so (export.download_gone); a preparing or failed one shows on its row.
                 (data, dataWhy) = (state ?? data, DataExport.SaveRefused(w, state, why));
                 Show();
+                // One preparing again reads every 5 s, as the row's own reads do.
+                if (DataExport.KeepsReading(data, false)) StartDataPoll();
                 return;
             }
             data = state;

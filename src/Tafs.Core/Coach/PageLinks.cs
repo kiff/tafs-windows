@@ -205,15 +205,18 @@ public static class PageLinks
     {
         var escaped = address.AbsoluteUri;
         if (address.HostNameType != UriHostNameType.Dns || address.Host.Length == 0) return escaped;
-        var ascii = address.IdnHost;
-        string letters;
-        try { letters = new System.Globalization.IdnMapping().GetUnicode(ascii); }
-        catch (ArgumentException) { letters = ascii; }
-        // AbsoluteUri writes the host as Unicode; the host's place is right after the scheme's "//".
-        var at = address.Scheme.Length + 3;
+        // AbsoluteUri writes the host as Unicode, where the parser placed it: after the scheme's "//" and any user part,
+        // never a copy of the host written into that part.
+        var at = address.GetComponents(UriComponents.Scheme | UriComponents.UserInfo, UriFormat.UriEscaped).Length;
         var shown = address.Host;
         if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return escaped;
         var rest = escaped[(at + shown.Length)..];
+        var ascii = address.IdnHost;
+        // A host .NET couldn't put in punycode shows as its codes, never as letters with nothing beside them.
+        if (!ascii.All(char.IsAscii)) return escaped[..at] + Uri.EscapeDataString(shown) + rest;
+        string letters;
+        try { letters = new System.Globalization.IdnMapping().GetUnicode(ascii); }
+        catch (ArgumentException) { letters = ascii; }
         if (letters == ascii || !letters.Split('.').All(SingleScript)) return escaped[..at] + ascii + rest;
         return escaped[..at] + letters + rest + " (" + ascii + ")";
     }
