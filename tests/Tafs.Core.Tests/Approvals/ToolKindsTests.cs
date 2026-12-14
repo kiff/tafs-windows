@@ -624,6 +624,10 @@ public class ToolKindsTests
         Assert.Equal([["refund"], ["test_refund"], ["payouts"]], l.Groups.Skip(1).Select(g => g.Rows.Select(r => r.Action).ToArray()));
         Assert.Contains("only when livemode is false", l.Groups[2].Heading);
         Assert.Equal("Money · " + En.Get("may_do.kind.closed"), l.Groups[3].Heading);
+        // None on a stricter kind: the heading reads not known, and so does the row.
+        var stricter = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind":"read","kind_floor":"irreversible","gate":"none"}""")), "Stripe")!;
+        Assert.EndsWith(En.Get("may_do.kind.unknown"), stricter.Groups.Single().Heading);
+        Assert.Equal(En.Get("may_do.kind.unknown"), stricter.Groups.Single().Rows.Single().Mark);
         // A reviewed tool KIFF served no gate for is not known, never its kind's softer line.
         var bare = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_known":true}""")), "Stripe")!;
         Assert.Equal(En.Get("may_do.kind.unknown"), bare.Groups.Single().Rows.Single().Mark);
