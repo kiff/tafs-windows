@@ -92,6 +92,9 @@ public class DataExportTests
     [InlineData("""{"status": "ready", "url": "http://files.example/x.zip"}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "ready", "url": "https://me:pw@files.example/x.zip"}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "ready", "url": "files/x.zip"}""", DataExportStatus.Failed)]
+    // A user hidden behind an encoded @, and a host:port that is really a user and a password in front of another host.
+    [InlineData("""{"status": "ready", "url": "https://files.example%40@s.example/x.zip"}""", DataExportStatus.Failed)]
+    [InlineData("""{"status": "ready", "url": "https://files.example:443@evil.example/x.zip"}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "ready", "url": 7}""", DataExportStatus.Failed)]
     [InlineData("""{"status": "done"}""", DataExportStatus.None)]
     [InlineData("""{"status": 1}""", DataExportStatus.None)]
