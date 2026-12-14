@@ -370,7 +370,7 @@ public static class KiffDrafts
                 Kinded(g, "tool_class"), Kinded(g, "kind"), Kinded(g, "kind_floor"), Lenient.Bool(g, "kind_known"), Lenient.Bool(g, "kind_unknown"))
                 {
                     // The gate KIFF serves on the grant, read leniently as the kind fields are: another shape is none.
-                    Gate = Kinded(g, "gate"), GateWhen = Lenient.Text(g, "gate_when") is { } gw && !string.IsNullOrWhiteSpace(gw) ? gw : null, GateWhy = Kinded(g, "gate_why"),
+                    Gate = Kinded(g, "gate"), GateWhen = Kinded(g, "gate_when"), GateWhy = Kinded(g, "gate_why"),
                     GateElse = Kinded(g, "gate_else"), GateLimit = Kinded(g, "gate_limit"),
                 }),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),

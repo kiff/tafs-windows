@@ -632,6 +632,37 @@ public class ToolKindsTests
     }
 
     /// <summary>
+    /// Past the vector: a gate KIFF can't say, or one this app doesn't know, never reads "asks" for the access calls; a gate_why
+    /// this app doesn't read is not known; the guard limit splits no heading where it changes no line; and a tool KIFF doesn't
+    /// know that a Card signs a read and counts keeps its mark with no why.
+    /// </summary>
+    [Fact]
+    public void A_gate_this_pc_cant_read_is_never_drawn_softer()
+    {
+        ToolKindRow One(string g) => Assert.Single(ToolKinds.Rows(Cards(g)));
+        var unknownAccess = One("""{"action":"x","tool_class":"irreversible","gate":"unknown","gate_why":"access","gate_else":"limits"}""");
+        Assert.Equal([En.Get("may_do.kind.access_else", ("rule", En.Get("may_do.kind.opened_limits")))], ToolKinds.AccessLines(En, unknownAccess));
+        var futureAccess = One("""{"action":"x","tool_class":"irreversible","gate":"denied","gate_why":"access"}""");
+        Assert.Empty(ToolKinds.AccessLines(En, futureAccess));
+        Assert.Equal(En.Get("may_do.kind.unknown"), ToolKinds.Rule(En, futureAccess));
+        var otherWhy = One("""{"action":"x","tool_class":"irreversible","gate":"asks","gate_why":"money","gate_else":"open"}""");
+        Assert.Equal(Gate.Missing, otherWhy.Gate);
+        Assert.Equal(En.Get("may_do.kind.unknown"), ToolKinds.Rule(En, otherWhy));
+        var two = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""
+            {"action":"a","tool_class":"irreversible","gate":"asks"},
+            {"action":"b","tool_class":"irreversible","gate":"asks","gate_limit":"guard"}
+            """)), "Stripe")!;
+        Assert.Equal(["a", "b"], Assert.Single(two.Groups).Rows.Select(r => r.Action));
+        var counted = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"limits"}""")), "Stripe")!;
+        var row = counted.Groups.Single().Rows.Single();
+        Assert.Equal(En.Get("may_do.kind.unknown"), row.Mark);
+        Assert.Null(row.Why);
+        // The panel draws such a mark as a plain line, never drops it for want of a why.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("if (!row.Picked) line.Children.Add(Words(mark, 12, \"TafsAmberWords\"));", page);
+    }
+
+    /// <summary>
     /// The shared vector (tafs <c>vectors/card-gate.json</c>, one case for each combination KIFF's gate can take at kiff/cloud
     /// <c>card_gate.go</c>), the same on every app: each grant's row draws the rule KIFF serves, inside <c>rule_when</c> with
     /// KIFF's own words when it holds only for some values, the access lines under it in order, and the not-known why.
@@ -673,6 +704,6 @@ public class ToolKindsTests
         var src = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Approvals", "ToolKinds.cs"));
         Assert.DoesNotContain(".Opens", src);
         Assert.DoesNotContain("Aggregates", src);
-        Assert.Contains("Gate = GateOf(g.Gate)", src);
+        Assert.Contains("? GateOf(g.Gate) : Gate.Missing", src);
     }
 }
