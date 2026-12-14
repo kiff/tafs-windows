@@ -234,9 +234,10 @@ public static class CoachApproval
                 return new(w.Get("coach.unknown_answer"));
         }
         if (decision.Ask is not { } ask) return new(null);
-        // A step that takes the approval key (tafs cloud's "critical", a re-ask's approve) is never this PC's, and neither is
-        // connecting a grant planque has asked again for Setup's reads: nothing is signed, tapped or sent.
-        if (ask.Key == "critical" || ask.Step == "connect" && grantReasked) return new(w.Get("approval.device_can_not_approve_approve"));
+        // Connecting a grant planque has asked again for Setup's reads, or a connect that takes the approval key (tafs cloud's
+        // "critical", as a re-ask's approve is sent), is never this PC's: nothing is tapped or sent. The Card step keeps its
+        // key, "critical" included: this PC signs it with its passkey, as the approval flow's cases say.
+        if (ask.Step == "connect" && (grantReasked || ask.Key == "critical")) return new(w.Get("approval.device_can_not_approve_approve"));
         // What the card said this signs must be what it signs now: else it's out of date, and read again.
         if (!StepMatchesMark(card.Signs, ask.Step)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         // A no-app card signs the Card and nothing else.

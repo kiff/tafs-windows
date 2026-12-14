@@ -618,12 +618,26 @@ public class CoachApprovalTests
         Assert.Equal(gate, taf.Result);
         Assert.Equal(0, taf.Connected);
         Assert.DoesNotContain(taf.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("confirm ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
-        // A step that takes the approval key ("critical"), whatever this PC read of the grant: never this PC's.
+        // A connect that takes the approval key ("critical", a re-ask's approve), whatever this PC read of the grant: never this PC's.
         var critical = await Run(connectCard, reasked: false, key: ", \"key\": \"critical\"");
         Assert.Equal(gate, critical.Result);
         Assert.Equal(0, critical.Connected);
         Assert.DoesNotContain(critical.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
         // No re-ask and no critical key: connecting goes through KIFF's window, as before.
         Assert.Equal(1, (await Run(connectCard, reasked: false)).Connected);
+    }
+
+    [Fact]
+    public async Task A_cards_step_with_the_critical_key_is_still_signed_here_on_a_grant_with_no_reask()
+    {
+        // tafs cloud names "critical" on the Card step whenever KIFF's draft names no other confirm key: this PC signs it with
+        // its passkey, as before the re-ask guard.
+        var fakes = new Fakes { AskAnswer = CardsAsk.Replace("\"step\": \"cards\"", "\"step\": \"cards\", \"key\": \"critical\"", StringComparison.Ordinal) };
+        Assert.Contains("\"key\": \"critical\"", fakes.AskAnswer, StringComparison.Ordinal);
+        var result = await fakes.Approve();
+        Assert.NotEqual(new ApproveResult(En.Get("approval.device_can_not_approve_approve")), result);
+        Assert.Contains(fakes.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal));
+        Assert.Contains(fakes.Sent, s => s.StartsWith("confirm ", StringComparison.Ordinal));
+        Assert.Contains(fakes.Sent, s => s.StartsWith("report ", StringComparison.Ordinal));
     }
 }

@@ -259,7 +259,8 @@ work, where the iPad's decoder fails the thread.
       in KIFF's window never counts for it. So the card has no Approve on any PC (`ApprovalCard.ApprovedHere`, which holds for
       any `setup_reads_ask` planque sends, even one in a shape this PC can't read: `PlanqueGrant.Reasked`), and the send
       path refuses it too (`CoachApproval.ApproveAsync`): the re-ask's own card asks nothing of tafs cloud, no card on that
-      grant connects through KIFF's window, and no step that takes the approval key (`key: "critical"`) is signed or sent.
+      grant connects through KIFF's window, and no connect that takes the approval key (`key: "critical"`, as a re-ask's
+      approve is sent) is tapped or sent. The Card step keeps its key, `critical` included: this PC signs it with its passkey.
       The button's place says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`). While it waits, the card reads KIFF's unsigned preview of Setup's read
       Card for exactly that re-ask (`GET /v1/me/setup-reads/preview?grant=…&tool=…`, `KiffDrafts.SetupReadsPreviewPath`)
