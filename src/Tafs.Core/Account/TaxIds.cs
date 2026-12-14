@@ -36,12 +36,17 @@ public static class TaxIds
     });
 
     /// <summary>
-    /// The id as kept (as typed, trimmed), or none when it isn't one: a listed country's not in its shape, or any id empty,
-    /// longer than <see cref="FreeMax"/>, or not one line of printable characters.
+    /// The id as kept (as typed, trimmed), or none when it isn't one: holding a character the shared hidden list names
+    /// (checked before the trim), a listed country's not in its shape, or any id empty, longer than <see cref="FreeMax"/>,
+    /// or not one line of printable characters.
     /// </summary>
     public static string? Of(string? id, string country)
     {
-        if (id?.Trim() is not { Length: > 0 } kept || kept.EnumerateRunes().Count() > FreeMax || kept.EnumerateRunes().Any(Hidden))
+        // What draws nothing or can't be seen (the shared hidden list, as every other buying field) is refused on the id as
+        // typed, before the trim, as tafs cloud does: an id never prints blank, and a byte-order mark pasted at either end
+        // is refused, never trimmed away.
+        if (id is null || BuyingProfile.HasHidden(id)) return null;
+        if (id.Trim() is not { Length: > 0 } kept || kept.EnumerateRunes().Count() > FreeMax || kept.EnumerateRunes().Any(Hidden))
             return null;
         if (!Data.Value.Countries.TryGetValue(country.ToUpperInvariant(), out var listed) || listed.Shape is null) return kept;
         var bare = new StringBuilder();

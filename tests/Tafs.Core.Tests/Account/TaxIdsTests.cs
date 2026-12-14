@@ -75,6 +75,22 @@ public class TaxIdsTests
     }
 
     [Fact]
+    public void An_id_holding_a_character_that_draws_nothing_is_refused_before_the_trim()
+    {
+        // Blank to the eye, in a country that takes any id as typed: it would print blank on an invoice.
+        Assert.Null(TaxIds.Of("\u3164", "KY"));
+        Assert.Null(TaxIds.Of("\u2800", "SG"));
+        Assert.Null(TaxIds.Of("\uFFA0", "KW"));
+        Assert.Null(TaxIds.Of("KW-REF\u28000042", "KW"));
+        // A byte-order mark pasted at either end is refused, never trimmed away, as tafs cloud does.
+        Assert.Null(TaxIds.Of("\uFEFFDE123456789", "DE"));
+        Assert.Null(TaxIds.Of("DE123456789\uFEFF", "DE"));
+        Assert.Null(TaxIds.Of("\uFEFF201912345K", "SG"));
+        // A space at an end is still trimmed, the ideographic one too.
+        Assert.Equal("DE123456789", TaxIds.Of("DE123456789\u3000", "DE"));
+    }
+
+    [Fact]
     public void Only_a_country_the_table_says_has_no_business_tax_id_asks_a_company_for_none()
     {
         Assert.True(TaxIds.AsksNone("KY"));
