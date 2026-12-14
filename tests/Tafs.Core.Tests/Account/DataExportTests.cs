@@ -265,6 +265,8 @@ public class DataExportTests
         Assert.DoesNotContain("if (", between);
         Assert.DoesNotContain("session.Mode", between);
         Assert.Equal(1, tap.Split("session.Mode").Length - 1);
+        // Nor a view-only check in another spelling (`session is { Mode: ApprovalMode.View }`), before the key or after the signing.
+        Assert.Equal(1, tap.Split("ApprovalMode.View").Length - 1);
         // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
         Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");
         Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
