@@ -2080,11 +2080,6 @@ public sealed partial class MainWindow : Window
             try
             {
                 using var key = TpmKey.Open(session.KeyName);
-                // KIFF's whole-account part, for an admin only. It names no device, so it's signed before planque's look
-                // this PC up, and on its own: a key that can't sign it still leaves planque's part to be tried.
-                try { kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, () => SigningTime.Next(DateTimeOffset.UtcNow), ends); }
-                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
-                    or InvalidOperationException or UnauthorizedAccessException) { }
                 async Task<string?> LoadDevice()
                 {
                     var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), bearer);
@@ -2093,11 +2088,20 @@ public sealed partial class MainWindow : Window
                     if (gen == sessions) deviceId = device;
                     return device;
                 }
-                mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
-                    "GET", DataExport.MinePath(session.Tenant), []);
-                if (DataExport.ExportsAccount(capabilities))
-                    account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
-                        "GET", DataExport.AccountPath(session.Tenant), []);
+                try
+                {
+                    mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                        "GET", DataExport.MinePath(session.Tenant), []);
+                    if (DataExport.ExportsAccount(capabilities))
+                        account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
+                            "GET", DataExport.AccountPath(session.Tenant), []);
+                }
+                catch (System.Security.Cryptography.CryptographicException) { }
+                // KIFF's whole-account part, for an admin only, as Android's: signed last, after the device read, so its time is
+                // fresh when it goes, and on its own, so a key that can't sign it leaves planque's part as signed.
+                try { kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, () => SigningTime.Next(DateTimeOffset.UtcNow), ends); }
+                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
+                    or InvalidOperationException or UnauthorizedAccessException) { }
             }
             catch (System.Security.Cryptography.CryptographicException) { }
             // Checked again before it goes: a sign-in while it signed sends nothing.

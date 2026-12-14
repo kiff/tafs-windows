@@ -230,6 +230,8 @@ public class DataExportTests
         var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
         Assert.True(view > 0 && signed > view, "after the view-only check");
         Assert.True(signed > tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal), "with this session's key");
+        // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
+        Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");
         Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
         // On its own: a key that can't sign KIFF's part still leaves planque's to be tried, and nothing escapes the tap.
         Assert.Contains("try { kiff = await DataExport.KiffSignatureAsync(", tap);
