@@ -62,13 +62,15 @@ public static class TaxIds
     /// character's own capital, the dotless ı as I (a Turkish keyboard's small i), and the few whose capital is two or three
     /// letters a pattern can hold (ß, and the ligatures U+FB00 to U+FB06) as those letters, which .NET's invariant
     /// upper-casing leaves as they are. Checked against <c>toLocaleUpperCase("en")</c> for every character up to U+FFFF:
-    /// these nine are the only ones whose capital a pattern can hold and .NET's differs.
+    /// these nine are the only ones whose capital a pattern can hold and .NET's differs. Only for the table's match: it
+    /// isn't English upper-casing for any other text.
     /// </summary>
-    public static string English(string s)
+    internal static string English(string s)
     {
         var upper = new StringBuilder(s.Length);
         foreach (var ch in s)
-            upper.Append(ch switch
+        {
+            var longer = ch switch
             {
                 '\u0131' => "I",
                 '\u00DF' => "SS",
@@ -78,8 +80,11 @@ public static class TaxIds
                 '\uFB03' => "FFI",
                 '\uFB04' => "FFL",
                 '\uFB05' or '\uFB06' => "ST",
-                _ => char.ToUpperInvariant(ch).ToString(),
-            });
+                _ => null,
+            };
+            if (longer is null) upper.Append(char.ToUpperInvariant(ch));
+            else upper.Append(longer);
+        }
         return upper.ToString();
     }
 

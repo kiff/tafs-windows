@@ -136,7 +136,7 @@ public class TaxIdsTests
         // A Turkish keyboard's small i, the dotless ı, is I, as in English.
         Assert.Equal("\u0131t12345678901", TaxIds.Of("\u0131t12345678901", "IT"));
         // One for one everywhere else, as before: the long s, ñ.
-        Assert.Equal("SIÑ", TaxIds.English("\u017F\u0131ñ"));
+        Assert.Equal("SÑ", TaxIds.English("\u017Fñ"));
         // A capital no pattern holds stays one: ǰ's is J and a combining caron, which no shape takes either way.
         Assert.Null(TaxIds.Of("\u01F012345678", "FI"));
     }
