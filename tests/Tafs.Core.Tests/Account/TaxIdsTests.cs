@@ -118,5 +118,8 @@ public class TaxIdsTests
         Assert.Null(TaxIds.Of("12\u202E34", "ZZ"));
         Assert.Null(TaxIds.Of("12\n34", "ZZ"));
         Assert.Null(TaxIds.Of("12\u202834", "ZZ"));
+        // The joiners aren't on the shared hidden list: only the check after the trim refuses them.
+        Assert.Null(TaxIds.Of("12\u200d34", "ZZ"));
+        Assert.Null(TaxIds.Of("12\u200c34", "ZZ"));
     }
 }
