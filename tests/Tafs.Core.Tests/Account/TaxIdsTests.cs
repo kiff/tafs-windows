@@ -122,4 +122,22 @@ public class TaxIdsTests
         Assert.Null(TaxIds.Of("12\u200d34", "ZZ"));
         Assert.Null(TaxIds.Of("12\u200c34", "ZZ"));
     }
+
+    [Fact]
+    public void Letters_are_upper_cased_as_in_english_ligatures_and_sharp_s_included_as_tafs_cloud_reads_them()
+    {
+        // A ligature pasted from a PDF or typed on a phone is kept as typed, and fits as its letters (toLocaleUpperCase("en")).
+        Assert.Equal("\uFB0112345678", TaxIds.Of("\uFB0112345678", "FI"));
+        Assert.Equal("CHE-123.456.789 MW\uFB06", TaxIds.Of("CHE-123.456.789 MW\uFB06", "CH"));
+        Assert.Equal("CHE123456789MW\uFB05", TaxIds.Of("CHE123456789MW\uFB05", "CH"));
+        Assert.Null(TaxIds.Of("\uFB0212345678", "FI")); // FL isn't FI
+        Assert.Equal("SS", TaxIds.English("\u00DF"));
+        Assert.Equal("FFIFFLFFFLST", TaxIds.English("\uFB03\uFB04\uFB00\uFB02\uFB06"));
+        // A Turkish keyboard's small i, the dotless ı, is I, as in English.
+        Assert.Equal("\u0131t12345678901", TaxIds.Of("\u0131t12345678901", "IT"));
+        // One for one everywhere else, as before: the long s, ñ.
+        Assert.Equal("SÑ", TaxIds.English("\u017Fñ"));
+        // A capital no pattern holds stays one: ǰ's is J and a combining caron, which no shape takes either way.
+        Assert.Null(TaxIds.Of("\u01F012345678", "FI"));
+    }
 }

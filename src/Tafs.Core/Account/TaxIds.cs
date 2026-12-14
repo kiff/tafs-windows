@@ -54,7 +54,38 @@ public static class TaxIds
         // ones too, dots, the dashes and minus sign, slashes), as tafs cloud does: any other space is part of the id, and the
         // shape refuses it.
         foreach (var ch in kept) if (Ascii(ch) is var c && !Data.Value.Separators.Contains(c)) bare.Append(c);
-        return listed.Shape.IsMatch(bare.ToString().ToUpper(CultureInfo.InvariantCulture)) ? kept : null;
+        return listed.Shape.IsMatch(English(bare.ToString())) ? kept : null;
+    }
+
+    /// <summary>
+    /// Letters upper-cased as in English, as the table says and as tafs cloud's <c>toLocaleUpperCase("en")</c> does: each
+    /// character's own capital, the dotless ı as I (a Turkish keyboard's small i), and the few whose capital is two or three
+    /// letters a pattern can hold (ß, and the ligatures U+FB00 to U+FB06) as those letters, which .NET's invariant
+    /// upper-casing leaves as they are. Checked against <c>toLocaleUpperCase("en")</c> for every character up to U+FFFF:
+    /// these nine are the only ones whose capital a pattern can hold and .NET's differs. Only for the table's match: it
+    /// isn't English upper-casing for any other text.
+    /// </summary>
+    internal static string English(string s)
+    {
+        var upper = new StringBuilder(s.Length);
+        foreach (var ch in s)
+        {
+            var longer = ch switch
+            {
+                '\u0131' => "I",
+                '\u00DF' => "SS",
+                '\uFB00' => "FF",
+                '\uFB01' => "FI",
+                '\uFB02' => "FL",
+                '\uFB03' => "FFI",
+                '\uFB04' => "FFL",
+                '\uFB05' or '\uFB06' => "ST",
+                _ => null,
+            };
+            if (longer is null) upper.Append(char.ToUpperInvariant(ch));
+            else upper.Append(longer);
+        }
+        return upper.ToString();
     }
 
     /// <summary>
