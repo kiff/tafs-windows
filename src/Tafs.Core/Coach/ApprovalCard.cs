@@ -39,6 +39,22 @@ public static class ApprovalCard
     /// </summary>
     public static bool OffersApprove(CoachCard c) => c.Grant is not null || c.NoAppWords is not null;
 
+    /// <summary>
+    /// planque's re-ask of Setup's reads that this card is: a card naming no taf's Card (no <c>draft</c>), on a grant connected
+    /// with a <c>setup_reads_ask</c>, as the phones decide (Android's <c>setupReadsAsk.takeIf { draftId == null }</c>). A card
+    /// that approves a taf's Card on the same grant isn't the re-ask. Its approve takes the approval key itself, which this PC
+    /// doesn't hold (a tap in KIFF's window never counts for it), so the card draws Setup's read Card by kind and points to
+    /// the phone: no Approve here (<see cref="ApprovedHere"/>).
+    /// </summary>
+    public static SetupReadsAsk? Reask(CoachCard c, PlanqueGrant? grant) =>
+        c.Draft is null && grant is { Connected: true, SetupReadsAsk: { } ask } ? ask : null;
+
+    /// <summary>
+    /// Whether this PC may draw Approve for the card: never on a re-ask of Setup's reads, even one planque sent in a shape this
+    /// PC can't read (<see cref="PlanqueGrant.Reasked"/>), so it fails closed.
+    /// </summary>
+    public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
+
     /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
     public static bool Replaced(CoachThread thread, string id)
     {

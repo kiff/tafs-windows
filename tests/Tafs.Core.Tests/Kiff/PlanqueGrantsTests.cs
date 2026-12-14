@@ -21,6 +21,53 @@ public class PlanqueGrantsTests
 
     static IReadOnlyList<PlanqueGrant> Listed(params string[] grants) => PlanqueGrants.Read(Bytes($"{{\"grants\":[{string.Join(',', grants)}]}}"))!;
 
+    [Fact]
+    public void A_reask_of_setups_reads_is_read_leniently_and_never_fails_the_grant()
+    {
+        var g = Listed(Grant(more: "\"setup_reads_ask\":{\"tools\":[\"stripe_get_balance\",\"stripe_lookup\"],\"digest\":\"sha256:ab\",\"extra\":1},"))[0];
+        Assert.Equal(["stripe_get_balance", "stripe_lookup"], g.SetupReadsAsk!.Tools);
+        Assert.Equal("sha256:ab", g.SetupReadsAsk.Digest);
+        foreach (var odd in new[] { "null", "\"sha256:ab\"", """{"tools":["a"]}""", """{"tools":["a"],"digest":" "}""", """{"tools":[],"digest":"sha256:ab"}""",
+            """{"tools":["a",2],"digest":"sha256:ab"}""", """{"tools":"a","digest":"sha256:ab"}""", """{"tools":["a"],"digest":3}""" })
+        {
+            var read = Listed(Grant(more: $"\"setup_reads_ask\":{odd},"));
+            Assert.Null(read[0].SetupReadsAsk);
+            Assert.Equal("g_01", read[0].Id);
+        }
+        Assert.Null(Listed(Grant())[0].SetupReadsAsk);
+    }
+
+    [Fact]
+    public void A_reask_waits_only_on_a_connected_grant_and_is_never_approved_on_this_pc()
+    {
+        const string ask = "\"setup_reads_ask\":{\"tools\":[\"stripe_get_balance\"],\"digest\":\"sha256:ask1\"},";
+        var card = new Tafs.Core.Coach.CoachCard("approval", "c1") { Grant = "grt_1" };
+        var connected = Listed(Grant(more: ask).Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
+        Assert.Equal("sha256:ask1", Tafs.Core.Coach.ApprovalCard.Reask(card, connected)!.Digest);
+        // Its approve takes the approval key, which this PC doesn't hold: no Approve here, whatever the session.
+        Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, connected));
+        // A card approving a taf's Card on the same grant isn't the re-ask, as on the phones: approved here as before.
+        var tafCard = card with { Draft = "drf_refunds" };
+        Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(tafCard, connected));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(tafCard, connected));
+        // Pending, or connected with no re-ask: approved here as before.
+        var pending = Listed(Grant(more: ask))[0];
+        Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(card, pending));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, pending));
+        var plain = Listed(Grant().Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, plain));
+        Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, null));
+        // A re-ask in a shape this PC can't read draws no kinds, and still fails closed: no Approve here.
+        foreach (var bad in new[] { "{\"tools\":[\"\"],\"digest\":\"sha256:ask1\"}", "{\"tools\":[\"stripe_get_balance\"],\"digest\":\" \"}", "\"yes\"" })
+        {
+            var odd = Listed(Grant(more: $"\"setup_reads_ask\":{bad},").Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
+            Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(card, odd));
+            Assert.True(odd.Reasked, bad);
+            Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, odd), bad);
+        }
+        Assert.False(plain.Reasked);
+    }
+
     /// <summary>The iPad's testEveryCallIsSignedAndTheDigestIsChecked: only a grant whose digest is its request's matches.</summary>
     [Fact]
     public void Each_grant_s_digest_is_checked()

@@ -169,14 +169,14 @@ public class ToolKindsTests
         // Approve holds the picks to that preview before anything is asked, and the kinds go on the one confirm.
         var approve = page[page.IndexOf("async Task ApproveAsync(CoachCard c", StringComparison.Ordinal)..];
         var (held, refused, asked) = (approve.IndexOf("kindPicks.ToConfirm(held)", StringComparison.Ordinal),
-            approve.IndexOf("version.out_of_date_card", StringComparison.Ordinal), approve.IndexOf("noAppDraft, kinds); }", StringComparison.Ordinal));
+            approve.IndexOf("version.out_of_date_card", StringComparison.Ordinal), approve.IndexOf("noAppDraft, kinds,", StringComparison.Ordinal));
         Assert.True(held > 0 && held < refused && refused < asked);
         // Picks and previews go with the account, and with the conversation.
         Assert.Contains("kindPicks.Clear();", page);
         var chats = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs"));
         Assert.Contains("kindPicks.Clear();", chats);
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
-        Assert.Contains("shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds); }", main);
+        Assert.Contains("shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds, reasked); }", main);
     }
 
     // With no grant and no service, the "why" lines name "the vendor", as the approval's own line does.
@@ -395,6 +395,166 @@ public class ToolKindsTests
         var line = ToolKinds.Lines(En, rows, "Stripe")!.Groups.Single().Rows.Single();
         Assert.Null(line.SayReads);
         Assert.Equal("not known", line.Mark);
+    }
+
+    const string SetupReadsPreview = """
+        {"id":"setup-reads-g1","subject":"setup","grants":[
+          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
+          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true},
+          {"action":"stripe_update","title":"Update","tool_class":"write","kind_floor":"write","kind_unknown":true}],
+          "lines":["Setup may read Stripe: up to 50 reads a day"]}
+        """;
+
+    [Fact]
+    public void Where_no_pick_is_signed_the_row_that_would_offer_it_says_to_approve_on_the_phone()
+    {
+        var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
+        var rows = ToolKinds.Rows([card]);
+        KindRowLine Row(KindLines l, string a) => l.Groups.SelectMany(g => g.Rows).Single(r => r.Action == a);
+        // Here (a draft's Card, which this PC confirms): offered, and told so.
+        var here = ToolKinds.Lines(En, rows, "Stripe")!;
+        Assert.NotNull(Row(here, "stripe_get_balance").SayReads);
+        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Stripe marks it as read-only: if it only reads, you can say so.",
+            Row(here, "stripe_get_balance").Why);
+        // On the phone (Setup's read Card on a re-ask): never offered, and a pick passed in counts for nothing.
+        var phone = ToolKinds.LinesOnPhone(En, rows, "Stripe")!;
+        var balance = Row(phone, "stripe_get_balance");
+        Assert.Null(balance.SayReads);
+        Assert.False(balance.Picked);
+        Assert.Null(balance.TakeBack);
+        Assert.Equal("not known", balance.Mark);
+        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Stripe marks it as read-only: if it only reads, you can say so when you approve on your phone or iPad.",
+            balance.Why);
+        // No device offers it on these: they just ask each time, here too (no "you can say so" for a choice none shows).
+        foreach (var a in new[] { "stripe_lookup", "stripe_update" })
+        {
+            Assert.Null(Row(phone, a).SayReads);
+            Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", Row(phone, a).Why);
+            Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", Row(here, a).Why);
+        }
+        Assert.Equal(here.UnknownCount, phone.UnknownCount);
+    }
+
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void The_phone_line_is_in_every_app_language(string lang)
+    {
+        var w = WordBook.Load(SharedFiles.Strings, lang);
+        var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
+        var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), "Stripe")!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_get_balance").Why!;
+        Assert.Contains("Stripe", why);
+        Assert.Contains("iPad", why);
+    }
+
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void A_two_word_vendor_shows_once_and_whole_in_the_phone_line_of_every_language(string lang)
+    {
+        const string vendor = "Microsoft 365";
+        var w = WordBook.Load(SharedFiles.Strings, lang);
+        var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
+        var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), vendor)!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_get_balance").Why!;
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(why, vendor));
+        Assert.DoesNotContain("{", why);
+        Assert.DoesNotContain("}", why);
+        Assert.Contains("iPad", why);
+        if (Locale.RightToLeft(lang))
+            // Right to left, the whole name sits in one isolate, so "365" stays after "Microsoft".
+            Assert.Contains("\u2068Microsoft 365\u2069", why, StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain('\u2068', why);
+        if (lang == "he")
+            // Hebrew's direction mark stays in front of the name.
+            Assert.Contains("\u200f\u2068Microsoft 365", why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Setups_read_card_is_previewed_for_every_tool_the_reask_names_with_no_pick()
+    {
+        Assert.Equal("/v1/me/setup-reads/preview?grant=g+1&tool=stripe_get_balance&tool=a+tool%2Fx",
+            KiffDrafts.SetupReadsPreviewPath("g 1", ["stripe_get_balance", "a tool/x"]));
+        Assert.Null(KiffDrafts.SetupReadsPreviewPath("g1", []));
+        Assert.Null(KiffDrafts.SetupReadsPreviewPath("", ["a"]));
+        var eleven = Enumerable.Range(0, 11).Select(i => $"t{i}").ToList();
+        Assert.Null(KiffDrafts.SetupReadsPreviewPath("g1", eleven));
+        Assert.NotNull(KiffDrafts.SetupReadsPreviewPath("g1", eleven[..10]));
+    }
+
+    [Fact]
+    public void Setups_read_card_is_read_from_kiffs_preview_only_as_that_grants()
+    {
+        JsonElement J(string s) => JsonDocument.Parse(s).RootElement;
+        var one = SetupReadsPreview;
+        Assert.Equal("setup-reads-g1", KiffDrafts.SetupReadsCard(J(one), "g1")!.Id);
+        Assert.Equal(3, KiffDrafts.SetupReadsCard(J($$"""{"cards":[{"id":"setup-reads-g2","grants":[]},{{one}}]}"""), "g1")!.Grants!.Count);
+        Assert.Null(KiffDrafts.SetupReadsCard(J(one), "g2"));
+        Assert.Null(KiffDrafts.SetupReadsCard(J("""{"grants":[]}"""), "g1"));
+        Assert.Null(KiffDrafts.SetupReadsCard(J("""{"cards":{}}"""), "g1"));
+        Assert.Null(KiffDrafts.SetupReadsCard(J("""{"id":"setup-reads-g1","grants":[{"title":"no action"}]}"""), "g1"));
+    }
+
+    /// <summary>
+    /// A Shopify order desk, connected, whose Setup is asked again for four reads: the order list KIFF knows is a read, a stock
+    /// level KIFF doesn't know on a read floor under a write class, a customer search whose class is already a read, and a fraud
+    /// check KIFF doesn't know on a write floor. From planque's re-ask to the lines: one preview read with every tool, only the
+    /// stock level points to the phone, and nothing is offered here.
+    /// </summary>
+    [Fact]
+    public void A_shopify_order_desk_s_reask_names_the_phone_only_where_the_pick_is_offered()
+    {
+        var ask = Tafs.Core.Kiff.PlanqueGrants.ReadsAsk(JsonDocument.Parse("""
+            {"tools":["shopify_list_orders","shopify_get_inventory_level","shopify_search_customers","shopify_order_risk"],"digest":"sha256:shop-ask"}
+            """).RootElement)!;
+        Assert.Equal("/v1/me/setup-reads/preview?grant=g1&tool=shopify_list_orders&tool=shopify_get_inventory_level&tool=shopify_search_customers&tool=shopify_order_risk",
+            KiffDrafts.SetupReadsPreviewPath("g1", ask.Tools));
+        var answer = JsonDocument.Parse("""
+            {"cards":[{"id":"setup-reads-g2","grants":[]},{"id":"setup-reads-g1","subject":"setup","grants":[
+              {"action":"shopify_list_orders","title":"List orders","tool_class":"read","kind":"read","kind_known":true},
+              {"action":"shopify_get_inventory_level","title":"Read a stock level","tool_class":"write","kind_floor":"read","kind_unknown":true},
+              {"action":"shopify_search_customers","title":"Search customers","tool_class":"read","kind_floor":"read","kind_unknown":true},
+              {"action":"shopify_order_risk","title":"Check an order's fraud risk","tool_class":"write","kind_floor":"write","kind_unknown":true}],
+              "lines":["Setup may read Shopify: up to 50 reads a day"]}]}
+            """).RootElement;
+        var card = KiffDrafts.SetupReadsCard(answer, "g1")!;
+        var rows = ToolKinds.LinesOnPhone(En, ToolKinds.Rows([card]), "Shopify")!.Groups.SelectMany(g => g.Rows).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.All(rows, r => { Assert.Null(r.SayReads); Assert.False(r.Picked); });
+        KindRowLine Row(string a) => rows.Single(r => r.Action == a);
+        Assert.Equal(Sureness.Known, Row("shopify_list_orders").Sureness);
+        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Shopify marks it as read-only: if it only reads, you can say so when you approve on your phone or iPad.",
+            Row("shopify_get_inventory_level").Why);
+        const string plain = "KIFF doesn't know what this tool does, so it asks you each time.";
+        Assert.Equal(plain, Row("shopify_search_customers").Why);
+        Assert.Equal(plain, Row("shopify_order_risk").Why);
+        Assert.Single(rows, r => r.Why?.Contains("iPad") == true);
+    }
+
+    [Fact]
+    public void The_panel_draws_a_reasks_kinds_and_never_approves_it_here()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        // Drawn from KIFF's preview for exactly that re-ask, pointed to the phone; never the draft's picks.
+        Assert.Contains("setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest", page);
+        Assert.Contains("ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card])", page);
+        Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
+        // Approve tells Core whether the grant carries a re-ask at all, so the send path refuses it (CoachApproval.ApproveAsync).
+        Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)?.Reasked == true); }", page);
+        Assert.Contains("ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, reasked);", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")));
+        // Only the card that is the re-ask (no taf's Card) reads and draws Setup's reads, and sign-out forgets them.
+        Assert.Contains(".Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null)", page);
+        Assert.Contains("ApprovalCard.Reask(c, grant) is { } reask", page);
+        var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
+        Assert.Contains("setupReadsCards.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
+        // No Approve for a re-ask on any PC, passkey or not: the gate line takes its place, and no tap goes to KIFF's window.
+        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", page);
+        Assert.Contains("approval.device_can_not_approve_approve", page);
+        Assert.DoesNotContain("ShownDigest", page);
+        Assert.DoesNotContain("reasked", page);
+        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", page);
+        Assert.Contains("&& !(connected && draft is null)", page);
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("CoachMode.KiffAt = path => KiffReadAsync(bearer, path);", main);
+        Assert.Contains("CoachMode.KiffAt = null;", main);
     }
 
     const string RefundsDesk = """
