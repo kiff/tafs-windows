@@ -72,7 +72,7 @@ public class ChatLinksTests
         var u = new Uri("https://otto.de@evil.example/login");
         Assert.Equal(LinkRefusal.NotSecure, PageLinks.Refusal(u));
         Assert.Equal(LinkStep.Blocked, PageLinks.Step(u, LinkFrom.TafAnswer));
-        Assert.StartsWith("\u2066evil.example\u2069\n\n", PageLinks.Message(En, u, LinkFrom.TafAnswer));
+        Assert.StartsWith("\u2066evil.example\u2069\n\n", PageLinks.Message(En, u, LinkFrom.TafAnswer), StringComparison.Ordinal);
         Assert.Equal(LinkRefusal.NotSecure, PageLinks.Refusal(new Uri("https://a:b@shop.example/")));
     }
 
@@ -153,7 +153,7 @@ public class ChatLinksTests
             PageLinks.Body(En, Otto, LinkFrom.TafAnswer));
         Assert.Equal("It came from a page this taf read. It goes to: \u2066https://www.otto.de/suche/55%20zoll%20fernseher/\u2069",
             PageLinks.Body(En, Otto, LinkFrom.TafPageTurn));
-        Assert.StartsWith("\u2066otto.de\u2069\n\n", PageLinks.Message(En, Otto, LinkFrom.TafAnswer));
+        Assert.StartsWith("\u2066otto.de\u2069\n\n", PageLinks.Message(En, Otto, LinkFrom.TafAnswer), StringComparison.Ordinal);
         foreach (var language in WordBook.Shipped(SharedFiles.Strings))
         {
             var w = WordBook.Load(SharedFiles.Strings, language);

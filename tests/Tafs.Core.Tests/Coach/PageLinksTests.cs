@@ -53,9 +53,13 @@ public class PageLinksTests
         Assert.Equal("\u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Shown(uri));
         Assert.Equal("Open this link?", PageLinks.Title(En));
         Assert.Equal("It came from a page Coach read. It goes to: \u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Body(En, uri));
-        // In a right-to-left language too, the address stays one isolated run.
+        // In a right-to-left language too, the address stays one isolated run: the line's own isolate (U+2068 … U+2069) takes
+        // the place of U+2066, and the scheme's first letter sets it left to right. Compared ordinally: a culture compare skips
+        // both isolates and would pass with neither there.
         var ar = WordBook.Load(SharedFiles.Strings, "ar");
-        Assert.Contains("\u2066https://shop.example/a/b?c=1#d\u2069", PageLinks.Body(ar, uri));
+        var body = PageLinks.Body(ar, uri);
+        Assert.Contains("\u2068https://shop.example/a/b?c=1#d\u2069", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u2066", body, StringComparison.Ordinal);
     }
 
     [Fact]
