@@ -26,6 +26,12 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     /// <c>kind_unknown</c> mark): the one row the person may say only reads, as on Android and the iPhone.
     /// </summary>
     public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read;
+
+    /// <summary>
+    /// The person has already signed that this tool KIFF doesn't know only reads: the grant's <c>kind: read</c>, below its class,
+    /// on KIFF's read floor. KIFF runs it as a read within the Card's limits (<c>you_say_reads</c>' promise).
+    /// </summary>
+    public bool SignedReads => Sureness == Sureness.Unknown && Kind == ToolKind.Read && ToolClass > ToolKind.Read;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
@@ -190,6 +196,9 @@ public static class ToolKinds
         bool Said(ToolKindRow r) => here && r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
         KindRowLine Line(ToolKindRow r) => Said(r)
             ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null) { Picked = true, TakeBack = Name(w, r.Kind) }
+            // Already signed "only reads" (a kind below KIFF's class on a tool KIFF doesn't know): KIFF runs it as a read within
+            // the Card's limits, so it never says it asks each time, and there's nothing left to offer or take back here.
+            : r.SignedReads ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null)
             : Marked(r) with { SayReads = here && r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
         KindRowLine Marked(ToolKindRow r) => r.Sureness switch
             {

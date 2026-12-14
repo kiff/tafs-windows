@@ -397,43 +397,72 @@ public class ToolKindsTests
         Assert.Equal("not known", line.Mark);
     }
 
+    /// <summary>
+    /// Setup's read Card as KIFF serves it on a re-ask: three Stripe tools no rule knows, each irreversible by "unknown is closed"
+    /// alone (the only class KIFF serves <c>kind_unknown</c> with). The vendor marks the first read-only, the second the person
+    /// already said only reads (its signed <c>kind: read</c>), and the third has no read-only mark.
+    /// </summary>
     const string SetupReadsPreview = """
         {"id":"setup-reads-g1","subject":"setup","grants":[
-          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true},
-          {"action":"stripe_update","title":"Update","tool_class":"write","kind_floor":"write","kind_unknown":true}],
+          {"action":"stripe_api_details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
+          {"action":"stripe_report_run","title":"Run a report","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read"},
+          {"action":"stripe_update","title":"Update","tool_class":"irreversible","kind_unknown":true}],
           "lines":["Setup may read Stripe: up to 50 reads a day"]}
         """;
 
     [Fact]
-    public void Where_no_pick_is_signed_the_row_that_would_offer_it_says_to_approve_on_the_phone()
+    public void Where_no_pick_is_signed_no_row_offers_it_and_a_tool_already_said_to_only_read_never_asks_each_time()
     {
         var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
         var rows = ToolKinds.Rows([card]);
         KindRowLine Row(KindLines l, string a) => l.Groups.SelectMany(g => g.Rows).Single(r => r.Action == a);
+        const string asks = "KIFF doesn't know what this tool does, so it asks you each time.";
         // Here (a draft's Card, which this PC confirms): offered, and told so.
         var here = ToolKinds.Lines(En, rows, "Stripe")!;
-        Assert.NotNull(Row(here, "stripe_get_balance").SayReads);
-        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time. Stripe marks it as read-only: if it only reads, you can say so.",
-            Row(here, "stripe_get_balance").Why);
+        Assert.NotNull(Row(here, "stripe_api_details").SayReads);
+        Assert.Equal(asks + " Stripe marks it as read-only: if it only reads, you can say so.", Row(here, "stripe_api_details").Why);
         // On the phone (Setup's read Card on a re-ask): never offered, and a pick passed in counts for nothing.
         var phone = ToolKinds.LinesOnPhone(En, rows, "Stripe")!;
-        var balance = Row(phone, "stripe_get_balance");
-        Assert.Null(balance.SayReads);
-        Assert.False(balance.Picked);
-        Assert.Null(balance.TakeBack);
-        Assert.Equal("not known", balance.Mark);
+        var details = Row(phone, "stripe_api_details");
+        Assert.Null(details.SayReads);
+        Assert.False(details.Picked);
+        Assert.Null(details.TakeBack);
+        Assert.Equal("not known", details.Mark);
         // No phone people have approves a re-ask yet, so the card never sends them to one: it just asks each time.
-        Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", balance.Why);
-        Assert.DoesNotContain("phone", balance.Why);
-        // No device offers it on these: they just ask each time, here too (no "you can say so" for a choice none shows).
-        foreach (var a in new[] { "stripe_lookup", "stripe_update" })
+        Assert.Equal(asks, details.Why);
+        Assert.DoesNotContain("phone", details.Why);
+        // No read-only mark: no device offers it, so it just asks each time, here too.
+        Assert.Null(Row(phone, "stripe_update").SayReads);
+        Assert.Equal(asks, Row(phone, "stripe_update").Why);
+        Assert.Equal(asks, Row(here, "stripe_update").Why);
+        // Already said only reads: KIFF runs it as a read within the Card's limits, so it's under Reads, says so, and never
+        // that it asks each time; there's nothing to offer or take back, here or on the phone.
+        foreach (var l in new[] { here, phone })
         {
-            Assert.Null(Row(phone, a).SayReads);
-            Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", Row(phone, a).Why);
-            Assert.Equal("KIFF doesn't know what this tool does, so it asks you each time.", Row(here, a).Why);
+            Assert.Equal(ToolKind.Read, l.Groups.Single(g => g.Rows.Any(r => r.Action == "stripe_report_run")).Kind);
+            var said = Row(l, "stripe_report_run");
+            Assert.Equal("you said it only reads", said.Mark);
+            Assert.Null(said.Why);
+            Assert.Null(said.SayReads);
+            Assert.False(said.Picked);
+            Assert.Null(said.TakeBack);
         }
         Assert.Equal(here.UnknownCount, phone.UnknownCount);
+    }
+
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void A_tool_already_said_to_only_read_never_asks_each_time_in_any_app_language(string lang)
+    {
+        var w = WordBook.Load(SharedFiles.Strings, lang);
+        var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
+        var rows = ToolKinds.Rows([card]);
+        foreach (var l in new[] { ToolKinds.Lines(w, rows, "Stripe")!, ToolKinds.LinesOnPhone(w, rows, "Stripe")! })
+        {
+            var said = l.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_report_run");
+            Assert.Equal(w.Get("may_do.kind.you_said_reads"), said.Mark);
+            Assert.Null(said.Why);
+        }
     }
 
     [Theory]
@@ -444,7 +473,7 @@ public class ToolKindsTests
         // only that the tool asks each time, in every language: never the phone line.
         var w = WordBook.Load(SharedFiles.Strings, lang);
         var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
-        var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), "Stripe")!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_get_balance").Why!;
+        var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), "Stripe")!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_api_details").Why!;
         Assert.Equal(w.Get("may_do.kind.unknown_why_write"), why);
         Assert.NotEqual(w.Get("may_do.kind.unknown_why_phone", ("app", "Stripe")), why);
         Assert.DoesNotContain("iPad", why);

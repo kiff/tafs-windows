@@ -160,6 +160,10 @@ and the Card step's confirm carrying the person's kinds.
   first, and OK alone keeps the pick. The row stays under its class, marked "you said it only reads", with its class's
   name to take the pick back. Picks are kept by the draft's id and version (`KindPicks`, `ToolKinds.PickKey`), so a
   changed Card asks again, and are cleared at sign-out, at an account switch and with the conversation.
+- **Already signed "only reads".** A grant that already signs `kind: read` for a tool KIFF doesn't know, below its
+  class (`ToolKindRow.SignedReads`), is drawn the same way: under "Reads", marked "you said it only reads", with no
+  "asks you each time" line, because KIFF runs it as a read within the Card's limits. It offers nothing to pick or take
+  back, on a re-ask's card too.
 - **KIFF's preview.** With picks, the draft is read again with them written in (`KiffDrafts.PickedPath`:
   `GET /v1/me/agent-drafts/{id}?kind=<action>:<kind>`, once for each, form-encoded, in the actions' order), and the Card
   is drawn from that read, "You said…" lines included. A preview is taken only for the picks it was read for, unchanged
