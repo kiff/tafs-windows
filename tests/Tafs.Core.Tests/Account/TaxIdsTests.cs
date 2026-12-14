@@ -86,6 +86,11 @@ public class TaxIdsTests
         Assert.Null(TaxIds.Of("\uFEFFDE123456789", "DE"));
         Assert.Null(TaxIds.Of("DE123456789\uFEFF", "DE"));
         Assert.Null(TaxIds.Of("\uFEFF201912345K", "SG"));
+        // A hidden character .NET's Trim would take away is refused too: checked on the id as typed.
+        Assert.Null(TaxIds.Of("DE123456789\n", "DE"));
+        Assert.Null(TaxIds.Of("\tDE123456789", "DE"));
+        Assert.Null(TaxIds.Of("DE123456789\u2028", "DE"));
+        Assert.Null(TaxIds.Of("\u0085201912345K", "SG"));
         // A space at an end is still trimmed, the ideographic one too.
         Assert.Equal("DE123456789", TaxIds.Of("DE123456789\u3000", "DE"));
     }
