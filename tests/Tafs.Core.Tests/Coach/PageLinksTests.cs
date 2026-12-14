@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Coach;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -61,6 +62,25 @@ public class PageLinksTests
             var body = PageLinks.Body(WordBook.Load(SharedFiles.Strings, language), new Uri(written));
             Assert.Contains("\u2068" + shown + "\u2069", body, StringComparison.Ordinal);
             Assert.Single(body, c => c == '\u2068');
+        }
+    }
+
+    /// <summary>
+    /// Every case of the shared host table (<c>shared/vectors/link-hosts.json</c>) shows as it says: an ASCII host as it is, a
+    /// one-script host as its letters with its punycode after the address, a mixed label or a script not listed as punycode
+    /// alone, the path and the query as their <c>%</c> codes.
+    /// </summary>
+    [Fact]
+    public void Every_case_of_the_shared_host_table_shows_as_it_says()
+    {
+        var vector = JsonNode.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "link-hosts.json")))!;
+        var cases = vector["cases"]!.AsArray();
+        Assert.True(cases.Count > 20);
+        foreach (var c in cases)
+        {
+            var address = (string)c!["address"]!;
+            Assert.True(Uri.TryCreate(address, UriKind.Absolute, out var uri), address);
+            Assert.Equal("\u2066" + (string)c["shown"]! + "\u2069", PageLinks.Shown(uri!));
         }
     }
 

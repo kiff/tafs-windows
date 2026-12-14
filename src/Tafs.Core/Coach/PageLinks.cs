@@ -195,9 +195,28 @@ public static class PageLinks
     /// The address as the confirm shows it: whole, and isolated left to right (U+2066 … U+2069), so in Arabic, Hebrew or Urdu
     /// the sentence around it can't reorder its parts into an address that isn't the one that opens. It's the escaped form,
     /// the one that's launched: a direction mark or override, a space or a control inside it shows as its <c>%</c> code, so
-    /// nothing in the address can hide where it goes.
+    /// nothing in the address can hide where it goes. Its host as <c>vectors/link-hosts.json</c> says: a host whose every
+    /// label is in one script (<see cref="SingleScript"/>) as its letters, with its punycode in brackets after the whole
+    /// address; one with a label that mixes scripts, or that doesn't decode, as punycode alone; an ASCII host as it is.
     /// </summary>
-    public static string Shown(Uri address) => "\u2066" + address.AbsoluteUri + "\u2069";
+    public static string Shown(Uri address) => "\u2066" + Written(address) + "\u2069";
+
+    static string Written(Uri address)
+    {
+        var escaped = address.AbsoluteUri;
+        if (address.HostNameType != UriHostNameType.Dns || address.Host.Length == 0) return escaped;
+        var ascii = address.IdnHost;
+        string letters;
+        try { letters = new System.Globalization.IdnMapping().GetUnicode(ascii); }
+        catch (ArgumentException) { letters = ascii; }
+        // AbsoluteUri writes the host as Unicode; the host's place is right after the scheme's "//".
+        var at = address.Scheme.Length + 3;
+        var shown = address.Host;
+        if (!escaped.AsSpan(at).StartsWith(shown, StringComparison.Ordinal)) return escaped;
+        var rest = escaped[(at + shown.Length)..];
+        if (letters == ascii || !letters.Split('.').All(SingleScript)) return escaped[..at] + ascii + rest;
+        return escaped[..at] + letters + rest + " (" + ascii + ")";
+    }
 
     /// <summary>The most characters a bare address shows in the chat (the iPad's <c>ChatLinks.cap</c>).</summary>
     public const int Cap = 64;
