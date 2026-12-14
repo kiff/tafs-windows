@@ -446,6 +446,28 @@ public class ToolKindsTests
         Assert.Contains("iPad", why);
     }
 
+    [Theory]
+    [MemberData(nameof(Shipped))]
+    public void A_two_word_vendor_shows_once_and_whole_in_the_phone_line_of_every_language(string lang)
+    {
+        const string vendor = "Microsoft 365";
+        var w = WordBook.Load(SharedFiles.Strings, lang);
+        var card = KiffDrafts.SetupReadsCard(JsonDocument.Parse(SetupReadsPreview).RootElement, "g1")!;
+        var why = ToolKinds.LinesOnPhone(w, ToolKinds.Rows([card]), vendor)!.Groups.SelectMany(g => g.Rows).Single(r => r.Action == "stripe_get_balance").Why!;
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(why, vendor));
+        Assert.DoesNotContain("{", why);
+        Assert.DoesNotContain("}", why);
+        Assert.Contains("iPad", why);
+        if (Locale.RightToLeft(lang))
+            // Right to left, the whole name sits in one isolate, so "365" stays after "Microsoft".
+            Assert.Contains("\u2068Microsoft 365\u2069", why, StringComparison.Ordinal);
+        else
+            Assert.DoesNotContain('\u2068', why);
+        if (lang == "he")
+            // Hebrew's direction mark stays in front of the name.
+            Assert.Contains("\u200f\u2068Microsoft 365", why, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Setups_read_card_is_previewed_for_every_tool_the_reask_names_with_no_pick()
     {
