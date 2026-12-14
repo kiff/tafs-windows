@@ -70,6 +70,11 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// Setup's read Card. Read leniently (<see cref="PlanqueGrants.ReadsAsk"/>).
     /// </summary>
     public SetupReadsAsk? SetupReadsAsk { get; init; }
+    /// <summary>
+    /// Whether planque sent any <c>setup_reads_ask</c> at all, well-formed or not: what keeps a re-ask from being approved or
+    /// sent from this PC, so a malformed one fails closed (<see cref="SetupReadsAsk"/> alone is for drawing its kinds).
+    /// </summary>
+    public bool Reasked { get; init; }
 
     /// <summary>The vendor's name, as planque gives it, else its server.</summary>
     public string Vendor => VendorName ?? Request.Server;
@@ -181,6 +186,7 @@ public static class PlanqueGrants
             Tools = Words("tools"), Reason = T(g, "reason"), SignedIn = Flag(g, "signed_in"), HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
+            Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },
         };
     }
 

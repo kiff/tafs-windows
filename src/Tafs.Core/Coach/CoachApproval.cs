@@ -199,11 +199,16 @@ public static class CoachApproval
     /// </summary>
     /// <param name="noAppDraft">KIFF's draft as this PC read it, for a no-app card; ignored for a card that names a grant.</param>
     /// <param name="kinds">The person's kinds on the Card step, from KIFF's preview read for exactly those picks (<see cref="ToolKinds.ToConfirm"/>): none, the confirm as before.</param>
+    /// <param name="grantReasked">Whether the card's grant carries planque's re-ask of Setup's reads (<see cref="Tafs.Core.Kiff.PlanqueGrant.Reasked"/>).
+    /// Its approve takes the approval key, which this PC doesn't hold, and a tap in KIFF's window never counts for it: the
+    /// re-ask's own card sends nothing, and no card on that grant connects through the window.</param>
     public static async Task<ApproveResult> ApproveAsync(WordBook w, string coach, CoachCard card, string tenant, string? session,
         string? shownDigest, string? shownDraft, ApproveCalls calls, Tafs.Core.Kiff.ProfileWords? shownWords = null,
-        Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null)
+        Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null, bool grantReasked = false)
     {
         var grant = card.Grant;
+        // The re-ask's own card (no taf's Card) is approved on the phone: nothing is asked, signed or sent from here.
+        if (grant is not null && grantReasked && card.Draft is null) return new(w.Get("approval.device_can_not_approve_approve"));
         if (grant is null)
         {
             if (card.NoAppApprovable(noAppDraft) is not { } words) return new(null);
@@ -229,6 +234,9 @@ public static class CoachApproval
                 return new(w.Get("coach.unknown_answer"));
         }
         if (decision.Ask is not { } ask) return new(null);
+        // A step that takes the approval key (tafs cloud's "critical", a re-ask's approve) is never this PC's, and neither is
+        // connecting a grant planque has asked again for Setup's reads: nothing is signed, tapped or sent.
+        if (ask.Key == "critical" || ask.Step == "connect" && grantReasked) return new(w.Get("approval.device_can_not_approve_approve"));
         // What the card said this signs must be what it signs now: else it's out of date, and read again.
         if (!StepMatchesMark(card.Signs, ask.Step)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         // A no-app card signs the Card and nothing else.

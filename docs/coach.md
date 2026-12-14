@@ -256,8 +256,11 @@ work, where the iPad's decoder fails the thread.
     - **Setup's reads asked again** (planque's `setup_reads_ask` on a connected grant: the tools, in KIFF's names, and
       the digest; `ApprovalCard.Reask`), on the card naming no taf's Card, as on the phones (a card approving a taf's Card
       on the same grant isn't the re-ask): its approve takes the approval key itself, which this PC doesn't hold, and a tap
-      in KIFF's window never counts for it. So the card has no Approve on any PC (`ApprovalCard.ApprovedHere`), and the
-      button's place says "This device can't approve. Approve on another device signed in to your account."
+      in KIFF's window never counts for it. So the card has no Approve on any PC (`ApprovalCard.ApprovedHere`, which holds for
+      any `setup_reads_ask` planque sends, even one in a shape this PC can't read: `PlanqueGrant.Reasked`), and the send
+      path refuses it too (`CoachApproval.ApproveAsync`): the re-ask's own card asks nothing of tafs cloud, no card on that
+      grant connects through KIFF's window, and no step that takes the approval key (`key: "critical"`) is signed or sent.
+      The button's place says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`). While it waits, the card reads KIFF's unsigned preview of Setup's read
       Card for exactly that re-ask (`GET /v1/me/setup-reads/preview?grant=…&tool=…`, `KiffDrafts.SetupReadsPreviewPath`)
       and draws its kinds (`approval.setup-reads`) only while the digest it was read for is still the re-ask's. No row

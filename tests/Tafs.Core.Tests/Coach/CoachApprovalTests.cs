@@ -589,4 +589,41 @@ public class CoachApprovalTests
             }
         }
     }
+
+    const string ConnectAsk = """{"outcome": "sign", "ask": {"id": "ask_1", "step": "connect", "message": "tafs.connect.v1|t_01|g_01|DIGEST", "reason": "r", "planque": {"grant": "g_01", "body": {"digest": "DIGEST"}}KEY}}""";
+
+    [Fact]
+    public async Task A_reask_is_never_signed_tapped_or_sent_from_this_pc()
+    {
+        var gate = new ApproveResult(En.Get("approval.device_can_not_approve_approve"));
+        async Task<(ApproveResult Result, List<string> Sent, int Connected)> Run(CoachCard card, bool reasked, string key = "")
+        {
+            var fakes = new Fakes { AskAnswer = ConnectAsk.Replace("DIGEST", Digest, StringComparison.Ordinal).Replace("KEY", key, StringComparison.Ordinal) };
+            var connected = 0;
+            var calls = fakes.Calls with
+            {
+                Connect = (planque, body) => { connected++; fakes.Sent.Add("connect in KIFF's window"); return Task.FromResult(new ConnectCame("connected")); },
+            };
+            var result = await CoachApproval.ApproveAsync(En, "taf_coach", card, "t_01", "s1", Digest, "v3", calls, grantReasked: reasked);
+            return (result, fakes.Sent, connected);
+        }
+        var connectCard = Card with { Signs = new CardSigns(false, null, "tap") };
+
+        // The re-ask's own card (no taf's Card): nothing is asked of tafs cloud, nothing signed, tapped or reported.
+        var own = await Run(connectCard with { Draft = null }, reasked: true);
+        Assert.Equal(gate, own.Result);
+        Assert.Empty(own.Sent);
+        // A card naming a taf's Card on that grant: tafs cloud may still answer connect, and the window is never tapped.
+        var taf = await Run(connectCard, reasked: true);
+        Assert.Equal(gate, taf.Result);
+        Assert.Equal(0, taf.Connected);
+        Assert.DoesNotContain(taf.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("confirm ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
+        // A step that takes the approval key ("critical"), whatever this PC read of the grant: never this PC's.
+        var critical = await Run(connectCard, reasked: false, key: ", \"key\": \"critical\"");
+        Assert.Equal(gate, critical.Result);
+        Assert.Equal(0, critical.Connected);
+        Assert.DoesNotContain(critical.Sent, s => s.StartsWith("hello ", StringComparison.Ordinal) || s.StartsWith("report ", StringComparison.Ordinal));
+        // No re-ask and no critical key: connecting goes through KIFF's window, as before.
+        Assert.Equal(1, (await Run(connectCard, reasked: false)).Connected);
+    }
 }

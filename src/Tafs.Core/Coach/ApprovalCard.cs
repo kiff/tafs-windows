@@ -49,8 +49,11 @@ public static class ApprovalCard
     public static SetupReadsAsk? Reask(CoachCard c, PlanqueGrant? grant) =>
         c.Draft is null && grant is { Connected: true, SetupReadsAsk: { } ask } ? ask : null;
 
-    /// <summary>Whether this PC may draw Approve for the card: never on a re-ask of Setup's reads.</summary>
-    public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => Reask(c, grant) is null;
+    /// <summary>
+    /// Whether this PC may draw Approve for the card: never on a re-ask of Setup's reads, even one planque sent in a shape this
+    /// PC can't read (<see cref="PlanqueGrant.Reasked"/>), so it fails closed.
+    /// </summary>
+    public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
 
     /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
     public static bool Replaced(CoachThread thread, string id)

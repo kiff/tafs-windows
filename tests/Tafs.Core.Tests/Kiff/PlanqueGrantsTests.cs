@@ -57,6 +57,15 @@ public class PlanqueGrantsTests
         var plain = Listed(Grant().Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
         Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, plain));
         Assert.True(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, null));
+        // A re-ask in a shape this PC can't read draws no kinds, and still fails closed: no Approve here.
+        foreach (var bad in new[] { "{\"tools\":[\"\"],\"digest\":\"sha256:ask1\"}", "{\"tools\":[\"stripe_get_balance\"],\"digest\":\" \"}", "\"yes\"" })
+        {
+            var odd = Listed(Grant(more: $"\"setup_reads_ask\":{bad},").Replace("\"status\":\"pending\"", "\"status\":\"connected\""))[0];
+            Assert.Null(Tafs.Core.Coach.ApprovalCard.Reask(card, odd));
+            Assert.True(odd.Reasked, bad);
+            Assert.False(Tafs.Core.Coach.ApprovalCard.ApprovedHere(card, odd), bad);
+        }
+        Assert.False(plain.Reasked);
     }
 
     /// <summary>The iPad's testEveryCallIsSignedAndTheDigestIsChecked: only a grant whose digest is its request's matches.</summary>
