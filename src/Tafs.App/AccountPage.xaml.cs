@@ -142,14 +142,30 @@ public sealed partial class AccountPage : Page
     }
 
     /// <summary>
-    /// Save: where the person picks first, then a fresh minute's link, then the .zip streamed there, never into memory and
-    /// never anywhere else first. One that doesn't finish is removed.
+    /// Save, under way from the tap, as on the phones and the Mac: Save shows its ring while the picker is up, the link is read
+    /// and the file comes, so a second tap opens no second picker and no second download. Every way out offers Save again.
     /// </summary>
     async Task SaveDataAsync()
     {
         if (opening.Data is not { } calls || dataBusy) return;
-        var w = App.Words;
         var mine = opening;
+        dataBusy = true;
+        Show();
+        try { await SaveDataPickedAsync(calls, mine); }
+        finally
+        {
+            dataBusy = false;
+            if (opening == mine) Show();
+        }
+    }
+
+    /// <summary>
+    /// Save: where the person picks first, then a fresh minute's link, then the .zip streamed there, never into memory and
+    /// never anywhere else first. One that doesn't finish is removed.
+    /// </summary>
+    async Task SaveDataPickedAsync(DataExportCalls calls, AccountOpening mine)
+    {
+        var w = App.Words;
         var name = DataExport.FileName(data ?? new DataExportState(DataExportStatus.Ready));
         var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
         picker.FileTypeChoices.Add("ZIP", [".zip"]);
@@ -175,7 +191,7 @@ public sealed partial class AccountPage : Page
                 return;
             }
             data = state;
-            (dataBusy, dataWhy) = (true, null);
+            dataWhy = null;
             Show();
             // Written beside the picked file and moved onto it only once whole, as the phones and the Mac do: a download
             // that fails (a link run out, no network, a sign-out) removes only its .part, and a file the person picked to
@@ -199,7 +215,6 @@ public sealed partial class AccountPage : Page
                 // What was written is removed, as a download that failed.
                 try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
             }
-            dataBusy = false;
             if (opening != mine) return;
             if (!saved) dataWhy = DataExport.SaveFailed(w, failed);
             Show();

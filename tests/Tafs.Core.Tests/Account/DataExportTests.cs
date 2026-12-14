@@ -401,7 +401,7 @@ public class DataExportTests
         Assert.NotEqual(En.Get("error.ours"), stopped);
 
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs"));
-        var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
+        var start = page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal);
         var end = page.IndexOf("\n    }\n", start, StringComparison.Ordinal);
         Assert.True(start > 0 && end > start, $"{start} {end}");
         var save = page[start..end];
@@ -418,5 +418,26 @@ public class DataExportTests
         Assert.Contains("catch (Exception e) when (e is OperationCanceledException || (!writing && e is HttpRequestException or IOException)) { return false; }", download);
         Assert.True(download.IndexOf("writing = true;", StringComparison.Ordinal) < download.IndexOf("await to.WriteAsync(", StringComparison.Ordinal));
         Assert.DoesNotContain("CopyToAsync", download);
+    }
+
+    /// <summary>
+    /// A second Save before the first has started its download does nothing, as on the phones and the Mac: Save is busy from
+    /// the tap, before the picker and the fresh read, and every way out of it (the picker closed, a read that isn't a link, the
+    /// download done or failed, the account switched) offers Save again.
+    /// </summary>
+    [Fact]
+    public void A_second_save_while_the_first_is_under_way_does_nothing()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        var start = page.IndexOf("async Task SaveDataAsync()", StringComparison.Ordinal);
+        var save = page[start..page.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+        Assert.Contains("if (opening.Data is not { } calls || dataBusy) return;\n        var mine = opening;\n        dataBusy = true;\n        Show();\n        try { await SaveDataPickedAsync(calls, mine); }", save);
+        Assert.Contains("finally\n        {\n            dataBusy = false;", save);
+        // The picker, the read and the download are all inside it, and set busy nowhere else.
+        var picked = page[page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal)..];
+        picked = picked[..picked.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        Assert.Contains("PickSaveFileAsync()", picked);
+        Assert.DoesNotContain("dataBusy", picked);
+        Assert.DoesNotContain("PickSaveFileAsync()", save);
     }
 }
