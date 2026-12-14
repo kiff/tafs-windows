@@ -56,4 +56,28 @@ public class PinDriftTests
         Assert.Contains("commits behind", r.Message);
         Assert.Contains("days behind", r.Message);
     }
+
+    /// <summary>A pin on a pull request's head or a branch is on no main: it fails however close main is, even with
+    /// main at the same commits past it, and says why.</summary>
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, 4)]
+    [InlineData(2, 1)]
+    public void A_pin_on_no_main_fails_however_close(int ahead, int notOnMain)
+    {
+        var r = PinDrift.Evaluate(ahead == 0 ? null : Now.AddMinutes(-1), Now, ahead, notOnMain);
+        Assert.False(r.Ok);
+        Assert.StartsWith("pin is on no main", r.Message);
+    }
+
+    /// <summary>The drift job reads the compare's <c>behind_by</c> too, not only <c>ahead_by</c>.</summary>
+    [Fact]
+    public void The_drift_job_reads_what_the_pin_has_that_main_doesn_t()
+    {
+        var program = File.ReadAllText(Path.Combine(RepoFiles.Root, "tools", "Tafs.Ci", "Program.cs"));
+        var call = program[program.IndexOf("PinDrift.Evaluate(", StringComparison.Ordinal)..];
+        call = call[..call.IndexOf(';')];
+        Assert.Contains("\"ahead_by\"", call);
+        Assert.Contains("\"behind_by\"", call);
+    }
 }

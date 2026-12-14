@@ -19,7 +19,8 @@ The `pin-drift` job fails when main of the shared repository is **more than 20 c
 7 days** ahead of the pin. "Days behind" is how long this app has gone without main's first commit
 past the pin (from that commit to now, in whole days), the same rule as the other desktop apps': neither the pin's
 own age nor one commit landing on main a minute ago fails it, and a pin that is at main is never
-behind, however old that commit is. The job runs on every PR
+behind, however old that commit is. A pin main doesn't hold (a branch's or a pull request's head: the
+compare's `behind_by` above 0) fails whatever its distance, since it isn't words anyone merged. The job runs on every PR
 and push, and nightly, so a stale pin turns the nightly run red even when nobody pushes.
 
 ```
