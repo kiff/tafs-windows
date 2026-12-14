@@ -440,4 +440,26 @@ public class DataExportTests
         Assert.DoesNotContain("dataBusy", picked);
         Assert.DoesNotContain("PickSaveFileAsync()", save);
     }
+
+    /// <summary>
+    /// A late Save downloads only a link read at the tap, after the pick: the row's earlier link has a minute and may have run
+    /// out, so it's never fetched (tafs cloud's <c>ready</c>: "a minute's link only this session gets, read again before each
+    /// Save"), as Linux's <c>save_reads_its_link_after_the_pick</c>.
+    /// </summary>
+    [Fact]
+    public void A_late_save_downloads_only_the_link_read_after_the_pick()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        var start = page.IndexOf("async Task SaveDataPickedAsync(", StringComparison.Ordinal);
+        var picked = page[start..page.IndexOf("\n    }\n", start, StringComparison.Ordinal)];
+        var pick = picked.IndexOf("await picker.PickSaveFileAsync()", StringComparison.Ordinal);
+        var read = picked.IndexOf("DataExport.Read(App.Words, await calls.Read());", StringComparison.Ordinal);
+        Assert.True(pick > 0 && read > pick, $"the link is read before the pick: {pick} {read}");
+        var after = picked[read..];
+        // The link is that read's own, and nothing after it reaches for the row's.
+        Assert.Contains("if (state is not { Status: DataExportStatus.Ready, Url: { } link })", after);
+        Assert.DoesNotContain("data?.Url", picked);
+        Assert.DoesNotContain("data.Url", picked);
+        Assert.DoesNotContain("link =", after);
+    }
 }
