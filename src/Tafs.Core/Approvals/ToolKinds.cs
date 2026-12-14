@@ -142,7 +142,8 @@ public static class ToolKinds
             var access = g.GateWhy == "access";
             rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls))
             {
-                Gate = GateOf(g.Gate), GateWhen = g.GateWhen, Access = access,
+                // A gate_why this app doesn't read says the gate covers only some calls, in a way not drawn here: not known.
+                Gate = g.GateWhy is null || access ? GateOf(g.Gate) : Gate.Missing, GateWhen = g.GateWhen, Access = access,
                 // No gate_else with an access gate: every call of the tool can give someone access (KIFF's HandsOutEvery).
                 GateElse = access && g.GateElse is { } e ? GateOf(e) : null,
                 GuardLimit = g.GateLimit == "guard",
@@ -199,7 +200,8 @@ public static class ToolKinds
     /// </summary>
     public static IReadOnlyList<(ToolKind Kind, IReadOnlyList<ToolKindRow> Rows)> Groups(IReadOnlyList<ToolKindRow> rows) =>
         All.SelectMany(k => Enum.GetValues<Gate>().SelectMany(gate => rows.Where(r => r.Kind == k && r.Gate == gate)
-                .GroupBy(r => (r.GateWhen, r.Access, r.GateElse, r.GuardLimit))
+                // The guard limit splits a group only where it changes a line: a limits gate, or other calls within limits.
+                .GroupBy(r => (r.GateWhen, r.Access, r.GateElse, r.GuardLimit && (r.Gate == Gate.Limits || r.GateElse == Gate.Limits)))
                 .Select(g => (k, (IReadOnlyList<ToolKindRow>)g.ToList()))))
             .ToList();
 
@@ -247,9 +249,12 @@ public static class ToolKinds
     public static IReadOnlyList<string> AccessLines(WordBook w, ToolKindRow row)
     {
         if (!row.Access) return [];
-        if (row.GateElse is not { } other) return [w.Get("may_do.kind.access_every")];
-        var first = row.Gate == Gate.Closed ? "may_do.kind.access_closed" : "may_do.kind.access_asks";
-        return [w.Get(first), w.Get("may_do.kind.access_else", ("rule", w.Get(RuleKey(other, row.Kind, row.GuardLimit))))];
+        // The calls that can give someone access ask, or are closed, only where KIFF serves that: a gate it can't say yet, or
+        // one this app doesn't know, says neither (the heading reads not known), never a softer line.
+        var first = row.Gate switch { Gate.Asks => "may_do.kind.access_asks", Gate.Closed => "may_do.kind.access_closed", _ => null };
+        if (row.GateElse is not { } other) return first is null ? [] : [w.Get("may_do.kind.access_every")];
+        var elseLine = w.Get("may_do.kind.access_else", ("rule", w.Get(RuleKey(other, row.Kind, row.GuardLimit))));
+        return first is null ? [elseLine] : [w.Get(first), elseLine];
     }
 
     /// <summary>
