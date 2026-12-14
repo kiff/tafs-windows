@@ -45,7 +45,8 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     public bool GuardLimit { get; init; }
 
     /// <summary>KIFF served no gate, or can't say yet whether a call hands out access: the row is marked not known and says why.</summary>
-    public bool GateNotKnown => Gate is Gate.Unknown or Gate.Missing;
+    /// <remarks><c>none</c> on a kind stricter than a change also reads not known (<see cref="ToolKinds.RuleKey"/>): the row says so too.</remarks>
+    public bool GateNotKnown => Gate is Gate.Unknown or Gate.Missing || (Gate == Gate.None && Kind > ToolKind.Write);
 
     /// <summary>
     /// KIFF doesn't know the tool and its app marks it read-only (<c>kind_floor: read</c> above a read class, with KIFF's
@@ -268,6 +269,7 @@ public static class ToolKinds
         Gate.Closed => "may_do.kind.unknown_why_closed_write",
         Gate.Unknown => "may_do.kind.unknown_why_hands_out",
         Gate.Missing => "may_do.kind.unknown_why_gate_missing",
+        Gate.None when row.Kind > ToolKind.Write => "may_do.kind.unknown_why_gate_missing",
         _ => null,
     };
 
