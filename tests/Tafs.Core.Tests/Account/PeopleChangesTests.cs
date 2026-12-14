@@ -41,6 +41,22 @@ public class PeopleChangesTests
         Assert.Equal("Help", PeopleChanges.Name("  Help "));
     }
 
+    [Theory]
+    [InlineData(0x3164, "")]
+    [InlineData(0x2800, "")]
+    [InlineData(0xFEFF, "Support")]
+    [InlineData(0x202E, "Finance troppus")]
+    [InlineData(0x200B, "Support")]
+    [InlineData(0x2028, "Support")]
+    [InlineData(0x0007, "Support")]
+    public void A_group_name_holding_a_character_that_draws_nothing_or_hides_is_never_sent(int hidden, string around)
+    {
+        var c = char.ConvertFromUtf32(hidden);
+        Assert.Null(PeopleChanges.Name(c + around));
+        Assert.Null(PeopleChanges.Name(around[..(around.Length / 2)] + c + around[(around.Length / 2)..]));
+        Assert.Null(PeopleChanges.Name(" " + around + c));
+    }
+
     [Fact]
     public void Who_may_do_what_as_KIFF_allows()
     {

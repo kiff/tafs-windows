@@ -52,6 +52,60 @@ public class TaxIdsTests
     }
 
     [Fact]
+    public void An_id_typed_on_a_phone_keyboard_is_read_as_the_table_reads_it_and_kept_as_typed()
+    {
+        // Full-width forms (a Japanese or Chinese keyboard), the ideographic space between them.
+        Assert.Equal("２７ＡＡＰＦＵ０９３９Ｆ１ＺＷ", TaxIds.Of("２７ＡＡＰＦＵ０９３９Ｆ１ＺＷ", "IN"));
+        Assert.Equal("12\u3000345\u3000678\u3000901", TaxIds.Of("12\u3000345\u3000678\u3000901", "AU"));
+        // Arabic-Indic digits, and the Persian ones.
+        Assert.Equal("١٢٣٤٥٦٧٨٩٠١", TaxIds.Of("١٢٣٤٥٦٧٨٩٠١", "AU"));
+        Assert.Equal("۱۰۰۱۲۳۴۵۶۷۰۰۰۰۳", TaxIds.Of("۱۰۰۱۲۳۴۵۶۷۰۰۰۰۳", "AE"));
+        // The thin space, the en dash and the minus sign phones and PDFs put in.
+        Assert.NotNull(TaxIds.Of("12\u2009345\u2009678\u2009901", "AU"));
+        Assert.NotNull(TaxIds.Of("ATU\u201312345678", "AT"));
+        Assert.NotNull(TaxIds.Of("ATU\u221212345678", "AT"));
+        // Read as ASCII, the shape still has to fit: 14 digits aren't a TRN, and another script's digits (Devanagari) aren't
+        // read as anything.
+        Assert.Null(TaxIds.Of("١٠٠١٢٣٤٥٦٧٠٠٠٠", "AE"));
+        Assert.Null(TaxIds.Of("DE१२३४५६७८९", "DE"));
+        Assert.Equal('A', TaxIds.Ascii('Ａ'));
+        Assert.Equal('~', TaxIds.Ascii('～'));
+        Assert.Equal('[', TaxIds.Ascii('［'));
+        Assert.Equal('｟', TaxIds.Ascii('｟'));
+    }
+
+    [Fact]
+    public void An_id_holding_a_character_that_draws_nothing_is_refused_before_the_trim()
+    {
+        // Blank to the eye, in a country that takes any id as typed: it would print blank on an invoice.
+        Assert.Null(TaxIds.Of("\u3164", "KY"));
+        Assert.Null(TaxIds.Of("\u2800", "SG"));
+        Assert.Null(TaxIds.Of("\uFFA0", "KW"));
+        Assert.Null(TaxIds.Of("KW-REF\u28000042", "KW"));
+        // A byte-order mark pasted at either end is refused, never trimmed away, as tafs cloud does.
+        Assert.Null(TaxIds.Of("\uFEFFDE123456789", "DE"));
+        Assert.Null(TaxIds.Of("DE123456789\uFEFF", "DE"));
+        Assert.Null(TaxIds.Of("\uFEFF201912345K", "SG"));
+        // A hidden character .NET's Trim would take away is refused too: checked on the id as typed.
+        Assert.Null(TaxIds.Of("DE123456789\n", "DE"));
+        Assert.Null(TaxIds.Of("\tDE123456789", "DE"));
+        Assert.Null(TaxIds.Of("DE123456789\u2028", "DE"));
+        Assert.Null(TaxIds.Of("\u0085201912345K", "SG"));
+        // A space at an end is still trimmed, the ideographic one too.
+        Assert.Equal("DE123456789", TaxIds.Of("DE123456789\u3000", "DE"));
+    }
+
+    [Fact]
+    public void Only_a_country_the_table_says_has_no_business_tax_id_asks_a_company_for_none()
+    {
+        Assert.True(TaxIds.AsksNone("KY"));
+        Assert.True(TaxIds.AsksNone("kw"));
+        Assert.False(TaxIds.AsksNone("DE"));
+        Assert.False(TaxIds.AsksNone("AI")); // a name with no shape: one is asked for, taken as typed
+        Assert.False(TaxIds.AsksNone("MC")); // not listed: one is asked for
+    }
+
+    [Fact]
     public void A_country_with_no_shape_or_not_listed_takes_one_printable_line_as_typed()
     {
         Assert.Equal("201912345K", TaxIds.Of("201912345K", "SG"));
@@ -64,5 +118,8 @@ public class TaxIdsTests
         Assert.Null(TaxIds.Of("12\u202E34", "ZZ"));
         Assert.Null(TaxIds.Of("12\n34", "ZZ"));
         Assert.Null(TaxIds.Of("12\u202834", "ZZ"));
+        // The joiners aren't on the shared hidden list: only the check after the trim refuses them.
+        Assert.Null(TaxIds.Of("12\u200d34", "ZZ"));
+        Assert.Null(TaxIds.Of("12\u200c34", "ZZ"));
     }
 }

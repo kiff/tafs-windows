@@ -52,8 +52,11 @@ public static class PeopleChanges
     public static PeopleChange Remove(WordBook w, PeopleGroup group, string subject, string who) =>
         new("DELETE", MemberPath(group.Id, subject), [], w.Get("people.remove_from_group", ("who", who), ("group", People.ShownName(w, group))));
 
-    /// <summary>A name to send: trimmed; none when nothing's left.</summary>
-    public static string? Name(string typed) => typed.Trim() is { Length: > 0 } name ? name : null;
+    /// <summary>A name to send: trimmed; none when nothing's left, or when the name as typed holds a character
+    /// that draws nothing or can't be seen (<see cref="BuyingProfile.HasHidden"/>, the shared <c>hidden</c> list),
+    /// as KIFF refuses them in its shown name: a group's name is read in every approval's prompt.</summary>
+    public static string? Name(string typed) =>
+        !BuyingProfile.HasHidden(typed) && typed.Trim() is { Length: > 0 } name ? name : null;
 
     /// <summary>Whoever manages people (KIFF's <c>members.manage</c>): groups, their names, and who manages each.</summary>
     public static bool MayManagePeople(IReadOnlyList<string>? capabilities) => capabilities?.Contains("members.manage") ?? false;

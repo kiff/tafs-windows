@@ -100,8 +100,12 @@ what a buying taf's Card is drafted from, and it gives no taf anything on its ow
 
 - **Who orders are for:** the buyer's name, the email shops write to, and a phone.
 - **Deliver to:** 1 to 5 addresses, each removable, with Add an address.
-- **Invoices:** the name, the address (or the same as the first delivery address) and a VAT number, with the help line
+- **Invoices:** the name, the address (or the same as the first delivery address) and a tax ID, with the help line
   for a company or for a person.
+  - The tax ID is checked as tafs's `contracts/tax-ids.json` says (`TaxIds`): by the invoice country's shape, read as ASCII
+    where a phone typed it otherwise (full-width forms, the ideographic space, Arabic-Indic digits), with the table's
+    separators left out, and kept as typed. A company in a country the table says has no business tax ID (`name: null`,
+    such as the Cayman Islands) isn't asked for one; a country the table doesn't list still asks.
 - **Where the shop's documents go:** Files, a drive (a connected app and a folder), an accounting app, or another taf.
   - The taf and the connected app are chosen from tafs cloud's list (`GET /v1/me/buying/places`, kiff/tafs
     `contracts/buying-places.json`), by id and by grant, never typed. Whether the account is a company comes from that
@@ -169,6 +173,8 @@ in **People & apps**.
   iPad's and as KIFF allows:
   - **+ Group** by the title, and each group's ⋯ with **Rename** and **Delete**, for whoever manages people (KIFF's
     `members.manage`). Never on KIFF's default group, which is everyone on the account.
+    Create and Save stay off while the name, as typed, holds a character from the shared `hidden` list (one that
+    draws nothing or can't be seen), as KIFF refuses them in its shown name.
   - **+ Add someone to Support** under a group, for whoever manages it (they manage people, or they're its manager),
     on a PC whose passkey approves (see below).
     It opens the account's people not in it yet, each one tap, with **As the group's manager** first for whoever

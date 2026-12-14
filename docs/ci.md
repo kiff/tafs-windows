@@ -10,8 +10,10 @@ the shared repository. This app never copies them by hand and never commits them
 - `dotnet run --project tools/Tafs.Ci -- sync` fetches those paths at that commit into `shared/`
   (ignored by git). It does nothing when `shared/` is already at the pin.
   It fetches again when a path the pin names is missing, as after a path is added to the pin.
-- **Bumping the pin is one small PR** that changes only `shared-pin.json`. It runs **every part**: new words can
-  change any screen, and a pin bump that ran only strings and contracts once left a pairing test red on main.
+- **Bumping the pin is one small PR** that changes only `shared-pin.json`, unless the new pin's contracts or vectors need
+  the app to change: then the pin and that change are one PR, so main is never at a pin its own tests fail (tafs's tax-ID
+  table, whose `name: null` countries the app had to spare). It runs **every part**: new words can change any screen, and
+  a pin bump that ran only strings and contracts once left a pairing test red on main.
 
 ### The drift check
 
