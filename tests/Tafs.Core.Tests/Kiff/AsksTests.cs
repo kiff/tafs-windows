@@ -234,6 +234,24 @@ public class AsksTests
     // Nothing after it, not even a line end, and ASCII digits only, as the Linux core reads it.
     [InlineData("2026-12-15T01:00:00Z\n", false)]
     [InlineData("\u0662\u0660\u0662\u0666-12-15T01:00:00Z", false)]
+    [InlineData("0000-01-01T00:00:00Z", true)]
+    [InlineData("0000-12-31T23:59:59+01:00", true)]
+    [InlineData("9999-12-31T23:59:59-01:00", true)]
+    [InlineData("0001-01-01T00:00:00+01:00", true)]
+    [InlineData("0000-02-29T00:00:00Z", true)]
+    [InlineData("2000-02-29T00:00:00Z", true)]
+    [InlineData("1900-02-29T00:00:00Z", false)]
+    [InlineData("2028-02-29T00:00:00Z", true)]
+    [InlineData("2026-02-29T00:00:00Z", false)]
+    [InlineData("2026-12-15T01:00:00+23:59", true)]
+    [InlineData("2026-12-15T01:00:00+24:00", false)]
+    [InlineData("2026-12-15T01:00:00+23:60", false)]
+    [InlineData("2026-12-15T01:00:61Z", false)]
+    [InlineData("2026-12-15T24:00:00Z", false)]
+    [InlineData("2026-12-15T01:60:00Z", false)]
+    [InlineData("2026-00-15T01:00:00Z", false)]
+    [InlineData("2026-12-00T01:00:00Z", false)]
+    [InlineData("2026-04-31T01:00:00Z", false)]
     public void An_asks_end_is_a_time_as_RFC_3339_writes_one(string ends, bool time)
     {
         Assert.Equal(time, Asks.IsTime(ends));

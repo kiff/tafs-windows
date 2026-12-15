@@ -138,24 +138,26 @@ public static class Asks
     public static bool IsId(string s) => s.Length is > 0 and <= 128 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-');
 
     static readonly System.Text.RegularExpressions.Regex Rfc3339 = new(
-        @"\A([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]([0-9]{2}:[0-9]{2}):([0-9]{2})(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})\z",
+        @"\A([0-9]{4})-([0-9]{2})-([0-9]{2})[Tt ]([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]+)?(?:[Zz]|[+-]([0-9]{2}):([0-9]{2}))\z",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A time as RFC 3339 writes one, as KIFF's <c>expires_at</c> is (Go's <c>time.Time</c>: any number of fraction digits, <c>Z</c>
     /// or an offset), and as the Linux core reads it: <c>T</c>, <c>t</c> or a space between date and time, a leap second, and a
     /// real date, in ASCII digits with nothing after it. A date alone, a time with no zone, or any other way of writing one isn't a time here.
+    /// Every year from 0000 to 9999 is one, whatever the offset: the fields are read, not turned into a .NET time, which holds no
+    /// year 0 and nothing past 9999 in UTC.
     /// </summary>
     public static bool IsTime(string s)
     {
         var m = Rfc3339.Match(s);
         if (!m.Success) return false;
-        // .NET holds seven fraction digits and no leap second: both are read as the nearest time it holds.
-        var fraction = m.Groups[4].Value is { Length: > 8 } f ? f[..8] : m.Groups[4].Value;
-        var second = m.Groups[3].Value == "60" ? "59" : m.Groups[3].Value;
-        var zone = m.Groups[5].Value is "Z" or "z" ? "Z" : m.Groups[5].Value;
-        return DateTimeOffset.TryParseExact($"{m.Groups[1].Value}T{m.Groups[2].Value}:{second}{fraction}{zone}", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
-            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+        int N(int group) => m.Groups[group].Success ? int.Parse(m.Groups[group].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        int year = N(1), month = N(2), day = N(3);
+        if (month is < 1 or > 12 || day < 1) return false;
+        var leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        int[] days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        return day <= days[month - 1] && N(4) <= 23 && N(5) <= 59 && N(6) <= 60 && N(8) <= 23 && N(9) <= 59;
     }
 
     /// <summary>A status word as KIFF says it; any other word is <see cref="AskStatus.NotKnown"/>.</summary>
