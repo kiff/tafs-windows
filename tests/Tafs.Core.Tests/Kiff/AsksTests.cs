@@ -193,6 +193,39 @@ public class AsksTests
         Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("d 1") + "/confirm", Empty));
     }
 
+    [Theory]
+    // As KIFF's Go writes expires_at: any number of fraction digits, Z or an offset, the largest time it holds.
+    [InlineData("2026-12-15T01:05:00Z", true)]
+    [InlineData("2026-12-15T01:00:00.123456789Z", true)]
+    [InlineData("2026-12-15T01:00:00.000000007Z", true)]
+    [InlineData("2026-12-15T01:00:00.1Z", true)]
+    [InlineData("2026-12-15T02:00:00+01:00", true)]
+    [InlineData("2026-12-14T15:30:00-09:30", true)]
+    [InlineData("9999-12-31T23:59:59.999999999Z", true)]
+    // RFC 3339's other ways, as the Linux core reads them.
+    [InlineData("2026-12-15 01:00:00Z", true)]
+    [InlineData("2026-12-15t01:00:00z", true)]
+    [InlineData("2026-12-15T01:00:60Z", true)]
+    [InlineData("2026-12-15T01:00:00-00:00", true)]
+    // Not a time: no zone, no seconds, a date alone, another format, a date that doesn't exist.
+    [InlineData("2026-12-15T01:00:00", false)]
+    [InlineData("2026-12-15T01:00Z", false)]
+    [InlineData("2026-12-15", false)]
+    [InlineData("12/15/2026 01:00:00", false)]
+    [InlineData("Tue, 15 Dec 2026 01:00:00 GMT", false)]
+    [InlineData("2026-12-15T01:00:00+0100", false)]
+    [InlineData("2026-12-15T01:00:00.Z", false)]
+    [InlineData(" 2026-12-15T01:00:00Z", false)]
+    [InlineData("2026-02-30T01:00:00Z", false)]
+    [InlineData("2026-12-15T25:00:00Z", false)]
+    [InlineData("soon", false)]
+    public void An_asks_end_is_a_time_as_RFC_3339_writes_one(string ends, bool time)
+    {
+        Assert.Equal(time, Asks.IsTime(ends));
+        var body = Encoding.UTF8.GetBytes("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":" + JsonSerializer.Serialize(ends) + "}");
+        Assert.Equal(time, Asked.Read(body) is not null);
+    }
+
     [Fact]
     public void KIFFs_answer_is_read_and_its_path_never_names_another_route()
     {

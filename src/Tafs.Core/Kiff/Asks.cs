@@ -137,6 +137,27 @@ public static class Asks
     /// <summary>An id as the phone reads one: 1 to 128 URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>).</summary>
     public static bool IsId(string s) => s.Length is > 0 and <= 128 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-');
 
+    static readonly System.Text.RegularExpressions.Regex Rfc3339 = new(
+        @"^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}):(\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A time as RFC 3339 writes one, as KIFF's <c>expires_at</c> is (Go's <c>time.Time</c>: any number of fraction digits, <c>Z</c>
+    /// or an offset), and as the Linux core reads it: <c>T</c>, <c>t</c> or a space between date and time, a leap second, and a
+    /// real date. A date alone, a time with no zone, or any other way of writing one isn't a time here.
+    /// </summary>
+    public static bool IsTime(string s)
+    {
+        var m = Rfc3339.Match(s);
+        if (!m.Success) return false;
+        // .NET holds seven fraction digits and no leap second: both are read as the nearest time it holds.
+        var fraction = m.Groups[4].Value is { Length: > 8 } f ? f[..8] : m.Groups[4].Value;
+        var second = m.Groups[3].Value == "60" ? "59" : m.Groups[3].Value;
+        var zone = m.Groups[5].Value is "Z" or "z" ? "Z" : m.Groups[5].Value;
+        return DateTimeOffset.TryParseExact($"{m.Groups[1].Value}T{m.Groups[2].Value}:{second}{fraction}{zone}", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+            System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+    }
+
     /// <summary>A status word as KIFF says it; any other word is <see cref="AskStatus.NotKnown"/>.</summary>
     public static AskStatus StatusOf(string? word) => word switch
     {
@@ -246,8 +267,7 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
-            return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends &&
-                   DateTimeOffset.TryParse(ends, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+            return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends && Asks.IsTime(ends)
                 ? new Asked(id, Asks.StatusOf(status), ends)
                 : null;
         }
