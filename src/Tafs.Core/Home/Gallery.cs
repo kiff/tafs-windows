@@ -36,6 +36,9 @@ public sealed record RecipeLabels(string Allows, string Holds, string Never, str
 public sealed record RecipeZone(string Id, string Title, IReadOnlyList<string> Lines);
 
 /// <summary>The gallery's own words, as the iPad's <c>Gallery.Words</c>.</summary>
+/// <summary>Home's first taf to try: its title, its line, and the words handed to Coach, each trimmed and never empty.</summary>
+public sealed record FirstTaf(string Title, string Line, string Say);
+
 public sealed record GalleryWords(string Title, string All, string OwnWords, string OwnWordsLine, string Explore, string SeeAll,
     string TryIt, string Sample);
 
@@ -48,6 +51,12 @@ public sealed record Gallery(IReadOnlyList<RecipeCategory> Categories, IReadOnly
     string StripTitle, IReadOnlyList<string> StripIds, GalleryWords Words, RecipeLabels? Labels)
 {
     public const string Path = "/v1/recipes/gallery";
+
+    /// <summary>
+    /// Home's first taf to try (<c>home.first_taf</c>), as the iPad's <c>FirstTafCard</c>: its title, its line, and the words
+    /// "Set it up with Coach" puts in Coach's box. Read only with Home's recipes; none when any of the three is missing.
+    /// </summary>
+    public FirstTaf? FirstTaf { get; init; }
 
     /// <summary>
     /// The gallery, read leniently as the iPad's: a category, job or app it can't read is left out, never the gallery with
@@ -95,7 +104,9 @@ public sealed record Gallery(IReadOnlyList<RecipeCategory> Categories, IReadOnly
         var own = home is { } h ? Obj(h, "own_words") : null;
         var words = new GalleryWords(home is { } h1 ? T(h1, "words", false) ?? "" : "", "", own is { } o ? T(o, "title", false) ?? "" : "",
             own is { } o2 ? T(o2, "line", false) ?? "" : "", "", "", "", "");
-        var listed = jobs with { Words = words };
+        var first = home is { } h3 && Obj(h3, "first_taf") is { } f && T(f, "title") is { } title && T(f, "line") is { } line
+            && T(f, "say") is { } say ? new FirstTaf(title, line, say) : null;
+        var listed = jobs with { Words = words, FirstTaf = first };
         return (listed, home is { } h2 && B(h2, "shown") && listed.Labels is not null && listed.ByCategory.Count > 0);
     }
 

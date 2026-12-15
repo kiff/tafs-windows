@@ -15,8 +15,9 @@ namespace Tafs.App;
 /// <param name="Logos">Where a logo's path loads from: tafs cloud only. None, the app's name alone.</param>
 /// <param name="OwnWords">From Start a new taf, for someone who may use Coach: "Say it in your own words", Coach with an empty box.</param>
 /// <param name="OnHome">Home's recipes with no taf, under the Overview's heading: no title of its own, tafs cloud's line instead.</param>
+/// <param name="FirstTaf">On Home, for someone who may use Coach: "Set it up with Coach" on the first taf to try, Coach with its words.</param>
 public sealed record GalleryOpening(Gallery Gallery, bool Browse, Action<Recipe>? Hand, string? Open = null, Uri? Logos = null,
-    Action? OwnWords = null, bool OnHome = false, bool InSheet = false);
+    Action? OwnWords = null, bool OnHome = false, bool InSheet = false, Action<FirstTaf>? FirstTaf = null);
 
 /// <summary>
 /// The jobs' gallery, as the iPad's <c>RecipeGallerySheet</c> with <c>HomeRecipes</c>, <c>RecipeRow</c> and <c>RecipeSheet</c>:
@@ -55,6 +56,8 @@ public sealed partial class GalleryPage : Page
         // On Home it fills the Overview's own column; elsewhere it's the gallery's.
         Column.Kind = o.OnHome ? nameof(Tafs.Core.Home.PageKind.List) : nameof(Tafs.Core.Home.PageKind.Gallery);
         Column.InvalidateMeasure();
+        // A first taf to try leads Home, above its line and list (docs/onboarding.md), as the iPad's FirstTafCard.
+        if (o.OnHome && o.FirstTaf is { } setUp && g.FirstTaf is { } first) Body.Children.Add(FirstTafCard(first, setUp));
         if (o.OnHome && g.Words.Title.Trim().Length > 0) Body.Children.Add(Words(g.Words.Title, 17, "TafsInk", semibold: true));
         // Creating, as the iPad's + New: "Say it in your own words" leads, in tafs cloud's words, where it sends them.
         if (!o.Browse && o.OwnWords is { } own && g.Words.OwnWords.Trim().Length > 0) Body.Children.Add(OwnWordsRow(g.Words, own));
@@ -124,6 +127,33 @@ public sealed partial class GalleryPage : Page
         AutomationProperties.SetName(row, r.Line.Length > 0 ? $"{r.Lead}. {r.Line}" : r.Lead);
         row.Click += (_, _) => _ = OpenAsync(r);
         return row;
+    }
+
+    /// <summary>
+    /// "A first taf to try", as the iPad's <c>FirstTafCard</c>: tafs cloud's job, its title and line as served, and "Set it up
+    /// with Coach", which opens Coach with its words in the box to edit and send.
+    /// </summary>
+    Border FirstTafCard(FirstTaf first, Action<FirstTaf> setUp)
+    {
+        var lines = new StackPanel { Spacing = 8 };
+        lines.Children.Add(Eyebrow(App.Words.Get("home.first_taf_try")));
+        lines.Children.Add(Words(first.Title, 17, "TafsInk", semibold: true));
+        lines.Children.Add(Words(first.Line, 14, "TafsSoft"));
+        var words = App.Words.Get("home.first_taf_coach");
+        var b = new Button
+        {
+            Content = words, HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 260,
+            Style = (Style)Application.Current.Resources["TafsPrimary"],
+        };
+        AutomationProperties.SetName(b, words);
+        AutomationProperties.SetAutomationId(b, "home.first-taf");
+        b.Click += (_, _) => setUp(first);
+        lines.Children.Add(b);
+        return new Border
+        {
+            Child = lines, Padding = new Thickness(16), CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1),
+            Background = Look("TafsPanel"), BorderBrush = Look("TafsLine"),
+        };
     }
 
     /// <summary>"Say it in your own words" and its line, as the iPad's <c>OwnWordsRow</c>: Coach, with nothing in its box.</summary>

@@ -156,7 +156,8 @@ public sealed partial class MainWindow
     GalleryOpening? HomeRecipesOpening() =>
         homeRecipes is { } g && home is { Tafs.Count: 0 }
             ? new GalleryOpening(g, Browse: false, Hand: CoachMode.Answer is not null ? job => CoachMode.Write(job.Say, newConversation: true) : null,
-                Logos: HomeList.Api, OwnWords: CoachMode.Answer is not null ? () => CoachMode.Write("", newConversation: true) : null, OnHome: true)
+                Logos: HomeList.Api, OwnWords: CoachMode.Answer is not null ? () => CoachMode.Write("", newConversation: true) : null, OnHome: true,
+                FirstTaf: CoachMode.Answer is not null ? first => CoachMode.Write(first.Say, newConversation: true) : null)
             : null;
 
     /// <summary>Start a new taf, as the iPad's <c>canStartTafs</c>: for someone who may use Coach, never over the sample.</summary>

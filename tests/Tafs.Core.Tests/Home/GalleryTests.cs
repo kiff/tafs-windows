@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Tafs.Core.Home;
+using Tafs.Core.Tests.Strings;
 
 namespace Tafs.Core.Tests.Home;
 
@@ -128,5 +129,38 @@ public class GalleryTests
         Assert.False(Gallery.ReadForHome(JsonDocument.Parse(Answer.Replace("\"home\": {\"shown\": true", "\"home\": {\"shown\": false")).RootElement)!.Value.Lists);
         Assert.False(Gallery.ReadForHome(JsonDocument.Parse("""{"home": {"shown": true}, "labels": {"hand": "x"}}""").RootElement)!.Value.Lists);
         Assert.False(Gallery.ReadForHome(JsonDocument.Parse("""{"home": {"shown": true}, "categories": [{"id": "m", "title": "M"}], "recipes": [{"id": "r", "title": "R", "category": "m"}]}""").RootElement)!.Value.Lists);
+    }
+
+    /// <summary>
+    /// Home's first taf to try (<c>home.first_taf</c>, docs/onboarding.md): its title, line and words, trimmed, read with Home's
+    /// recipes; a card missing any of the three, blank or not text, is none, as the iPad's <c>complete</c>.
+    /// </summary>
+    [Fact]
+    public void Home_s_first_taf_to_try_is_read_whole_or_not_at_all()
+    {
+        static FirstTaf? First(string firstTaf) => Gallery.ReadForHome(JsonDocument.Parse($$$"""
+            {"shown": true, "categories": [{"id": "money", "title": "Money"}],
+             "recipes": [{"id": "r", "title": "Refunds", "category": "money"}],
+             "home": {"shown": true, "words": "Pick a job.", "first_taf": {{{firstTaf}}}},
+             "labels": {"hand": "Hand it to Coach"}}
+            """).RootElement)!.Value.Jobs.FirstTaf;
+        Assert.Equal(new FirstTaf("Chase overdue invoices", "Reminds customers.", "Each weekday morning, remind them."),
+            First("""{"title": " Chase overdue invoices ", "line": "Reminds customers.\n", "say": "Each weekday morning, remind them."}"""));
+        Assert.Null(First("""{"title": "T", "line": "L"}"""));
+        Assert.Null(First("""{"title": "T", "line": "  ", "say": "S"}"""));
+        Assert.Null(First("""{"title": null, "line": "L", "say": "S"}"""));
+        Assert.Null(First("""{"title": "T", "line": "L", "say": 3}"""));
+        Assert.Null(First("\"Chase overdue invoices\""));
+        Assert.Null(First("null"));
+    }
+
+    /// <summary>tafs cloud's own answer for a new account (contracts/recipes-home.json) names a first taf to try.</summary>
+    [Fact]
+    public void The_contract_s_first_taf_to_try_is_read()
+    {
+        var first = Gallery.ReadForHome(Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract("recipes-home.json")))!.Value.Jobs.FirstTaf!;
+        Assert.Equal("Chase overdue invoices", first.Title);
+        Assert.StartsWith("Reminds customers of overdue invoices", first.Line);
+        Assert.StartsWith("Each weekday morning", first.Say);
     }
 }
