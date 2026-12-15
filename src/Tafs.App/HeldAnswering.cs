@@ -13,9 +13,12 @@ namespace Tafs.App;
 /// <param name="OffersAllow">Whether the card offers "Allow this from now on" (<see cref="HoldAllow.Offers"/>).</param>
 /// <param name="MayImprove">Whether this person may improve the call's taf in Coach (the iPad's <c>mayImproveInCoach</c>):
 /// they manage it and may use Coach. "Change the limit in Coach mode" shows only then.</param>
+/// <param name="AskOf">While this PC can't approve, a held call's ask of the phone (design/2026-12-15-computer-asks-phone.md):
+/// none for a session that may not ask (<see cref="Tafs.Core.Kiff.Asks.MayAsk"/>), and for one that may, the call's ask or
+/// none yet. Null for a session that may not ask at all.</param>
 sealed record HeldAnswering(bool MayAnswerHolds, Func<HeldCall, bool> CanAnswer, bool Approves, bool ManagesCards,
     IReadOnlyDictionary<string, string> Lasting, IReadOnlySet<string> Sending, Func<HeldCall, bool> OffersAllow,
-    Func<HeldCall, bool>? MayImprove = null)
+    Func<HeldCall, bool>? MayImprove = null, Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>? AskOf = null)
 {
     /// <summary>Signed out, or the sample: nothing is sent. The sample's calls show the answers, as the iPad's, with the gate for approving.</summary>
     public static readonly HeldAnswering None = new(true, call => call.KiffId is null, false, false, new Dictionary<string, string>(), new HashSet<string>(),

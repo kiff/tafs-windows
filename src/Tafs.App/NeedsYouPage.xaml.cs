@@ -384,6 +384,11 @@ public sealed partial class NeedsYouPage : Page
             var add = Button(gate.Add, "TafsOutlineButton", sending: false);
             add.Click += (_, _) => AddThisDeviceChosen?.Invoke();
             // "Approve on your phone instead": the gate goes, nothing is handed over; the call is answered on the phone.
+            // A session that may ask its phone (KIFF's approved_by), on Approve once of a call it answers: the ask goes to the phone,
+            // which reads the call itself and signs its own answer. Any other: the gate goes, and it's answered on the phone.
+            if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.AskOf is { } askOf &&
+                Answering.CanAnswer(call))
+                return AskPanel(w, call, gate, add, askOf(call));
             var onPhone = Button(gate.OnPhone, "TafsOutlineButton", sending: false);
             AutomationProperties.SetAutomationId(onPhone, "approval.on-phone");
             var panel = new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText"), add, onPhone } };
@@ -398,6 +403,63 @@ public sealed partial class NeedsYouPage : Page
         // Windows Hello not ready here: why and what to do, in the button's place.
         return ApprovalGate.Wrap(b);
     }
+
+    /// <summary>
+    /// The gate with the phone asked (design/2026-12-15-computer-asks-phone.md, the computer's screen), as
+    /// <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says: "Approve once" sends the ask; open, "Sent to {device}. Approve it
+    /// there." with the time left, counting down each second, and Cancel; ended, how, with Ask again after a decline or no answer.
+    /// "Add this device" stays while no ask is open.
+    /// </summary>
+    static UIElement AskPanel(WordBook w, HeldCall call, GateLines gate, Button add, Tafs.Core.Kiff.HeldAsk? ask)
+    {
+        var shown = Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow);
+        var panel = new StackPanel { Spacing = 8 };
+        if (!shown.Cancel) panel.Children.Add(Line(gate.Lead, 13, "TafsSoftText"));
+        if (shown.Line is { } line)
+        {
+            var said = Line(line, 13, "TafsInkText", semibold: shown.Cancel);
+            AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            panel.Children.Add(said);
+        }
+        if (shown.Wait is { } wait && ask?.Asked is { } asked)
+        {
+            var left = Line(wait, 13, "TafsSoftText");
+            AutomationProperties.SetAutomationId(left, "approval.ask-wait-left");
+            panel.Children.Add(left);
+            // Each second, while the card is shown: the time left from the ask's end, never the PC's count.
+            var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            tick.Tick += (_, _) =>
+            {
+                if (Tafs.Core.Kiff.HeldAskScreen.Shown(w, new Tafs.Core.Kiff.HeldAsk(Asked: asked), DateTimeOffset.UtcNow).Wait is { } now) left.Text = App.Drawn(now);
+                else tick.Stop();
+            };
+            left.Loaded += (_, _) => tick.Start();
+            left.Unloaded += (_, _) => tick.Stop();
+        }
+        if (shown.Cancel)
+        {
+            var cancel = Button(w.Get("common.cancel"), "TafsOutlineButton", sending: false);
+            AutomationProperties.SetAutomationId(cancel, "approval.ask-cancel");
+            cancel.Click += (_, _) => AskCancelChosen?.Invoke(call);
+            panel.Children.Add(cancel);
+            return panel;
+        }
+        panel.Children.Add(add);
+        if (shown.Asks || shown.AskAgain)
+        {
+            var asks = Button(shown.AskAgain ? w.Get("approval.ask_again") : w.Get("needs_you.approve_once"), "TafsOutlineButton", sending: shown.Busy);
+            AutomationProperties.SetAutomationId(asks, shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
+            asks.Click += (_, _) => AskPhoneChosen?.Invoke(call);
+            panel.Children.Add(asks);
+        }
+        return panel;
+    }
+
+    /// <summary>"Approve once", or Ask again: this PC can't approve, so its phone is asked.</summary>
+    public static event Action<HeldCall>? AskPhoneChosen;
+
+    /// <summary>Cancel on an open ask of the phone.</summary>
+    public static event Action<HeldCall>? AskCancelChosen;
 
     /// <summary>An answer's button, across the card's width, as the iPad's PrimaryButtonStyle and OutlineButtonStyle.</summary>
     static Button Button(string text, string style, bool sending)

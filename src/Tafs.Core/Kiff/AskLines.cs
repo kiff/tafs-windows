@@ -1,0 +1,137 @@
+using System.Globalization;
+
+namespace Tafs.Core.Kiff;
+
+/// <summary>
+/// What this PC says while its phone is asked (design/2026-12-15-computer-asks-phone.md, the computer's screen): the time left
+/// to the ask's end, and one line once it ends, by the words' keys (<c>approval.ask_*</c>). The phone's name fills each line's
+/// <c>{device}</c>, the countdown <c>{time}</c>.
+/// </summary>
+public static class AskLines
+{
+    /// <summary>How long KIFF keeps an ask open: no countdown shows more.</summary>
+    public static readonly TimeSpan Longest = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How long past its end an ask KIFF still says is open is waited on: past it, the card says no answer came, whatever the
+    /// last read said (a read that failed for the last minute included).
+    /// </summary>
+    public static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Whether <paramref name="asked"/>, still open by KIFF's last word, is past its end and <see cref="Grace"/> at
+    /// <paramref name="now"/>, its end never later than <see cref="Longest"/> ahead. An end that isn't a time is never past.
+    /// </summary>
+    public static bool PastGrace(Asked asked, DateTimeOffset now) =>
+        Asks.IsTime(asked.ExpiresAt)
+        && DateTimeOffset.TryParse(asked.ExpiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end)
+        && now >= (end - now > Longest ? now + Longest : end) + Grace;
+
+    /// <summary>
+    /// The time left to <paramref name="asked"/>'s end as minutes and seconds (<c>4:12</c>), the seconds rounded down, never below
+    /// <c>0:00</c> and never past <see cref="Longest"/>. None for an end that isn't a time this app reads as one.
+    /// </summary>
+    public static string? Left(Asked asked, DateTimeOffset now)
+    {
+        if (!Asks.IsTime(asked.ExpiresAt) ||
+            !DateTimeOffset.TryParse(asked.ExpiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end))
+            return null;
+        var left = end - now;
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        if (left > Longest) left = Longest;
+        var seconds = (long)Math.Floor(left.TotalSeconds);
+        return string.Create(CultureInfo.InvariantCulture, $"{seconds / 60}:{seconds % 60:00}");
+    }
+
+    /// <summary>
+    /// The line for an ask that ended: approved, declined, no answer (expired), or, a device gone, that this PC can't approve.
+    /// None while it's open, after this PC's own Cancel (the item goes back to its Send, still held), or for a word this app
+    /// doesn't know, which is never shown as an end.
+    /// </summary>
+    public static string? EndKey(AskStatus status) => status switch
+    {
+        AskStatus.Done => "approval.ask_approved_on",
+        AskStatus.Declined => "approval.ask_declined_on",
+        AskStatus.Expired => "approval.ask_no_answer",
+        AskStatus.Ended => CantApprove,
+        _ => null,
+    };
+
+    /// <summary>"This device can't approve. Approve on another device signed in to your account."</summary>
+    const string CantApprove = "approval.device_can_not_approve_approve";
+
+    /// <summary>Whether "Ask again" follows the end: after a decline or no answer, never after an approval or a device gone.</summary>
+    public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired;
+
+    /// <summary>
+    /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts (no Ask again), or no phone
+    /// to ask, which says this PC can't approve.
+    /// </summary>
+    public static string? RefusedKey(AskRefused refused) => refused switch
+    {
+        AskRefused.Paused => "approval.ask_paused",
+        AskRefused.NoPhone => CantApprove,
+        _ => null,
+    };
+}
+
+/// <summary>
+/// A held call's ask, as Needs you keeps it while this PC can't approve: being sent, KIFF's ask once it took it (open, then how it
+/// ended), why KIFF didn't take it (with the phone it named in a pause), or that it didn't get there.
+/// </summary>
+public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefused? Refused = null, bool Failed = false, string RefusedPhone = "");
+
+/// <summary>
+/// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
+/// "Approve once" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
+/// open, and "Ask again" after a decline or no answer.
+/// </summary>
+public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain);
+
+public static class HeldAskScreen
+{
+    /// <summary>
+    /// Whether a held call gets "Approve once" sent to the phone as an ask, as the Mac's <c>HeldAsk.offers</c> and Android's
+    /// <c>heldAskable</c>: a hold of KIFF's, with its accounting version, that approving once can pass and that reads whole. Never a
+    /// sealed fill (only the phone's release allows it), an install (installed from the Card), or a purchase (answered on the
+    /// phone alone, over what it drew). The card and the ask itself both go by it.
+    /// </summary>
+    public static bool Offers(Tafs.Core.NeedsYou.HeldCall call) =>
+        call is { KiffId: not null, AccountingVersion: not null, ApprovableOnce: true, PartlyRead: false, NeedsRelease: false, IsInstall: false, Purchase: false };
+
+    /// <summary>
+    /// The card's ask lines, in <paramref name="w"/>'s words, at <paramref name="now"/>. No ask, or this PC's own Cancel: the gate's
+    /// button that asks, as before. Open: "Sent to {device}. Approve it there." and the time left, with Cancel. Ended: its line
+    /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause or no
+    /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
+    /// says it didn't go through and the button asks again.
+    /// </summary>
+    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now)
+    {
+        if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
+        if (ask.Sending) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
+        if (ask.Asked is { } asked)
+        {
+            var device = ("device", Phone(w, asked));
+            if (asked.Status == AskStatus.Cancelled) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
+            // Open past its end and the grace: no answer came, as KIFF's own expiry says it.
+            if (!asked.Status.IsOver() && AskLines.PastGrace(asked, now)) asked = asked with { Status = AskStatus.Expired };
+            if (!asked.Status.IsOver())
+                return new(w.Get("approval.sent_to_device", device),
+                    AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
+                    Asks: false, Busy: false, Cancel: true, AskAgain: false);
+            return new(AskLines.EndKey(asked.Status) is { } end ? w.Get(end, device) : null, null,
+                Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status));
+        }
+        if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
+            return new(w.Get(key, ("device", ask.RefusedPhone.Length > 0 ? ask.RefusedPhone : w.Get("settings.devices.unnamed"))), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
+        if (ask.Refused is AskRefused.ViewOnly or AskRefused.NotAskable)
+            return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
+        return new(w.Get("common.didnt_go_through", ("what", w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
+            Asks: true, Busy: false, Cancel: false, AskAgain: false);
+    }
+
+    /// <summary>The phone's name as KIFF gave it, cleaned (<see cref="Asked.PhoneName"/>), or "A device" when it gave none.</summary>
+    static string Phone(Tafs.Core.Words.WordBook w, Asked asked) =>
+        asked.PhoneName.Length > 0 ? asked.PhoneName : w.Get("settings.devices.unnamed");
+}

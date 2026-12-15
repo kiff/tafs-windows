@@ -255,6 +255,9 @@ public sealed partial class MainWindow : Window
         // Your step draws again with each answer from Windows, as every approval's gate does.
         HelloState.Changed += () => DispatcherQueue.TryEnqueue(() => { if (Pages.Content is NeedsYouPage or TafPage) ShowSteps(); });
         NeedsYouPage.HeldAnswerChosen += (call, answer) => _ = AnswerHeldAsync(call, answer, fromNeedsYou: true);
+        // This PC can't approve: the phone asked instead, and Cancel on that ask.
+        NeedsYouPage.AskPhoneChosen += call => _ = AskPhoneAsync(call);
+        NeedsYouPage.AskCancelChosen += call => _ = CancelAskAsync(call);
         NeedsYouPage.AllowChosen += call => _ = OpenAllowAsync(call);
         NeedsYouPage.InstallChosen += call => _ = InstallFromHoldAsync(call);
         // "Change the limit in Coach mode": Coach improving the call's taf, as the iPad's improveTaf.
@@ -878,7 +881,11 @@ public sealed partial class MainWindow : Window
         var hasKey = TpmKey.Exists(session.KeyName);
         return new(mayAnswerHolds, call => HeldAnswers.CanAnswer(call, session.Tenant, hasKey), HeldAnswers.Approves(session.Mode, session.PasskeyId),
             managesCards, lastingRefusals, sendingHolds, call => HoldAllow.Offers(call, capabilitiesRead, managesCards, TafOf(call)),
-            call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf));
+            call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf),
+            // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
+            Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
+                ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask : null)
+                : null);
     }
 
     /// <summary>The held call's taf on Home, by its agent; none for one no taf has.</summary>
@@ -1527,6 +1534,7 @@ public sealed partial class MainWindow : Window
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();
+        heldAsks.Clear();
         answeredSteps.Clear();
         answeringSteps.Clear();
         needsYouError = null;
@@ -1937,21 +1945,18 @@ public sealed partial class MainWindow : Window
             using var key = TpmKey.Open(session.KeyName);
             return await Tafs.Core.Account.AccountDeletion.DeleteAsync(w, session.Tenant, ConfirmStepAsync,
                 () => CloudWriteAsync(session.AccessToken, "POST", Tafs.Core.Account.AccountDeletion.CloudPath, Tafs.Core.Account.AccountDeletion.Body()),
-                async () =>
-                {
-                    var path = Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant);
-                    // This device's id in KIFF, as Start's proof loads it: planque takes no signature without it.
-                    async Task<string?> LoadDevice()
+                // Signed inside KIFF's approval window, as a computer's erase must be (planque's PLANQUE_COMPUTER_WINDOW_REQUIRED):
+                // the open window, else one Windows Hello opens it, before tafs cloud erases anything. A PC with no passkey can't
+                // open one, so it erases nothing.
+                session.PasskeyId is { } passkeyId
+                    ? async () =>
                     {
-                        var devices = await KiffReadAsync(session.AccessToken, PlanqueProof.DevicesPath);
-                        var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
-                        if (reading == sessions) deviceId = device;
-                        return device;
+                        var (send, refused) = await Tafs.Core.Connections.ConnectFlow.OpenDeleteAsync(ConnectCallsFor(session, passkeyId),
+                            Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant));
+                        Func<Task<int>>? erase = send is null ? null : async () => (await send()).Status;
+                        return (erase, refused);
                     }
-                    var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key,
-                        () => SigningTime.Next(DateTimeOffset.UtcNow), "DELETE", path, []);
-                    return signature is null ? 0 : (await KiffHttp.PlanqueDeleteAsync(new Uri(PlanqueProof.Api, path), signature, w.Language)).Status;
-                },
+                    : null,
                 async header => (await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, Tafs.Core.Account.AccountDeletion.KiffPath),
                     Tafs.Core.Account.AccountDeletion.Body(), session.AccessToken, w.Language, signature: ("KIFF-Device-Signature", header))).Status,
                 async message => await key.SignDerAsync(message),
