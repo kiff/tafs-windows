@@ -61,15 +61,50 @@ public class HeldAskScreenTests
     }
 
     [Fact]
-    public void A_phone_with_no_name_reads_as_a_device()
+    public void A_phone_with_no_name_reads_as_your_phone_in_whole_lines()
     {
-        Assert.Equal("Sent to A device. Approve it there.", Shown(With(AskStatus.Open, phone: "")).Line);
+        Assert.Equal("Sent to your phone. Approve it there.", Shown(With(AskStatus.Open, phone: "")).Line);
         // A name that is only hidden code points and spaces is no name once cleaned, never a "?".
         Assert.Equal("", Asked.Phone("\u200b\u202e "));
         Assert.Equal("", Asked.Phone("   "));
-        Assert.Equal("Sent to A device. Approve it there.", Shown(With(AskStatus.Open, phone: Asked.Phone("\u200b\u202e "))).Line);
+        Assert.Equal("Sent to your phone. Approve it there.", Shown(With(AskStatus.Open, phone: Asked.Phone("\u200b\u202e "))).Line);
         Assert.Equal("?", Asked.Phone("?"));
         Assert.Equal("Pixel 9", Asked.Phone("\u200bPixel 9"));
+        // Each end that names the phone has its own nameless line; "can't approve" names none.
+        Assert.Equal("Approved on your phone.", Shown(With(AskStatus.Done, phone: "")).Line);
+        Assert.Equal("Declined on your phone. Nothing was sent.", Shown(With(AskStatus.Declined, phone: "")).Line);
+        Assert.Equal("No answer from your phone. Nothing was sent.", Shown(With(AskStatus.Expired, phone: "")).Line);
+        Assert.Equal("This device can't approve. Approve on another device signed in to your account.", Shown(With(AskStatus.Ended, phone: "")).Line);
+    }
+
+    public static TheoryData<string> Languages()
+    {
+        var data = new TheoryData<string>();
+        foreach (var language in WordBook.Shipped(SharedFiles.Strings)) data.Add(language);
+        return data;
+    }
+
+    /// <summary>In every shipped language, each nameless line is its own, never the named one with "A device" put into it.</summary>
+    [Theory]
+    [MemberData(nameof(Languages))]
+    public void A_nameless_line_never_puts_a_device_into_a_sentence(string language)
+    {
+        var w = WordBook.Load(SharedFiles.Strings, language);
+        var unnamed = w.Get("settings.devices.unnamed");
+        foreach (var (ask, key) in new (HeldAsk, string)[]
+        {
+            (With(AskStatus.Open, phone: ""), "approval.sent_to_device"),
+            (With(AskStatus.Done, phone: ""), "approval.ask_approved_on"),
+            (With(AskStatus.Declined, phone: ""), "approval.ask_declined_on"),
+            (With(AskStatus.Expired, phone: ""), "approval.ask_no_answer"),
+            (new HeldAsk(Refused: AskRefused.Paused), "approval.ask_paused"),
+        })
+        {
+            var line = HeldAskScreen.Shown(w, ask, Now).Line;
+            Assert.Equal(w.Get(key + "_unnamed"), line);
+            Assert.NotEqual(w.Get(key, ("device", unnamed)), line);
+            Assert.DoesNotContain("{device}", line);
+        }
     }
 
     [Theory]
@@ -97,7 +132,7 @@ public class HeldAskScreenTests
     public void A_pause_says_so_and_offers_no_way_to_ask_from_here()
     {
         var shown = Shown(new HeldAsk(Refused: AskRefused.Paused));
-        Assert.StartsWith("This computer can't ask A device for now.", shown.Line);
+        Assert.StartsWith("This computer can't ask your phone for now.", shown.Line);
         Assert.False(shown.Asks);
         Assert.False(shown.AskAgain);
     }

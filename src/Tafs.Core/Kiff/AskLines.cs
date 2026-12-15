@@ -112,26 +112,36 @@ public static class HeldAskScreen
         if (ask.Sending) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
         if (ask.Asked is { } asked)
         {
-            var device = ("device", Phone(w, asked));
+            var phone = asked.PhoneName;
             if (asked.Status == AskStatus.Cancelled) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
             // Open past its end and the grace: no answer came, as KIFF's own expiry says it.
             if (!asked.Status.IsOver() && AskLines.PastGrace(asked, now)) asked = asked with { Status = AskStatus.Expired };
             if (!asked.Status.IsOver())
-                return new(w.Get("approval.sent_to_device", device),
+                return new(PhoneLine(w, "approval.sent_to_device", phone),
                     AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
                     Asks: false, Busy: false, Cancel: true, AskAgain: false);
-            return new(AskLines.EndKey(asked.Status) is { } end ? w.Get(end, device) : null, null,
+            return new(AskLines.EndKey(asked.Status) is { } end ? PhoneLine(w, end, phone) : null, null,
                 Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status));
         }
         if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
-            return new(w.Get(key, ("device", ask.RefusedPhone.Length > 0 ? ask.RefusedPhone : w.Get("settings.devices.unnamed"))), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
+            return new(PhoneLine(w, key, ask.RefusedPhone), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
         if (ask.Refused is AskRefused.ViewOnly or AskRefused.NotAskable)
             return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
         return new(w.Get("common.didnt_go_through", ("what", w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
             Asks: true, Busy: false, Cancel: false, AskAgain: false);
     }
 
-    /// <summary>The phone's name as KIFF gave it, cleaned (<see cref="Asked.PhoneName"/>), or "A device" when it gave none.</summary>
-    static string Phone(Tafs.Core.Words.WordBook w, Asked asked) =>
-        asked.PhoneName.Length > 0 ? asked.PhoneName : w.Get("settings.devices.unnamed");
+    /// <summary>
+    /// The lines that name the phone (<c>{device}</c>), each with its own whole line for a phone KIFF sends no name for
+    /// (<c>&lt;key&gt;_unnamed</c>, "your phone"), since the ask only goes to the phone this PC pairs with.
+    /// </summary>
+    static readonly string[] NamesPhone =
+        ["approval.sent_to_device", "approval.ask_approved_on", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused"];
+
+    /// <summary>
+    /// <paramref name="key"/>'s line for <paramref name="phone"/> (cleaned, <see cref="Asked.PhoneName"/>): with KIFF's name in it,
+    /// or, with none, the line's own nameless one. "A device" (<c>settings.devices.unnamed</c>) is never put into a sentence.
+    /// </summary>
+    static string PhoneLine(Tafs.Core.Words.WordBook w, string key, string phone) =>
+        phone.Length == 0 && NamesPhone.Contains(key) ? w.Get(key + "_unnamed") : w.Get(key, ("device", phone));
 }
