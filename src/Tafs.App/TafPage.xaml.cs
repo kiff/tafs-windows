@@ -233,6 +233,8 @@ public sealed partial class TafPage : Page
         Unpin();
         opening = e.Parameter as TafOpening;
         ResetTalk();
+        // Another taf opens on its chat's thread, never the last one's list.
+        (handlingOpen, handling, handlingWhy, handlingReading) = (false, null, null, false);
         if (opening is null) return;
         var head = opening.Head;
         var colour = RecordLineView.Colour(head.Colour);
@@ -459,7 +461,7 @@ public sealed partial class TafPage : Page
     {
         var w = App.Words;
         var writable = opening is { CloudId: not null, Send: not null };
-        Composer.Visibility = tab == TafTab.Chat && writable ? Visibility.Visible : Visibility.Collapsed;
+        Composer.Visibility = tab == TafTab.Chat && writable && !handlingOpen ? Visibility.Visible : Visibility.Collapsed;
         if (!writable) return;
         var name = opening!.Head.Name;
         var working = chat?.Working is not null || live is { Ended: false };
@@ -821,6 +823,14 @@ public sealed partial class TafPage : Page
         // had scrolled up to read.
         var atEnd = PageScroll.VerticalOffset >= PageScroll.ScrollableHeight - 24;
         ChatPane.Children.Clear();
+        // What it's handling, opened from the line: the list in the thread's place, with no composer under it.
+        if (handlingOpen)
+        {
+            ShowHandling();
+            ShowComposer();
+            return;
+        }
+        if (HandlingLine() is { } handlingLine) ChatPane.Children.Add(handlingLine);
         Microsoft.UI.Xaml.Media.Brush Brush(string key) => ChatViews.ThemeBrush(ActualTheme, key);
         IReadOnlyList<Tafs.Core.Coach.ThreadItem> items = chat is { } thread ? TafChat.Items(thread)
             : (opening?.SampleChat ?? []).Select(m => new Tafs.Core.Coach.ThreadItem(m, null)).ToList();
@@ -1304,7 +1314,7 @@ public sealed partial class TafPage : Page
             await (tab switch
             {
                 TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync()),
-                TafTab.Chat => LoadChatAsync(),
+                TafTab.Chat => handlingOpen ? LoadHandlingAsync(null) : LoadChatAsync(),
                 TafTab.Setup => LoadSetupAsync(),
                 _ => Task.CompletedTask,
             });
