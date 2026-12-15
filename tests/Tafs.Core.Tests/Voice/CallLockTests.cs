@@ -86,6 +86,34 @@ public class CallLockTests
         var switched = new StartLock();
         switched.Heard(SessionChange.ConsoleDisconnect);
         Assert.True(switched.Locked);
+        var hidden = new StartLock();
+        hidden.HeardOutOfView();
+        Assert.True(hidden.Locked, "minimised or hidden while starting");
+    }
+
+    /// <summary>
+    /// The window out of view ends a call, as on the Mac: minimised, or hidden. Behind another app it's still in view, so the
+    /// call goes on.
+    /// </summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    public void Minimised_or_hidden_is_out_of_view(bool minimised, bool visible, bool outOfView) =>
+        Assert.Equal(outOfView, CallLock.OutOfView(minimised, visible));
+
+    /// <summary>The window says when it goes out of view, and reads it from the presenter and whether it's shown.</summary>
+    [Fact]
+    public void The_window_says_when_it_goes_out_of_view()
+    {
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).Replace("\r\n", "\n");
+        Assert.Contains("internal static event Action? HiddenChanged;", main);
+        Assert.Contains("var hidden = Tafs.Core.Voice.CallLock.OutOfView(minimised, window.IsVisible);", main);
+        var was = main.IndexOf("var was = Hidden;", StringComparison.Ordinal);
+        var set = main.IndexOf("Hidden = hidden;", StringComparison.Ordinal);
+        var told = main.IndexOf("if (was != hidden) HiddenChanged?.Invoke();", StringComparison.Ordinal);
+        Assert.True(was >= 0 && was < set && set < told, "told once it changed");
     }
 
     /// <summary>
@@ -102,6 +130,7 @@ public class CallLockTests
                  {
                      ("Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;", "Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;"),
                      ("Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;", "Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;"),
+                     ("MainWindow.HiddenChanged += OnWindowHidden;", "MainWindow.HiddenChanged -= OnWindowHidden;"),
                  })
         {
             var added = run.IndexOf(on, StringComparison.Ordinal);
@@ -126,6 +155,9 @@ public class CallLockTests
         var power = Body(talk, "void OnPowerModeChanged(");
         Assert.Contains("if (!Tafs.Core.Voice.CallLock.Ends((Tafs.Core.Voice.PowerChange)(int)e.Mode)) return;", power);
         Assert.Contains("DispatcherQueue.TryEnqueue(EndCallForLock);", power);
+        var window = Body(talk, "void OnWindowHidden(");
+        Assert.Contains("if (!MainWindow.Hidden) return;", window);
+        Assert.Contains("DispatcherQueue.TryEnqueue(EndCallForLock);", window);
         var end = Body(talk, "void EndCallForLock(");
         Assert.Contains("if (call is not { } c || c.Ended is not null) return;", end);
         var ended = end.IndexOf("c.EndHere(\"hangup\");", StringComparison.Ordinal);
@@ -150,11 +182,15 @@ public class CallLockTests
         var onSession = tap.IndexOf("Microsoft.Win32.SystemEvents.SessionSwitch += OnStartSessionSwitch;", StringComparison.Ordinal);
         var onPower = tap.IndexOf("Microsoft.Win32.SystemEvents.PowerModeChanged += OnStartPowerModeChanged;", StringComparison.Ordinal);
         var mic = tap.IndexOf("VoiceAudio.OpenAsync()", StringComparison.Ordinal);
-        Assert.True(kept >= 0 && kept < onSession && onSession < mic && onPower >= 0 && onPower < mic, "listening before the microphone is asked");
+        var onWindow = tap.IndexOf("MainWindow.HiddenChanged += OnStartWindowHidden;", StringComparison.Ordinal);
+        Assert.True(kept >= 0 && kept < onSession && onSession < mic && onPower >= 0 && onPower < mic && onWindow >= 0 && onWindow < mic,
+            "listening before the microphone is asked");
         var last = tap.LastIndexOf("finally", StringComparison.Ordinal);
         Assert.True(tap.IndexOf("Microsoft.Win32.SystemEvents.SessionSwitch -= OnStartSessionSwitch;", StringComparison.Ordinal) > last);
         Assert.True(tap.IndexOf("Microsoft.Win32.SystemEvents.PowerModeChanged -= OnStartPowerModeChanged;", StringComparison.Ordinal) > last);
+        Assert.True(tap.IndexOf("MainWindow.HiddenChanged -= OnStartWindowHidden;", StringComparison.Ordinal) > last);
         Assert.True(tap.IndexOf("startLock = null;", StringComparison.Ordinal) > last);
+        Assert.Contains("if (MainWindow.Hidden) startLock?.HeardOutOfView();", Body(talk, "void OnStartWindowHidden("));
         Assert.Contains("startLock?.Heard((Tafs.Core.Voice.SessionChange)(int)e.Reason);", Body(talk, "void OnStartSessionSwitch("));
         Assert.Contains("startLock?.Heard((Tafs.Core.Voice.PowerChange)(int)e.Mode);", Body(talk, "void OnStartPowerModeChanged("));
         var start = Body(talk, "async Task<bool> StartCallAsync(");
@@ -163,5 +199,13 @@ public class CallLockTests
         var after = start.IndexOf("if (startLock?.Locked == true) return true;", asked, StringComparison.Ordinal);
         Assert.True(before >= 0 && before < asked, "a lock before the start asks nothing");
         Assert.True(after > asked && after < start.IndexOf("OpenCall(start);", StringComparison.Ordinal), "a lock before the answer opens nothing");
+        // Between that check and the call's own listeners (OpenCall's pass), a lock is still the start's: read once more
+        // once RunCallAsync has subscribed (before its first await).
+        var run = start.IndexOf("_ = RunCallAsync(talk, start, audio, call!);", StringComparison.Ordinal);
+        var again = start.IndexOf("if (startLock?.Locked == true || MainWindow.Hidden) EndCallForLock();", StringComparison.Ordinal);
+        Assert.True(run >= 0 && again > run, "read again once the call listens");
+        var runCall = Body(talk, "async Task RunCallAsync(");
+        Assert.True(runCall.IndexOf("MainWindow.HiddenChanged += OnWindowHidden;", StringComparison.Ordinal)
+            < runCall.IndexOf("await ", StringComparison.Ordinal), "the call listens before its first await");
     }
 }

@@ -94,8 +94,14 @@ public sealed partial class MainWindow : Window
     /// <summary>When the window was minimised, if it is: past ten minutes the minute's read stops (<see cref="HoldToast.Reads"/>).</summary>
     DateTimeOffset? minimisedSince;
 
-    /// <summary>The window is minimised: the threads it follows wait for it to come back (<see cref="ChatFollow"/>).</summary>
+    /// <summary>
+    /// The window is out of view, minimised or hidden: the threads it follows wait for it to come back (<see cref="ChatFollow"/>),
+    /// and a call ends (<see cref="Tafs.Core.Voice.CallLock"/>).
+    /// </summary>
     internal static bool Hidden { get; private set; }
+
+    /// <summary>Told when <see cref="Hidden"/> changes, on the window's thread.</summary>
+    internal static event Action? HiddenChanged;
 
     /// <summary>The Record's lines: KIFF's activity once Home is read as the session, else none, or the iPad's sample.</summary>
     IReadOnlyList<RecordEntry> record;
@@ -268,8 +274,11 @@ public sealed partial class MainWindow : Window
         {
             var minimised = window.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized };
             var now = DateTimeOffset.UtcNow;
-            // Minimised, the threads followed in the window wait (ChatFollow): nobody sees them.
-            Hidden = minimised;
+            // Minimised or hidden, the threads followed in the window wait (ChatFollow): nobody sees them. A call ends.
+            var hidden = Tafs.Core.Voice.CallLock.OutOfView(minimised, window.IsVisible);
+            var was = Hidden;
+            Hidden = hidden;
+            if (was != hidden) HiddenChanged?.Invoke();
             if (minimised && minimisedSince is null) minimisedSince = now;
             else if (!minimised && minimisedSince is { } since)
             {

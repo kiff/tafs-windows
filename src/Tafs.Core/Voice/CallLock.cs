@@ -24,11 +24,15 @@ public enum PowerChange
 
 /// <summary>
 /// A call ends when the screen locks, as on the Mac, when this session leaves the screen (another person's session takes it,
-/// a remote session drops, or it logs off), or when the computer goes to sleep: a person away from the computer can't hear the
-/// voice or reach End call. Coming back starts nothing: a new call is a new tap on Talk.
+/// a remote session drops, or it logs off), when the computer goes to sleep, or when the window goes out of view (minimised
+/// or hidden, as on the Mac): a person away from the computer can't hear the voice or reach End call. Behind another app the
+/// window is still in view, and the call goes on. Coming back starts nothing: a new call is a new tap on Talk.
 /// </summary>
 public static class CallLock
 {
+    /// <summary>The window is out of view: minimised, or not shown at all.</summary>
+    public static bool OutOfView(bool minimised, bool visible) => minimised || !visible;
+
     public static bool Ends(SessionChange change) => change is SessionChange.SessionLock or SessionChange.ConsoleDisconnect
         or SessionChange.RemoteDisconnect or SessionChange.SessionLogoff;
 
@@ -36,7 +40,7 @@ public static class CallLock
 }
 
 /// <summary>
-/// A lock or sleep heard while Talk is starting a call (the microphone asked for, then tafs cloud): kept, so the start's
+/// A lock, sleep or the window out of view, heard while Talk is starting a call (the microphone asked for, then tafs cloud): kept, so the start's
 /// answer, when it comes, opens nothing. Windows tells it on a thread of its own, hence the interlocked flag. Coming back
 /// clears nothing.
 /// </summary>
@@ -55,4 +59,7 @@ public sealed class StartLock
     {
         if (CallLock.Ends(change)) Interlocked.Exchange(ref locked, 1);
     }
+
+    /// <summary>The window went out of view (minimised or hidden) while starting.</summary>
+    public void HeardOutOfView() => Interlocked.Exchange(ref locked, 1);
 }

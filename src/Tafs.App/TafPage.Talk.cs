@@ -166,10 +166,11 @@ public sealed partial class TafPage
             return;
         talking = true;
         ShowTalk();
-        // From the tap on, a lock or sleep is kept: a start that answers after it opens nothing (StartCallAsync).
+        // From the tap on, a lock, sleep or the window out of view is kept: a start that answers after it opens nothing (StartCallAsync).
         startLock = new Tafs.Core.Voice.StartLock();
         Microsoft.Win32.SystemEvents.SessionSwitch += OnStartSessionSwitch;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnStartPowerModeChanged;
+        MainWindow.HiddenChanged += OnStartWindowHidden;
         try
         {
             if (tap is Tap.Consent consent && !await AskConsentAsync(talk, consent.Words, mine)) return;
@@ -212,6 +213,7 @@ public sealed partial class TafPage
         {
             Microsoft.Win32.SystemEvents.SessionSwitch -= OnStartSessionSwitch;
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnStartPowerModeChanged;
+            MainWindow.HiddenChanged -= OnStartWindowHidden;
             startLock = null;
             talking = false;
             if (Here(mine)) ShowTalk();
@@ -288,7 +290,13 @@ public sealed partial class TafPage
                 if (talk.Shows == TalkScreen.CallMuted) SetMuted(true);
                 MakeSmall();
             }
-            if (audio is not null) _ = RunCallAsync(talk, start, audio, call!);
+            if (audio is not null)
+            {
+                _ = RunCallAsync(talk, start, audio, call!);
+                // A lock, sleep or the window out of view in OpenCall's pass, before the call's own listeners were on, was
+                // still the start's: read once more now that RunCallAsync listens (it subscribes before its first await).
+                if (startLock?.Locked == true || MainWindow.Hidden) EndCallForLock();
+            }
             return true;
         }
         if (status is >= 200 and <= 299 || Refused.Read(body, w) is not { } refused)
@@ -456,6 +464,13 @@ public sealed partial class TafPage
         DispatcherQueue.TryEnqueue(EndCallForLock);
     }
 
+    /// <summary>The window minimised or hidden while a call is on ends it the same way, as on the Mac.</summary>
+    void OnWindowHidden()
+    {
+        if (!MainWindow.Hidden) return;
+        DispatcherQueue.TryEnqueue(EndCallForLock);
+    }
+
     /// <summary>As End call: the call ended here, the hangup sent (no frame after it), the screen gone.</summary>
     void EndCallForLock()
     {
@@ -476,6 +491,11 @@ public sealed partial class TafPage
     void OnStartPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
     {
         startLock?.Heard((Tafs.Core.Voice.PowerChange)(int)e.Mode);
+    }
+
+    void OnStartWindowHidden()
+    {
+        if (MainWindow.Hidden) startLock?.HeardOutOfView();
     }
 
     void CloseCall()
@@ -508,9 +528,10 @@ public sealed partial class TafPage
         using var hangup = new CancellationTokenSource();
         callHangup = hangup;
         var queue = DispatcherQueue;
-        // While it lasts, a lock or sleep ends it (OnSessionSwitch, OnPowerModeChanged).
+        // While it lasts, a lock, sleep or the window out of view ends it (OnSessionSwitch, OnPowerModeChanged, OnWindowHidden).
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        MainWindow.HiddenChanged += OnWindowHidden;
         try
         {
             // The call stays on connecting while the socket opens, through a redial too; End call stops it.
@@ -530,6 +551,7 @@ public sealed partial class TafPage
         {
             Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            MainWindow.HiddenChanged -= OnWindowHidden;
             callAudio = null;
             callHangup = null;
             audio.Dispose();
