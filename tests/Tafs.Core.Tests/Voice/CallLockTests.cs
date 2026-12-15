@@ -50,35 +50,118 @@ public class CallLockTests
         Assert.Equal(9, (int)SessionChange.SessionRemoteControl);
     }
 
-    /// <summary>
-    /// The live call listens for the session only while it lasts: from its start to its end, whatever ends it, so a page left
-    /// behind holds no listener.
-    /// </summary>
+    /// <summary>Going to sleep ends it, as on the Mac; waking, or the power changing, doesn't. Windows' own numbers (<c>PowerModes</c>).</summary>
     [Fact]
-    public void The_live_call_listens_for_the_session_only_while_it_lasts()
+    public void Going_to_sleep_ends_the_call_and_waking_doesnt()
     {
-        var run = Body(Talk(), "async Task RunCallAsync(");
-        var on = run.IndexOf("Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;", StringComparison.Ordinal);
-        var dial = run.IndexOf("VoiceLink.ConnectAsync(", StringComparison.Ordinal);
-        var off = run.IndexOf("Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;", StringComparison.Ordinal);
-        var @finally = run.IndexOf("finally", StringComparison.Ordinal);
-        Assert.True(on >= 0 && on < dial, "listening before the socket opens");
-        Assert.True(off > @finally, "no longer listening in finally, whatever ended it");
+        Assert.True(CallLock.Ends(PowerChange.Suspend));
+        Assert.False(CallLock.Ends(PowerChange.Resume));
+        Assert.False(CallLock.Ends(PowerChange.StatusChange));
+        Assert.False(CallLock.Ends((PowerChange)42));
+        Assert.Equal(1, (int)PowerChange.Resume);
+        Assert.Equal(2, (int)PowerChange.StatusChange);
+        Assert.Equal(3, (int)PowerChange.Suspend);
     }
 
-    /// <summary>A lock ends it as End call does: hangup sent, the socket, microphone and speaker closed, the screen gone.</summary>
+    /// <summary>
+    /// While Talk is starting a call (the microphone asked for, then tafs cloud), a lock or sleep is kept: the start's answer,
+    /// when it comes, opens nothing. Coming back clears nothing: a new call is a new tap.
+    /// </summary>
     [Fact]
-    public void A_lock_ends_it_as_End_call_does()
+    public void A_lock_while_starting_is_kept_until_the_answer()
+    {
+        var start = new StartLock();
+        Assert.False(start.Locked);
+        start.Heard(SessionChange.SessionUnlock);
+        start.Heard(PowerChange.Resume);
+        Assert.False(start.Locked);
+        start.Heard(SessionChange.SessionLock);
+        Assert.True(start.Locked);
+        start.Heard(SessionChange.SessionUnlock);
+        Assert.True(start.Locked, "unlocking doesn't bring the start back");
+
+        var sleeping = new StartLock();
+        sleeping.Heard(PowerChange.Suspend);
+        Assert.True(sleeping.Locked);
+        var switched = new StartLock();
+        switched.Heard(SessionChange.ConsoleDisconnect);
+        Assert.True(switched.Locked);
+    }
+
+    /// <summary>
+    /// The live call listens for the session and for sleep only while it lasts: from before its socket opens to its end,
+    /// whatever ends it, so a page left behind holds no listener.
+    /// </summary>
+    [Fact]
+    public void The_live_call_listens_only_while_it_lasts()
+    {
+        var run = Body(Talk(), "async Task RunCallAsync(");
+        var dial = run.IndexOf("VoiceLink.ConnectAsync(", StringComparison.Ordinal);
+        var @finally = run.IndexOf("finally", StringComparison.Ordinal);
+        foreach (var (on, off) in new[]
+                 {
+                     ("Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;", "Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;"),
+                     ("Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;", "Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;"),
+                 })
+        {
+            var added = run.IndexOf(on, StringComparison.Ordinal);
+            var removed = run.IndexOf(off, StringComparison.Ordinal);
+            Assert.True(added >= 0 && added < dial, $"{on} before the socket opens");
+            Assert.True(removed > @finally, $"{off} in finally, whatever ended it");
+        }
+    }
+
+    /// <summary>
+    /// A lock, the session leaving the screen, or sleep ends it as End call does: hangup sent (and no frame after it, as
+    /// VoiceLinkTests' NoAudioGoesOutAfterEndCall and FramesWaitingAtEndCallNeverGoOut pin for the hangup token), the socket,
+    /// microphone and speaker closed, the screen gone.
+    /// </summary>
+    [Fact]
+    public void A_lock_or_sleep_ends_it_as_End_call_does()
     {
         var talk = Talk();
-        var handler = Body(talk, "void OnSessionSwitch(");
-        Assert.Contains("if (!Tafs.Core.Voice.CallLock.Ends((Tafs.Core.Voice.SessionChange)(int)e.Reason)) return;", handler);
-        // Windows raises it on a thread of its own: the call is ended on the page's.
-        Assert.Contains("DispatcherQueue.TryEnqueue(", handler);
-        Assert.Contains("c.EndHere(\"hangup\");", handler);
-        Assert.Contains("callHangup?.Cancel();", handler);
-        Assert.Contains("CloseCall();", handler);
+        var session = Body(talk, "void OnSessionSwitch(");
+        Assert.Contains("if (!Tafs.Core.Voice.CallLock.Ends((Tafs.Core.Voice.SessionChange)(int)e.Reason)) return;", session);
+        Assert.Contains("DispatcherQueue.TryEnqueue(EndCallForLock);", session);
+        var power = Body(talk, "void OnPowerModeChanged(");
+        Assert.Contains("if (!Tafs.Core.Voice.CallLock.Ends((Tafs.Core.Voice.PowerChange)(int)e.Mode)) return;", power);
+        Assert.Contains("DispatcherQueue.TryEnqueue(EndCallForLock);", power);
+        var end = Body(talk, "void EndCallForLock(");
+        Assert.Contains("if (call is not { } c || c.Ended is not null) return;", end);
+        var ended = end.IndexOf("c.EndHere(\"hangup\");", StringComparison.Ordinal);
+        var cancelled = end.IndexOf("callHangup?.Cancel();", StringComparison.Ordinal);
+        var closed = end.IndexOf("CloseCall();", StringComparison.Ordinal);
+        Assert.True(ended >= 0 && ended < cancelled && cancelled < closed, "as End call: ended, hung up, closed");
         var project = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "Tafs.App.csproj"));
         Assert.Contains("<PackageReference Include=\"Microsoft.Win32.SystemEvents\"", project);
+    }
+
+    /// <summary>
+    /// A tap on Talk listens from its start: a lock or sleep while the microphone or tafs cloud is asked is kept, the start's
+    /// answer then opens nothing (no call screen, no socket, and the microphone opened for it closed), and the listeners go
+    /// when the tap is done, whatever its end.
+    /// </summary>
+    [Fact]
+    public void A_start_that_answers_after_a_lock_opens_nothing()
+    {
+        var talk = Talk();
+        var tap = Body(talk, "async void OnTalk(");
+        var kept = tap.IndexOf("startLock = new Tafs.Core.Voice.StartLock();", StringComparison.Ordinal);
+        var onSession = tap.IndexOf("Microsoft.Win32.SystemEvents.SessionSwitch += OnStartSessionSwitch;", StringComparison.Ordinal);
+        var onPower = tap.IndexOf("Microsoft.Win32.SystemEvents.PowerModeChanged += OnStartPowerModeChanged;", StringComparison.Ordinal);
+        var mic = tap.IndexOf("VoiceAudio.OpenAsync()", StringComparison.Ordinal);
+        Assert.True(kept >= 0 && kept < onSession && onSession < mic && onPower >= 0 && onPower < mic, "listening before the microphone is asked");
+        var last = tap.LastIndexOf("finally", StringComparison.Ordinal);
+        Assert.True(tap.IndexOf("Microsoft.Win32.SystemEvents.SessionSwitch -= OnStartSessionSwitch;", StringComparison.Ordinal) > last);
+        Assert.True(tap.IndexOf("Microsoft.Win32.SystemEvents.PowerModeChanged -= OnStartPowerModeChanged;", StringComparison.Ordinal) > last);
+        Assert.True(tap.IndexOf("startLock = null;", StringComparison.Ordinal) > last);
+        Assert.Contains("startLock?.Heard((Tafs.Core.Voice.SessionChange)(int)e.Reason);", Body(talk, "void OnStartSessionSwitch("));
+        Assert.Contains("startLock?.Heard((Tafs.Core.Voice.PowerChange)(int)e.Mode);", Body(talk, "void OnStartPowerModeChanged("));
+        var start = Body(talk, "async Task<bool> StartCallAsync(");
+        var asked = start.IndexOf("VoiceStart.AskWithinAsync(", StringComparison.Ordinal);
+        var before = start.IndexOf("if (startLock?.Locked == true) return true;", StringComparison.Ordinal);
+        var after = start.IndexOf("if (startLock?.Locked == true) return true;", asked, StringComparison.Ordinal);
+        Assert.True(before >= 0 && before < asked, "a lock before the start asks nothing");
+        Assert.True(after > asked && after < start.IndexOf("OpenCall(start);", StringComparison.Ordinal), "a lock before the answer opens nothing");
     }
 }
