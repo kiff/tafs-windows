@@ -1,0 +1,252 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Tafs.Core.SignIn;
+
+namespace Tafs.Core.Kiff;
+
+/// <summary>The service an ask's request goes to, and so the host its url names.</summary>
+public enum AskService { Kiff, Tafs }
+
+/// <summary>One route, as KIFF lists it: <c>{name}</c> stands for one segment.</summary>
+public sealed record AskRoute(AskService Service, string Method, string Path);
+
+/// <summary>Where an ask is. <see cref="NotKnown"/>: a word this app doesn't know, never shown as done.</summary>
+public enum AskStatus { Open, Done, Declined, Expired, Ended, NotKnown }
+
+/// <summary>Why KIFF didn't take an ask.</summary>
+public enum AskRefused
+{
+    /// <summary><c>409 ask_open</c>: one ask is already waiting on the phone.</summary>
+    AskOpen,
+    /// <summary><c>403 asks_paused</c>: three asks declined or expired within an hour; the phone lifts it.</summary>
+    Paused,
+    /// <summary><c>403 view_only</c>: KIFF reads this PC as view now (its phone removed).</summary>
+    ViewOnly,
+    /// <summary><c>400 not_askable</c>: not an act a phone is asked for.</summary>
+    NotAskable,
+    /// <summary><c>503 ask_unavailable</c>: try again.</summary>
+    Unavailable,
+    /// <summary>Anything else.</summary>
+    Other,
+}
+
+/// <summary>
+/// Asks (KIFF's asks, "Add this PC" with a phone): a PC whose key isn't in a TPM, added with a phone that still stands (KIFF's
+/// <c>phone</c>), approves nothing itself. Instead it asks that phone to sign one act: it sends KIFF the act's exact request,
+/// <c>{method, url, body}</c>, and the phone shows it, signs it, or declines. The phone's signature is what grants; the ask grants
+/// nothing, so this PC's device key signs it with nothing asked of the person.
+/// <para>
+/// Only an act KIFF lists as askable is ever asked (<see cref="Askable"/>): confirming a draft, issuing or widening a Card, and tafs
+/// cloud's switch, go-back, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
+/// in the list, and those KIFF refuses whatever this PC sends (<see cref="NeverAskable"/> is checked too). An ask is also only one
+/// the phone draws (tafs <c>vectors/asks-act.json</c>): each id 1 to 128 URL-safe characters, each version a positive whole number
+/// written plainly.
+/// </para>
+/// </summary>
+public static class Asks
+{
+    /// <summary>Where an ask goes: KIFF's API.</summary>
+    public const string Path = "/v1/me/asks";
+
+    /// <summary>The most an ask's body may hold (KIFF's <c>asks.MaxBody</c>).</summary>
+    public const int MaxBody = 64 * 1024;
+
+    /// <summary>The most a whole ask may be, its body escaped in it (KIFF reads <c>asks.MaxBody</c> + 4 KB).</summary>
+    public const int MaxAsk = MaxBody + 4 * 1024;
+
+    /// <summary>KIFF's <c>asks.Askable</c>: the act routes a PC may ask its phone for.</summary>
+    public static readonly IReadOnlyList<AskRoute> Askable =
+    [
+        new(AskService.Kiff, "POST", "/v1/me/agent-drafts/{id}/confirm"),
+        new(AskService.Kiff, "POST", "/v1/me/mandates"),
+        new(AskService.Kiff, "POST", "/v1/me/mandates/{id}/extra-room"),
+        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/switch"),
+        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/go-back"),
+        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/live"),
+        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/trial/install"),
+    ];
+
+    /// <summary>KIFF's <c>asks.NeverAskable</c>: routes no ask names, whatever <see cref="Askable"/> says.</summary>
+    public static readonly IReadOnlyList<AskRoute> NeverAskable =
+    [
+        new(AskService.Kiff, "POST", "/v1/me/pairings"),
+        new(AskService.Kiff, "DELETE", "/v1/me/devices/{id}"),
+        new(AskService.Kiff, "POST", "/v1/me/devices/{id}/lift-ask-pause"),
+        new(AskService.Kiff, "POST", "/v1/me/device/approval-key"),
+        new(AskService.Kiff, "POST", "/v1/me/device/relink"),
+        new(AskService.Kiff, "POST", "/v1/me/passkeys"),
+        new(AskService.Kiff, "DELETE", "/v1/me/passkeys/{id}"),
+        new(AskService.Kiff, "POST", "/v1/keys"),
+        new(AskService.Kiff, "POST", "/v1/me/window"),
+        new(AskService.Kiff, "PUT", "/v1/groups/{id}/members/{subject}"),
+        new(AskService.Kiff, "POST", "/v1/agents/{id}/grants"),
+        new(AskService.Kiff, "PUT", "/v1/me/sign-in"),
+        new(AskService.Tafs, "POST", "/v1/me/data-export"),
+        new(AskService.Kiff, "POST", "/v1/me/delete"),
+        new(AskService.Kiff, "POST", "/v1/account-deletions"),
+        new(AskService.Tafs, "POST", "/v1/account/delete"),
+        new(AskService.Kiff, "POST", Path),
+        new(AskService.Kiff, "POST", "/v1/me/asks/{id}/decline"),
+    ];
+
+    /// <summary>The host an ask's url names for a service: KIFF's API, or tafs cloud.</summary>
+    public static Uri Origin(AskService service) => service == AskService.Kiff ? DeviceSignIn.Api : KeptSessions.TafsCloud;
+
+    /// <summary>The service an askable act's <paramref name="method"/> and <paramref name="path"/> go to, or none for anything KIFF won't take as an ask.</summary>
+    public static AskService? ServiceOf(string method, string path)
+    {
+        if (!Plain(path)) return null;
+        AskService? Listed(IReadOnlyList<AskRoute> routes) =>
+            routes.FirstOrDefault(r => r.Method == method && Matches(r.Path, path)) is { } r ? r.Service : null;
+        return Listed(NeverAskable) is null ? Listed(Askable) : null;
+    }
+
+    /// <summary>Whether this session may ask its phone: KIFF's phone, on a paired PC (its device id), with a tenant to sign the ask for.</summary>
+    public static bool MayAsk(KeptSession? kept) =>
+        kept is { } k && k.Mode.AsksPhone() && k.Tenant.Length > 0 && k.DeviceId is { Length: > 0 };
+
+    /// <summary>
+    /// A path as KIFF takes one in an ask: under <c>/v1/</c>, with no escape, query, fragment, empty, <c>.</c> or <c>..</c> segment,
+    /// nothing a server would read as another path.
+    /// </summary>
+    static bool Plain(string path) =>
+        path.StartsWith("/v1/", StringComparison.Ordinal) && path.IndexOfAny(['%', '?', '#', '\\']) < 0 &&
+        path.Split('/').Skip(1).All(s => s.Length > 0 && s != "." && s != "..");
+
+    /// <summary>
+    /// Whether <paramref name="pattern"/> matches <paramref name="path"/> segment by segment, as the phone that signs it reads one:
+    /// <c>{n}</c> a version, a positive whole number written plainly (<c>3</c>, never <c>03</c> or <c>0</c>); any other
+    /// <c>{name}</c> an id of URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>), 1 to 128 of them.
+    /// </summary>
+    static bool Matches(string pattern, string path)
+    {
+        var (p, q) = (pattern.Split('/'), path.Split('/'));
+        return p.Length == q.Length && p.Zip(q).All(pair => pair.First switch
+        {
+            "{n}" => pair.Second.Length is > 0 and <= 18 && pair.Second.All(char.IsAsciiDigit) && pair.Second[0] != '0',
+            var w when w.StartsWith('{') && w.EndsWith('}') =>
+                pair.Second.Length is > 0 and <= 128 && pair.Second.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-'),
+            var w => w == pair.Second,
+        });
+    }
+
+    /// <summary>A status word as KIFF says it; any other word is <see cref="AskStatus.NotKnown"/>.</summary>
+    public static AskStatus StatusOf(string? word) => word switch
+    {
+        "open" => AskStatus.Open,
+        "done" => AskStatus.Done,
+        "declined" => AskStatus.Declined,
+        "expired" => AskStatus.Expired,
+        "ended" => AskStatus.Ended,
+        _ => AskStatus.NotKnown,
+    };
+
+    /// <summary>Whether the ask is over: done, declined, expired or ended. Open, or a word this app doesn't know, waits on until the ask's end.</summary>
+    public static bool IsOver(this AskStatus status) => status is not (AskStatus.Open or AskStatus.NotKnown);
+
+    /// <summary>Why KIFF didn't take an ask, by its status and its <c>error</c> word.</summary>
+    public static AskRefused RefusedOf(int status, byte[] body)
+    {
+        string? word = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) &&
+                e.ValueKind == JsonValueKind.String)
+                word = e.GetString();
+        }
+        catch (JsonException)
+        {
+        }
+        return (status, word) switch
+        {
+            (409, "ask_open") => AskRefused.AskOpen,
+            (403, "asks_paused") => AskRefused.Paused,
+            (403, "view_only") => AskRefused.ViewOnly,
+            (400, "not_askable") => AskRefused.NotAskable,
+            (503, _) => AskRefused.Unavailable,
+            _ => AskRefused.Other,
+        };
+    }
+}
+
+/// <summary>An ask: <c>POST /v1/me/asks</c>'s body, exactly an askable act's request. Only <see cref="Of"/> makes one.</summary>
+public sealed class Ask
+{
+    // The body as text, escaped only where JSON must be: KIFF reads it as JSON, and the whole ask stays within its limit.
+    static readonly JsonWriterOptions Writing = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    readonly byte[] body;
+
+    Ask(byte[] body) => this.body = body;
+
+    /// <summary>What's sent: <c>{"method","url","body"}</c>. A copy, so the ask can't change once made.</summary>
+    public byte[] Body => body.ToArray();
+
+    /// <summary>
+    /// The ask for one request, as the act would send it if this PC approved: an askable route, a body of text no longer than
+    /// <see cref="Asks.MaxBody"/>, and the whole ask no longer than <see cref="Asks.MaxAsk"/>. None for anything else.
+    /// </summary>
+    public static Ask? Of(string method, string path, byte[] requestBody)
+    {
+        if (Asks.ServiceOf(method, path) is not { } service || requestBody.Length > Asks.MaxBody) return null;
+        string text;
+        try
+        {
+            text = new System.Text.UTF8Encoding(false, true).GetString(requestBody);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, Writing))
+        {
+            w.WriteStartObject();
+            w.WriteString("method", method);
+            w.WriteString("url", new Uri(Asks.Origin(service), path).AbsoluteUri);
+            w.WriteString("body", text);
+            w.WriteEndObject();
+        }
+        var bytes = stream.ToArray();
+        return bytes.Length <= Asks.MaxAsk ? new Ask(bytes) : null;
+    }
+
+    /// <summary>
+    /// The ask signed by this PC's device key, with nothing asked of the person: the ask grants nothing until the phone signs. Only
+    /// its bytes, only for <c>POST /v1/me/asks</c>. None without a tenant or a time.
+    /// </summary>
+    public async Task<SignedAsk?> SignAsync(string tenant, IKiffSigner key, string signedAt, CancellationToken cancel = default)
+    {
+        if (tenant.Length == 0 || signedAt.Length == 0) return null;
+        var der = await key.SignDerAsync(KiffSigning.RequestV1(tenant, "POST", Asks.Path, body, signedAt), cancel);
+        return new SignedAsk(Body, KiffSigning.SignatureHeaderV1(signedAt, der));
+    }
+}
+
+/// <summary>The ask signed by the device key: its body, and <c>KIFF-Device-Signature</c>'s value over it.</summary>
+public sealed record SignedAsk(byte[] Body, string Header);
+
+/// <summary>KIFF's answer about an ask: its <c>201</c> once taken, and <c>GET /v1/me/asks/{id}</c> after.</summary>
+public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
+{
+    /// <summary>The ask's id, status and end, as KIFF said them. No id, or no status, isn't KIFF's answer.</summary>
+    public static Asked? Read(byte[] body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object) return null;
+            string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
+            return Text("id") is { } id && Text("status") is { } status ? new Asked(id, Asks.StatusOf(status), Text("expires_at") ?? "") : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The path to read this ask again, or none for an id that would name another route.</summary>
+    public string? ReadPath => Id is "." or ".." ? null : Asks.Path + "/" + Uri.EscapeDataString(Id);
+}

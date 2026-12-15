@@ -14,8 +14,10 @@ closing the window would sign the PC out while its device stayed at KIFF.
   `cloud.tafs.kiff.dev`, on the default port, with no user in the link. tafs cloud asks KIFF who the session is, and gets
   only reads (`GET /v1/home`). `KiffHttp.GetAsync` refuses any other link before sending. On a redirect, .NET drops the
   `Authorization` header, so the token doesn't follow it.
-- **`approval_mode`:** `view`, `key` or `passkey`, from KIFF's answer. An unknown word, or none (`device_key`
-  included), counts as view. The view-only notice shows exactly when the kept session says view.
+- **`approval_mode`:** `view`, `key`, `passkey` or `phone`, from KIFF's answer. An unknown word, or none (`device_key`
+  included), counts as view. `phone` (a PC added with a phone, its key not in a TPM) approves nothing here, as view
+  (`ApprovalModes.IsViewOnly`), and may ask that phone instead ([Asking the phone](pairing.md#asking-the-phone-asks)). The
+  view-only notice shows exactly when the kept session is view only.
 - **Keeping one** (`KeptSessions.Replace`):
   - The session is written, then read back. A store that refuses throws, and the screen shows Windows' error code only,
     never a message that could hold a path.
