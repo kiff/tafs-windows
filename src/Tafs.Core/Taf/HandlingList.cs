@@ -20,8 +20,39 @@ public sealed record HandlingOpen(string Screen, string Taf, string? Case, strin
             : null;
 }
 
-/// <summary>One row of the running list: where it opens. Its words follow tafs cloud's item shape.</summary>
-public sealed record HandlingItem(HandlingOpen Open);
+/// <summary>
+/// One row of the running list, as tafs cloud serves it (contracts/taf-handling.json): its id (a case's or a run's), its kind,
+/// its state and tafs cloud's finished line for it, when it last moved (<c>since</c>, never shown: the group dates the row),
+/// a case's door, and where it opens.
+/// </summary>
+public sealed record HandlingItem(string Item, string Kind, string State, string Line, DateTimeOffset? Since, string? Door,
+    HandlingOpen Open)
+{
+    /// <summary>
+    /// Leniently: none without its id, its line, or a target the app can read, never the page with it. The line and door are
+    /// tafs cloud's words, trimmed.
+    /// </summary>
+    public static HandlingItem? Read(JsonElement row) =>
+        Lenient.Text(row, "item") is { Length: > 0 } item && Lenient.Text(row, "line")?.Trim() is { Length: > 0 } line
+        && HandlingOpen.Read(row) is { } open
+            ? new(item, Lenient.Text(row, "kind") ?? "", Lenient.Text(row, "state") ?? "", line, Lenient.At(row, "since"),
+                Lenient.Text(row, "door")?.Trim() is { Length: > 0 } door ? door : null, open)
+            : null;
+
+    /// <summary>
+    /// The row's title, as the chat's: a case "From {door}" (<c>chat.handling.case_from</c>), a run "A scheduled run"
+    /// (<c>chat.handling.run</c>); a case with no door has none, and its line stands alone.
+    /// </summary>
+    public string? Title(Words.WordBook w) => Open.Screen switch
+    {
+        "case" when Door is { } door => w.Get("chat.handling.case_from", ("door", door)),
+        "activity" => w.Get("chat.handling.run"),
+        _ => null,
+    };
+
+    /// <summary>Whether this row is the same item as <paramref name="other"/> but older: the newer one is kept.</summary>
+    internal bool OlderThan(HandlingItem other) => Item == other.Item && (Since ?? DateTimeOffset.MinValue) < (other.Since ?? DateTimeOffset.MinValue);
+}
 
 /// <summary>One of the running list's groups (Needs you, Today, This week, Earlier), titled in tafs cloud's words, newest first.</summary>
 public sealed record HandlingGroup(string Group, string Title, IReadOnlyList<HandlingItem> Items);
@@ -46,26 +77,35 @@ public sealed record HandlingList(IReadOnlyList<HandlingGroup> Groups, string? N
         if (Lenient.Field(answer, "groups") is not { ValueKind: JsonValueKind.Array }) return null;
         var groups = Lenient.Array(answer, "groups")
             .Select(g => Lenient.Text(g, "group") is { Length: > 0 } key && Lenient.Text(g, "title")?.Trim() is { Length: > 0 } title
-                ? new HandlingGroup(key, title, Lenient.Array(g, "items").Select(HandlingOpen.Read).OfType<HandlingOpen>()
-                    .Select(o => new HandlingItem(o)).ToList())
+                ? new HandlingGroup(key, title, Lenient.Array(g, "items").Select(HandlingItem.Read).OfType<HandlingItem>().ToList())
                 : null)
             .OfType<HandlingGroup>().Where(g => g.Items.Count > 0).ToList();
-        return new(groups, Lenient.Text(answer, "next") is { Length: > 0 } next ? next : null);
+        return new HandlingList([], null).Then(new(groups, Lenient.Text(answer, "next") is { Length: > 0 } next ? next : null));
     }
 
     /// <summary>
     /// The list with the next page after it: a group already drawn gains that page's rows at its end, a new one follows in
-    /// tafs cloud's order, and the cursor is the new page's (none: the list is whole).
+    /// tafs cloud's order, and the cursor is the new page's (none: the list is whole). One row per item, the newest kept
+    /// (<c>since</c>) where it is: an item that moved shows once, where it is now.
     /// </summary>
     public HandlingList Then(HandlingList more)
     {
-        var groups = Groups.ToList();
+        var groups = Groups.Select(g => (g.Group, g.Title, Items: g.Items.ToList())).ToList();
         foreach (var g in more.Groups)
         {
             var at = groups.FindIndex(x => x.Group == g.Group);
-            if (at < 0) groups.Add(g);
-            else groups[at] = groups[at] with { Items = [.. groups[at].Items, .. g.Items] };
+            if (at < 0)
+            {
+                groups.Add((g.Group, g.Title, []));
+                at = groups.Count - 1;
+            }
+            foreach (var item in g.Items)
+            {
+                if (groups.Any(x => x.Items.Any(i => i.Item == item.Item && !i.OlderThan(item)))) continue;
+                foreach (var x in groups) x.Items.RemoveAll(i => i.OlderThan(item));
+                groups[at].Items.Add(item);
+            }
         }
-        return new(groups, more.Next);
+        return new(groups.Where(g => g.Items.Count > 0).Select(g => new HandlingGroup(g.Group, g.Title, g.Items)).ToList(), more.Next);
     }
 }
