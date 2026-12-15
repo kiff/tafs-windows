@@ -184,6 +184,16 @@ public class AsksTests
     }
 
     [Fact]
+    public void An_id_with_a_tilde_is_asked_with_the_tilde_as_itself()
+    {
+        // The paths acts use keep `~` as itself (KIFF takes no `%` in an ask); any other escape isn't asked.
+        var path = "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("inbox.v2~a") + "/confirm";
+        Assert.Equal("/v1/me/agent-drafts/inbox.v2~a/confirm", path);
+        Assert.NotNull(Ask.Of("POST", path, Empty));
+        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("d 1") + "/confirm", Empty));
+    }
+
+    [Fact]
     public void KIFFs_answer_is_read_and_its_path_never_names_another_route()
     {
         var asked = Asked.Read(Encoding.UTF8.GetBytes("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}"))!;
@@ -192,7 +202,9 @@ public class AsksTests
         Assert.Equal("/v1/me/asks/a%2Fb", new Asked("a/b", AskStatus.Open, "").ReadPath);
         Assert.Null(new Asked("..", AskStatus.Open, "").ReadPath);
         Assert.Null(new Asked(".", AskStatus.Open, "").ReadPath);
-        foreach (var bad in new[] { "{\"status\":\"open\"}", "{\"id\":\"a\"}", "{\"id\":\"\",\"status\":\"open\"}", "[]", "nope", "{\"id\":1,\"status\":\"open\"}" })
+        foreach (var bad in new[] { "{\"status\":\"open\"}", "{\"id\":\"a\"}", "{\"id\":\"\",\"status\":\"open\"}", "[]", "nope", "{\"id\":1,\"status\":\"open\"}",
+                                    // No end: KIFF always says one, and a wait with none would never stop.
+                                    "{\"id\":\"a\",\"status\":\"open\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":\"\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":7}" })
             Assert.Null(Asked.Read(Encoding.UTF8.GetBytes(bad)));
     }
 
@@ -282,7 +294,7 @@ public class AskFlowTests
     [InlineData(503, "{}", SentKind.Refused, AskRefused.Unavailable)]
     [InlineData(401, "{}", SentKind.SignedOut, null)]
     [InlineData(201, "{\"status\":\"open\"}", SentKind.Failed, null)]
-    [InlineData(201, "{\"id\":\"..\",\"status\":\"open\"}", SentKind.Failed, null)]
+    [InlineData(201, "{\"id\":\"..\",\"status\":\"open\",\"expires_at\":\"y\"}", SentKind.Failed, null)]
     [InlineData(201, "{\"id\":\"\",\"status\":\"open\"}", SentKind.Failed, null)]
     public async Task KIFFs_refusals_end_the_ask_and_an_unreadable_taking_is_no_ask(int status, string body, SentKind kind, AskRefused? why)
     {
@@ -312,7 +324,7 @@ public class AskFlowTests
 
         foreach (var (answer, kind) in new (AskAnswer?, CheckedKind)[]
                  {
-                     (Answer(200, "{\"id\":\"ask_2\",\"status\":\"done\"}"), CheckedKind.Failed),
+                     (Answer(200, "{\"id\":\"ask_2\",\"status\":\"done\",\"expires_at\":\"y\"}"), CheckedKind.Failed),
                      (Answer(200, "{\"id\":\"ask_1\"}"), CheckedKind.Failed),
                      (Answer(404, "{\"error\":\"not_found\"}"), CheckedKind.Failed),
                      (Answer(401, "{}"), CheckedKind.SignedOut),
@@ -321,7 +333,7 @@ public class AskFlowTests
             Assert.Equal(kind, (await AskFlow.CheckAsync(asked, new Fake(answer))).Kind);
 
         // A word this app doesn't know is read, and waited on: never done.
-        var unknown = await AskFlow.CheckAsync(asked, new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"signed\"}")));
+        var unknown = await AskFlow.CheckAsync(asked, new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"signed\",\"expires_at\":\"y\"}")));
         Assert.Equal(AskStatus.NotKnown, unknown.Asked!.Status);
         Assert.False(unknown.Asked.Status.IsOver());
         // An id that names another route is never read.

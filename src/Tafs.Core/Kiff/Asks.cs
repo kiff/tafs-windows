@@ -234,7 +234,7 @@ public sealed record SignedAsk(byte[] Body, string Header);
 /// <summary>KIFF's answer about an ask: its <c>201</c> once taken, and <c>GET /v1/me/asks/{id}</c> after.</summary>
 public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
 {
-    /// <summary>The ask's id, status and end, as KIFF said them. No id, or no status, isn't KIFF's answer.</summary>
+    /// <summary>The ask's id, status and end, as KIFF said them. No id, no status or no end isn't KIFF's answer: KIFF always says when an ask ends, and a wait with no end would never stop.</summary>
     public static Asked? Read(byte[] body)
     {
         try
@@ -243,7 +243,7 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
-            return Text("id") is { } id && Text("status") is { } status ? new Asked(id, Asks.StatusOf(status), Text("expires_at") ?? "") : null;
+            return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends ? new Asked(id, Asks.StatusOf(status), ends) : null;
         }
         catch (JsonException)
         {
