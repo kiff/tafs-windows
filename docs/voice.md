@@ -41,6 +41,11 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   can't end a call on an app built before it. End call sends `hangup`. Ended, why stays on screen a
   moment, then the chat, landed at its newest even if it was scrolled up before Talk (`CallLanding`, once; as Android and
   the iPhone); `consent` asks consent A again at the next tap; `signed_out` signs out.
+- **A locked screen ends the call** (DPIA 5 amendment 3, decision 1, as on the Mac): while a call lasts, from its start to
+  its end, the page listens for Windows' session changes (`SystemEvents.SessionSwitch`). A lock, the session leaving the
+  screen (another person's session takes it, a remote session drops) or a log-off ends it as End call does: `hangup` sent,
+  the socket, microphone and speaker closed, the screen gone (`CallLock.Ends`). Unlocking starts nothing; a new call is a
+  new tap on Talk. Made small, minimised or behind another app, it goes on, with End call in the bar.
 - **The call made small** (design/voice-f-mockup, "During the call, made small"): the chevron at the call's top start
   (`voice.call.minimize`, drawn only once that line is in the app's words) makes the call a bar over the taf's chat; it
   never ends the call. The bar, dark in both themes: the taf's face calling, the status over the call's time (0:42,

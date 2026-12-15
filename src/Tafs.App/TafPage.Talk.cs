@@ -426,6 +426,23 @@ public sealed partial class TafPage
         CloseCall();
     }
 
+    /// <summary>
+    /// The screen locked, or this session left the screen, while a call is on (<see cref="Tafs.Core.Voice.CallLock"/>, DPIA 5
+    /// amendment 3): it ends as End call ends it, hangup sent and the screen gone, so a locked computer never keeps listening.
+    /// </summary>
+    void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (!Tafs.Core.Voice.CallLock.Ends((Tafs.Core.Voice.SessionChange)(int)e.Reason)) return;
+        // Windows raises it on a thread of its own: the call is ended on the page's.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (call is not { } c || c.Ended is not null) return;
+            c.EndHere("hangup");
+            callHangup?.Cancel();
+            CloseCall();
+        });
+    }
+
     void CloseCall()
     {
         call = null;
@@ -456,6 +473,8 @@ public sealed partial class TafPage
         using var hangup = new CancellationTokenSource();
         callHangup = hangup;
         var queue = DispatcherQueue;
+        // While it lasts, a lock ends it (OnSessionSwitch).
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
         try
         {
             // The call stays on connecting while the socket opens, through a redial too; End call stops it.
@@ -473,6 +492,7 @@ public sealed partial class TafPage
         }
         finally
         {
+            Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             callAudio = null;
             callHangup = null;
             audio.Dispose();
