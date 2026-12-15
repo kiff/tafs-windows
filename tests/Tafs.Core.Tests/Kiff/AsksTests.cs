@@ -38,6 +38,52 @@ public class AsksTests
     }
 
     [Fact]
+    public void Approving_a_held_call_once_is_asked_with_no_body_at_KIFF()
+    {
+        // The phone reads the held call itself and signs its own answer over KIFF's record: the ask names the hold, never its words.
+        var r = Read(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Empty)!);
+        Assert.Equal(["method", "url", "body"], r.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("POST", r.GetProperty("method").GetString());
+        Assert.Equal("https://api.kiff.dev/v1/me/card-exceptions/c_1/approve-once", r.GetProperty("url").GetString());
+        Assert.Equal("", r.GetProperty("body").GetString());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData(" ")]
+    [InlineData("\n")]
+    [InlineData("{\"note\":\"go ahead\"}")]
+    [InlineData("{\"answer\":\"approve-once\"}")]
+    public void Approving_a_held_call_once_with_any_body_is_never_asked(string body)
+    {
+        // Any byte would be this PC's words signed as the person's: KIFF refuses it, so it's never sent.
+        Assert.Null(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Encoding.UTF8.GetBytes(body)));
+    }
+
+    [Theory]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/change-card")]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/allow-draft")]
+    [InlineData("GET", "/v1/me/card-exceptions/c_1")]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/reject")]
+    [InlineData("GET", "/v1/me/card-exceptions/c_1/approve-once")]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/approve-once/x")]
+    public void No_other_act_on_a_held_call_is_asked(string method, string path)
+    {
+        // Changing the Card and allowing a draft widen a Card (a draft's confirm asks for that), the read is the phone's own, and
+        // refusing takes authority away, so it needs no phone.
+        Assert.Null(Asks.ServiceOf(method, path));
+        Assert.Null(Ask.Of(method, path, Empty));
+    }
+
+    [Theory]
+    [InlineData("POST", "/v1/me/card-exceptions/{id}/change-card")]
+    [InlineData("POST", "/v1/me/card-exceptions/{id}/allow-draft")]
+    [InlineData("GET", "/v1/me/card-exceptions/{id}")]
+    public void KIFFs_never_askable_hold_routes_are_on_the_never_list(string method, string path) =>
+        Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == method && n.Path == path);
+
+    [Fact]
     public void Every_never_askable_route_is_never_asked_even_where_another_list_would_match()
     {
         foreach (var route in Asks.NeverAskable)

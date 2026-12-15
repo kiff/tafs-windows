@@ -36,8 +36,8 @@ public enum AskRefused
 /// <c>{method, url, body}</c>, and the phone shows it, signs it, or declines. The phone's signature is what grants; the ask grants
 /// nothing, so this PC's device key signs it with nothing asked of the person.
 /// <para>
-/// Only an act KIFF lists as askable is ever asked (<see cref="Askable"/>): confirming a draft, issuing or widening a Card, and tafs
-/// cloud's switch, go-back, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
+/// Only an act KIFF lists as askable is ever asked (<see cref="Askable"/>): confirming a draft, issuing or widening a Card,
+/// approving a held call once (with no body, <see cref="NoBody"/>), and tafs cloud's switch, go-back, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
 /// in the list, and those KIFF refuses whatever this PC sends (<see cref="NeverAskable"/> is checked too). An ask is also only one
 /// the phone draws (tafs <c>vectors/asks-act.json</c>): each id 1 to 128 URL-safe characters, each version a positive whole number
 /// written plainly, at most <see cref="MaxVersion"/>.
@@ -63,6 +63,7 @@ public static class Asks
         new(AskService.Kiff, "POST", "/v1/me/agent-drafts/{id}/confirm"),
         new(AskService.Kiff, "POST", "/v1/me/mandates"),
         new(AskService.Kiff, "POST", "/v1/me/mandates/{id}/extra-room"),
+        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/approve-once"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/switch"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/go-back"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/live"),
@@ -90,7 +91,24 @@ public static class Asks
         new(AskService.Tafs, "POST", "/v1/account/delete"),
         new(AskService.Kiff, "POST", Path),
         new(AskService.Kiff, "POST", "/v1/me/asks/{id}/decline"),
+        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/change-card"),
+        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/allow-draft"),
+        new(AskService.Kiff, "GET", "/v1/me/card-exceptions/{id}"),
     ];
+
+    /// <summary>
+    /// The askable routes asked with no body, zero bytes: approving a held call once. The phone reads the held call itself and
+    /// signs its own <c>kiff.answer.v1</c> over KIFF's record, so the ask names the hold and never carries its words or this PC's.
+    /// KIFF refuses one with any body, <c>{}</c>, <c>null</c> and white space included.
+    /// </summary>
+    public static readonly IReadOnlyList<AskRoute> NoBody =
+    [
+        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/approve-once"),
+    ];
+
+    /// <summary>Whether <paramref name="method"/> and <paramref name="path"/> are an askable route asked only with no body (<see cref="NoBody"/>).</summary>
+    public static bool AskedWithNoBody(string method, string path) =>
+        NoBody.Any(r => r.Method == method && Matches(r.Path, path));
 
     /// <summary>The host an ask's url names for a service: KIFF's API, or tafs cloud.</summary>
     public static Uri Origin(AskService service) => service == AskService.Kiff ? DeviceSignIn.Api : KeptSessions.TafsCloud;
@@ -220,6 +238,7 @@ public sealed class Ask
     public static Ask? Of(string method, string path, byte[] requestBody)
     {
         if (Asks.ServiceOf(method, path) is not { } service || requestBody.Length > Asks.MaxBody) return null;
+        if (requestBody.Length > 0 && Asks.AskedWithNoBody(method, path)) return null;
         string text;
         try
         {
