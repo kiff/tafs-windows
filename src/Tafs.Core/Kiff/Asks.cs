@@ -40,7 +40,7 @@ public enum AskRefused
 /// cloud's switch, go-back, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
 /// in the list, and those KIFF refuses whatever this PC sends (<see cref="NeverAskable"/> is checked too). An ask is also only one
 /// the phone draws (tafs <c>vectors/asks-act.json</c>): each id 1 to 128 URL-safe characters, each version a positive whole number
-/// written plainly.
+/// written plainly, at most <see cref="MaxVersion"/>.
 /// </para>
 /// </summary>
 public static class Asks
@@ -53,6 +53,9 @@ public static class Asks
 
     /// <summary>The most a whole ask may be, its body escaped in it (KIFF reads <c>asks.MaxBody</c> + 4 KB).</summary>
     public const int MaxAsk = MaxBody + 4 * 1024;
+
+    /// <summary>The highest version a phone reads (<c>vectors/asks-act.json</c>): an ask past it would wait unseen until it expires.</summary>
+    public const long MaxVersion = 2_147_483_647;
 
     /// <summary>KIFF's <c>asks.Askable</c>: the act routes a PC may ask its phone for.</summary>
     public static readonly IReadOnlyList<AskRoute> Askable =
@@ -115,7 +118,7 @@ public static class Asks
 
     /// <summary>
     /// Whether <paramref name="pattern"/> matches <paramref name="path"/> segment by segment, as the phone that signs it reads one:
-    /// <c>{n}</c> a version, a positive whole number written plainly (<c>3</c>, never <c>03</c> or <c>0</c>); any other
+    /// <c>{n}</c> a version, a positive whole number written plainly (<c>3</c>, never <c>03</c> or <c>0</c>), at most <see cref="MaxVersion"/>; any other
     /// <c>{name}</c> an id of URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>), 1 to 128 of them.
     /// </summary>
     static bool Matches(string pattern, string path)
@@ -123,7 +126,8 @@ public static class Asks
         var (p, q) = (pattern.Split('/'), path.Split('/'));
         return p.Length == q.Length && p.Zip(q).All(pair => pair.First switch
         {
-            "{n}" => pair.Second.Length is > 0 and <= 18 && pair.Second.All(char.IsAsciiDigit) && pair.Second[0] != '0',
+            "{n}" => pair.Second.Length is > 0 and <= 10 && pair.Second.All(char.IsAsciiDigit) && pair.Second[0] != '0' &&
+                     long.Parse(pair.Second, System.Globalization.CultureInfo.InvariantCulture) <= MaxVersion,
             var w when w.StartsWith('{') && w.EndsWith('}') =>
                 pair.Second.Length is > 0 and <= 128 && pair.Second.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-'),
             var w => w == pair.Second,

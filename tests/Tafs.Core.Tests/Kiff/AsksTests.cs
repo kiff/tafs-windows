@@ -24,6 +24,7 @@ public class AsksTests
     [InlineData("POST", "/v1/tafs/notes/versions/3/switch", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/3/switch")]
     [InlineData("POST", "/v1/tafs/notes/versions/12/go-back", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/12/go-back")]
     [InlineData("POST", "/v1/tafs/notes/versions/1/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/1/live")]
+    [InlineData("POST", "/v1/tafs/notes/versions/2147483647/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/2147483647/live")]
     [InlineData("POST", "/v1/tafs/notes/trial/install", "https://cloud.tafs.kiff.dev/v1/tafs/notes/trial/install")]
     public void Each_askable_act_is_asked_as_its_exact_request_on_its_own_host(string method, string path, string url)
     {
@@ -68,6 +69,9 @@ public class AsksTests
     [InlineData("POST", "/v1/tafs/notes/versions/-1/switch")]
     [InlineData("POST", "/v1/tafs/notes/versions/1.0/switch")]
     [InlineData("POST", "/v1/tafs/notes/versions/x/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/2147483648/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/99999999999/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/+1/switch")]
     [InlineData("POST", "/v1/tafs/no tes/versions/3/switch")]
     [InlineData("POST", "/v1/tafs/notes/versions/3/delete")]
     [InlineData("POST", "/v1/me/devices/d1")]
