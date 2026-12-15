@@ -49,6 +49,70 @@ public class OfferingTests
         Assert.Null(view.None);
     }
 
+    /// <summary>
+    /// KIFF's mark on a plan the account already moves to at the renewal (a downgrade chosen in the period, from the store's own
+    /// record): its <c>scheduled_line</c> in the Buy's place, before any other reason, and no Buy. Marked with no line, or a
+    /// line that is only space or marks, the card is drawn as it would be without the mark; a pack's mark is no mark.
+    /// </summary>
+    [Fact]
+    public void A_plan_the_account_already_moves_to_at_the_renewal_shows_kiff_s_scheduled_line_in_the_buy_s_place()
+    {
+        const string line = "You'll move to Solo Plus at your next renewal, on 9 January 2027.";
+        PlansView With(Action<JsonNode> change)
+        {
+            var answer = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("kiff-offering-web.json")).GetRawText())!;
+            change(answer);
+            return PlansView.Of(Answer(answer.ToJsonString()), managesBilling: true);
+        }
+        JsonNode Plan(JsonNode a, string id) => a["items"]!.AsArray().Single(i => (string?)i!["id"] == id)!;
+
+        var marked = With(a => { Plan(a, "solo_plus")["scheduled"] = true; Plan(a, "solo_plus")["scheduled_line"] = line; });
+        Assert.Equal([NoBuy.Current, NoBuy.Scheduled, NoBuy.CancelFirst], marked.Plans.Select(p => p.Why));
+        Assert.Equal(line, marked.Plans[1].WhyLine);
+        Assert.Null(marked.Plans[1].Buy);
+        Assert.True(marked.Plans[1].Item.Scheduled);
+
+        // While a store bills the plan, the change it holds is still what is true of that card.
+        var store = With(a =>
+        {
+            a["billed_by"] = "apple";
+            a["words"]!["billed_elsewhere"] = "Your plan is billed by the App Store. Change it there.";
+            Plan(a, "solo_plus")["scheduled"] = true;
+            Plan(a, "solo_plus")["scheduled_line"] = line;
+        });
+        Assert.Equal(NoBuy.Scheduled, store.Plans[1].Why);
+        Assert.Equal(NoBuy.BilledElsewhere, store.Plans[2].Why);
+
+        // A mark with no line, a blank line or one of only marks: as if unmarked.
+        foreach (var said in new JsonNode?[] { null, "", "   ", "\u200f\u200e" })
+        {
+            var bare = With(a =>
+            {
+                Plan(a, "solo_plus")["scheduled"] = true;
+                if (said is not null) Plan(a, "solo_plus")["scheduled_line"] = JsonNode.Parse("\"" + (string)said! + "\"");
+            });
+            Assert.Equal([NoBuy.Current, NoBuy.CancelFirst, NoBuy.CancelFirst], bare.Plans.Select(p => p.Why));
+        }
+
+        // A line without the mark draws nothing of it.
+        var unmarked = With(a => Plan(a, "solo_plus")["scheduled_line"] = line);
+        Assert.Equal(NoBuy.CancelFirst, unmarked.Plans[1].Why);
+
+        // The account's own plan stays Current, and a plan on sale keeps its Buy: the mark never takes one away.
+        var current = With(a => { Plan(a, "solo")["scheduled"] = true; Plan(a, "solo")["scheduled_line"] = line; });
+        Assert.Equal(NoBuy.Current, current.Plans[0].Why);
+
+        // A pack's mark is no mark.
+        var pack = With(a =>
+        {
+            var p = a["items"]!.AsArray().First(i => (string?)i!["kind"] == "pack")!;
+            p["scheduled"] = true;
+            p["scheduled_line"] = line;
+        });
+        Assert.All(pack.Packs, p => Assert.False(p.Item.Scheduled));
+        Assert.All(pack.Packs, p => Assert.NotEqual(NoBuy.Scheduled, p.Why));
+    }
+
     public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
 
     [Theory]
@@ -453,6 +517,7 @@ public class OfferingTests
                 {
                     NoBuy.None when card.Buy is not null => "choose",
                     NoBuy.Current => "current",
+                    NoBuy.Scheduled => "scheduled",
                     NoBuy.BilledElsewhere => "billed_elsewhere",
                     NoBuy.CancelFirst => "cancel_first",
                     NoBuy.NotPriced => "not_priced",
@@ -462,6 +527,8 @@ public class OfferingTests
                 Assert.True((string)w["slot"]! == slot, $"{name}: {id} is {slot}, not {w["slot"]}");
                 if (slot is "billed_elsewhere" or "cancel_first")
                     Assert.True((string?)answer["words"]![slot] == card.WhyLine, $"{name}: {id}'s line");
+                if (slot == "scheduled")
+                    Assert.True(card.WhyLine is { } l && l == (string?)answer["items"]!.AsArray().Single(x => (string?)x!["id"] == id)!["scheduled_line"], $"{name}: {id}'s scheduled line");
                 Assert.True((string?)w["price"] == view.PriceOf(card.Item), $"{name}: {id}'s price");
                 var (before, lines) = view.Adds(i);
                 Assert.True((string?)w["everything_in"] == before?.Id, $"{name}: {id} builds on");
