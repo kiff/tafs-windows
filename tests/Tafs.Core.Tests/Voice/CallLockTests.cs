@@ -190,6 +190,12 @@ public class CallLockTests
         Assert.True(tap.IndexOf("Microsoft.Win32.SystemEvents.PowerModeChanged -= OnStartPowerModeChanged;", StringComparison.Ordinal) > last);
         Assert.True(tap.IndexOf("MainWindow.HiddenChanged -= OnStartWindowHidden;", StringComparison.Ordinal) > last);
         Assert.True(tap.IndexOf("startLock = null;", StringComparison.Ordinal) > last);
+        // A start that opens nothing keeps no call, so the microphone opened for it is closed here, before the start's
+        // listeners go.
+        var asks = tap.IndexOf("await StartCallAsync(talk, id, mine, audio)", StringComparison.Ordinal);
+        var closes = tap.IndexOf("finally", asks, StringComparison.Ordinal);
+        var closed = tap.IndexOf("if (audio is not null && callAudio != audio) audio.Dispose();", StringComparison.Ordinal);
+        Assert.True(asks >= 0 && closes > asks && closed > closes && closed < last, "the microphone closed when no call keeps it");
         Assert.Contains("if (MainWindow.Hidden) startLock?.HeardOutOfView();", Body(talk, "void OnStartWindowHidden("));
         Assert.Contains("startLock?.Heard((Tafs.Core.Voice.SessionChange)(int)e.Reason);", Body(talk, "void OnStartSessionSwitch("));
         Assert.Contains("startLock?.Heard((Tafs.Core.Voice.PowerChange)(int)e.Mode);", Body(talk, "void OnStartPowerModeChanged("));
