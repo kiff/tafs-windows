@@ -255,6 +255,9 @@ public sealed partial class MainWindow : Window
         // Your step draws again with each answer from Windows, as every approval's gate does.
         HelloState.Changed += () => DispatcherQueue.TryEnqueue(() => { if (Pages.Content is NeedsYouPage or TafPage) ShowSteps(); });
         NeedsYouPage.HeldAnswerChosen += (call, answer) => _ = AnswerHeldAsync(call, answer, fromNeedsYou: true);
+        // This PC can't approve: the phone asked instead, and Cancel on that ask.
+        NeedsYouPage.AskPhoneChosen += call => _ = AskPhoneAsync(call);
+        NeedsYouPage.AskCancelChosen += call => _ = CancelAskAsync(call);
         NeedsYouPage.AllowChosen += call => _ = OpenAllowAsync(call);
         NeedsYouPage.InstallChosen += call => _ = InstallFromHoldAsync(call);
         // "Change the limit in Coach mode": Coach improving the call's taf, as the iPad's improveTaf.
@@ -878,7 +881,11 @@ public sealed partial class MainWindow : Window
         var hasKey = TpmKey.Exists(session.KeyName);
         return new(mayAnswerHolds, call => HeldAnswers.CanAnswer(call, session.Tenant, hasKey), HeldAnswers.Approves(session.Mode, session.PasskeyId),
             managesCards, lastingRefusals, sendingHolds, call => HoldAllow.Offers(call, capabilitiesRead, managesCards, TafOf(call)),
-            call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf));
+            call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf),
+            // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
+            Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
+                ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask : null)
+                : null);
     }
 
     /// <summary>The held call's taf on Home, by its agent; none for one no taf has.</summary>
@@ -1527,6 +1534,7 @@ public sealed partial class MainWindow : Window
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();
+        heldAsks.Clear();
         answeredSteps.Clear();
         answeringSteps.Clear();
         needsYouError = null;
