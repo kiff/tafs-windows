@@ -58,9 +58,10 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
 
     /// <summary>
     /// KIFF doesn't know the tool and its app marks it read-only (<c>kind_floor: read</c> above a read class, with KIFF's
-    /// <c>kind_unknown</c> mark): the one row the person may say only reads, as on Android and the iPhone.
+    /// <c>kind_unknown</c> mark): the one row the person may say only reads, as on Android and the iPhone. Never one whose
+    /// Card already signs it a read: saying so again would change nothing.
     /// </summary>
-    public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read;
+    public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read && Kind > ToolKind.Read;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>

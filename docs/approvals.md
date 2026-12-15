@@ -166,10 +166,11 @@ and the Card step's confirm carrying the person's kinds.
 - **The choices** (for the change sheet): from the floor up, never into money; a read floor offers "only reads" and the
   class and stricter, never a change.
 - **"It only reads"** is offered on one row only: a tool KIFF doesn't know (`kind_unknown`) on a read floor above its
-  class (`ToolKindRow.SaysReads`). Pressed, KIFF's words for it (`may_do.kind.you_say_reads`, naming the tool) are said
-  first, and OK alone keeps the pick. The row stays under its class, marked "you said it only reads", with its class's
-  name to take the pick back. Picks are kept by the draft's id and version (`KindPicks`, `ToolKinds.PickKey`), so a
-  changed Card asks again, and are cleared at sign-out, at an account switch and with the conversation.
+  class (`ToolKindRow.SaysReads`), never on one whose Card already signs it a read, where saying it again would change
+  nothing. Pressed, KIFF's words for it (`may_do.kind.you_say_reads`, naming the tool) are said first, and OK alone
+  keeps the pick. The row stays under its class, marked "you said it only reads", with its class's name to take the
+  pick back. Picks are kept by the draft's id and version (`KindPicks`, `ToolKinds.PickKey`), so a changed Card asks
+  again, and are cleared at sign-out, at an account switch and with the conversation.
 - **Already signed "only reads".** Where KIFF serves `gate_from: person_read` beside a `limits` gate for every call
   (no `gate_why`; kiff/cloud `gateFrom`: the person's signed read is why its calls run within the Card's count), the
   row is marked "you said it only reads" in place of "not known", with no why and nothing to pick or take back, on a
