@@ -416,6 +416,14 @@ public class ConnectFlowTests
         ended.Taps.Enqueue((204, ""));
         Assert.Equal(204, (await ConnectFlow.WindowedDeleteAsync(ended.Make(), Erase)).Status);
         Assert.Equal(["read window", "delete win_az /v1/accounts/t_1", "hello", "delete win_bz /v1/accounts/t_1"], ended.Said);
+        // Opened first, the erase sent later in it: nothing is deleted until Send.
+        var later = new Calls();
+        later.Taps.Enqueue((204, ""));
+        var (send, refused) = await ConnectFlow.OpenDeleteAsync(later.Make(), Erase);
+        Assert.Null(refused);
+        Assert.Equal(["read window", "hello"], later.Said);
+        Assert.Equal(204, (await send!()).Status);
+        Assert.Equal(["read window", "hello", "delete win_az /v1/accounts/t_1"], later.Said);
     }
 
     [Fact]
@@ -427,6 +435,13 @@ public class ConnectFlowTests
         var refused = new Calls { Refused = "A security key approves each request on this PC" };
         Assert.Equal(403, (await ConnectFlow.WindowedDeleteAsync(refused.Make(), Erase)).Status);
         Assert.DoesNotContain(refused.Said, s => s.StartsWith("delete"));
+        // Opened first, sent later: Hello closed on the window sends nothing, and a refused one has no Send.
+        var early = new Calls { HelloClosed = true };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ConnectFlow.OpenDeleteAsync(early.Make(), Erase));
+        Assert.DoesNotContain(early.Said, s => s.StartsWith("delete"));
+        var shut = new Calls { Refused = "A security key approves each request on this PC" };
+        Assert.Equal((null, "A security key approves each request on this PC"), await ConnectFlow.OpenDeleteAsync(shut.Make(), Erase));
+        Assert.DoesNotContain(shut.Said, s => s.StartsWith("delete"));
         // No windowed delete given: never an erase outside a window.
         var none = new Calls();
         await Assert.ThrowsAsync<OperationCanceledException>(() => ConnectFlow.WindowedDeleteAsync(none.Make() with { TapDelete = null }, Erase));

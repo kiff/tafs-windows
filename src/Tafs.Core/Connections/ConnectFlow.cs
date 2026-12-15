@@ -329,14 +329,31 @@ public static class ConnectFlow
     /// </summary>
     public static async Task<(int Status, string Body)> WindowedDeleteAsync(ConnectCalls calls, string path)
     {
+        var (send, refused) = await OpenDeleteAsync(calls, path);
+        return send is null ? (403, JsonSerializer.Serialize(new { words = refused })) : await send();
+    }
+
+    /// <summary>
+    /// The window planque's erase is signed in, opened before anything is erased anywhere: the open one, else one Windows Hello.
+    /// <c>Send</c> then makes the erase in it, opened again once if it ended meanwhile. Hello closed, the session gone, or no
+    /// windowed delete to make throws <see cref="OperationCanceledException"/>: nothing was sent. KIFF refusing to open the
+    /// window answers its words, with no <c>Send</c>.
+    /// </summary>
+    public static async Task<(Func<Task<(int Status, string Body)>>? Send, string? Refused)> OpenDeleteAsync(ConnectCalls calls, string path)
+    {
         if (calls.TapDelete is not { } delete) throw new OperationCanceledException();
-        try
+        OpenWindow window;
+        try { window = await WindowAsync(calls, fresh: false) ?? throw new OperationCanceledException(); }
+        catch (WindowRefused refused) { return (null, refused.Message); }
+        return (async () =>
         {
-            var window = await WindowAsync(calls, fresh: false) ?? throw new OperationCanceledException();
-            var (status, answer, _) = await TapWithAsync(calls, window, id => delete(id, path));
-            return (status, answer);
-        }
-        catch (WindowRefused refused) { return (403, JsonSerializer.Serialize(new { words = refused.Message })); }
+            try
+            {
+                var (status, answer, _) = await TapWithAsync(calls, window, id => delete(id, path));
+                return (status, answer);
+            }
+            catch (WindowRefused refused) { return (403, JsonSerializer.Serialize(new { words = refused.Message })); }
+        }, null);
     }
 
     static async Task<(int Status, string Body, OpenWindow? Window)> TapWithAsync(ConnectCalls calls, OpenWindow window,

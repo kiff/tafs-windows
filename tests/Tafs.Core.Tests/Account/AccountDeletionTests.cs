@@ -8,7 +8,7 @@ using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Account;
 
-/// <summary>Deleting the account, as the iPad's deleteAccount: Windows Hello, then tafs cloud, then planque, then KIFF, last.</summary>
+/// <summary>Deleting the account, as the iPad's deleteAccount: Windows Hello, planque's window, then tafs cloud, then planque, then KIFF, last.</summary>
 [Part("account")]
 public class AccountDeletionTests
 {
@@ -24,11 +24,22 @@ public class AccountDeletionTests
         public bool Current = true;
         public bool PlanqueHelloClosed;
         public bool NoWindow;
+        public bool WindowHelloClosed;
+        public string? WindowRefused;
+        public int CloudDeletes => Made.Count(m => m == "cloud");
 
         public Task<(Deleted, string?)> Delete() => AccountDeletion.DeleteAsync(En, "t_01",
             p => { Made.Add("confirm " + p); return Task.FromResult(Confirmed); },
             () => { Made.Add("cloud"); return Task.FromResult(Cloud); },
-            NoWindow ? null : () => { Made.Add("planque"); return PlanqueHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Planque); },
+            NoWindow ? null : () =>
+            {
+                Made.Add("window");
+                if (WindowHelloClosed) throw new OperationCanceledException();
+                Func<Task<int>>? erase = WindowRefused is null
+                    ? () => { Made.Add("planque"); return PlanqueHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Planque); }
+                    : null;
+                return Task.FromResult((erase, WindowRefused));
+            },
             h => { Made.Add("kiff " + h); return Task.FromResult(Kiff); },
             m => { Signed = m; return Task.FromResult(new byte[] { 1, 2 }); },
             () => "2026-11-16T12:40:00.000Z", () => Current);
@@ -40,7 +51,7 @@ public class AccountDeletionTests
     {
         var c = new Calls();
         Assert.Equal((Deleted.Yes, (string?)null), await c.Delete());
-        Assert.Equal(["confirm Delete your account", "cloud", "planque", "kiff t=2026-11-16T12:40:00.000Z,v1=AQI="], c.Made);
+        Assert.Equal(["confirm Delete your account", "window", "cloud", "planque", "kiff t=2026-11-16T12:40:00.000Z,v1=AQI="], c.Made);
         Assert.Equal(KiffSigning.RequestV1("t_01", "POST", "/v1/me/delete", AccountDeletion.Body(), "2026-11-16T12:40:00.000Z"), c.Signed);
         Assert.Equal("/v1/accounts/t_01", AccountDeletion.PlanquePath("t_01"));
     }
@@ -94,7 +105,31 @@ public class AccountDeletionTests
     }
 
     /// <summary>
-    /// Windows Hello closed on the approval window planque's erase is signed in: nothing went to planque, KIFF isn't asked, and it
+    /// Windows Hello closed on the approval window planque's erase is signed in, before anything is erased: tafs cloud is never
+    /// asked, nor planque nor KIFF, and it says nothing was sent. A window KIFF refuses erases nothing either, and says its words.
+    /// </summary>
+    [Fact]
+    public async Task Hello_closed_on_the_window_before_the_erase_calls_cloudDelete_zero_times()
+    {
+        var closed = new Calls { WindowHelloClosed = true };
+        Assert.Equal((Deleted.No, En.Get("common.not_sent_unconfirmed")), await closed.Delete());
+        Assert.Equal(0, closed.CloudDeletes);
+        Assert.Equal(["confirm Delete your account", "window"], closed.Made);
+        Assert.Null(closed.Signed);
+
+        var refused = new Calls { WindowRefused = "A security key approves each request on this PC" };
+        Assert.Equal((Deleted.No, En.Get("settings.delete_account.not_erased", ("why", "A security key approves each request on this PC"))),
+            await refused.Delete());
+        Assert.Equal(0, refused.CloudDeletes);
+        Assert.DoesNotContain(refused.Made, m => m is "planque" || m.StartsWith("kiff", StringComparison.Ordinal));
+
+        var gone = new Calls { WindowHelloClosed = true, Current = false };
+        Assert.Equal((Deleted.Stopped, (string?)null), await gone.Delete());
+        Assert.Equal(0, gone.CloudDeletes);
+    }
+
+    /// <summary>
+    /// The window ended between tafs cloud's erase and planque's, and Windows Hello closed on opening it again: nothing went to planque, KIFF isn't asked, and it
     /// says the connections are left, not sent.
     /// </summary>
     [Fact]

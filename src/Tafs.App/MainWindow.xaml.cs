@@ -1938,10 +1938,16 @@ public sealed partial class MainWindow : Window
             return await Tafs.Core.Account.AccountDeletion.DeleteAsync(w, session.Tenant, ConfirmStepAsync,
                 () => CloudWriteAsync(session.AccessToken, "POST", Tafs.Core.Account.AccountDeletion.CloudPath, Tafs.Core.Account.AccountDeletion.Body()),
                 // Signed inside KIFF's approval window, as a computer's erase must be (planque's PLANQUE_COMPUTER_WINDOW_REQUIRED):
-                // the open window, else one Windows Hello opens it. A PC with no passkey can't open one, so it erases nothing.
+                // the open window, else one Windows Hello opens it, before tafs cloud erases anything. A PC with no passkey can't
+                // open one, so it erases nothing.
                 session.PasskeyId is { } passkeyId
-                    ? async () => (await Tafs.Core.Connections.ConnectFlow.WindowedDeleteAsync(ConnectCallsFor(session, passkeyId),
-                        Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant))).Status
+                    ? async () =>
+                    {
+                        var (send, refused) = await Tafs.Core.Connections.ConnectFlow.OpenDeleteAsync(ConnectCallsFor(session, passkeyId),
+                            Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant));
+                        Func<Task<int>>? erase = send is null ? null : async () => (await send()).Status;
+                        return (erase, refused);
+                    }
                     : null,
                 async header => (await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, Tafs.Core.Account.AccountDeletion.KiffPath),
                     Tafs.Core.Account.AccountDeletion.Body(), session.AccessToken, w.Language, signature: ("KIFF-Device-Signature", header))).Status,
