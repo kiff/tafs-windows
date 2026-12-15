@@ -57,7 +57,7 @@ public sealed partial class MainWindow
                 await SessionRefusedAsync();
                 return;
             case SentKind.Refused:
-                heldAsks[id] = new HeldAsk(Refused: sent.Refused);
+                heldAsks[id] = new HeldAsk(Refused: sent.Refused, RefusedPhone: sent.RefusedPhone);
                 break;
             case SentKind.NotAsked:
                 heldAsks.Remove(id);

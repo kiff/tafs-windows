@@ -21,7 +21,7 @@ public enum AskRefused
 {
     /// <summary><c>409 ask_open</c>: one ask is already waiting on the phone.</summary>
     AskOpen,
-    /// <summary><c>403 asks_paused</c>: three asks declined or expired within an hour; the phone lifts it.</summary>
+    /// <summary><c>403 asks_paused</c>: three asks declined, expired or cancelled within an hour; the phone lifts it.</summary>
     Paused,
     /// <summary><c>403 view_only</c>: KIFF reads this PC as view now (its phone removed).</summary>
     ViewOnly,
@@ -226,6 +226,26 @@ public static class Asks
             _ => AskRefused.Other,
         };
     }
+
+    /// <summary>
+    /// The phone KIFF names in a pause (<c>403 asks_paused</c>'s <c>phone_name</c>), drawn as an ask's (<see cref="Asked.PhoneName"/>);
+    /// empty for any other refusal, or when KIFF named none.
+    /// </summary>
+    public static string RefusedPhoneOf(int status, byte[] body)
+    {
+        if (RefusedOf(status, body) != AskRefused.Paused) return "";
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("phone_name", out var p) && p.ValueKind == JsonValueKind.String
+                ? Asked.Phone(p.GetString())
+                : "";
+        }
+        catch (JsonException)
+        {
+            return "";
+        }
+    }
 }
 
 /// <summary>An ask: <c>POST /v1/me/asks</c>'s body, exactly an askable act's request. Only <see cref="Of"/> makes one.</summary>
@@ -315,7 +335,7 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string
     /// KIFF's <c>phone_name</c>, words a phone chose, as drawn: each hidden code point dropped
     /// (<see cref="Tafs.Core.Account.BuyingPlaces.Shown"/>) and capped at <see cref="PhoneNameLimit"/>. None when KIFF sent none.
     /// </summary>
-    static string Phone(string? name)
+    internal static string Phone(string? name)
     {
         if (name is null) return "";
         var shown = Tafs.Core.Account.BuyingPlaces.Shown(name);
@@ -366,7 +386,7 @@ public enum SentKind
 }
 
 /// <summary>What sending an ask came to, with KIFF's ask when it took it, and why when it didn't.</summary>
-public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null);
+public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "");
 
 /// <summary>What reading an ask again came to.</summary>
 public enum CheckedKind
@@ -404,7 +424,8 @@ public static class AskFlow
         {
             401 => new(SentKind.SignedOut),
             >= 200 and <= 299 => Asked.Read(answer.Body) is { ReadPath: not null } asked ? new(SentKind.Asked, asked) : new(SentKind.Failed),
-            _ => new(SentKind.Refused, Refused: Asks.RefusedOf(answer.Status, answer.Body)),
+            _ => new(SentKind.Refused, Refused: Asks.RefusedOf(answer.Status, answer.Body),
+                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body)),
         };
     }
 

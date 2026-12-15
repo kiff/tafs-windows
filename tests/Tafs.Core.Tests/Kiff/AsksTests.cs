@@ -541,6 +541,22 @@ public class AskFlowTests
     }
 
     [Fact]
+    public async Task A_pause_carries_the_phone_KIFF_names_drawn_as_an_asks()
+    {
+        using var key = new TestSigner();
+        var hidden = "{\"error\":\"asks_paused\",\"phone_name\":\"Pixel\u200B 9\",\"detail\":\"x\"}";
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(403, hidden)));
+        Assert.Equal(AskRefused.Paused, sent.Refused);
+        Assert.Equal("Pixel 9", sent.RefusedPhone);
+        Assert.Equal(new string('x', 64) + "…", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":\"" + new string('x', 70) + "\"}")));
+        // Only a pause names the phone; any other refusal, a name that isn't text, or none at all, names none.
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"view_only\",\"phone_name\":\"Pixel 9\"}")));
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":7}")));
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\"}")));
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("not json")));
+    }
+
+    [Fact]
     public async Task An_ask_that_didnt_get_there_failed()
     {
         using var key = new TestSigner();

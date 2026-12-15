@@ -121,6 +121,14 @@ public class HeldAskScreenTests
         Assert.False(shown.AskAgain);
     }
 
+    [Fact]
+    public void A_pause_names_the_phone_KIFF_named()
+    {
+        var shown = Shown(new HeldAsk(Refused: AskRefused.Paused, RefusedPhone: "Pixel 9"));
+        Assert.StartsWith("This computer can't ask Pixel 9 for now.", shown.Line);
+        Assert.False(shown.Asks);
+    }
+
     [Theory]
     [InlineData(AskRefused.NoPhone)]
     [InlineData(AskRefused.ViewOnly)]
