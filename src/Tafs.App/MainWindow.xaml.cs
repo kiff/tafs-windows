@@ -240,7 +240,7 @@ public sealed partial class MainWindow : Window
         ViewOnly.Message = notice.Lead;
         AddThisDevice.Content = notice.Add;
         // A kept session says how this PC approves: the notice shows exactly when it's view.
-        ViewOnly.IsOpen = viewOnly || (screenshot is null && App.Sessions.Kept() is { Mode: ApprovalMode.View });
+        ViewOnly.IsOpen = viewOnly || (screenshot is null && App.Sessions.Kept() is { } viewKept && viewKept.Mode.IsViewOnly());
 
         SignInPage.PairInsteadChosen += OpenPairing;
         NeedsYouPage.AddThisDeviceChosen += OpenPairing;
@@ -362,14 +362,14 @@ public sealed partial class MainWindow : Window
         ListenForReady();
         SignInPage.SignedIn += session =>
         {
-            ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
+            ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Nav.SelectedItem = BrandItem;
             Celebrate(App.Sessions.Kept());
         };
         // Paired with a key in the TPM: this PC approves, with its own passkey or the account's.
         PairingPage.Paired += session =>
         {
-            ViewOnly.IsOpen = session.Mode == ApprovalMode.View;
+            ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Celebrate(App.Sessions.Kept());
         };
         // Let's go: the app, on its Overview. tafs cloud records that this person saw the welcome, so no later sign-in, here or
@@ -2080,7 +2080,7 @@ public sealed partial class MainWindow : Window
             {
                 using var key = TpmKey.Open(session.KeyName);
                 // A view-only session signs no planque proofs, as the phones': tafs cloud then leaves planque's part out.
-                if (session.Mode != ApprovalMode.View)
+                if (!session.Mode.IsViewOnly())
                 {
                     async Task<string?> LoadDevice()
                     {
@@ -2663,7 +2663,7 @@ public sealed partial class MainWindow : Window
                 },
                 // An Activity line's next step: sign in again, Connect apps, or Coach with its words, for whoever manages it.
                 Next: new TafNextStep(next => NextSteps.Offered(next, Manages(taf), mayUseCoach), (next, fallback) => DoNextStepAsync(taf, next, fallback)),
-                Revoke: RevokeFor(taf), RevokeNeedsApprover: Manages(taf) && App.Sessions.Kept()?.Mode == ApprovalMode.View,
+                Revoke: RevokeFor(taf), RevokeNeedsApprover: Manages(taf) && App.Sessions.Kept()?.Mode.IsViewOnly() == true,
                 // Setup › Starts when and Results go to: when it starts and where results go, as Home says, and the changes made at once.
                 // Talk (voice F): the account's voice read, consent A and the call posted, the call's audio live; ended
                 // signed out, the session is forgotten, as a 401 on Home.
@@ -2791,7 +2791,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     Func<Task<string?>>? RevokeFor(HomeTaf taf)
     {
-        if (!Manages(taf) || taf.Revoked || taf.CardIds.Count == 0 || App.Sessions.Kept() is not { Mode: not ApprovalMode.View } session) return null;
+        if (!Manages(taf) || taf.Revoked || taf.CardIds.Count == 0 || App.Sessions.Kept() is not { } session || session.Mode.IsViewOnly()) return null;
         var (bearer, reading) = (session.AccessToken, sessions);
         return async () =>
         {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
 using Tafs.Core.Words;
 
@@ -33,7 +34,7 @@ public static class DidThisHappen
     /// shows <c>ApprovalNotReady</c> only while the device can't approve (ApprovalSetupView.swift:39-42): for someone who
     /// answers held calls, on a view-only PC. A PC that approves shows neither the line nor buttons until Yes and No are ported.
     /// </summary>
-    public static bool Gate(bool mayAnswerHolds, Kiff.ApprovalMode mode) => mayAnswerHolds && mode == Kiff.ApprovalMode.View;
+    public static bool Gate(bool mayAnswerHolds, Kiff.ApprovalMode mode) => mayAnswerHolds && mode.IsViewOnly();
 
     /// <summary>
     /// <c>{"calls": […]}</c>, newest first as KIFF sends them, as the iPad's decoder: each call's proposal is required, its

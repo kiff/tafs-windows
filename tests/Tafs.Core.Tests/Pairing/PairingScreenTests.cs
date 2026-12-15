@@ -102,6 +102,8 @@ public class PairingScreenTests
         Assert.Equal("This Windows PC is added.", PairingScreen.Lines(En, PairingScreen.Opening(relaunch), offer: null).Status);
         // A view-only session (from sign-in) still pairs.
         Assert.Equal(PairingStep.Waiting, PairingScreen.Opening(paired with { Mode = Tafs.Core.Kiff.ApprovalMode.View }));
+        // Added with a phone: view-only here, so the notice's Add this device opens the screen to add it, never "added".
+        Assert.Equal(PairingStep.Waiting, PairingScreen.Opening(paired with { Mode = Tafs.Core.Kiff.ApprovalMode.Phone }));
     }
 
     [Fact]

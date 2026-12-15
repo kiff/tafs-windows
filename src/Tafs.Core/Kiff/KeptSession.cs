@@ -3,8 +3,22 @@ using Tafs.Core.Words;
 
 namespace Tafs.Core.Kiff;
 
-/// <summary>How KIFF lets this session approve (the token's approval_mode). Anything else counts as View.</summary>
-public enum ApprovalMode { View, Key, Passkey }
+/// <summary>
+/// How KIFF lets this session approve (the token's approval_mode). Anything else counts as View. <see cref="Phone"/>: a PC added
+/// with a phone whose key isn't in a TPM; it approves nothing itself, as View, and may ask that phone to sign an act
+/// (<see cref="Asks"/>).
+/// </summary>
+public enum ApprovalMode { View, Key, Passkey, Phone }
+
+/// <summary>What a session's mode lets this PC do.</summary>
+public static class ApprovalModes
+{
+    /// <summary>Whether this PC approves nothing itself: View, and Phone, which only asks. Every check View meets, Phone meets too.</summary>
+    public static bool IsViewOnly(this ApprovalMode mode) => mode is ApprovalMode.View or ApprovalMode.Phone;
+
+    /// <summary>Whether this PC may ask its phone to sign an act (<see cref="Asks"/>): KIFF's phone alone.</summary>
+    public static bool AsksPhone(this ApprovalMode mode) => mode == ApprovalMode.Phone;
+}
 
 /// <summary>
 /// This PC's session, kept across launches: for KIFF's exact API host, with the TPM key it's bound to.
@@ -34,11 +48,12 @@ public sealed record KeptSession(
         TimeSpan expiresIn, DateTimeOffset now, string keyName) =>
         new(api.Host, token, tenant, subject, deviceId, mode, DateTimeOffset.FromUnixTimeSeconds((now + expiresIn).ToUnixTimeSeconds()), keyName);
 
-    /// <summary>approval_mode's word: view, key or passkey. An unknown or missing word, device_key included, is View.</summary>
+    /// <summary>approval_mode's word: view, key, passkey or phone. An unknown or missing word, device_key included, is View.</summary>
     public static ApprovalMode ModeOf(string? word) => word switch
     {
         "key" => ApprovalMode.Key,
         "passkey" => ApprovalMode.Passkey,
+        "phone" => ApprovalMode.Phone,
         _ => ApprovalMode.View,
     };
 }

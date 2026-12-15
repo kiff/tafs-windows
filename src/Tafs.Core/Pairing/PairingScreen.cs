@@ -92,7 +92,11 @@ public static class PairingScreen
     public static bool AsksWhyFirst(KeptSession? kept, bool helloAvailable, bool offline) =>
         helloAvailable && !offline && Opening(kept) == PairingStep.Waiting;
 
-    public static PairingStep Opening(KeptSession? kept) => kept is { Mode: not ApprovalMode.View } ? PairingStep.Added : PairingStep.Waiting;
+    /// <summary>
+    /// Where the screen opens: added for a session that approves; waiting for a view-only one, a PC added with a phone too
+    /// (<see cref="ApprovalModes.IsViewOnly"/>), as the view-only notice's Add this device leads here.
+    /// </summary>
+    public static PairingStep Opening(KeptSession? kept) => kept is { } k && !k.Mode.IsViewOnly() ? PairingStep.Added : PairingStep.Waiting;
 
     /// <summary>Where a claim's answer leaves the screen. Pending and slow_down keep it waiting.</summary>
     public static PairingStep After(ClaimStatus status) => status switch

@@ -243,9 +243,9 @@ public class DataExportTests
             Assert.True(depth > 0, "signed inside the key's try");
         }
         // The view-only check holds planque's proofs only: its block closes before KIFF's part is signed.
-        var view = tap.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        var view = tap.IndexOf("if (!session.Mode.IsViewOnly())", StringComparison.Ordinal);
         Assert.True(view > keyOpen, "the view-only check inside the key's try");
-        var open = view + "if (session.Mode != ApprovalMode.View)".Length;
+        var open = view + "if (!session.Mode.IsViewOnly())".Length;
         Assert.Equal('{', tap[open..].TrimStart()[0]);
         open = tap.IndexOf('{', open);
         var close = open;
@@ -266,7 +266,8 @@ public class DataExportTests
         Assert.DoesNotContain("session.Mode", between);
         Assert.Equal(1, tap.Split("session.Mode").Length - 1);
         // Nor a view-only check in another spelling (`session is { Mode: ApprovalMode.View }`), before the key or after the signing.
-        Assert.Equal(1, tap.Split("ApprovalMode.View").Length - 1);
+        Assert.Equal(1, tap.Split("IsViewOnly").Length - 1);
+        Assert.DoesNotContain("ApprovalMode.", tap);
         // Last, as Android's: after planque's proofs and the device read, so its time is fresh when it goes.
         Assert.True(signed > tap.LastIndexOf("DataExport.AccountPath(session.Tenant)", StringComparison.Ordinal), "after planque's proofs");
         Assert.Contains("DataExport.Body(mine, account, kiff)", tap);
@@ -333,7 +334,7 @@ public class DataExportTests
         // The calls in the app, read from its source: proofs only past the view-only check, and Save's stream on the
         // session's own token, which the session's end cancels.
         var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
-        var viewOnly = window.IndexOf("if (session.Mode != ApprovalMode.View)", StringComparison.Ordinal);
+        var viewOnly = window.IndexOf("if (!session.Mode.IsViewOnly())", StringComparison.Ordinal);
         var signed = window.IndexOf("\"GET\", DataExport.MinePath(session.Tenant)", StringComparison.Ordinal);
         Assert.True(viewOnly > 0 && signed > viewOnly, $"{viewOnly} {signed}");
         Assert.Contains("(link, to) => gen == sessions ? KiffHttp.DownloadToAsync(link, to, ends) : Task.FromResult(false)", window);

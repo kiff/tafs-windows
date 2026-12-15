@@ -120,5 +120,32 @@ A pairing must never leave a device at KIFF that this PC can't use. So, with [th
   TPM with the passkey offered beside it, so Show a new code makes a new key. Until those words are pinned, it reads as Failed with KIFF's 403. With a key of its own per pairing,
   `key_registered` shouldn't come; a KIFF that doesn't keep refusals still answers `authorization_pending` until the code expires.
 
+## Asking the phone (`Asks`)
+
+A `phone` session approves nothing here, but it may ask the phone that paired it to sign one act (KIFF's
+`POST /v1/me/asks`). Not wired to a screen yet, and no pairing makes a key outside the TPM yet: the core only.
+
+- **Only KIFF's askable acts** (`Asks.Askable`): confirming a draft, issuing or widening a Card, and tafs cloud's switch,
+  go back, live and trial install. Every route KIFF never lets an ask name (`Asks.NeverAskable`: devices, keys, passkeys,
+  members, sign-in, data export, deletion, the asks themselves) is refused here too, as is any path with an escape, a
+  query, a fragment, an empty, `.` or `..` segment. An ask is only what the phone draws (`vectors/asks-act.json`): each id
+  1 to 128 URL-safe characters (letters, digits, `.`, `_`, `~`, `-`), each version a positive whole number written plainly
+  (`3`, never `03` or `0`), at most 2147483647, the highest a phone reads.
+- **The ask is the act's own request** (`Ask.Of`): `{"method", "url", "body"}` in that order, the url `https://` on the
+  act's service (`api.kiff.dev` or `cloud.tafs.kiff.dev`), the body as text byte for byte, at most 64 KB, the whole ask at
+  most 68 KB.
+- **Only a paired PC whose session KIFF calls `phone`** asks (`Asks.MayAsk`), with a tenant and a device id.
+- **Signed by the device key with nothing asked of the person** (`Ask.SignAsync`), over `kiff.request.v1` for
+  `POST /v1/me/asks` and the ask's bytes: the ask grants nothing; the phone's signature does.
+- **KIFF's answers** (`Asked.Read`, `Asks.RefusedOf`): the ask's id, status and end, a time KIFF always says (an answer
+  with none isn't KIFF's, so no wait goes on with no end); a status of `open`, `done`,
+  `declined`, `expired` or `ended`, and any other word as not known, never as done, and still waited on until the ask's
+  end; refusals `409 ask_open`, `403 asks_paused`, `403 view_only` (its phone removed: the screen that asks keeps the session
+  as view from then on), `400 not_askable` and `503 ask_unavailable`.
+- **Sending and waiting** (`AskFlow.AskAsync`, `AskFlow.CheckAsync`, over the app's `IAskCalls`): nothing is sent for a
+  session that may not ask or an act no phone is asked for. KIFF's `201` must name an id this PC can read again (an id the
+  phone reads, so its path is the ask's own), or it isn't an ask. Each read goes to that ask's own path, and an answer about another ask, or a failed read, is no answer: the wait
+  goes on, never shown as done. A `401` ends the session.
+
 **Not yet:**
 - Closing Windows Hello's prompt when the attempt is stopped (`WebAuthNCancelCurrentOperation`).

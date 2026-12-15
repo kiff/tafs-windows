@@ -65,6 +65,7 @@ public class KeptSessionTests
     [InlineData("view", ApprovalMode.View)]
     [InlineData("key", ApprovalMode.Key)]
     [InlineData("passkey", ApprovalMode.Passkey)]
+    [InlineData("phone", ApprovalMode.Phone)]
     [InlineData("device_key", ApprovalMode.View)]
     [InlineData("anything", ApprovalMode.View)]
     [InlineData(null, ApprovalMode.View)]

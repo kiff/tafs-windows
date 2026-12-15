@@ -31,7 +31,7 @@ public static class AccountScreen
     });
 
     /// <summary>View only exactly when the session says view (its approval_mode, unknown counting as view).</summary>
-    public static bool ViewOnly(AccountMode mode, KeptSession? kept) => mode == AccountMode.Kiff && kept?.Mode == ApprovalMode.View;
+    public static bool ViewOnly(AccountMode mode, KeptSession? kept) => mode == AccountMode.Kiff && kept is { } k && k.Mode.IsViewOnly();
 
     /// <summary>
     /// The actions, as on the iPad: over the sample, Sign in with KIFF and Clear the sample; signed in, Sign out (red, asked

@@ -1,0 +1,383 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Tafs.Core.Kiff;
+using Tafs.Core.SignIn;
+
+namespace Tafs.Core.Tests.Kiff;
+
+[Part("pairing")]
+public class AsksTests
+{
+    static readonly DateTimeOffset Now = new(2026, 12, 15, 1, 0, 0, TimeSpan.Zero);
+    static readonly byte[] Empty = [];
+
+    static KeptSession Kept(ApprovalMode mode, string tenant = "t1", string? device = "d1") =>
+        KeptSession.Of(DeviceSignIn.Api, "token", tenant, "s1", device, mode, TimeSpan.FromDays(90), Now, "tafs device key");
+
+    static JsonElement Read(Ask ask) => JsonDocument.Parse(ask.Body).RootElement;
+
+    [Theory]
+    [InlineData("POST", "/v1/me/agent-drafts/d_1/confirm", "https://api.kiff.dev/v1/me/agent-drafts/d_1/confirm")]
+    [InlineData("POST", "/v1/me/mandates", "https://api.kiff.dev/v1/me/mandates")]
+    [InlineData("POST", "/v1/me/mandates/m-2/extra-room", "https://api.kiff.dev/v1/me/mandates/m-2/extra-room")]
+    [InlineData("POST", "/v1/tafs/notes/versions/3/switch", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/3/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/12/go-back", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/12/go-back")]
+    [InlineData("POST", "/v1/tafs/notes/versions/1/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/1/live")]
+    [InlineData("POST", "/v1/tafs/notes/versions/2147483647/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/2147483647/live")]
+    [InlineData("POST", "/v1/tafs/notes/trial/install", "https://cloud.tafs.kiff.dev/v1/tafs/notes/trial/install")]
+    public void Each_askable_act_is_asked_as_its_exact_request_on_its_own_host(string method, string path, string url)
+    {
+        var body = Encoding.UTF8.GetBytes("{\"why\":\"tidy \\\"notes\\\" — é\"}");
+        var ask = Ask.Of(method, path, body)!;
+        var r = Read(ask);
+        Assert.Equal(["method", "url", "body"], r.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(method, r.GetProperty("method").GetString());
+        Assert.Equal(url, r.GetProperty("url").GetString());
+        Assert.Equal(Encoding.UTF8.GetString(body), r.GetProperty("body").GetString());
+    }
+
+    [Fact]
+    public void Every_never_askable_route_is_never_asked_even_where_another_list_would_match()
+    {
+        foreach (var route in Asks.NeverAskable)
+        {
+            var path = route.Path.Replace("{id}", "x1").Replace("{subject}", "s1");
+            Assert.Null(Asks.ServiceOf(route.Method, path));
+            Assert.Null(Ask.Of(route.Method, path, Empty));
+        }
+    }
+
+    [Theory]
+    [InlineData("GET", "/v1/me/mandates")]
+    [InlineData("PUT", "/v1/me/mandates")]
+    [InlineData("POST", "/v1/me/mandates/")]
+    [InlineData("POST", "/v1/me/mandates?x=1")]
+    [InlineData("POST", "/v1/me/mandates#x")]
+    [InlineData("POST", "/v1/me//mandates")]
+    [InlineData("POST", "/v1/me/./mandates")]
+    [InlineData("POST", "/v1/me/mandates/../pairings")]
+    [InlineData("POST", "/v1/me/mandates/../extra-room")]
+    [InlineData("POST", "/v1/me/mandates/./extra-room")]
+    [InlineData("POST", "/v1/tafs/../versions/3/switch")]
+    [InlineData("POST", "/v1/me/mandates/%2e%2e/extra-room")]
+    [InlineData("POST", "/v1/me/mandates/a\\b/extra-room")]
+    [InlineData("POST", "/v2/me/mandates")]
+    [InlineData("POST", "v1/me/mandates")]
+    [InlineData("POST", "/v1/tafs/notes/versions/03/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/0/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/-1/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/1.0/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/x/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/2147483648/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/99999999999/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/+1/switch")]
+    [InlineData("POST", "/v1/tafs/no tes/versions/3/switch")]
+    [InlineData("POST", "/v1/tafs/notes/versions/3/delete")]
+    [InlineData("POST", "/v1/me/devices/d1")]
+    public void Anything_off_the_list_or_not_plain_is_never_asked(string method, string path)
+    {
+        Assert.Null(Asks.ServiceOf(method, path));
+        Assert.Null(Ask.Of(method, path, Empty));
+    }
+
+    [Fact]
+    public void An_id_is_1_to_128_url_safe_characters()
+    {
+        Assert.NotNull(Ask.Of("POST", "/v1/me/mandates/" + new string('a', 128) + "/extra-room", Empty));
+        Assert.Null(Ask.Of("POST", "/v1/me/mandates/" + new string('a', 129) + "/extra-room", Empty));
+        Assert.NotNull(Ask.Of("POST", "/v1/me/mandates/A.b_c~d-9/extra-room", Empty));
+        Assert.Null(Ask.Of("POST", "/v1/me/mandates/é/extra-room", Empty));
+    }
+
+    [Fact]
+    public void A_body_that_isnt_text_or_is_too_long_is_never_asked()
+    {
+        Assert.Null(Ask.Of("POST", "/v1/me/mandates", [0xC3, 0x28]));
+        Assert.Null(Ask.Of("POST", "/v1/me/mandates", new byte[Asks.MaxBody + 1]));
+        var most = Encoding.UTF8.GetBytes(new string('a', Asks.MaxBody));
+        Assert.NotNull(Ask.Of("POST", "/v1/me/mandates", most));
+    }
+
+    [Fact]
+    public void A_body_within_its_limit_whose_escaped_ask_is_too_long_is_never_asked()
+    {
+        // Each quote doubles when escaped: a whole body of them is within MaxBody, but the ask isn't within MaxAsk.
+        var quotes = Encoding.UTF8.GetBytes(new string('"', Asks.MaxBody));
+        Assert.Null(Ask.Of("POST", "/v1/me/mandates", quotes));
+        Assert.True(Ask.Of("POST", "/v1/me/mandates", new byte[] { (byte)'"' })!.Body.Length <= Asks.MaxAsk);
+    }
+
+    [Fact]
+    public void The_ask_body_is_a_copy()
+    {
+        var ask = Ask.Of("POST", "/v1/me/mandates", Empty)!;
+        ask.Body[0] = (byte)'x';
+        Assert.Equal((byte)'{', ask.Body[0]);
+    }
+
+    [Fact]
+    public async Task The_device_key_signs_the_ask_for_asks_and_never_the_act_itself()
+    {
+        using var key = new TestSigner();
+        var act = Encoding.UTF8.GetBytes("{\"max\":5}");
+        var ask = Ask.Of("POST", "/v1/me/mandates", act)!;
+        var signed = (await ask.SignAsync("t1", key, "2026-12-15T01:00:00Z"))!;
+        Assert.Equal(ask.Body, signed.Body);
+        Assert.StartsWith("t=2026-12-15T01:00:00Z,v1=", signed.Header);
+        var der = Convert.FromBase64String(signed.Header["t=2026-12-15T01:00:00Z,v1=".Length..]);
+        Assert.True(TestSigner.Verify(key.PublicKeyDer,
+            KiffSigning.RequestV1("t1", "POST", Asks.Path, signed.Body, "2026-12-15T01:00:00Z"), der));
+        Assert.False(TestSigner.Verify(key.PublicKeyDer,
+            KiffSigning.RequestV1("t1", "POST", "/v1/me/mandates", act, "2026-12-15T01:00:00Z"), der));
+        Assert.False(TestSigner.Verify(key.PublicKeyDer,
+            KiffSigning.RequestV1("t2", "POST", Asks.Path, signed.Body, "2026-12-15T01:00:00Z"), der));
+    }
+
+    [Fact]
+    public async Task No_tenant_or_no_time_signs_nothing()
+    {
+        using var key = new TestSigner();
+        var ask = Ask.Of("POST", "/v1/me/mandates", Empty)!;
+        Assert.Null(await ask.SignAsync("", key, "2026-12-15T01:00:00Z"));
+        Assert.Null(await ask.SignAsync("t1", key, ""));
+    }
+
+    [Fact]
+    public void Only_a_phone_session_with_a_tenant_may_ask()
+    {
+        Assert.True(Asks.MayAsk(Kept(ApprovalMode.Phone)));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, tenant: "")));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, device: null)));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, device: "")));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.View)));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Key)));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Passkey)));
+        Assert.False(Asks.MayAsk(null));
+    }
+
+    [Fact]
+    public void A_phone_session_approves_nothing_itself_and_is_kept_as_phone()
+    {
+        Assert.True(ApprovalMode.Phone.IsViewOnly());
+        Assert.True(ApprovalMode.View.IsViewOnly());
+        Assert.False(ApprovalMode.Key.IsViewOnly());
+        Assert.False(ApprovalMode.Passkey.IsViewOnly());
+        Assert.True(ApprovalMode.Phone.AsksPhone());
+        Assert.False(ApprovalMode.View.AsksPhone());
+        var kept = Kept(ApprovalMode.Phone);
+        Assert.Equal(ApprovalMode.Phone, KeptSessions.Read(KeptSessions.Write(kept), DeviceSignIn.Api, Now)!.Mode);
+    }
+
+    [Theory]
+    [InlineData("open", AskStatus.Open, false)]
+    [InlineData("done", AskStatus.Done, true)]
+    [InlineData("declined", AskStatus.Declined, true)]
+    [InlineData("expired", AskStatus.Expired, true)]
+    [InlineData("ended", AskStatus.Ended, true)]
+    [InlineData("signed", AskStatus.NotKnown, false)]
+    [InlineData(null, AskStatus.NotKnown, false)]
+    public void A_status_word_this_app_doesnt_know_waits_on(string? word, AskStatus status, bool over)
+    {
+        Assert.Equal(status, Asks.StatusOf(word));
+        Assert.Equal(over, status.IsOver());
+    }
+
+    [Fact]
+    public void An_id_with_a_tilde_is_asked_with_the_tilde_as_itself()
+    {
+        // The paths acts use keep `~` as itself (KIFF takes no `%` in an ask); any other escape isn't asked.
+        var path = "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("inbox.v2~a") + "/confirm";
+        Assert.Equal("/v1/me/agent-drafts/inbox.v2~a/confirm", path);
+        Assert.NotNull(Ask.Of("POST", path, Empty));
+        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("d 1") + "/confirm", Empty));
+    }
+
+    [Theory]
+    // As KIFF's Go writes expires_at: any number of fraction digits, Z or an offset, the largest time it holds.
+    [InlineData("2026-12-15T01:05:00Z", true)]
+    [InlineData("2026-12-15T01:00:00.123456789Z", true)]
+    [InlineData("2026-12-15T01:00:00.000000007Z", true)]
+    [InlineData("2026-12-15T01:00:00.1Z", true)]
+    [InlineData("2026-12-15T02:00:00+01:00", true)]
+    [InlineData("2026-12-14T15:30:00-09:30", true)]
+    [InlineData("9999-12-31T23:59:59.999999999Z", true)]
+    // RFC 3339's other ways, as the Linux core reads them.
+    [InlineData("2026-12-15 01:00:00Z", true)]
+    [InlineData("2026-12-15t01:00:00z", true)]
+    [InlineData("2026-12-15T01:00:60Z", true)]
+    [InlineData("2026-12-15T01:00:00-00:00", true)]
+    // Not a time: no zone, no seconds, a date alone, another format, a date that doesn't exist.
+    [InlineData("2026-12-15T01:00:00", false)]
+    [InlineData("2026-12-15T01:00Z", false)]
+    [InlineData("2026-12-15", false)]
+    [InlineData("12/15/2026 01:00:00", false)]
+    [InlineData("Tue, 15 Dec 2026 01:00:00 GMT", false)]
+    [InlineData("2026-12-15T01:00:00+0100", false)]
+    [InlineData("2026-12-15T01:00:00.Z", false)]
+    [InlineData(" 2026-12-15T01:00:00Z", false)]
+    [InlineData("2026-02-30T01:00:00Z", false)]
+    [InlineData("2026-12-15T25:00:00Z", false)]
+    [InlineData("soon", false)]
+    // Nothing after it, not even a line end, and ASCII digits only, as the Linux core reads it.
+    [InlineData("2026-12-15T01:00:00Z\n", false)]
+    [InlineData("\u0662\u0660\u0662\u0666-12-15T01:00:00Z", false)]
+    public void An_asks_end_is_a_time_as_RFC_3339_writes_one(string ends, bool time)
+    {
+        Assert.Equal(time, Asks.IsTime(ends));
+        var body = Encoding.UTF8.GetBytes("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":" + JsonSerializer.Serialize(ends) + "}");
+        Assert.Equal(time, Asked.Read(body) is not null);
+    }
+
+    [Fact]
+    public void KIFFs_answer_is_read_and_its_path_never_names_another_route()
+    {
+        var asked = Asked.Read(Encoding.UTF8.GetBytes("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}"))!;
+        Assert.Equal(new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), asked);
+        Assert.Equal("/v1/me/asks/ask_1", asked.ReadPath);
+        // An id the phone wouldn't read (a slash, a space, over 128) names no path to read again.
+        foreach (var odd in new[] { "a/b", "a b", "a%2Fb", new string('a', 129) })
+            Assert.Null(new Asked(odd, AskStatus.Open, "").ReadPath);
+        Assert.Equal("/v1/me/asks/a.b~c_d-1", new Asked("a.b~c_d-1", AskStatus.Open, "").ReadPath);
+        Assert.Null(new Asked("..", AskStatus.Open, "").ReadPath);
+        Assert.Null(new Asked(".", AskStatus.Open, "").ReadPath);
+        foreach (var bad in new[] { "{\"status\":\"open\"}", "{\"id\":\"a\"}", "{\"id\":\"\",\"status\":\"open\"}", "[]", "nope", "{\"id\":1,\"status\":\"open\"}",
+                                    // No end: KIFF always says one, and a wait with none would never stop.
+                                    "{\"id\":\"a\",\"status\":\"open\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":\"\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":7}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":\"soon\"}" })
+            Assert.Null(Asked.Read(Encoding.UTF8.GetBytes(bad)));
+    }
+
+    [Theory]
+    [InlineData(409, "{\"error\":\"ask_open\"}", AskRefused.AskOpen)]
+    [InlineData(403, "{\"error\":\"asks_paused\"}", AskRefused.Paused)]
+    [InlineData(403, "{\"error\":\"view_only\"}", AskRefused.ViewOnly)]
+    [InlineData(400, "{\"error\":\"not_askable\"}", AskRefused.NotAskable)]
+    [InlineData(503, "{\"error\":\"ask_unavailable\"}", AskRefused.Unavailable)]
+    [InlineData(503, "down", AskRefused.Unavailable)]
+    [InlineData(403, "{\"error\":\"ask_open\"}", AskRefused.Other)]
+    [InlineData(400, "{\"error\":\"invalid_request\"}", AskRefused.Other)]
+    [InlineData(500, "", AskRefused.Other)]
+    public void Why_KIFF_didnt_take_an_ask_is_read_by_status_and_word(int status, string body, AskRefused why) =>
+        Assert.Equal(why, Asks.RefusedOf(status, Encoding.UTF8.GetBytes(body)));
+}
+
+[Part("pairing")]
+public class AskFlowTests
+{
+    static readonly DateTimeOffset Now = new(2026, 12, 15, 1, 0, 0, TimeSpan.Zero);
+    const string At = "2026-12-15T01:00:00Z";
+    static readonly byte[] Act = Encoding.UTF8.GetBytes("{\"max\":5}");
+
+    static KeptSession Kept(ApprovalMode mode, string tenant = "t1", string? device = "d1") =>
+        KeptSession.Of(DeviceSignIn.Api, "token", tenant, "s1", device, mode, TimeSpan.FromDays(90), Now, "tafs device key");
+
+    static AskAnswer Answer(int status, string json) => new(status, Encoding.UTF8.GetBytes(json));
+
+    const string Open = "{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}";
+
+    /// <summary>KIFF as the app's HTTP: each call answered in turn, and what was sent kept.</summary>
+    sealed class Fake(params AskAnswer?[] answers) : IAskCalls
+    {
+        readonly Queue<AskAnswer?> answers = new(answers);
+        public List<SignedAsk> Sent { get; } = [];
+        public List<string> Read { get; } = [];
+
+        public Task<AskAnswer?> SendAsync(SignedAsk signed, CancellationToken cancel)
+        {
+            Sent.Add(signed);
+            return Task.FromResult(answers.Dequeue());
+        }
+
+        public Task<AskAnswer?> ReadAsync(string path, CancellationToken cancel)
+        {
+            Read.Add(path);
+            return Task.FromResult(answers.Dequeue());
+        }
+    }
+
+    [Fact]
+    public async Task An_ask_sends_the_acts_request_signed_and_waits_on_KIFFs_id()
+    {
+        using var key = new TestSigner();
+        var kiff = new Fake(Answer(201, Open));
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, kiff);
+        Assert.Equal(SentKind.Asked, sent.Kind);
+        Assert.Equal(new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), sent.Asked);
+        var signed = Assert.Single(kiff.Sent);
+        Assert.Equal(Ask.Of("POST", "/v1/me/mandates", Act)!.Body, signed.Body);
+        var der = Convert.FromBase64String(signed.Header[$"t={At},v1=".Length..]);
+        Assert.True(TestSigner.Verify(key.PublicKeyDer, KiffSigning.RequestV1("t1", "POST", Asks.Path, signed.Body, At), der));
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_an_act_no_phone_is_asked_for()
+    {
+        using var key = new TestSigner();
+        foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.View), Kept(ApprovalMode.Key), Kept(ApprovalMode.Passkey),
+                     Kept(ApprovalMode.Phone, tenant: ""), Kept(ApprovalMode.Phone, device: null) })
+        {
+            var kiff = new Fake();
+            Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(kept, "POST", "/v1/me/mandates", Act, key, At, kiff)).Kind);
+            Assert.Empty(kiff.Sent);
+        }
+        var none = new Fake();
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/pairings", Act, key, At, none)).Kind);
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, "", none)).Kind);
+        Assert.Empty(none.Sent);
+    }
+
+    [Theory]
+    [InlineData(409, "{\"error\":\"ask_open\"}", SentKind.Refused, AskRefused.AskOpen)]
+    [InlineData(403, "{\"error\":\"asks_paused\"}", SentKind.Refused, AskRefused.Paused)]
+    [InlineData(403, "{\"error\":\"view_only\"}", SentKind.Refused, AskRefused.ViewOnly)]
+    [InlineData(503, "{}", SentKind.Refused, AskRefused.Unavailable)]
+    [InlineData(401, "{}", SentKind.SignedOut, null)]
+    [InlineData(201, "{\"status\":\"open\"}", SentKind.Failed, null)]
+    [InlineData(201, "{\"id\":\"..\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}", SentKind.Failed, null)]
+    [InlineData(201, "{\"id\":\"\",\"status\":\"open\"}", SentKind.Failed, null)]
+    public async Task KIFFs_refusals_end_the_ask_and_an_unreadable_taking_is_no_ask(int status, string body, SentKind kind, AskRefused? why)
+    {
+        using var key = new TestSigner();
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(status, body)));
+        Assert.Equal(kind, sent.Kind);
+        Assert.Equal(why, sent.Refused);
+        Assert.Null(sent.Asked);
+    }
+
+    [Fact]
+    public async Task An_ask_that_didnt_get_there_failed()
+    {
+        using var key = new TestSigner();
+        Assert.Equal(SentKind.Failed, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake([null]))).Kind);
+    }
+
+    [Fact]
+    public async Task Checking_reads_the_ask_again_and_only_its_own_answer_counts()
+    {
+        var asked = Asked.Read(Encoding.UTF8.GetBytes(Open))!;
+        var kiff = new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"done\",\"created_at\":\"x\",\"expires_at\":\"2026-12-15T01:10:00Z\",\"ended_at\":\"z\"}"));
+        var now = await AskFlow.CheckAsync(asked, kiff);
+        Assert.Equal("/v1/me/asks/ask_1", Assert.Single(kiff.Read));
+        Assert.Equal(CheckedKind.Now, now.Kind);
+        Assert.True(now.Asked!.Status.IsOver());
+
+        foreach (var (answer, kind) in new (AskAnswer?, CheckedKind)[]
+                 {
+                     (Answer(200, "{\"id\":\"ask_2\",\"status\":\"done\",\"expires_at\":\"2026-12-15T01:10:00Z\"}"), CheckedKind.Failed),
+                     (Answer(200, "{\"id\":\"ask_1\"}"), CheckedKind.Failed),
+                     (Answer(404, "{\"error\":\"not_found\"}"), CheckedKind.Failed),
+                     (Answer(401, "{}"), CheckedKind.SignedOut),
+                     (null, CheckedKind.Failed),
+                 })
+            Assert.Equal(kind, (await AskFlow.CheckAsync(asked, new Fake(answer))).Kind);
+
+        // A word this app doesn't know is read, and waited on: never done.
+        var unknown = await AskFlow.CheckAsync(asked, new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"signed\",\"expires_at\":\"2026-12-15T01:10:00Z\"}")));
+        Assert.Equal(AskStatus.NotKnown, unknown.Asked!.Status);
+        Assert.False(unknown.Asked.Status.IsOver());
+        // An id that names another route is never read.
+        var dots = new Fake();
+        Assert.Equal(CheckedKind.Failed, (await AskFlow.CheckAsync(asked with { Id = ".." }, dots)).Kind);
+        Assert.Empty(dots.Read);
+    }
+}
