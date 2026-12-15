@@ -76,7 +76,8 @@ public sealed partial class MainWindow
 
         return new ConnectAppsConnecting(tafs, Start, Read,
             (grantId, digest, words, again, fresh) => ConnectFlow.ApproveAsync(w, session.Tenant, grantId, digest, words, calls, again, fresh),
-            Sheet, (grantId, digest, words, key) => ConnectFlow.GiveKeyAsync(w, session.Tenant, grantId, digest, words, key, calls));
+            Sheet, (grantId, digest, words, key) => ConnectFlow.GiveKeyAsync(w, session.Tenant, grantId, digest, words, key, calls),
+            (grantId, pick) => ConnectFlow.ChangePickedAsync(w, session.Tenant, grantId, calls, pick));
     }
 
     /// <summary>KIFF's words for exactly a grant's profile, read with the session and checked before they're shown; or why not.</summary>
@@ -185,7 +186,10 @@ public sealed partial class MainWindow
                 using var key = TpmKey.Open(session.KeyName);
                 var header = await ApprovalWindow.PlanqueTapAsync(session.Tenant, device, window, key, SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, body);
                 return await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), body, header, w.Language, vendorKey: vendorKey);
-            });
-
+            })
+        {
+            // An app that reaches only the files the owner picks: a Windows Hello whose prompt names exactly the files signed.
+            SignPicked = async words => await ConfirmStepAsync(words) == Tafs.Core.NeedsYou.StepConfirmed.Yes,
+        };
     }
 }
