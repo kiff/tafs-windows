@@ -40,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       parts: ${{ steps.parts.outputs.parts }}
+      core: ${{ steps.parts.outputs.core }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -71,8 +72,15 @@ jobs:
             parts=$($ci parts --all)
           else
             parts=$($ci parts --base "$BASE_REF")
+            # A pull request that changes the Core compiles the app too (the app job, compile only): a type, name or
+            # signature the app uses reaches its code, which the parts' tests don't build. Main's zip and msix build it.
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              changed=$(git diff --name-only "$BASE_REF"...HEAD)   # as Tafs.Ci parts reads it; a failed diff stops here
+              if grep -q '^src/Tafs\.Core/' <<<"$changed"; then core=true; fi
+            fi
           fi
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
+          echo "core=${core:-false}" >> "$GITHUB_OUTPUT"
           echo "Parts to run: $parts"
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -104,10 +112,15 @@ jobs:
 
   # The WinUI app, on Windows, only when it changed (or nightly): it builds, then saves the main
   # screens in en, fr, ar (right to left) and ja, light and dark, at a laptop's size, for the PR.
+  # A pull request that changes the Core but not the app only builds it (DRAWS false): no screenshots.
   app:
     needs: plan
-    if: contains(needs.plan.outputs.parts, '"app"') || contains(needs.plan.outputs.parts, '"all"')
+    if: >-
+      contains(needs.plan.outputs.parts, '"app"') || contains(needs.plan.outputs.parts, '"all"')
+      || needs.plan.outputs.core == 'true'
     runs-on: windows-latest
+    env:
+      DRAWS: ${{ contains(needs.plan.outputs.parts, '"app"') || contains(needs.plan.outputs.parts, '"all"') }}
     defaults:
       run:
         shell: bash
@@ -124,6 +137,7 @@ jobs:
       # side of each drawn line read from its pixels. The app's exit status decides; its log is shown whole, and each drawn
       # column is kept with the screenshots.
       - name: Where each line sits
+        if: env.DRAWS == 'true'
         run: |
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
@@ -134,6 +148,7 @@ jobs:
           [ "$status" -eq 0 ]
       # A line of two paragraphs (tafs#3027's cases), measured and shown until the pin takes them: reported, not yet a gate.
       - name: Where each paragraph sits (measured)
+        if: env.DRAWS == 'true'
         run: |
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           timeout 300 "$exe" --align-check tests/fixtures/align-paragraphs/rtl-lines.json --out align-paragraphs.log --shots screenshots || true
@@ -141,6 +156,7 @@ jobs:
       # Each screen in en, fr, ar (right to left) and ja, light and dark. The job fails if any is missing: a crash at launch
       # or a missing word stops the app before it saves.
       - name: Screenshots
+        if: env.DRAWS == 'true'
         run: |
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
@@ -224,7 +240,7 @@ jobs:
           echo "$(ls screenshots | wc -l) screenshots, $missing missing"
           [ "$missing" -eq 0 ]
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: always() && env.DRAWS == 'true'
         with:
           name: screenshots
           path: screenshots/
