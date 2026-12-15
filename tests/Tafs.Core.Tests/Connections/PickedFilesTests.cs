@@ -289,7 +289,7 @@ public class PickedFilesTests
     public void The_app_names_the_files_in_windows_hello_and_offers_the_change_on_the_row()
     {
         var connect = App("MainWindow.Connect.cs");
-        Assert.Contains("SignPicked = async words => await ConfirmStepAsync(words) == StepConfirmed.Yes,", connect);
+        Assert.Contains("SignPicked = async words => await ConfirmStepAsync(words) == Tafs.Core.NeedsYou.StepConfirmed.Yes,", connect);
         Assert.Contains("(grantId, pick) => ConnectFlow.ChangePickedAsync(w, session.Tenant, grantId, calls, pick)", connect);
         var main = App("MainWindow.xaml.cs");
         Assert.Contains("UserConsentVerifierInterop.RequestVerificationForWindowAsync(App.WindowHandle, prompt)", Body(main, "static async Task<StepConfirmed> ConfirmStepAsync(string prompt)"));

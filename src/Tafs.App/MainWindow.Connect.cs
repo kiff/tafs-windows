@@ -189,7 +189,7 @@ public sealed partial class MainWindow
             })
         {
             // An app that reaches only the files the owner picks: a Windows Hello whose prompt names exactly the files signed.
-            SignPicked = async words => await ConfirmStepAsync(words) == StepConfirmed.Yes,
+            SignPicked = async words => await ConfirmStepAsync(words) == Tafs.Core.NeedsYou.StepConfirmed.Yes,
         };
     }
 }
