@@ -289,6 +289,52 @@ public class AsksTests
     [InlineData(500, "", AskRefused.Other)]
     public void Why_KIFF_didnt_take_an_ask_is_read_by_status_and_word(int status, string body, AskRefused why) =>
         Assert.Equal(why, Asks.RefusedOf(status, Encoding.UTF8.GetBytes(body)));
+    /// <summary>tafs's pinned <c>vectors/asks-ask.json</c>: an act's own request in, the ask this PC sends out, or none.</summary>
+    static JsonElement AskVector() =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "asks-ask.json"))).RootElement;
+
+    /// <summary>A vector request's body as bytes: its <c>body</c>, or <c>body_repeat</c>'s text said <c>count</c> times.</summary>
+    static byte[] RequestBody(JsonElement request) =>
+        Encoding.UTF8.GetBytes(request.TryGetProperty("body_repeat", out var repeat)
+            ? string.Concat(Enumerable.Repeat(repeat.GetProperty("text").GetString()!, repeat.GetProperty("count").GetInt32()))
+            : request.GetProperty("body").GetString()!);
+
+    [Fact]
+    public void Each_ask_in_the_shared_vector_is_sent_as_tafs_writes_it()
+    {
+        var v = AskVector();
+        Assert.Equal(v.GetProperty("kiff").GetString() + "/", Asks.Origin(AskService.Kiff).AbsoluteUri);
+        Assert.Equal(v.GetProperty("tafs").GetString() + "/", Asks.Origin(AskService.Tafs).AbsoluteUri);
+        var asked = v.GetProperty("asked").EnumerateArray().ToList();
+        Assert.NotEmpty(asked);
+        foreach (var c in asked)
+        {
+            var name = c.GetProperty("name").GetString();
+            var request = c.GetProperty("request");
+            var body = RequestBody(request);
+            var ask = Ask.Of(request.GetProperty("method").GetString()!, request.GetProperty("path").GetString()!, body);
+            Assert.True(ask is not null, name);
+            var sent = Read(ask!);
+            var want = c.GetProperty("ask");
+            Assert.True(want.EnumerateObject().Select(p => p.Name).SequenceEqual(sent.EnumerateObject().Select(p => p.Name)), name);
+            foreach (var field in new[] { "method", "url", "body" })
+                Assert.True(want.GetProperty(field).GetString() == sent.GetProperty(field).GetString(), $"{name}: {field}");
+            Assert.True(Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant() == c.GetProperty("body_sha256").GetString(), $"{name}: body_sha256");
+        }
+    }
+
+    [Fact]
+    public void No_request_the_shared_vector_never_asks_is_asked()
+    {
+        var never = AskVector().GetProperty("never_asked").EnumerateArray().ToList();
+        Assert.NotEmpty(never);
+        foreach (var c in never)
+        {
+            var request = c.GetProperty("request");
+            var ask = Ask.Of(request.GetProperty("method").GetString()!, request.GetProperty("path").GetString()!, RequestBody(request));
+            Assert.True(ask is null, $"{c.GetProperty("name").GetString()}: {c.GetProperty("why").GetString()}");
+        }
+    }
 }
 
 [Part("pairing")]
