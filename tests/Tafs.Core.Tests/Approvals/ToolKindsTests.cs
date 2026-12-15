@@ -702,6 +702,20 @@ public class ToolKindsTests
             Assert.False(row.SaidReads, g);
             Assert.NotEqual(En.Get("may_do.kind.you_said_reads"), Assert.Single(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups).Rows.Single().Mark);
         }
+        // Signed a read but not marked (KIFF can't say yet whether a call hands out access, or some calls do): it reads already,
+        // so "It only reads" isn't offered again, and its why never says the person can say so.
+        foreach (var (g, why) in new[]
+        {
+            (Signed.Replace("\"gate\":\"limits\",\"gate_from\":\"person_read\"", "\"gate\":\"unknown\""), "may_do.kind.unknown_why_hands_out"),
+            (Signed.Replace("\"gate\":\"limits\",\"gate_from\":\"person_read\"", "\"gate\":\"asks\",\"gate_why\":\"access\",\"gate_else\":\"limits\""), "may_do.kind.unknown_why_write"),
+        })
+        {
+            var row = Assert.Single(ToolKinds.Rows(Cards(g)));
+            Assert.False(row.SaysReads, g);
+            var line = Assert.Single(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups).Rows.Single();
+            Assert.Null(line.SayReads);
+            Assert.Equal(En.Get(why, ("app", "Stripe")), line.Why);
+        }
     }
 
     /// <summary>
