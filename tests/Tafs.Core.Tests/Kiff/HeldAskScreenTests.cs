@@ -64,6 +64,12 @@ public class HeldAskScreenTests
     public void A_phone_with_no_name_reads_as_a_device()
     {
         Assert.Equal("Sent to A device. Approve it there.", Shown(With(AskStatus.Open, phone: "")).Line);
+        // A name that is only hidden code points and spaces is no name once cleaned, never a "?".
+        Assert.Equal("", Asked.Phone("\u200b\u202e "));
+        Assert.Equal("", Asked.Phone("   "));
+        Assert.Equal("Sent to A device. Approve it there.", Shown(With(AskStatus.Open, phone: Asked.Phone("\u200b\u202e "))).Line);
+        Assert.Equal("?", Asked.Phone("?"));
+        Assert.Equal("Pixel 9", Asked.Phone("\u200bPixel 9"));
     }
 
     [Theory]

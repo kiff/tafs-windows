@@ -333,12 +333,14 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string
 
     /// <summary>
     /// KIFF's <c>phone_name</c>, words a phone chose, as drawn: each hidden code point dropped
-    /// (<see cref="Tafs.Core.Account.BuyingPlaces.Shown"/>) and capped at <see cref="PhoneNameLimit"/>. None when KIFF sent none.
+    /// (<see cref="Tafs.Core.Account.BuyingPlaces.Shown"/>) and capped at <see cref="PhoneNameLimit"/>. None when KIFF sent none,
+    /// and none when nothing is left once cleaned, so the card reads "A device" rather than the "?" that Shown puts there.
     /// </summary>
     internal static string Phone(string? name)
     {
         if (name is null) return "";
         var shown = Tafs.Core.Account.BuyingPlaces.Shown(name);
+        if (shown == "?" && name.Trim() != "?") return "";
         var cut = 0;
         for (var n = 0; cut < shown.Length && n < PhoneNameLimit; n++) cut += char.IsSurrogatePair(shown, cut) ? 2 : 1;
         return cut < shown.Length ? shown[..cut] + "…" : shown;
