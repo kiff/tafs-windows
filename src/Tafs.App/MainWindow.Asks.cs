@@ -24,7 +24,7 @@ public sealed partial class MainWindow
     /// </summary>
     async Task AskPhoneAsync(HeldCall call)
     {
-        if (App.Sessions.Kept() is not { } session || sampleHeld || call.KiffId is not { } id || !call.ApprovableOnce || call.Install is not null) return;
+        if (App.Sessions.Kept() is not { } session || sampleHeld || !HeldAskScreen.Offers(call) || call.KiffId is not { } id) return;
         // One ask at a time per hold: an open one past its end and the grace isn't open any more (no answer came).
         if (heldAsks.TryGetValue(id, out var now)
             && (now.Sending || now.Asked is { } open && !open.Status.IsOver() && !AskLines.PastGrace(open, DateTimeOffset.UtcNow))) return;

@@ -386,7 +386,7 @@ public sealed partial class NeedsYouPage : Page
             // "Approve on your phone instead": the gate goes, nothing is handed over; the call is answered on the phone.
             // A session that may ask its phone (KIFF's approved_by), on Approve once of a call it answers: the ask goes to the phone,
             // which reads the call itself and signs its own answer. Any other: the gate goes, and it's answered on the phone.
-            if (answer is HeldAnswer.ApproveOnce && call.Install is null && call.KiffId is not null && Answering.AskOf is { } askOf &&
+            if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.AskOf is { } askOf &&
                 Answering.CanAnswer(call))
                 return AskPanel(w, call, gate, add, askOf(call));
             var onPhone = Button(gate.OnPhone, "TafsOutlineButton", sending: false);
