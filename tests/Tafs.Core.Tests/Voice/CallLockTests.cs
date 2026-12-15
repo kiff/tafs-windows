@@ -3,7 +3,7 @@ using Tafs.Core.Voice;
 namespace Tafs.Core.Tests.Voice;
 
 /// <summary>
-/// A call ends when the screen locks (DPIA 5 amendment 3, decision 1: the call ends on lock on Windows, as on the Mac), or when
+/// A call ends when the screen locks, as on the Mac, or when
 /// this session leaves the screen: a person away from the computer can't hear the voice or reach End call. Read from the app's
 /// own files where the WinUI app builds only on Windows.
 /// </summary>

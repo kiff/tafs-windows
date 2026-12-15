@@ -427,8 +427,8 @@ public sealed partial class TafPage
     }
 
     /// <summary>
-    /// The screen locked, or this session left the screen, while a call is on (<see cref="Tafs.Core.Voice.CallLock"/>, DPIA 5
-    /// amendment 3): it ends as End call ends it, hangup sent and the screen gone, so a locked computer never keeps listening.
+    /// The screen locked, or this session left the screen, while a call is on (<see cref="Tafs.Core.Voice.CallLock"/>):
+    /// it ends as End call ends it, hangup sent and the screen gone, so a locked computer never keeps listening.
     /// </summary>
     void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
     {
