@@ -65,6 +65,11 @@ The `plan` job works this out with `Tafs.Ci parts --base <ref>`, then `test` run
 The `app` job runs `Tafs.Ci xaml-keys` before it builds: a key given twice in one of the app's resource dictionaries
 fails it with the file and the key. WinUI's XAML compiler stops on one with no message at all.
 
+A pull request that changes `src/Tafs.Core/` but not the app still runs the `app` job, to build only: `dotnet build
+src/Tafs.App` on Windows, with no screenshots (`DRAWS` false). The parts' tests build the Core and the tests, never the
+app's code, so a Core type, name or signature the app uses would otherwise break the app only on main's `zip` and `msix`.
+`app` is a required check, so a build that fails holds the merge.
+
 ### Running one part alone
 
 On a laptop:
