@@ -13,6 +13,21 @@ public static class AskLines
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// How long past its end an ask KIFF still says is open is waited on: past it, the card says no answer came, whatever the
+    /// last read said (a read that failed for the last minute included).
+    /// </summary>
+    public static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Whether <paramref name="asked"/>, still open by KIFF's last word, is past its end and <see cref="Grace"/> at
+    /// <paramref name="now"/>, its end never later than <see cref="Longest"/> ahead. An end that isn't a time is never past.
+    /// </summary>
+    public static bool PastGrace(Asked asked, DateTimeOffset now) =>
+        Asks.IsTime(asked.ExpiresAt)
+        && DateTimeOffset.TryParse(asked.ExpiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end)
+        && now >= (end - now > Longest ? now + Longest : end) + Grace;
+
+    /// <summary>
     /// The time left to <paramref name="asked"/>'s end as minutes and seconds (<c>4:12</c>), the seconds rounded down, never below
     /// <c>0:00</c> and never past <see cref="Longest"/>. None for an end that isn't a time this app reads as one.
     /// </summary>
@@ -90,6 +105,8 @@ public static class HeldAskScreen
         {
             var device = ("device", Phone(w, asked));
             if (asked.Status == AskStatus.Cancelled) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
+            // Open past its end and the grace: no answer came, as KIFF's own expiry says it.
+            if (!asked.Status.IsOver() && AskLines.PastGrace(asked, now)) asked = asked with { Status = AskStatus.Expired };
             if (!asked.Status.IsOver())
                 return new(w.Get("approval.sent_to_device", device),
                     AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,

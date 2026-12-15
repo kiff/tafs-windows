@@ -18,9 +18,6 @@ public sealed partial class MainWindow
     /// <summary>How often an open ask is read again: the phone's answer shows within this.</summary>
     static readonly TimeSpan AskReadEvery = TimeSpan.FromSeconds(3);
 
-    /// <summary>How long past its end an ask KIFF still says is open is read again, before this PC stops waiting on it.</summary>
-    static readonly TimeSpan AskGrace = TimeSpan.FromSeconds(30);
-
     /// <summary>
     /// "Approve on your phone instead", or Ask again: the hold's Approve once sent to KIFF as an ask, for a session that may ask
     /// and a hold this PC answers. One ask at a time per hold; a sign-out meanwhile ends it quietly.
@@ -28,7 +25,9 @@ public sealed partial class MainWindow
     async Task AskPhoneAsync(HeldCall call)
     {
         if (App.Sessions.Kept() is not { } session || sampleHeld || call.KiffId is not { } id || !call.ApprovableOnce || call.Install is not null) return;
-        if (heldAsks.TryGetValue(id, out var now) && (now.Sending || now.Asked is { } open && !open.Status.IsOver())) return;
+        // One ask at a time per hold: an open one past its end and the grace isn't open any more (no answer came).
+        if (heldAsks.TryGetValue(id, out var now)
+            && (now.Sending || now.Asked is { } open && !open.Status.IsOver() && !AskLines.PastGrace(open, DateTimeOffset.UtcNow))) return;
         if (!Asks.MayAsk(session) || !TpmKey.Exists(session.KeyName) || !HeldAnswers.CanAnswer(call, session.Tenant, true)) return;
         var reading = sessions;
         heldAsks[id] = new HeldAsk(Sending: true);
@@ -75,7 +74,7 @@ public sealed partial class MainWindow
     /// </summary>
     async Task WaitOnAskAsync(string id, Asked asked, IAskCalls calls, int reading)
     {
-        var stopAt = AskEnd(asked) + AskGrace;
+        var stopAt = AskEnd(asked) + AskLines.Grace;
         while (!asked.Status.IsOver() && DateTimeOffset.UtcNow < stopAt)
         {
             await Task.Delay(AskReadEvery);
@@ -92,6 +91,10 @@ public sealed partial class MainWindow
             asked = fresh with { PhoneName = fresh.PhoneName.Length > 0 ? fresh.PhoneName : asked.PhoneName };
             Ended(id, asked);
         }
+        // Still open by the last read past its end and the grace (the reads failed, or KIFF hadn't said): drawn again, so the
+        // card says no answer came and its countdown stops.
+        if (!asked.Status.IsOver() && reading == sessions && heldAsks.TryGetValue(id, out var last) && last.Asked?.Id == asked.Id)
+            ShowHeld(held);
     }
 
     /// <summary>

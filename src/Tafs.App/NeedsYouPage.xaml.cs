@@ -431,6 +431,7 @@ public sealed partial class NeedsYouPage : Page
             tick.Tick += (_, _) =>
             {
                 if (Tafs.Core.Kiff.HeldAskScreen.Shown(w, new Tafs.Core.Kiff.HeldAsk(Asked: asked), DateTimeOffset.UtcNow).Wait is { } now) left.Text = App.Drawn(now);
+                else tick.Stop();
             };
             left.Loaded += (_, _) => tick.Start();
             left.Unloaded += (_, _) => tick.Stop();

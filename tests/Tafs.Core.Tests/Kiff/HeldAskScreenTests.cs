@@ -135,4 +135,29 @@ public class HeldAskScreenTests
         Assert.Equal("“Approve once” didn't go through.", shown.Line);
         Assert.True(shown.Asks);
     }
+
+    /// <summary>
+    /// An ask KIFF last said was open (its later reads failed, or it hadn't said) waits until its end and the grace, then says
+    /// no answer came, with Ask again, and the countdown stops: never "0:00 left" with Cancel for good.
+    /// </summary>
+    [Theory]
+    [InlineData(AskStatus.Open)]
+    [InlineData(AskStatus.NotKnown)]
+    public void An_open_ask_past_its_end_and_the_grace_says_no_answer(AskStatus status)
+    {
+        var ask = With(status);
+        var waiting = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse("2026-12-15T17:04:41Z"));
+        Assert.Equal("Confirm it with your face or fingerprint. 0:00 left.", waiting.Wait);
+        Assert.True(waiting.Cancel);
+        foreach (var now in new[] { "2026-12-15T17:04:42Z", "2026-12-15T18:00:00Z" })
+        {
+            var shown = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse(now));
+            Assert.Equal("No answer from Pixel 9. Nothing was sent.", shown.Line);
+            Assert.True(shown.AskAgain);
+            Assert.Null(shown.Wait);
+            Assert.False(shown.Cancel);
+        }
+        // An end that isn't a time is never past: it waits on KIFF's word.
+        Assert.False(AskLines.PastGrace(new Asked("a1", status, "soon", "Pixel 9"), DateTimeOffset.Parse("2027-01-01T00:00:00Z")));
+    }
 }
