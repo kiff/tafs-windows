@@ -270,4 +270,47 @@ public class PickedFilesTests
         Assert.Null(await ConnectFlow.ChangePickedAsync(En, "t_1", "grt_1", plain.Make(), _ => Task.FromResult(true)));
         Assert.Empty(plain.Said);
     }
+
+    static string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Replace("\r\n", "\n");
+
+    static string Body(string code, string signature)
+    {
+        var at = code.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(at >= 0, signature);
+        return code[at..code.IndexOf("\n    }\n", at, StringComparison.Ordinal)];
+    }
+
+    /// <summary>
+    /// The app: the files signed under a Windows Hello whose prompt is the words naming them (its own consent prompt, as Needs
+    /// you's steps); Choose which files it reaches on a connected one's row and page, for whoever manages Cards; planque's page
+    /// opened in the browser, Done once picked here, and its link never written anywhere.
+    /// </summary>
+    [Fact]
+    public void The_app_names_the_files_in_windows_hello_and_offers_the_change_on_the_row()
+    {
+        var connect = App("MainWindow.Connect.cs");
+        Assert.Contains("SignPicked = async words => await ConfirmStepAsync(words) == StepConfirmed.Yes,", connect);
+        Assert.Contains("(grantId, pick) => ConnectFlow.ChangePickedAsync(w, session.Tenant, grantId, calls, pick)", connect);
+        var main = App("MainWindow.xaml.cs");
+        Assert.Contains("UserConsentVerifierInterop.RequestVerificationForWindowAsync(App.WindowHandle, prompt)", Body(main, "static async Task<StepConfirmed> ConfirmStepAsync(string prompt)"));
+
+        var page = App("AppConnectionsPage.xaml.cs");
+        Assert.Contains("AddPicked(lines, g, 13);", Body(page, "UIElement Row(PlanqueGrant g, string? taf)"));
+        Assert.Contains("AddPicked(lines, g, 14);", Body(page, "void ShowDetail(PlanqueGrant g)"));
+        var added = Body(page, "void AddPicked(StackPanel lines, PlanqueGrant g, double size)");
+        Assert.StartsWith("void AddPicked(StackPanel lines, PlanqueGrant g, double size)\n    {\n        if (!g.PicksFiles) return;", added);
+        Assert.Contains("w.Get(\"connect.picked.reaches\", (\"files\", PlanqueGrant.ShownTitles(g.Picked!)))", added);
+        var offered = added.IndexOf("if (!opening!.Calls.Manages || !g.Connected || opening.Connecting?.ChangePicked is null) return;", StringComparison.Ordinal);
+        Assert.True(offered > added.IndexOf("lines.Children.Add(reaches);", StringComparison.Ordinal) && offered < added.IndexOf("new Button", StringComparison.Ordinal));
+        Assert.Contains("change.Click += (_, _) => _ = ChangePickedAsync(g);", added);
+
+        var change = Body(page, "async Task ChangePickedAsync(PlanqueGrant g)");
+        Assert.Contains("if (!await Windows.System.Launcher.LaunchUriAsync(link)) return false;", change);
+        Assert.Contains("return await picking.ShowAsync() == ContentDialogResult.Primary;", change);
+        Assert.Contains("await AfterAsync(why, isError: why is not null);", change);
+        // The link carries a one-use key: it's opened and nothing else.
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(change, "\\blink\\b").Count);
+        foreach (var said in new[] { "Debug.", "Trace.", "Console.", "Log(", "note = " })
+            Assert.DoesNotContain(said, change[change.IndexOf("async link =>", StringComparison.Ordinal)..]);
+    }
 }

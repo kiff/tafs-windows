@@ -136,6 +136,7 @@ public sealed partial class AppConnectionsPage : Page
         if (AppConnections.AlsoOn(w, opening.Calls.AlsoStops?.Invoke(g) ?? []) is { } also) lines.Children.Add(Words(also, 13, "TafsSoft"));
         if (g.StatusWords is { Length: > 0 } status) lines.Children.Add(Words(status, 13, "TafsDim"));
         else if (AppConnections.WaitingSignIn(g)) lines.Children.Add(Words(w.Get("connect.status.waiting_sign_in", ("vendor", g.Vendor)), 13, "TafsDim"));
+        AddPicked(lines, g, 13);
         // Made under a taf that doesn't need the app (tafs cloud's misplaced): said, so it can be removed.
         if (opening.App.Misplaced.FirstOrDefault(m => m.Grant == g.Id) is { } wrong)
         {
@@ -232,6 +233,7 @@ public sealed partial class AppConnectionsPage : Page
         var lines = new StackPanel { Spacing = 6 };
         if (g.Health is { } health) lines.Children.Add(Words(health.Words, 15, health.Ok ? "TafsInk" : "TafsAmberText", semibold: true));
         if (g.UsedBy is { Count: > 0 } used) lines.Children.Add(Words(w.Get("connect.apps.used_by", ("tafs", string.Join(", ", used))), 14, "TafsSoft"));
+        AddPicked(lines, g, 14);
         if (lines.Children.Count > 0) Section("", [lines]);
         // The Chrome it runs in, read only (the iPad's chromeSection): moving it is the phone's, its key signs it.
         if (AppConnections.HeldIn(w, g) is { } held)
@@ -338,6 +340,55 @@ public sealed partial class AppConnectionsPage : Page
     /// otherwise the sheet said why.
     /// </summary>
     async Task FixAsync(PlanqueGrant g) => await FixAsync(g, g.TakesKey);
+
+    /// <summary>
+    /// For an app that reaches only the files the owner picks, as the iPhone's row: the files it reaches, by title on one line,
+    /// and, for whoever manages Cards on a connected one, Choose which files it reaches.
+    /// </summary>
+    void AddPicked(StackPanel lines, PlanqueGrant g, double size)
+    {
+        if (!g.PicksFiles) return;
+        var w = App.Words;
+        var reaches = Words(w.Get("connect.picked.reaches", ("files", PlanqueGrant.ShownTitles(g.Picked!))), size, "TafsSoft");
+        AutomationProperties.SetAutomationId(reaches, "connect.picked." + g.Id);
+        lines.Children.Add(reaches);
+        if (!opening!.Calls.Manages || !g.Connected || opening.Connecting?.ChangePicked is null) return;
+        var word = w.Get(busy == g.Id ? "connect.picked.changing" : "connect.picked.change");
+        var change = new Button
+        {
+            Content = word, IsEnabled = busy is null, Padding = new Thickness(0, 2, 0, 2), Margin = new Thickness(0, 2, 0, 0),
+            Style = (Style)Application.Current.Resources["TafsQuietButton"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+        AutomationProperties.SetAutomationId(change, "connect.picked.change." + g.Id);
+        AutomationProperties.SetName(change, $"{w.Get("connect.picked.change")}: {g.Title ?? opening.App.DisplayName}");
+        change.Click += (_, _) => _ = ChangePickedAsync(g);
+        lines.Children.Add(change);
+    }
+
+    /// <summary>
+    /// Changes which files a connection reaches (<see cref="ConnectFlow.ChangePickedAsync"/>): planque's picker page opens in the
+    /// browser, and the owner says Done here once they've picked (Cancel, nothing changes); then a Windows Hello names the files
+    /// picked. Until then the old files stay. Its link carries a one-use key and is never written anywhere.
+    /// </summary>
+    async Task ChangePickedAsync(PlanqueGrant g)
+    {
+        if (opening is not { Connecting.ChangePicked: { } changePicked } || busy is not null) return;
+        var w = App.Words;
+        (busy, note) = (g.Id, null);
+        Show();
+        var why = await changePicked(g.Id, async link =>
+        {
+            if (!await Windows.System.Launcher.LaunchUriAsync(link)) return false;
+            var picking = new ContentDialog
+            {
+                XamlRoot = XamlRoot, Title = w.Get("connect.picked.changing"), RequestedTheme = ActualTheme,
+                Content = new TextBlock { Text = App.Drawn(w.Get("connect.picked.change")), TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = w.Get("common.done"), CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Primary,
+            };
+            return await picking.ShowAsync() == ContentDialogResult.Primary;
+        });
+        await AfterAsync(why, isError: why is not null);
+    }
 
     async Task FixAsync(PlanqueGrant g, bool key)
     {

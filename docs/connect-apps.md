@@ -204,6 +204,23 @@ approves with its own passkey. Anyone else sees Connect dimmed.
   5. **planque's confirm** with that code, as a tap; connected only once planque's grants say so. The list is read again.
 - Windows Hello closed, or the sign-in that never came back, changes nothing and says nothing.
 
+**An app that reaches only the files the owner picks** (Google Sheets with `drive.file`, when planque's `PLANQUE_PICKED_FILES`
+is on; planque's docs/connections.md "Picked files"; the iPhone's `confirmSignIn` and `changePicked`):
+- **What it reaches:** a grant's `picked` (`[{id, title}]`) and a pick waiting for this PC (`picking: {files, by, change?}`), read
+  leniently; anything else is none and never fails the grant's read. Its row and its page say "Reaches only: {files}", each
+  title without direction marks (the id when none is left), in planque's order.
+- **Connecting it:** after the vendor's sign-in, planque's picker page hands back the usual code. Before the confirm, the grant
+  is read again; the files picked for this sign-in (`picking` without `change`) are signed under a Windows Hello whose prompt
+  says "Let {app} reach only: {files}" (`ConnectCalls.SignPicked`, `ConfirmStepAsync`), then the confirm carries `picked`:
+  exactly their ids, each once. Refused, nothing is confirmed. For any other app the confirm is as above. Coach's connect step
+  does the same.
+- **Choose which files it reaches** (a connected one, for whoever manages Cards; `ConnectFlow.ChangePickedAsync`): KIFF's
+  window, then planque's `POST …/grants/{id}/picking` with `{}` as a tap. Its `pick_url` is opened in the browser only when it's
+  planque's own page (`/oauth/pick`, same scheme, host and port, no query: `ApprovalWindow.PickLink`); its one-use key is in the
+  fragment, so the link is never written anywhere. Done here, once picked (Cancel changes nothing): the grant is read again,
+  the files picked (`picking.change`) are signed under a Windows Hello naming them, and `POST …/grants/{id}/picked` replaces the
+  grant's files. Nothing picked says "No files were picked. Nothing changed."; until it's signed, the old files stay.
+
 **An app connected by its key** (`needs_key`; `KeySheet`, `KeyDialog`, `ConnectFlow.GiveKeyAsync`; the iPad's `keySheet` and `giveKey`):
 - **The sheet is tafs cloud's words** (`GET /v1/connect/grants/{grant}/sheet`, with this PC's grants read proof): its title, its
   host with a lock, its lines, what to paste, the legal line, its Connect, and Details (its lines and the grant's own words).
