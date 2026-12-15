@@ -1940,6 +1940,10 @@ public sealed partial class MainWindow : Window
                 async () =>
                 {
                     var path = Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant);
+                    // With a passkey, signed inside KIFF's approval window as a computer's must be (planque's
+                    // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it.
+                    if (session.PasskeyId is { } passkeyId)
+                        return (await Tafs.Core.Connections.ConnectFlow.WindowedDeleteAsync(ConnectCallsFor(session, passkeyId), path)).Status;
                     // This device's id in KIFF, as Start's proof loads it: planque takes no signature without it.
                     async Task<string?> LoadDevice()
                     {

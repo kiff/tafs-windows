@@ -28,7 +28,8 @@ public static class AccountDeletion
 
     /// <param name="confirm">Windows Hello with the iPad's prompt ("Delete your account").</param>
     /// <param name="cloudDelete">tafs cloud's erase: its answer, <c>{done, failed?}</c>.</param>
-    /// <param name="planqueErase">planque's erase, signed by the device: its status.</param>
+    /// <param name="planqueErase">planque's erase, signed by the device inside KIFF's approval window: its status. Hello closed on
+    /// the window throws <see cref="OperationCanceledException"/>, and nothing was sent.</param>
     /// <param name="kiffDelete">KIFF's delete with its <c>KIFF-Device-Signature</c>: its status.</param>
     /// <param name="signDer">The session's device key over a message.</param>
     public static async Task<(Deleted Done, string? Why)> DeleteAsync(WordBook w, string tenant, Func<string, Task<StepConfirmed>> confirm,
@@ -53,6 +54,12 @@ public static class AccountDeletion
         int forgot;
         try { forgot = await planqueErase(); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { forgot = 0; }
+        // Windows Hello closed on the approval window planque's erase is signed in: nothing was sent to planque.
+        catch (OperationCanceledException)
+        {
+            if (!current()) return (Deleted.Stopped, null);
+            return (Deleted.No, w.Get("settings.delete_account.connections_left", ("why", w.Get("common.not_sent_unconfirmed"))));
+        }
         if (!current()) return (Deleted.Stopped, null);
         if (forgot is < 200 or > 299)
             return (Deleted.No, w.Get("settings.delete_account.connections_left", ("why", KiffErrors.Words(w, forgot))));

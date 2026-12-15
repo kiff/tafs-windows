@@ -43,7 +43,10 @@ public class ConnectFlowTests
             (window, path, body) => { Said.Add($"tap {window[..5]}{window[^1]} {path} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(Taps.Dequeue()); },
             (page, grant) => { Said.Add($"sign in {page.Host} {grant}"); return Task.FromResult(Code); },
             () => true, e => e.Message,
-            (window, path, body, key) => { Said.Add($"key {window[..5]}{window[^1]} {path} {Encoding.UTF8.GetString(body)} {key}"); return Task.FromResult(Taps.Dequeue()); });
+            (window, path, body, key) => { Said.Add($"key {window[..5]}{window[^1]} {path} {Encoding.UTF8.GetString(body)} {key}"); return Task.FromResult(Taps.Dequeue()); })
+        {
+            TapDelete = (window, path) => { Said.Add($"delete {window[..5]}{window[^1]} {path}"); return Task.FromResult(Taps.Dequeue()); },
+        };
     }
 
     [Fact]
@@ -391,5 +394,42 @@ public class ConnectFlowTests
         Assert.Equal(403, status);
         Assert.Equal("A security key approves each request on this PC", Tafs.Core.Taf.CloudRead.Refused(En, status, body).Why);
         Assert.DoesNotContain(refused.Said, s => s.StartsWith("tap"));
+    }
+
+    const string Erase = "/v1/accounts/t_1";
+
+    [Fact]
+    public async Task The_account_erase_is_a_delete_signed_in_the_window()
+    {
+        var open = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddMinutes(4), true, "device", null) };
+        open.Taps.Enqueue((204, ""));
+        Assert.Equal(204, (await ConnectFlow.WindowedDeleteAsync(open.Make(), Erase)).Status);
+        Assert.Equal(["read window", "delete win_az /v1/accounts/t_1"], open.Said);
+        // No window open: one Hello opens it.
+        var none = new Calls();
+        none.Taps.Enqueue((204, ""));
+        Assert.Equal(204, (await ConnectFlow.WindowedDeleteAsync(none.Make(), Erase)).Status);
+        Assert.Equal(["read window", "hello", "delete win_az /v1/accounts/t_1"], none.Said);
+        // One that ended meanwhile is opened again, once.
+        var ended = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddMinutes(4), true, "device", null) };
+        ended.Taps.Enqueue((403, """{"error": "window_required"}"""));
+        ended.Taps.Enqueue((204, ""));
+        Assert.Equal(204, (await ConnectFlow.WindowedDeleteAsync(ended.Make(), Erase)).Status);
+        Assert.Equal(["read window", "delete win_az /v1/accounts/t_1", "hello", "delete win_bz /v1/accounts/t_1"], ended.Said);
+    }
+
+    [Fact]
+    public async Task The_erase_with_Hello_closed_a_refused_window_or_no_windowed_delete_sends_nothing()
+    {
+        var closed = new Calls { HelloClosed = true };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ConnectFlow.WindowedDeleteAsync(closed.Make(), Erase));
+        Assert.DoesNotContain(closed.Said, s => s.StartsWith("delete"));
+        var refused = new Calls { Refused = "A security key approves each request on this PC" };
+        Assert.Equal(403, (await ConnectFlow.WindowedDeleteAsync(refused.Make(), Erase)).Status);
+        Assert.DoesNotContain(refused.Said, s => s.StartsWith("delete"));
+        // No windowed delete given: never an erase outside a window.
+        var none = new Calls();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ConnectFlow.WindowedDeleteAsync(none.Make() with { TapDelete = null }, Erase));
+        Assert.Empty(none.Said);
     }
 }

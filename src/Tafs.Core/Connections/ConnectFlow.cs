@@ -22,6 +22,12 @@ public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grant
     /// files signed (<c>connect.picked.sign</c>). True once it's passed; closed, or none given, nothing is signed or sent.
     /// </summary>
     public Func<string, Task<bool>>? SignPicked { get; init; }
+
+    /// <summary>
+    /// A <c>DELETE</c> inside the window (a window id and a path, no body), signed <c>v2</c> with the window's id as <see cref="Tap"/>
+    /// is: the account erase, a routine call once planque requires a window of computers. None given, no windowed delete is made.
+    /// </summary>
+    public Func<string, string, Task<(int Status, string Body)>>? TapDelete { get; init; }
 }
 
 /// <summary>
@@ -312,13 +318,35 @@ public static class ConnectFlow
     }
 
     /// <summary>A tap inside the window; one that ended meanwhile (<c>window_required</c>) is opened again with Windows Hello, once.</summary>
-    internal static async Task<(int Status, string Body, OpenWindow? Window)> TapAsync(ConnectCalls calls, OpenWindow window, string path, byte[] body)
+    internal static Task<(int Status, string Body, OpenWindow? Window)> TapAsync(ConnectCalls calls, OpenWindow window, string path, byte[] body) =>
+        TapWithAsync(calls, window, id => calls.Tap(id, path, body));
+
+    /// <summary>
+    /// The account erase's <c>DELETE</c> on planque, signed inside KIFF's approval window as a computer's must be once planque
+    /// requires a window of computers: the open window used, else one opened with Windows Hello; one that ended meanwhile is
+    /// opened again, once. Hello closed, the session gone, or no windowed delete to make throws
+    /// <see cref="OperationCanceledException"/>: nothing was sent. KIFF refusing to open the window answers 403 with its words.
+    /// </summary>
+    public static async Task<(int Status, string Body)> WindowedDeleteAsync(ConnectCalls calls, string path)
     {
-        var (status, answer) = await calls.Tap(window.Id, path, body);
+        if (calls.TapDelete is not { } delete) throw new OperationCanceledException();
+        try
+        {
+            var window = await WindowAsync(calls, fresh: false) ?? throw new OperationCanceledException();
+            var (status, answer, _) = await TapWithAsync(calls, window, id => delete(id, path));
+            return (status, answer);
+        }
+        catch (WindowRefused refused) { return (403, JsonSerializer.Serialize(new { words = refused.Message })); }
+    }
+
+    static async Task<(int Status, string Body, OpenWindow? Window)> TapWithAsync(ConnectCalls calls, OpenWindow window,
+        Func<string, Task<(int Status, string Body)>> tap)
+    {
+        var (status, answer) = await tap(window.Id);
         if (status != 403 || Code(answer) != ApprovalWindow.Ended || !calls.Current()) return (status, answer, null);
         var again = await WindowAsync(calls, fresh: true);
         if (again is null) throw new OperationCanceledException();
-        var (status2, answer2) = await calls.Tap(again.Id, path, body);
+        var (status2, answer2) = await tap(again.Id);
         return (status2, answer2, again);
     }
 

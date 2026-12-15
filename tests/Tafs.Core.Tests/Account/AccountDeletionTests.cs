@@ -22,11 +22,12 @@ public class AccountDeletionTests
         public int Planque = 204, Kiff = 204;
         public byte[]? Signed;
         public bool Current = true;
+        public bool PlanqueHelloClosed;
 
         public Task<(Deleted, string?)> Delete() => AccountDeletion.DeleteAsync(En, "t_01",
             p => { Made.Add("confirm " + p); return Task.FromResult(Confirmed); },
             () => { Made.Add("cloud"); return Task.FromResult(Cloud); },
-            () => { Made.Add("planque"); return Task.FromResult(Planque); },
+            () => { Made.Add("planque"); return PlanqueHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Planque); },
             h => { Made.Add("kiff " + h); return Task.FromResult(Kiff); },
             m => { Signed = m; return Task.FromResult(new byte[] { 1, 2 }); },
             () => "2026-11-16T12:40:00.000Z", () => Current);
@@ -89,5 +90,17 @@ public class AccountDeletionTests
         Assert.True(new KiffAccount("t", "s", null, null, null, ["account.delete"]).Offered(viewOnly: false).Delete);
         Assert.False(new KiffAccount("t", "s", null, null, null, ["account.delete"]).Offered(viewOnly: true).Delete);
         Assert.False(new KiffAccount("t", "s", null, null, null).Offered(viewOnly: true).Delete);
+    }
+
+    /// <summary>
+    /// Windows Hello closed on the approval window planque's erase is signed in: nothing went to planque, KIFF isn't asked, and it
+    /// says the connections are left, not sent.
+    /// </summary>
+    [Fact]
+    public async Task Hello_closed_on_planque_s_window_leaves_the_connections_and_asks_KIFF_nothing()
+    {
+        var closed = new Calls { PlanqueHelloClosed = true };
+        Assert.Equal((Deleted.No, En.Get("settings.delete_account.connections_left", ("why", En.Get("common.not_sent_unconfirmed")))), await closed.Delete());
+        Assert.DoesNotContain(closed.Made, m => m.StartsWith("kiff"));
     }
 }
