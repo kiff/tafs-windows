@@ -97,7 +97,7 @@ public class PickedFilesTests
         }
         Assert.Equal("https://planque.kiff.dev/oauth/pick#k=abc", Link("""{"pick_url":"https://planque.kiff.dev/oauth/pick#k=abc","pick_by":"x"}""")!.ToString());
         foreach (var url in new[] {
-            "https://planque.kiff.dev/oauth/pick?k=abc", "http://planque.kiff.dev/oauth/pick#k", "https://planque.kiff.dev:8443/oauth/pick#k",
+            "https://planque.kiff.dev/oauth/pick?k=abc", "http://planque.kiff.dev/oauth/pick#k", "http://planque.kiff.dev:443/oauth/pick#k", "https://planque.kiff.dev:8443/oauth/pick#k",
             "https://evil.example/oauth/pick#k", "https://planque.kiff.dev.evil.example/oauth/pick#k", "https://planque.kiff.dev/oauth/pick/x#k",
             "https://planque.kiff.dev/oauth/picks#k", "https://user@planque.kiff.dev/oauth/pick#k", "tafs:pick", "/oauth/pick#k", "" })
             Assert.Null(Link($$"""{"pick_url":"{{url}}"}"""));
@@ -269,6 +269,27 @@ public class PickedFilesTests
         plain.Reads.Enqueue([G("connected")]);
         Assert.Null(await ConnectFlow.ChangePickedAsync(En, "t_1", "grt_1", plain.Make(), _ => Task.FromResult(true)));
         Assert.Empty(plain.Said);
+        // Nor one not connected: no window, no tap.
+        var pending = new Calls();
+        pending.Reads.Enqueue([G("pending", picked: [new("f1", "Budget")])]);
+        Assert.Null(await ConnectFlow.ChangePickedAsync(En, "t_1", "grt_1", pending.Make(), _ => Task.FromResult(true)));
+        Assert.Empty(pending.Said);
+    }
+
+    /// <summary>
+    /// After the pick, only a pick made as a change is signed and sent: one still waiting for a sign-in (<c>picking</c> without
+    /// <c>change</c>) says nothing was picked, and nothing is signed or sent.
+    /// </summary>
+    [Fact]
+    public async Task A_pick_waiting_for_a_sign_in_is_never_sent_as_a_change()
+    {
+        var calls = new Calls();
+        calls.Reads.Enqueue([G("connected", picked: [new("f1", "Budget")])]);
+        calls.Reads.Enqueue([G("connected", picked: [new("f1", "Budget")], picking: ForSignIn)]);
+        calls.Taps.Enqueue((200, """{"pick_url":"https://planque.kiff.dev/oauth/pick#k=abc"}"""));
+        Assert.Equal(En.Get("connect.picked.nothing_picked"), await ConnectFlow.ChangePickedAsync(En, "t_1", "grt_1", calls.Make(), _ => Task.FromResult(true)));
+        Assert.DoesNotContain(calls.Said, s => s.StartsWith("sign:") || s.Contains("/picked"));
+        Assert.Equal(["hello", """tap /v1/accounts/t_1/grants/grt_1/picking {}"""], calls.Said);
     }
 
     static string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Replace("\r\n", "\n");
