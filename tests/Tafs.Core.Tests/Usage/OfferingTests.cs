@@ -94,6 +94,13 @@ public class OfferingTests
             Assert.Equal([NoBuy.Current, NoBuy.CancelFirst, NoBuy.CancelFirst], bare.Plans.Select(p => p.Why));
         }
 
+        // The mark is exactly true: a string, a number or null is no mark.
+        foreach (var said in new[] { "\"true\"", "1", "null" })
+        {
+            var loose = With(a => { Plan(a, "solo_plus")["scheduled"] = JsonNode.Parse(said); Plan(a, "solo_plus")["scheduled_line"] = line; });
+            Assert.Equal(NoBuy.CancelFirst, loose.Plans[1].Why);
+        }
+
         // A line without the mark draws nothing of it.
         var unmarked = With(a => Plan(a, "solo_plus")["scheduled_line"] = line);
         Assert.Equal(NoBuy.CancelFirst, unmarked.Plans[1].Why);
