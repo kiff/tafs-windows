@@ -36,6 +36,12 @@ public sealed record HeldCall(
     /// </summary>
     public bool NeedsRelease { get; init; }
 
+    /// <summary>
+    /// A purchase (KIFF's <c>purchase</c> on the hold): answered on the phone alone, over what it drew, so this PC never asks the
+    /// phone to approve it once (KIFF refuses that ask, <c>not_askable</c>).
+    /// </summary>
+    public bool Purchase { get; init; }
+
     /// <summary>The held browser step's place on the card (<see cref="BrowserStep"/>); none for any other call.</summary>
     public BrowserStep? Browser { get; init; }
 

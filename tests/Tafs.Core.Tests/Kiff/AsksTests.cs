@@ -38,6 +38,52 @@ public class AsksTests
     }
 
     [Fact]
+    public void Approving_a_held_call_once_is_asked_with_no_body_at_KIFF()
+    {
+        // The phone reads the held call itself and signs its own answer over KIFF's record: the ask names the hold, never its words.
+        var r = Read(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Empty)!);
+        Assert.Equal(["method", "url", "body"], r.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("POST", r.GetProperty("method").GetString());
+        Assert.Equal("https://api.kiff.dev/v1/me/card-exceptions/c_1/approve-once", r.GetProperty("url").GetString());
+        Assert.Equal("", r.GetProperty("body").GetString());
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData(" ")]
+    [InlineData("\n")]
+    [InlineData("{\"note\":\"go ahead\"}")]
+    [InlineData("{\"answer\":\"approve-once\"}")]
+    public void Approving_a_held_call_once_with_any_body_is_never_asked(string body)
+    {
+        // Any byte would be this PC's words signed as the person's: KIFF refuses it, so it's never sent.
+        Assert.Null(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Encoding.UTF8.GetBytes(body)));
+    }
+
+    [Theory]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/change-card")]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/allow-draft")]
+    [InlineData("GET", "/v1/me/card-exceptions/c_1")]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/reject")]
+    [InlineData("GET", "/v1/me/card-exceptions/c_1/approve-once")]
+    [InlineData("POST", "/v1/me/card-exceptions/c_1/approve-once/x")]
+    public void No_other_act_on_a_held_call_is_asked(string method, string path)
+    {
+        // Changing the Card and allowing a draft widen a Card (a draft's confirm asks for that), the read is the phone's own, and
+        // refusing takes authority away, so it needs no phone.
+        Assert.Null(Asks.ServiceOf(method, path));
+        Assert.Null(Ask.Of(method, path, Empty));
+    }
+
+    [Theory]
+    [InlineData("POST", "/v1/me/card-exceptions/{id}/change-card")]
+    [InlineData("POST", "/v1/me/card-exceptions/{id}/allow-draft")]
+    [InlineData("GET", "/v1/me/card-exceptions/{id}")]
+    public void KIFFs_never_askable_hold_routes_are_on_the_never_list(string method, string path) =>
+        Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == method && n.Path == path);
+
+    [Fact]
     public void Every_never_askable_route_is_never_asked_even_where_another_list_would_match()
     {
         foreach (var route in Asks.NeverAskable)
@@ -156,15 +202,15 @@ public class AsksTests
     }
 
     [Fact]
-    public void Only_a_phone_session_with_a_tenant_may_ask()
+    public void Any_paired_session_with_a_tenant_may_ask_and_KIFF_says_whether_a_phone_paired_it()
     {
-        Assert.True(Asks.MayAsk(Kept(ApprovalMode.Phone)));
+        // Who may ask is the pairing's approved_by, whatever the mode: a key PC with no Windows Hello asks too, and KIFF
+        // answers 403 no_phone_to_ask when no phone paired it.
+        foreach (var mode in new[] { ApprovalMode.Phone, ApprovalMode.Key, ApprovalMode.Passkey, ApprovalMode.View })
+            Assert.True(Asks.MayAsk(Kept(mode)));
         Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, tenant: "")));
         Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, device: null)));
-        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, device: "")));
-        Assert.False(Asks.MayAsk(Kept(ApprovalMode.View)));
-        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Key)));
-        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Passkey)));
+        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Key, device: "")));
         Assert.False(Asks.MayAsk(null));
     }
 
@@ -351,6 +397,71 @@ public class AskFlowTests
 
     const string Open = "{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}";
 
+    [Fact]
+    public void A_cancelled_ask_is_its_own_word_and_over()
+    {
+        Assert.Equal(AskStatus.Cancelled, Asks.StatusOf("cancelled"));
+        Assert.True(AskStatus.Cancelled.IsOver());
+        Assert.Equal(AskStatus.NotKnown, Asks.StatusOf("canceled"));
+    }
+
+    [Theory]
+    [InlineData("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\",\"phone_name\":\"Sam's Pixel\"}", "Sam's Pixel")]
+    [InlineData("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\",\"phone_name\":\" \\u202ePixel\\u200b \"}", "Pixel")]
+    [InlineData("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}", "")]
+    [InlineData("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\",\"phone_name\":7}", "")]
+    public void The_phones_name_is_KIFFs_drawn_with_nothing_hidden(string json, string name) =>
+        Assert.Equal(name, Asked.Read(Encoding.UTF8.GetBytes(json))!.PhoneName);
+
+    [Fact]
+    public void A_long_phone_name_is_capped()
+    {
+        var json = "{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\",\"phone_name\":\"" + new string('p', 100) + "\"}";
+        var name = Asked.Read(Encoding.UTF8.GetBytes(json))!.PhoneName;
+        Assert.Equal(new string('p', Asked.PhoneNameLimit) + "…", name);
+    }
+
+    [Fact]
+    public async Task Cancel_is_signed_by_this_PC_with_no_body_and_reads_KIFFs_cancelled_ask()
+    {
+        using var key = new TestSigner();
+        var kiff = new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"cancelled\",\"expires_at\":\"2026-12-15T01:10:00Z\"}"));
+        var asked = new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z");
+        var done = await AskFlow.CancelAsync(Kept(ApprovalMode.Key), asked, key, At, kiff);
+        Assert.Equal(CheckedKind.Now, done.Kind);
+        Assert.Equal(AskStatus.Cancelled, done.Asked!.Status);
+        var (path, header) = Assert.Single(kiff.Cancelled);
+        Assert.Equal("/v1/me/asks/ask_1/cancel", path);
+        var der = Convert.FromBase64String(header[$"t={At},v1=".Length..]);
+        Assert.True(TestSigner.Verify(key.PublicKeyDer, KiffSigning.RequestV1("t1", "POST", path, [], At), der));
+    }
+
+    [Theory]
+    [InlineData(409, "{\"error\":\"ask_not_open\"}", CheckedKind.Failed)]
+    [InlineData(404, "{\"error\":\"not_found\"}", CheckedKind.Failed)]
+    [InlineData(401, "{}", CheckedKind.SignedOut)]
+    [InlineData(200, "{\"id\":\"ask_2\",\"status\":\"cancelled\",\"expires_at\":\"2026-12-15T01:10:00Z\"}", CheckedKind.Failed)]
+    public async Task A_cancel_KIFF_didnt_take_or_answered_for_another_ask_is_no_cancel(int status, string body, CheckedKind kind)
+    {
+        // Not open any more: it ended on the phone first, so the PC reads it again for how it ended.
+        using var key = new TestSigner();
+        var asked = new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z");
+        var done = await AskFlow.CancelAsync(Kept(ApprovalMode.Phone), asked, key, At, new Fake(Answer(status, body)));
+        Assert.Equal(kind, done.Kind);
+        Assert.Null(done.Asked);
+    }
+
+    [Fact]
+    public async Task Nothing_is_cancelled_for_a_session_that_may_not_ask_or_an_id_that_names_another_route()
+    {
+        using var key = new TestSigner();
+        var kiff = new Fake();
+        Assert.Equal(CheckedKind.Failed, (await AskFlow.CancelAsync(null, new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), key, At, kiff)).Kind);
+        Assert.Equal(CheckedKind.Failed, (await AskFlow.CancelAsync(Kept(ApprovalMode.Phone), new Asked("..", AskStatus.Open, "2026-12-15T01:10:00Z"), key, At, kiff)).Kind);
+        Assert.Equal(CheckedKind.Failed, (await AskFlow.CancelAsync(Kept(ApprovalMode.Phone), new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), key, "", kiff)).Kind);
+        Assert.Empty(kiff.Cancelled);
+    }
+
     /// <summary>KIFF as the app's HTTP: each call answered in turn, and what was sent kept.</summary>
     sealed class Fake(params AskAnswer?[] answers) : IAskCalls
     {
@@ -367,6 +478,14 @@ public class AskFlowTests
         public Task<AskAnswer?> ReadAsync(string path, CancellationToken cancel)
         {
             Read.Add(path);
+            return Task.FromResult(answers.Dequeue());
+        }
+
+        public List<(string Path, string Header)> Cancelled { get; } = [];
+
+        public Task<AskAnswer?> CancelAsync(string path, string header, CancellationToken cancel)
+        {
+            Cancelled.Add((path, header));
             return Task.FromResult(answers.Dequeue());
         }
     }
@@ -389,8 +508,8 @@ public class AskFlowTests
     public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_an_act_no_phone_is_asked_for()
     {
         using var key = new TestSigner();
-        foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.View), Kept(ApprovalMode.Key), Kept(ApprovalMode.Passkey),
-                     Kept(ApprovalMode.Phone, tenant: ""), Kept(ApprovalMode.Phone, device: null) })
+        foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.Key, tenant: ""), Kept(ApprovalMode.Phone, tenant: ""),
+                     Kept(ApprovalMode.Phone, device: null) })
         {
             var kiff = new Fake();
             Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(kept, "POST", "/v1/me/mandates", Act, key, At, kiff)).Kind);
@@ -406,6 +525,7 @@ public class AskFlowTests
     [InlineData(409, "{\"error\":\"ask_open\"}", SentKind.Refused, AskRefused.AskOpen)]
     [InlineData(403, "{\"error\":\"asks_paused\"}", SentKind.Refused, AskRefused.Paused)]
     [InlineData(403, "{\"error\":\"view_only\"}", SentKind.Refused, AskRefused.ViewOnly)]
+    [InlineData(403, "{\"error\":\"no_phone_to_ask\"}", SentKind.Refused, AskRefused.NoPhone)]
     [InlineData(503, "{}", SentKind.Refused, AskRefused.Unavailable)]
     [InlineData(401, "{}", SentKind.SignedOut, null)]
     [InlineData(201, "{\"status\":\"open\"}", SentKind.Failed, null)]
@@ -418,6 +538,22 @@ public class AskFlowTests
         Assert.Equal(kind, sent.Kind);
         Assert.Equal(why, sent.Refused);
         Assert.Null(sent.Asked);
+    }
+
+    [Fact]
+    public async Task A_pause_carries_the_phone_KIFF_names_drawn_as_an_asks()
+    {
+        using var key = new TestSigner();
+        var hidden = "{\"error\":\"asks_paused\",\"phone_name\":\"Pixel\u200B 9\",\"detail\":\"x\"}";
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(403, hidden)));
+        Assert.Equal(AskRefused.Paused, sent.Refused);
+        Assert.Equal("Pixel 9", sent.RefusedPhone);
+        Assert.Equal(new string('x', 64) + "…", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":\"" + new string('x', 70) + "\"}")));
+        // Only a pause names the phone; any other refusal, a name that isn't text, or none at all, names none.
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"view_only\",\"phone_name\":\"Pixel 9\"}")));
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":7}")));
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\"}")));
+        Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("not json")));
     }
 
     [Fact]

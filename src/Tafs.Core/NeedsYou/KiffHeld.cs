@@ -40,6 +40,9 @@ public sealed record KiffHold(
     /// </summary>
     public bool NeedsRelease { get; init; }
 
+    /// <summary>A purchase (KIFF's <c>purchase</c> on the hold): answered on the phone alone, over what it drew.</summary>
+    public bool Purchase { get; init; }
+
     /// <summary>The held browser step it is, when it's one (<see cref="BrowserStep"/>).</summary>
     public BrowserStep? Browser { get; init; }
 
@@ -178,6 +181,7 @@ public static class KiffHeld
             Title = S("title"), Arguments = arguments, ArgumentValues = argumentValues, ProposalId = S("proposal_id"), ReasonText = S("reason_text"),
             CanApproveOnce = Flag(e, "can_approve_once"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
             NeedsRelease = Fill(e), Browser = BrowserOf(e), Mail = HeldMail.Of(e), PartlyRead = PartlyRead(e),
+            Purchase = e.TryGetProperty("purchase", out var purchase) && purchase.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined),
         };
     }
 
@@ -538,7 +542,7 @@ public static class KiffHeld
         {
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
             PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
-            Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail,
+            Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail, Purchase = e.Purchase,
         };
     }
 
