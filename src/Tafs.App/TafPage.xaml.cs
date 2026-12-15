@@ -295,6 +295,8 @@ public sealed partial class TafPage : Page
         _ = LoadWorkAsync();
         // Its doors, for the knocks on Activity (for whoever manages it).
         _ = LoadDoorsAsync();
+        // Activity's record sections (for whoever manages it).
+        _ = LoadSectionsAsync();
         if (tab == TafTab.Chat) _ = LoadChatAsync();
         // A door's own screen, opened on that door (a screenshot of it).
         if (opening.DoorOn is { } doorOn) doorShown = doorOn;
@@ -1319,7 +1321,7 @@ public sealed partial class TafPage : Page
         {
             await (tab switch
             {
-                TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync()),
+                TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync(), LoadSectionsAsync()),
                 TafTab.Chat => handlingOpen ? LoadHandlingAsync(null) : LoadChatAsync(),
                 TafTab.Setup => LoadSetupAsync(),
                 _ => Task.CompletedTask,
