@@ -23,11 +23,12 @@ public class AccountDeletionTests
         public byte[]? Signed;
         public bool Current = true;
         public bool PlanqueHelloClosed;
+        public bool NoWindow;
 
         public Task<(Deleted, string?)> Delete() => AccountDeletion.DeleteAsync(En, "t_01",
             p => { Made.Add("confirm " + p); return Task.FromResult(Confirmed); },
             () => { Made.Add("cloud"); return Task.FromResult(Cloud); },
-            () => { Made.Add("planque"); return PlanqueHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Planque); },
+            NoWindow ? null : () => { Made.Add("planque"); return PlanqueHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Planque); },
             h => { Made.Add("kiff " + h); return Task.FromResult(Kiff); },
             m => { Signed = m; return Task.FromResult(new byte[] { 1, 2 }); },
             () => "2026-11-16T12:40:00.000Z", () => Current);
@@ -102,5 +103,18 @@ public class AccountDeletionTests
         var closed = new Calls { PlanqueHelloClosed = true };
         Assert.Equal((Deleted.No, En.Get("settings.delete_account.connections_left", ("why", En.Get("common.not_sent_unconfirmed")))), await closed.Delete());
         Assert.DoesNotContain(closed.Made, m => m.StartsWith("kiff"));
+    }
+
+    /// <summary>
+    /// A PC that can't open KIFF's approval window (no passkey) erases nothing: planque refuses a computer's erase outside one,
+    /// so it's refused here first, before Windows Hello, and tafs cloud keeps every taf rather than being erased ahead of it.
+    /// </summary>
+    [Fact]
+    public async Task A_PC_with_no_window_to_sign_planque_s_erase_in_erases_nothing_and_asks_nothing()
+    {
+        var keyMode = new Calls { NoWindow = true };
+        Assert.Equal((Deleted.No, En.Get("approval.device_can_not_approve_approve")), await keyMode.Delete());
+        Assert.Empty(keyMode.Made);
+        Assert.Null(keyMode.Signed);
     }
 }

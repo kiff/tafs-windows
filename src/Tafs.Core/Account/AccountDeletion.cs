@@ -29,13 +29,16 @@ public static class AccountDeletion
     /// <param name="confirm">Windows Hello with the iPad's prompt ("Delete your account").</param>
     /// <param name="cloudDelete">tafs cloud's erase: its answer, <c>{done, failed?}</c>.</param>
     /// <param name="planqueErase">planque's erase, signed by the device inside KIFF's approval window: its status. Hello closed on
-    /// the window throws <see cref="OperationCanceledException"/>, and nothing was sent.</param>
+    /// the window throws <see cref="OperationCanceledException"/>, and nothing was sent. None on a PC that can't open that window
+    /// (no passkey, so Key mode): planque refuses a computer's erase outside one, so nothing is asked, not even Windows Hello,
+    /// and tafs cloud keeps every taf rather than being erased ahead of a refusal.</param>
     /// <param name="kiffDelete">KIFF's delete with its <c>KIFF-Device-Signature</c>: its status.</param>
     /// <param name="signDer">The session's device key over a message.</param>
     public static async Task<(Deleted Done, string? Why)> DeleteAsync(WordBook w, string tenant, Func<string, Task<StepConfirmed>> confirm,
-        Func<Task<CloudRead>> cloudDelete, Func<Task<int>> planqueErase, Func<string, Task<int>> kiffDelete,
+        Func<Task<CloudRead>> cloudDelete, Func<Task<int>>? planqueErase, Func<string, Task<int>> kiffDelete,
         Func<byte[], Task<byte[]>> signDer, Func<string> signedAt, Func<bool> current)
     {
+        if (planqueErase is null) return (Deleted.No, w.Get("approval.device_can_not_approve_approve"));
         var confirmed = await confirm(w.Get("settings.delete_account.prompt"));
         if (!current()) return (Deleted.Stopped, null);
         // Closed or failing: nothing is deleted, and it says so. ("Cancelled. Nothing changed." replaces this once it's pinned.)

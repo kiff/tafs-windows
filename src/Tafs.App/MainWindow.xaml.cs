@@ -1937,25 +1937,12 @@ public sealed partial class MainWindow : Window
             using var key = TpmKey.Open(session.KeyName);
             return await Tafs.Core.Account.AccountDeletion.DeleteAsync(w, session.Tenant, ConfirmStepAsync,
                 () => CloudWriteAsync(session.AccessToken, "POST", Tafs.Core.Account.AccountDeletion.CloudPath, Tafs.Core.Account.AccountDeletion.Body()),
-                async () =>
-                {
-                    var path = Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant);
-                    // With a passkey, signed inside KIFF's approval window as a computer's must be (planque's
-                    // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it.
-                    if (session.PasskeyId is { } passkeyId)
-                        return (await Tafs.Core.Connections.ConnectFlow.WindowedDeleteAsync(ConnectCallsFor(session, passkeyId), path)).Status;
-                    // This device's id in KIFF, as Start's proof loads it: planque takes no signature without it.
-                    async Task<string?> LoadDevice()
-                    {
-                        var devices = await KiffReadAsync(session.AccessToken, PlanqueProof.DevicesPath);
-                        var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
-                        if (reading == sessions) deviceId = device;
-                        return device;
-                    }
-                    var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key,
-                        () => SigningTime.Next(DateTimeOffset.UtcNow), "DELETE", path, []);
-                    return signature is null ? 0 : (await KiffHttp.PlanqueDeleteAsync(new Uri(PlanqueProof.Api, path), signature, w.Language)).Status;
-                },
+                // Signed inside KIFF's approval window, as a computer's erase must be (planque's PLANQUE_COMPUTER_WINDOW_REQUIRED):
+                // the open window, else one Windows Hello opens it. A PC with no passkey can't open one, so it erases nothing.
+                session.PasskeyId is { } passkeyId
+                    ? async () => (await Tafs.Core.Connections.ConnectFlow.WindowedDeleteAsync(ConnectCallsFor(session, passkeyId),
+                        Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant))).Status
+                    : null,
                 async header => (await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, Tafs.Core.Account.AccountDeletion.KiffPath),
                     Tafs.Core.Account.AccountDeletion.Body(), session.AccessToken, w.Language, signature: ("KIFF-Device-Signature", header))).Status,
                 async message => await key.SignDerAsync(message),
