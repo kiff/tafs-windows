@@ -148,7 +148,7 @@ public class HeldAskScreenTests
     public void Any_other_refusal_says_it_didnt_go_through_and_the_button_asks_again(AskRefused refused)
     {
         var shown = Shown(new HeldAsk(Refused: refused));
-        Assert.Equal("“Approve on your phone instead” didn't go through.", shown.Line);
+        Assert.Equal("“Approve once” didn't go through.", shown.Line);
         Assert.True(shown.Asks);
         Assert.False(shown.Busy);
     }
@@ -157,7 +157,7 @@ public class HeldAskScreenTests
     public void An_ask_that_didnt_get_there_says_so_and_the_button_asks_again()
     {
         var shown = Shown(new HeldAsk(Failed: true));
-        Assert.Equal("“Approve on your phone instead” didn't go through.", shown.Line);
+        Assert.Equal("“Approve once” didn't go through.", shown.Line);
         Assert.True(shown.Asks);
     }
 }

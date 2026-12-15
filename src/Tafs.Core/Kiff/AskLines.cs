@@ -68,7 +68,7 @@ public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefus
 
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
-/// the gate's "Approve on your phone instead" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
+/// "Approve once" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
 /// open, and "Ask again" after a decline or no answer.
 /// </summary>
 public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain);
@@ -101,7 +101,7 @@ public static class HeldAskScreen
             return new(w.Get(key, ("device", ask.RefusedPhone.Length > 0 ? ask.RefusedPhone : w.Get("settings.devices.unnamed"))), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
         if (ask.Refused is AskRefused.ViewOnly or AskRefused.NotAskable)
             return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
-        return new(w.Get("common.didnt_go_through", ("what", w.Get("approval.security_key.on_phone")), ("why", "")).TrimEnd(), null,
+        return new(w.Get("common.didnt_go_through", ("what", w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
             Asks: true, Busy: false, Cancel: false, AskAgain: false);
     }
 
