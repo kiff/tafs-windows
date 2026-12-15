@@ -1953,7 +1953,11 @@ public sealed partial class MainWindow : Window
                     {
                         var (send, refused) = await Tafs.Core.Connections.ConnectFlow.OpenDeleteAsync(ConnectCallsFor(session, passkeyId),
                             Tafs.Core.Account.AccountDeletion.PlanquePath(session.Tenant));
-                        Func<Task<int>>? erase = send is null ? null : async () => (await send()).Status;
+                        Func<Task<(int, string?)>>? erase = send is null ? null : async () =>
+                        {
+                            var (status, _, again) = await send();
+                            return (status, again);
+                        };
                         return (erase, refused);
                     }
                     : null,

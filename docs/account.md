@@ -30,7 +30,7 @@ The sections, in the iPad's order:
     planque's erase is signed in, opened now, before anything is erased (the open one, else one Windows Hello with this PC's
     passkey; `ConnectFlow.OpenDeleteAsync`); tafs cloud erases every taf (`POST /v1/account/delete`, `{done}`); planque
     forgets the connections (`DELETE /v1/accounts/{tenant}`, signed `v2` by this device in that window, opened again once if
-    it ended meanwhile); KIFF, last (`POST /v1/me/delete`, signed by the TPM key as a setup call). Windows Hello closed on
+    it ended meanwhile; KIFF refusing that second window leaves the connections, with KIFF's words); KIFF, last (`POST /v1/me/delete`, signed by the TPM key as a setup call). Windows Hello closed on
     the window, or KIFF refusing it, erases nothing anywhere ("not erased" with KIFF's words for a refusal). A PC with no
     passkey can't open a window, and planque refuses a computer's erase outside one, so it says this device can't approve,
     before Windows Hello, and sends nothing. Each later step that fails says which part is left (only the owner can, not

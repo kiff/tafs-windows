@@ -26,6 +26,8 @@ public class AccountDeletionTests
         public bool NoWindow;
         public bool WindowHelloClosed;
         public string? WindowRefused;
+        /// <summary>KIFF refusing the window opened again for planque's erase, once the first one ended: its words.</summary>
+        public string? PlanqueWindowRefused;
         public int CloudDeletes => Made.Count(m => m == "cloud");
 
         public Task<(Deleted, string?)> Delete() => AccountDeletion.DeleteAsync(En, "t_01",
@@ -35,8 +37,13 @@ public class AccountDeletionTests
             {
                 Made.Add("window");
                 if (WindowHelloClosed) throw new OperationCanceledException();
-                Func<Task<int>>? erase = WindowRefused is null
-                    ? () => { Made.Add("planque"); return PlanqueHelloClosed ? throw new OperationCanceledException() : Task.FromResult(Planque); }
+                Func<Task<(int, string?)>>? erase = WindowRefused is null
+                    ? () =>
+                    {
+                        Made.Add("planque");
+                        if (PlanqueHelloClosed) throw new OperationCanceledException();
+                        return Task.FromResult(PlanqueWindowRefused is { } words ? (403, (string?)words) : (Planque, (string?)null));
+                    }
                     : null;
                 return Task.FromResult((erase, WindowRefused));
             },
@@ -138,6 +145,24 @@ public class AccountDeletionTests
         var closed = new Calls { PlanqueHelloClosed = true };
         Assert.Equal((Deleted.No, En.Get("settings.delete_account.connections_left", ("why", En.Get("common.not_sent_unconfirmed")))), await closed.Delete());
         Assert.DoesNotContain(closed.Made, m => m.StartsWith("kiff"));
+    }
+
+    /// <summary>
+    /// The window ended between tafs cloud's erase and planque's, and KIFF refused to open it again: the connections are left,
+    /// in KIFF's own words for why, not a bare 403's, and KIFF isn't asked.
+    /// </summary>
+    [Fact]
+    public async Task KIFF_refusing_the_window_again_says_its_own_words_for_the_connections_left()
+    {
+        const string words = "A security key approves each request on this PC";
+        var refused = new Calls { PlanqueWindowRefused = words };
+        Assert.Equal((Deleted.No, En.Get("settings.delete_account.connections_left", ("why", words))), await refused.Delete());
+        Assert.NotEqual(En.Get("settings.delete_account.connections_left", ("why", KiffErrors.Words(En, 403))),
+            (await new Calls { PlanqueWindowRefused = words }.Delete()).Item2);
+        Assert.DoesNotContain(refused.Made, m => m.StartsWith("kiff"));
+        // planque's own refusal, with no words of KIFF's, still reads as its status.
+        var planque = new Calls { Planque = 403 };
+        Assert.Equal((Deleted.No, En.Get("settings.delete_account.connections_left", ("why", KiffErrors.Words(En, 403)))), await planque.Delete());
     }
 
     /// <summary>
