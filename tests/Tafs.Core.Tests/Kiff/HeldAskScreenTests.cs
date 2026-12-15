@@ -10,33 +10,8 @@ public class HeldAskScreenTests
     static readonly DateTimeOffset Now = new(2026, 12, 15, 17, 0, 0, TimeSpan.Zero);
     const string Ends = "2026-12-15T17:04:12Z";
 
-    /// <summary>
-    /// The pinned English, with the ask's lines (kiff/tafs's approval.json) added from a test file of their own until the pin
-    /// carries them: once it does, the pinned ones are read and the test file isn't written.
-    /// </summary>
-    static readonly Lazy<WordBook> En = new(() =>
-    {
-        var root = Path.Combine(Path.GetTempPath(), "tafs-held-ask-" + Guid.NewGuid().ToString("N"));
-        foreach (var file in Directory.GetFiles(SharedFiles.Strings, "*", SearchOption.AllDirectories))
-        {
-            var rel = Path.GetRelativePath(SharedFiles.Strings, file);
-            if (rel.Split(Path.DirectorySeparatorChar)[0] is not ("en" or "languages.json")) continue;
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(root, rel))!);
-            File.Copy(file, Path.Combine(root, rel));
-        }
-        if (!File.ReadAllText(Path.Combine(root, "en", "approval.json")).Contains("\"approval.ask_wait_left\""))
-            File.WriteAllText(Path.Combine(root, "en", "asktest.json"), """
-                {
-                  "approval.ask_again": "Ask again",
-                  "approval.ask_approved_on": "Approved on {device}.",
-                  "approval.ask_declined_on": "Declined on {device}. Nothing was sent.",
-                  "approval.ask_no_answer": "No answer from {device}. Nothing was sent.",
-                  "approval.ask_paused": "This computer can't ask {device} for now. On the phone, open Devices and let this computer ask again.",
-                  "approval.ask_wait_left": "Confirm it with your face or fingerprint. {time} left."
-                }
-                """);
-        return WordBook.Load(root, "en");
-    });
+    /// <summary>The pinned English, with the ask's lines (kiff/tafs's approval.json).</summary>
+    static readonly Lazy<WordBook> En = new(() => WordBook.Load(SharedFiles.Strings, "en"));
 
     static AskShown Shown(HeldAsk? ask) => HeldAskScreen.Shown(En.Value, ask, Now);
 
