@@ -49,6 +49,12 @@ public sealed record TafOpening(TafHead Head, CardBarLine? Card, Func<string, Ac
 
     /// <summary>tafs cloud's check that a connection (its grant) is still unused, before Disconnect ends it.</summary>
     public Func<string, Task<CloudRead>>? DisconnectCheck { get; init; }
+
+    /// <summary>
+    /// Needs you, from a running list's run waiting on the person: at its hold's card when tafs cloud names one, else at the top.
+    /// Its answer is there; Activity is a record with no buttons.
+    /// </summary>
+    public Action<string?>? OpenNeedsYou { get; init; }
 }
 
 /// <summary>

@@ -133,6 +133,59 @@ public class HandlingListTests
         Assert.Null(HandlingList.Read(JsonDocument.Parse("[]").RootElement));
     }
 
+    /// <summary>
+    /// A run waiting on the person opens Needs you, where its answer is (Activity is a record with no buttons): at the hold's
+    /// card when tafs cloud names it, else at the top. One waiting on others opens its record. Every run is titled as one.
+    /// </summary>
+    [Fact]
+    public void A_run_waiting_on_the_person_opens_needs_you_at_its_hold()
+    {
+        var page = Read("""
+            {"groups": [{"group": "need_you", "title": "Needs you", "items": [
+              {"item": "r1", "kind": "run", "state": "waiting_on_you", "line": "Needs you", "since": "2026-12-15T09:00:00Z",
+               "open": {"screen": "needs_you", "taf": "t1", "run": "r1", "hold": "ce_1"}},
+              {"item": "r2", "kind": "run", "state": "waiting_on_you", "line": "Needs you", "since": "2026-12-15T08:00:00Z",
+               "open": {"screen": "needs_you", "taf": "t1", "run": "r2"}},
+              {"item": "r3", "kind": "run", "state": "waiting_on_you", "line": "Needs you", "since": "2026-12-15T07:00:00Z",
+               "open": {"screen": "needs_you", "taf": "t1", "run": "r3", "hold": "  "}},
+              {"item": "r4", "kind": "run", "state": "waiting_on_you", "line": "Needs you", "since": "2026-12-15T06:00:00Z",
+               "open": {"screen": "needs_you", "taf": "t1"}},
+              {"item": "r5", "kind": "run", "state": "waiting_on_them", "line": "Waiting for them", "since": "2026-12-15T05:00:00Z",
+               "open": {"screen": "activity", "taf": "t1", "run": "r5"}}]}]}
+            """);
+        var items = Assert.Single(page.Groups).Items;
+        Assert.Equal(
+            [
+                new HandlingOpen("needs_you", "t1", null, "r1") { Hold = "ce_1" },
+                new HandlingOpen("needs_you", "t1", null, "r2"),
+                new HandlingOpen("needs_you", "t1", null, "r3"),
+                new HandlingOpen("activity", "t1", null, "r5"),
+            ],
+            items.Select(i => i.Open));
+        Assert.All(items, i => Assert.Equal("A scheduled run", i.Title(En)));
+    }
+
+    /// <summary>
+    /// Pages of 20: the first 20 show, the next 20 join under
+    /// the same group as the end shows, in tafs cloud's order, none twice, and the list ends when a page names no next.
+    /// </summary>
+    [Fact]
+    public void Twenty_then_the_next_twenty_join_once_each_in_order()
+    {
+        static string Rows(int from) => string.Join(", ", Enumerable.Range(from, 20).Select(n =>
+            Case($"c{n:00}", $"2026-11-{28 - n / 60:00}T09:{59 - n % 60:00}:00Z", "Handled")));
+        static HandlingList Page(int from, string? next) => Read(
+            "{\"groups\": [{\"group\": \"earlier\", \"title\": \"Earlier\", \"items\": [" + Rows(from) + "]}]" + (next is null ? "" : ", \"next\": \"" + next + "\"") + "}");
+        var first = Page(0, "k-20");
+        Assert.Equal(20, Assert.Single(first.Groups).Items.Count);
+        Assert.Equal("k-20", first.Next);
+        var both = first.Then(Page(20, null));
+        Assert.Equal(Enumerable.Range(0, 40).Select(n => $"c{n:00}"), Ids(Assert.Single(both.Groups)));
+        Assert.Null(both.Next);
+        // Once more with a row the first page already had: it shows once.
+        Assert.Equal(39, Assert.Single(Page(0, "k-20").Then(Page(19, null)).Groups).Items.Count);
+    }
+
     [Fact]
     public void Its_path_carries_the_cursor_tafs_cloud_gave()
     {

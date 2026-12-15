@@ -3,18 +3,29 @@ using System.Text.Json;
 namespace Tafs.Core.Taf;
 
 /// <summary>
-/// Where a running list's row opens, as tafs cloud names it (<c>open</c>): a case's Activity, or the taf's Activity at a run.
+/// Where a running list's row opens, as tafs cloud names it (<c>open</c>): a case's Activity, the taf's Activity at a run, or,
+/// for a run waiting on the person, Needs you (at its <see cref="Hold"/> card when tafs cloud names one), where its answer is.
 /// Every row opens something; a row whose target the app can't read isn't drawn.
 /// </summary>
 public sealed record HandlingOpen(string Screen, string Taf, string? Case, string? Run)
 {
-    /// <summary><c>{screen: "case", taf, case}</c> or <c>{screen: "activity", taf, run}</c>; none for anything else.</summary>
+    /// <summary>The Needs you card a <c>needs_you</c> row opens at; none opens Needs you at its top.</summary>
+    public string? Hold { get; init; }
+
+    /// <summary>
+    /// <c>{screen: "case", taf, case}</c>, <c>{screen: "activity", taf, run}</c> or <c>{screen: "needs_you", taf, run, hold?}</c>;
+    /// none for anything else.
+    /// </summary>
     public static HandlingOpen? Read(JsonElement row) =>
         Lenient.Field(row, "open") is { } o && Lenient.Text(o, "taf") is { Length: > 0 } taf
             ? Lenient.Text(o, "screen") switch
             {
                 "case" when Lenient.Text(o, "case") is { Length: > 0 } c => new("case", taf, c, null),
                 "activity" when Lenient.Text(o, "run") is { Length: > 0 } run => new("activity", taf, null, run),
+                "needs_you" when Lenient.Text(o, "run") is { Length: > 0 } run => new("needs_you", taf, null, run)
+                {
+                    Hold = Lenient.Text(o, "hold") is { } hold && !string.IsNullOrWhiteSpace(hold) ? hold : null,
+                },
                 _ => null,
             }
             : null;
@@ -46,7 +57,7 @@ public sealed record HandlingItem(string Item, string Kind, string State, string
     public string? Title(Words.WordBook w) => Open.Screen switch
     {
         "case" when Door is { } door => w.Get("chat.handling.case_from", ("door", door)),
-        "activity" => w.Get("chat.handling.run"),
+        "activity" or "needs_you" => w.Get("chat.handling.run"),
         _ => null,
     };
 

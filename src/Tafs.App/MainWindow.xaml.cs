@@ -844,6 +844,22 @@ public sealed partial class MainWindow : Window
         if (requestedHold is not null && home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions);
     }
 
+    /// <summary>Needs you from a taf's running list: at the hold's card when one is named, else at its top, under the brief.</summary>
+    internal void OpenNeedsYouAt(string? hold)
+    {
+        if (hold is not null)
+        {
+            OpenHold(hold);
+            return;
+        }
+        needsYouUnderBrief = true;
+        if (needsYouRow is { } row)
+        {
+            if (ReferenceEquals(Nav.SelectedItem, row) && Pages.Content is not NeedsYouPage) ShowNeedsYou();
+            Nav.SelectedItem = row;
+        }
+    }
+
     /// <summary>The requested hold's card brought into view, once Needs you lists it; then it's forgotten.</summary>
     void ShowRequestedHold()
     {
@@ -2724,6 +2740,8 @@ public sealed partial class MainWindow : Window
                 SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),
                 // Disconnect on a connection tafs cloud offers as unused: checked again first, then ended as Remove access.
                 DisconnectCheck = DisconnectCheckFor(taf),
+                // A run waiting on the person, from the running list: Needs you, at its card when tafs cloud names it.
+                OpenNeedsYou = OpenNeedsYouAt,
             }
             : SampleTaf(w, key, opensOn);
 

@@ -125,8 +125,13 @@ public sealed partial class TafPage
             foreach (var item in group.Items) rows.Children.Add(HandlingRow(w, item));
             ChatPane.Children.Add(Panel(rows));
         }
+        // The next page, read: a quiet line in the list's place, as the mockup (no spinner).
         if (handlingReading)
-            ChatPane.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 12) });
+        {
+            var loading = Words(w.Get("common.loading"), 14, "TafsDimText");
+            loading.Margin = new Thickness(0, 12, 0, 12);
+            ChatPane.Children.Add(loading);
+        }
         else if (handlingWhy is { } why)
         {
             var again = new Button { Content = w.Get("common.try_again"), Style = Look("TafsQuietButton") };
@@ -139,7 +144,10 @@ public sealed partial class TafPage
         }
     }
 
-    /// <summary>A row: its title ("From email", "A scheduled run") over tafs cloud's line; a tap opens it on Activity.</summary>
+    /// <summary>
+    /// A row: its title ("From email", "A scheduled run") over tafs cloud's line; a tap opens it on Activity, or, for a run waiting
+    /// on the person, Needs you at its hold's card, where its answer is.
+    /// </summary>
     UIElement HandlingRow(Tafs.Core.Words.WordBook w, HandlingItem item)
     {
         var inside = new StackPanel { Spacing = 2 };
@@ -154,6 +162,11 @@ public sealed partial class TafPage
         AutomationProperties.SetName(open, heading is null ? item.Line : $"{heading}, {item.Line}");
         // Only this taf's rows open here.
         if (item.Open.Taf != opening?.CloudId) open.IsEnabled = false;
+        else if (item.Open.Screen == "needs_you")
+        {
+            if (opening?.OpenNeedsYou is { } needsYou) open.Click += (_, _) => needsYou(item.Open.Hold);
+            else open.IsEnabled = false;
+        }
         else
             open.Click += (_, _) =>
             {
