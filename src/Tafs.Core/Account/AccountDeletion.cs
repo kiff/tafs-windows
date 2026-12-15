@@ -30,15 +30,15 @@ public static class AccountDeletion
     /// <param name="confirm">Windows Hello with the iPad's prompt ("Delete your account").</param>
     /// <param name="cloudDelete">tafs cloud's erase: its answer, <c>{done, failed?}</c>.</param>
     /// <param name="planqueWindow">Opens KIFF's approval window planque's erase is signed in, before anything is erased: then
-    /// <c>Erase</c> sends planque's erase in it and answers its status, or, KIFF refusing the window, <c>Refused</c> is its words
-    /// and there's no <c>Erase</c>. Hello closed on the window (opening it, or opening it again once it ended) throws
+    /// <c>Erase</c> sends planque's erase in it and answers its status, with KIFF's words when it refused to open the window again
+    /// (the first one having ended), or, KIFF refusing the window, <c>Refused</c> is its words and there's no <c>Erase</c>. Hello closed on the window (opening it, or opening it again once it ended) throws
     /// <see cref="OperationCanceledException"/>, and nothing was sent. None on a PC that can't open that window (no passkey, so
     /// Key mode): planque refuses a computer's erase outside one, so nothing is asked, not even Windows Hello, and tafs cloud
     /// keeps every taf rather than being erased ahead of a refusal.</param>
     /// <param name="kiffDelete">KIFF's delete with its <c>KIFF-Device-Signature</c>: its status.</param>
     /// <param name="signDer">The session's device key over a message.</param>
     public static async Task<(Deleted Done, string? Why)> DeleteAsync(WordBook w, string tenant, Func<string, Task<StepConfirmed>> confirm,
-        Func<Task<CloudRead>> cloudDelete, Func<Task<(Func<Task<int>>? Erase, string? Refused)>>? planqueWindow, Func<string, Task<int>> kiffDelete,
+        Func<Task<CloudRead>> cloudDelete, Func<Task<(Func<Task<(int Status, string? Refused)>>? Erase, string? Refused)>>? planqueWindow, Func<string, Task<int>> kiffDelete,
         Func<byte[], Task<byte[]>> signDer, Func<string> signedAt, Func<bool> current)
     {
         if (planqueWindow is null) return (Deleted.No, w.Get("approval.device_can_not_approve_approve"));
@@ -49,7 +49,7 @@ public static class AccountDeletion
 
         // 1. KIFF's approval window planque's erase is signed in, opened before anything is erased anywhere: Hello closed on
         // it, or KIFF refusing it, leaves every taf and connection as it was.
-        Func<Task<int>> planqueErase;
+        Func<Task<(int Status, string? Refused)>> planqueErase;
         try
         {
             var (erase, refused) = await planqueWindow();
@@ -79,9 +79,9 @@ public static class AccountDeletion
             return (Deleted.No, w.Get("settings.delete_account.not_erased_yet"));
 
         // 3. planque forgets the account's connections, signed by this device, in the window opened in step 1.
-        int forgot;
+        (int Status, string? Refused) forgot;
         try { forgot = await planqueErase(); }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { forgot = 0; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { forgot = (0, null); }
         // The window ended meanwhile and Windows Hello closed on opening it again: nothing was sent to planque.
         catch (OperationCanceledException)
         {
@@ -89,8 +89,9 @@ public static class AccountDeletion
             return (Deleted.No, w.Get("settings.delete_account.connections_left", ("why", w.Get("common.not_sent_unconfirmed"))));
         }
         if (!current()) return (Deleted.Stopped, null);
-        if (forgot is < 200 or > 299)
-            return (Deleted.No, w.Get("settings.delete_account.connections_left", ("why", KiffErrors.Words(w, forgot))));
+        // KIFF refusing the window opened again says its own words, as step 1 does; anything else reads as its status.
+        if (forgot.Status is < 200 or > 299)
+            return (Deleted.No, w.Get("settings.delete_account.connections_left", ("why", forgot.Refused ?? KiffErrors.Words(w, forgot.Status))));
 
         // 4. KIFF, last: a signed setup call over exactly its request. It ends this PC's session with the account.
         var at = signedAt();
