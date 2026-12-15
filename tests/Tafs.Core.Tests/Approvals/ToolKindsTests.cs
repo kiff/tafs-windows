@@ -750,6 +750,15 @@ public class ToolKindsTests
             var line = ToolKinds.Lines(En, [row], "Stripe", None)!.Groups.Single().Rows.Single();
             Assert.True(why == (line.Mark == En.Get("may_do.kind.unknown") ? line.Why : null), $"{name}: why");
             Assert.True(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups.Single().Lines.SequenceEqual(lines), $"{name}: the section's lines");
+            // The row's own mark and the "It only reads" offer, where the case names them.
+            var said = En.Get("may_do.kind.you_said_reads");
+            if (c.TryGetProperty("mark", out var mark))
+            {
+                var want = mark.ValueKind == JsonValueKind.Null ? null : En.Get(mark.GetString()!);
+                Assert.True(want == (line.Mark == said ? line.Mark : null), $"{name}: mark");
+            }
+            if (c.TryGetProperty("offers_read", out var offers))
+                Assert.True(offers.GetBoolean() == (line.SayReads is not null), $"{name}: offers_read");
         }
     }
 
