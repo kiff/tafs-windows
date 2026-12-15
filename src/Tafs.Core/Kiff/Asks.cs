@@ -138,13 +138,13 @@ public static class Asks
     public static bool IsId(string s) => s.Length is > 0 and <= 128 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-');
 
     static readonly System.Text.RegularExpressions.Regex Rfc3339 = new(
-        @"^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}):(\d{2})(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$",
+        @"\A([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]([0-9]{2}:[0-9]{2}):([0-9]{2})(\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})\z",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// A time as RFC 3339 writes one, as KIFF's <c>expires_at</c> is (Go's <c>time.Time</c>: any number of fraction digits, <c>Z</c>
     /// or an offset), and as the Linux core reads it: <c>T</c>, <c>t</c> or a space between date and time, a leap second, and a
-    /// real date. A date alone, a time with no zone, or any other way of writing one isn't a time here.
+    /// real date, in ASCII digits with nothing after it. A date alone, a time with no zone, or any other way of writing one isn't a time here.
     /// </summary>
     public static bool IsTime(string s)
     {
