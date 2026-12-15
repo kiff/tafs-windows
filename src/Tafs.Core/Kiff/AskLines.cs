@@ -59,3 +59,53 @@ public static class AskLines
         _ => null,
     };
 }
+
+/// <summary>
+/// A held call's ask, as Needs you keeps it while this PC can't approve: being sent, KIFF's ask once it took it (open, then how it
+/// ended), why KIFF didn't take it, or that it didn't get there.
+/// </summary>
+public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefused? Refused = null, bool Failed = false);
+
+/// <summary>
+/// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
+/// the gate's "Approve on your phone instead" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
+/// open, and "Ask again" after a decline or no answer.
+/// </summary>
+public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain);
+
+public static class HeldAskScreen
+{
+    /// <summary>
+    /// The card's ask lines, in <paramref name="w"/>'s words, at <paramref name="now"/>. No ask, or this PC's own Cancel: the gate's
+    /// button that asks, as before. Open: "Sent to {device}. Approve it there." and the time left, with Cancel. Ended: its line
+    /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause or no
+    /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
+    /// says it didn't go through and the button asks again.
+    /// </summary>
+    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now)
+    {
+        if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
+        if (ask.Sending) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
+        if (ask.Asked is { } asked)
+        {
+            var device = ("device", Phone(w, asked));
+            if (asked.Status == AskStatus.Cancelled) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
+            if (!asked.Status.IsOver())
+                return new(w.Get("approval.sent_to_device", device),
+                    AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
+                    Asks: false, Busy: false, Cancel: true, AskAgain: false);
+            return new(AskLines.EndKey(asked.Status) is { } end ? w.Get(end, device) : null, null,
+                Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status));
+        }
+        if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
+            return new(w.Get(key, ("device", w.Get("settings.devices.unnamed"))), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
+        if (ask.Refused is AskRefused.ViewOnly or AskRefused.NotAskable)
+            return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
+        return new(w.Get("common.didnt_go_through", ("what", w.Get("approval.security_key.on_phone")), ("why", "")).TrimEnd(), null,
+            Asks: true, Busy: false, Cancel: false, AskAgain: false);
+    }
+
+    /// <summary>The phone's name as KIFF gave it, cleaned (<see cref="Asked.PhoneName"/>), or "A device" when it gave none.</summary>
+    static string Phone(Tafs.Core.Words.WordBook w, Asked asked) =>
+        asked.PhoneName.Length > 0 ? asked.PhoneName : w.Get("settings.devices.unnamed");
+}
