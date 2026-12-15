@@ -29,20 +29,33 @@ public static class AskLines
     }
 
     /// <summary>
-    /// The line for an ask that ended: approved, declined, or no answer (expired, or ended when a device went). None while it's
-    /// open, or for a word this app doesn't know, which is never shown as an end.
+    /// The line for an ask that ended: approved, declined, no answer (expired), or, a device gone, that this PC can't approve.
+    /// None while it's open, after this PC's own Cancel (the item goes back to its Send, still held), or for a word this app
+    /// doesn't know, which is never shown as an end.
     /// </summary>
     public static string? EndKey(AskStatus status) => status switch
     {
         AskStatus.Done => "approval.ask_approved_on",
         AskStatus.Declined => "approval.ask_declined_on",
-        AskStatus.Expired or AskStatus.Ended => "approval.ask_no_answer",
+        AskStatus.Expired => "approval.ask_no_answer",
+        AskStatus.Ended => CantApprove,
         _ => null,
     };
+
+    /// <summary>"This device can't approve. Approve on another device signed in to your account."</summary>
+    const string CantApprove = "approval.device_can_not_approve_approve";
 
     /// <summary>Whether "Ask again" follows the end: after a decline or no answer, never after an approval or a device gone.</summary>
     public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired;
 
-    /// <summary>The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts.</summary>
-    public static string? RefusedKey(AskRefused refused) => refused == AskRefused.Paused ? "approval.ask_paused" : null;
+    /// <summary>
+    /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts (no Ask again), or no phone
+    /// to ask, which says this PC can't approve.
+    /// </summary>
+    public static string? RefusedKey(AskRefused refused) => refused switch
+    {
+        AskRefused.Paused => "approval.ask_paused",
+        AskRefused.NoPhone => CantApprove,
+        _ => null,
+    };
 }
