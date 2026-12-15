@@ -121,7 +121,7 @@ public static class Asks
     /// <c>{n}</c> a version, a positive whole number written plainly (<c>3</c>, never <c>03</c> or <c>0</c>), at most <see cref="MaxVersion"/>; any other
     /// <c>{name}</c> an id of URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>), 1 to 128 of them.
     /// </summary>
-    static bool Matches(string pattern, string path)
+    internal static bool Matches(string pattern, string path)
     {
         var (p, q) = (pattern.Split('/'), path.Split('/'));
         return p.Length == q.Length && p.Zip(q).All(pair => pair.First switch

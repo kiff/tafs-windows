@@ -94,9 +94,21 @@ public class AsksTests
     public void A_body_that_isnt_text_or_is_too_long_is_never_asked()
     {
         Assert.Null(Ask.Of("POST", "/v1/me/mandates", [0xC3, 0x28]));
-        Assert.Null(Ask.Of("POST", "/v1/me/mandates", new byte[Asks.MaxBody + 1]));
+        // A letter escapes as itself, so it's the body's own limit that refuses one byte more, never the ask's.
+        Assert.Null(Ask.Of("POST", "/v1/me/mandates", Encoding.UTF8.GetBytes(new string('a', Asks.MaxBody + 1))));
         var most = Encoding.UTF8.GetBytes(new string('a', Asks.MaxBody));
         Assert.NotNull(Ask.Of("POST", "/v1/me/mandates", most));
+    }
+
+    [Fact]
+    public void No_askable_route_is_one_KIFF_never_asks()
+    {
+        // The never-askable check is a second wall: no route is on both lists, and this keeps it so.
+        static string Drawn(string pattern) => string.Join('/', pattern.Split('/').Select(p => p == "{n}" ? "1" : p.StartsWith('{') ? "x" : p));
+        foreach (var a in Asks.Askable)
+            Assert.DoesNotContain(Asks.NeverAskable, n => n.Method == a.Method && Asks.Matches(n.Path, Drawn(a.Path)));
+        foreach (var n in Asks.NeverAskable)
+            Assert.DoesNotContain(Asks.Askable, a => a.Method == n.Method && Asks.Matches(a.Path, Drawn(n.Path)));
     }
 
     [Fact]
