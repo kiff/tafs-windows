@@ -947,6 +947,10 @@ public sealed partial class TafPage : Page
         if (chat?.Failed is { } failed && live is null && chatNote != failed.Words)
             ChatPane.Children.Add(ChatViews.FailedLine(App.Words, failed,
                 Tafs.Core.Coach.FailedRetry.Of(failed, chat.Messages, failedRetried, sending || chat.Working is not null), Brush, RetryFailed));
+        // A run that ended done with no answer while a call wasn't sent or its outcome isn't known: tafs cloud's words as they are,
+        // last, in the soft colour. Not beside a failed line, while the taf is at work, a message sends, or a run is followed live.
+        if (chat is not null && Tafs.Core.Coach.RunEnded.Shown(chat, sending || live is not null) is { } ended && chatNote != ended)
+            ChatPane.Children.Add(ChatViews.EndedLine(ended, Brush));
         // A switch stopped a task that waited on the owner: tafs cloud's words, and Retry on its message when it's loaded.
         if (switchStopped is { } stopped)
         {
