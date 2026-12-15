@@ -62,6 +62,12 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     /// Card already signs it a read: saying so again would change nothing.
     /// </summary>
     public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read && Kind > ToolKind.Read;
+
+    /// <summary>
+    /// The kind whose heading the row goes under: its kind, except a read the person signed that KIFF marks (<see cref="SaidReads"/>),
+    /// which goes under its class, as KIFF classes the tool: the heading's rule is still true there, and the mark names the person's word.
+    /// </summary>
+    public ToolKind FiledUnder => SaidReads ? ToolClass : Kind;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
@@ -205,12 +211,12 @@ public static class ToolKinds
             .Select(r => (r, picks[r.Action])).ToList();
 
     /// <summary>
-    /// The rows by kind, reads first and money last, and within a kind by what KIFF serves for their calls (its gate, the values it
+    /// The rows by kind (a read the person signed, KIFF marking it, under its class: <see cref="ToolKindRow.FiledUnder"/>), reads first and money last, and within a kind by what KIFF serves for their calls (its gate, the values it
     /// holds for, and for an access gate what the other calls get), so one heading never holds two rules: a refund that asks and a
     /// lookup that's closed are two headings, and so are two asks that hold for different values.
     /// </summary>
     public static IReadOnlyList<(ToolKind Kind, IReadOnlyList<ToolKindRow> Rows)> Groups(IReadOnlyList<ToolKindRow> rows) =>
-        All.SelectMany(k => Enum.GetValues<Gate>().SelectMany(gate => rows.Where(r => r.Kind == k && r.Gate == gate)
+        All.SelectMany(k => Enum.GetValues<Gate>().SelectMany(gate => rows.Where(r => r.FiledUnder == k && r.Gate == gate)
                 // The guard limit splits a group only where it changes a line: a limits gate, or other calls within limits.
                 .GroupBy(r => (r.GateWhen, r.Access, r.GateElse, r.GuardLimit && (r.Gate == Gate.Limits || r.GateElse == Gate.Limits)))
                 .Select(g => (k, (IReadOnlyList<ToolKindRow>)g.ToList()))))

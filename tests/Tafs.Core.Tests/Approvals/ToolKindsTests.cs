@@ -681,7 +681,8 @@ public class ToolKindsTests
         foreach (var l in new[] { ToolKinds.Lines(En, [said], "Stripe", None)!, ToolKinds.LinesOnPhone(En, [said], "Stripe")! })
         {
             var group = Assert.Single(l.Groups);
-            Assert.Equal("Reads · " + En.Get("may_do.kind.opened_limits"), group.Heading);
+            // Under its class, never under Reads: KIFF classes the tool, and the mark names the person's word.
+            Assert.Equal(En.Get("may_do.kind.irreversible") + " · " + En.Get("may_do.kind.opened_limits"), group.Heading);
             var row = Assert.Single(group.Rows);
             Assert.Equal(En.Get("may_do.kind.you_said_reads"), row.Mark);
             Assert.Null(row.Why);
@@ -700,7 +701,10 @@ public class ToolKindsTests
         {
             var row = Assert.Single(ToolKinds.Rows(Cards(g)));
             Assert.False(row.SaidReads, g);
-            Assert.NotEqual(En.Get("may_do.kind.you_said_reads"), Assert.Single(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups).Rows.Single().Mark);
+            var drawn = Assert.Single(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups);
+            Assert.NotEqual(En.Get("may_do.kind.you_said_reads"), drawn.Rows.Single().Mark);
+            // Unmarked, a signed read stays under Reads.
+            Assert.StartsWith(En.Get("may_do.kind.read") + " · ", drawn.Heading);
         }
         // Signed a read but not marked (KIFF can't say yet whether a call hands out access, or some calls do): it reads already,
         // so "It only reads" isn't offered again, and its why never says the person can say so.
@@ -756,6 +760,11 @@ public class ToolKindsTests
             {
                 var want = mark.ValueKind == JsonValueKind.Null ? null : En.Get(mark.GetString()!);
                 Assert.True(want == (line.Mark == said ? line.Mark : null), $"{name}: mark");
+            }
+            if (c.TryGetProperty("group", out var groupKey))
+            {
+                var heading = ToolKinds.Lines(En, [row], "Stripe", None)!.Groups.Single().Heading;
+                Assert.True(heading.StartsWith(En.Get(groupKey.GetString()!) + " · "), $"{name}: group");
             }
             if (c.TryGetProperty("offers_read", out var offers))
                 Assert.True(offers.GetBoolean() == (line.SayReads is not null), $"{name}: offers_read");
