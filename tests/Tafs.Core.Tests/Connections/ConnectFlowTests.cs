@@ -442,6 +442,13 @@ public class ConnectFlowTests
         var shut = new Calls { Refused = "A security key approves each request on this PC" };
         Assert.Equal((null, "A security key approves each request on this PC"), await ConnectFlow.OpenDeleteAsync(shut.Make(), Erase));
         Assert.DoesNotContain(shut.Said, s => s.StartsWith("delete"));
+        // The window ended before the erase, and KIFF refused to open it again: its words come back as Refused, nothing deleted.
+        var again = new Calls { Read = new OpenWindow(Win, DateTimeOffset.UtcNow.AddMinutes(4), true, "device", null), Refused = "A security key approves each request on this PC" };
+        again.Taps.Enqueue((403, """{"error": "window_required"}"""));
+        var (resend, open) = await ConnectFlow.OpenDeleteAsync(again.Make(), Erase);
+        Assert.Null(open);
+        Assert.Equal((403, "", "A security key approves each request on this PC"), await resend!());
+        Assert.Equal(["read window", "delete win_az /v1/accounts/t_1", "hello"], again.Said);
         // No windowed delete given: never an erase outside a window.
         var none = new Calls();
         await Assert.ThrowsAsync<OperationCanceledException>(() => ConnectFlow.WindowedDeleteAsync(none.Make() with { TapDelete = null }, Erase));
