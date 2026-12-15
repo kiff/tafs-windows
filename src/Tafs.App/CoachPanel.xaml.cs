@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
 using KiffDrafts = Tafs.Core.Approvals.KiffDrafts;
+using SetupReadsPreviews = Tafs.Core.Approvals.SetupReadsPreviews;
 using KindLines = Tafs.Core.Approvals.KindLines;
 using KindPicks = Tafs.Core.Approvals.KindPicks;
 using KindsPicked = Tafs.Core.Approvals.KindsPicked;
@@ -358,9 +359,9 @@ public sealed partial class CoachPanel : UserControl
 
     /// <summary>
     /// KIFF's preview of Setup's read Card for a connection's re-ask, by grant, with the re-ask's digest it was read for: its kinds
-    /// are drawn on the re-ask's card, never once the re-ask is another.
+    /// are drawn on the re-ask's card, or why it wasn't read with Try again, never once the re-ask is another.
     /// </summary>
-    readonly Dictionary<string, (string Digest, Tafs.Core.Approvals.DraftCard Card)> setupReadsCards = [];
+    readonly SetupReadsPreviews setupReads = new();
 
     /// <summary>The grants and drafts the thread's approvals name, as last read (the iPad's <c>grants</c> and <c>setupDrafts</c>).</summary>
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants;
@@ -385,7 +386,7 @@ public sealed partial class CoachPanel : UserControl
         drafts.Clear();
         draftErrors.Clear();
         kindPicks.Clear();
-        setupReadsCards.Clear();
+        setupReads.Clear();
         approving = null;
         // The last account's files picked for a message go with it.
         coachTray?.Clear();
@@ -528,7 +529,8 @@ public sealed partial class CoachPanel : UserControl
 
     /// <summary>
     /// KIFF's preview of Setup's read Card for each re-ask an approval card waits on, unsigned, as the session: its kinds are drawn
-    /// on the card, with "It only reads" pointed to the phone. One that isn't read draws no kinds; the card still says what it does.
+    /// on the card, with "It only reads" pointed to the phone. One that isn't read draws no kinds: the card still says what it does,
+    /// and why it wasn't read, with Try again, as a draft read's. It isn't read again until Try again.
     /// </summary>
     async Task ReadSetupReadsAsync(IReadOnlyList<CoachCard> approvals, int gen)
     {
@@ -538,11 +540,11 @@ public sealed partial class CoachPanel : UserControl
             .Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null).Select(r => r.Grant!).DistinctBy(g => g.Id).ToList();
         foreach (var grant in reasks)
         {
-            if (grant.SetupReadsAsk is not { } ask || setupReadsCards.TryGetValue(grant.Id, out var had) && had.Digest == ask.Digest) continue;
+            if (grant.SetupReadsAsk is not { } ask || !setupReads.Wants(grant.Id, ask)) continue;
             if (KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools) is not { } path) continue;
             var answer = await read(path);
             if (gen != generation) return;
-            if (answer.Answer is { } body && KiffDrafts.SetupReadsCard(body, grant.Id) is { } card) setupReadsCards[grant.Id] = (ask.Digest, card);
+            setupReads.Took(grant.Id, ask.Digest, SetupReadsPreviews.Read(App.Words, answer, grant.Id));
         }
     }
 
@@ -567,6 +569,31 @@ public sealed partial class CoachPanel : UserControl
     /// A Card not read yet, as the iPad's: Approve waits, and the card says so, never a blank. KIFF's reason with Try again
     /// when it wouldn't give it (<c>coach.card_draft_not_read</c>); until then, "Reading KIFF's words for this connection…".
     /// </summary>
+    /// <summary>A re-ask's preview KIFF wouldn't give: its reason, as a draft read's, and Try again, which reads it again.</summary>
+    UIElement SetupReadsNotRead(string grant, string why)
+    {
+        var w = App.Words;
+        var box = new StackPanel { Spacing = 6 };
+        AutomationProperties.SetAutomationId(box, "approval.setup-reads-not-read");
+        box.Children.Add(Words(w.Get("coach.card_draft_not_read", ("why", why)), 13, "TafsNoText"));
+        var again = new HyperlinkButton
+        {
+            Content = w.Get("common.try_again"), FontSize = 13, Padding = new Thickness(0), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+        };
+        AutomationProperties.SetAutomationId(again, "approval.setup-reads-try-again");
+        again.Click += async (_, _) =>
+        {
+            again.IsEnabled = false;
+            var gen = generation;
+            setupReads.ReadAgain(grant);
+            if (thread is { } t)
+                await ReadSetupReadsAsync(t.Shown.Where(s => s.Card.Kind == "approval").Select(s => s.Card).ToList(), gen);
+            if (gen == generation) Redraw();
+        };
+        box.Children.Add(again);
+        return box;
+    }
+
     UIElement DraftNotRead(string id)
     {
         var w = App.Words;
@@ -1228,13 +1255,17 @@ public sealed partial class CoachPanel : UserControl
         else if (grant is not null && ApprovalCard.CardNextWords(c) is { } nextWords) box.Children.Add(Words(nextWords, 13, "TafsSoftText"));
         // Setup's reads asked again on the connected grant, while the card waits: what Setup's read Card may do, by kind, from
         // KIFF's preview for exactly that re-ask. Its unknown rows name no phone until a phone people have approves it (ToolKinds.LinesOnPhone).
-        if (state == ApprovalState.NeedsYou && !ApprovalCard.Replaced(thread, c.Id) && ApprovalCard.Reask(c, grant) is { } reask
-            && setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest
-            && ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card]), ApprovalCard.VendorOrThe(w, grant.Vendor)) is { } setupKinds)
+        if (state == ApprovalState.NeedsYou && !ApprovalCard.Replaced(thread, c.Id) && ApprovalCard.Reask(c, grant) is { } reask)
         {
-            var section = KindsSection(setupKinds, "");
-            AutomationProperties.SetAutomationId(section, "approval.setup-reads");
-            box.Children.Add(section);
+            if (setupReads.CardFor(grant!.Id, reask) is { } reads
+                && ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads]), ApprovalCard.VendorOrThe(w, grant.Vendor)) is { } setupKinds)
+            {
+                var section = KindsSection(setupKinds, "");
+                AutomationProperties.SetAutomationId(section, "approval.setup-reads");
+                box.Children.Add(section);
+            }
+            // KIFF wouldn't give that preview: why, with Try again, as a draft read's.
+            else if (setupReads.WhyFor(grant.Id, reask) is { } readsWhy) box.Children.Add(SetupReadsNotRead(grant.Id, readsWhy));
         }
         // A sign-in wider than the job, in tafs cloud's words, above the buttons: read before anyone approves.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));

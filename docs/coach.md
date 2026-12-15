@@ -268,6 +268,10 @@ work, where the iPad's decoder fails the thread.
       offers "It only reads", and every unknown row just asks each time (`may_do.kind.unknown_why_write`,
       `ToolKinds.LinesOnPhone`). The line that sends the person to their phone or iPad (`may_do.kind.unknown_why_phone`)
       comes back only once an Android build and an iPhone/iPad build that approve a re-ask are both in customers' hands.
+      A preview KIFF wouldn't give draws no kinds: the card says why in their place, as a draft read does
+      (`coach.card_draft_not_read` with KIFF's reason or the app's plain words, and Try again,
+      `approval.setup-reads-not-read`, `SetupReadsPreviews`). It isn't read again until Try again, and a reason kept for an
+      earlier re-ask is never said.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
     - **A taf with no app** (an approval naming KIFF's draft and no grant), as the phones' (kiff/tafs `ItemCards`):
       Approve is offered only under tafs cloud's checked words (`signs.card` true, a title, a text and `draft_version`:
