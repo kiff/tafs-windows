@@ -44,6 +44,14 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     /// <summary>The only count a <see cref="Gate.Limits"/> rests on is KIFF's daily safety limit (<c>gate_limit: guard</c>).</summary>
     public bool GuardLimit { get; init; }
 
+    /// <summary>
+    /// KIFF runs the calls within the Card's limits because the person signed that the tool only reads: <c>gate_from:
+    /// person_read</c> beside a <see cref="Gate.Limits"/> gate, as KIFF serves it. Drawn "you said it only reads", never "not known"
+    /// or "asks you each time", with nothing to offer or take back. A mark beside any other gate, or one this app doesn't know, is
+    /// no mark.
+    /// </summary>
+    public bool SaidReads { get; init; }
+
     /// <summary>KIFF served no gate, or can't say yet whether a call hands out access: the row is marked not known and says why.</summary>
     /// <remarks><c>none</c> on a kind stricter than a change also reads not known (<see cref="ToolKinds.RuleKey"/>): the row says so too.</remarks>
     public bool GateNotKnown => Gate is Gate.Unknown or Gate.Missing || (Gate == Gate.None && Kind > ToolKind.Write);
@@ -148,6 +156,7 @@ public static class ToolKinds
                 // No gate_else with an access gate: every call of the tool can give someone access (KIFF's HandsOutEvery).
                 GateElse = access && g.GateElse is { } e ? GateOf(e) : null,
                 GuardLimit = g.GateLimit == "guard",
+                SaidReads = g.GateFrom == "person_read" && g.GateWhy is null && GateOf(g.Gate) == Gate.Limits,
             });
         }
         return rows;
@@ -296,6 +305,9 @@ public static class ToolKinds
         bool Said(ToolKindRow r) => here && r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
         KindRowLine Line(ToolKindRow r) => Said(r)
             ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null) { Picked = true, TakeBack = Name(w, r.Kind) }
+            // Already signed: KIFF serves that the person's read is why its calls run within the Card's limits (gate_from), so the
+            // row says so, on a re-ask's card too, and offers nothing to pick or take back.
+            : r.SaidReads ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null)
             : Marked(r) with { SayReads = here && r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
         KindRowLine Marked(ToolKindRow r) => r.Sureness == Sureness.Unknown || r.GateNotKnown
             // A tool KIFF doesn't know, or one KIFF served no gate for or can't say yet: not known, and why by the gate KIFF serves.

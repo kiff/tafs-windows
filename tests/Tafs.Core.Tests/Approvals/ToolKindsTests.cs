@@ -667,6 +667,44 @@ public class ToolKindsTests
     }
 
     /// <summary>
+    /// A tool KIFF doesn't know that the person already signed as only reading: KIFF serves <c>gate_from: person_read</c> beside
+    /// its limits gate, and the row says "you said it only reads", never "not known" or "asks you each time", with nothing to
+    /// pick or take back, on a re-ask's card too. Never worked out from <c>kind</c> and <c>kind_from</c>: with no mark, or a mark
+    /// beside any other gate, the row is drawn as before.
+    /// </summary>
+    [Fact]
+    public void A_read_the_person_signed_says_so_only_where_kiff_serves_it()
+    {
+        const string Signed = """{"action":"x","title":"Look up orders","tool_class":"irreversible","kind":"read","kind_from":"person","kind_floor":"read","kind_unknown":true,"gate":"limits","gate_from":"person_read"}""";
+        var said = Assert.Single(ToolKinds.Rows(Cards(Signed)));
+        Assert.True(said.SaidReads);
+        foreach (var l in new[] { ToolKinds.Lines(En, [said], "Stripe", None)!, ToolKinds.LinesOnPhone(En, [said], "Stripe")! })
+        {
+            var group = Assert.Single(l.Groups);
+            Assert.Equal("Reads · " + En.Get("may_do.kind.opened_limits"), group.Heading);
+            var row = Assert.Single(group.Rows);
+            Assert.Equal(En.Get("may_do.kind.you_said_reads"), row.Mark);
+            Assert.Null(row.Why);
+            Assert.Null(row.SayReads);
+            Assert.Null(row.TakeBack);
+            Assert.False(row.Picked);
+        }
+        // No mark served: the same grant is drawn as KIFF's other fields say, never worked out from kind_from.
+        foreach (var g in new[]
+        {
+            Signed.Replace(",\"gate_from\":\"person_read\"", ""),
+            Signed.Replace("person_read", "someone_else"),
+            Signed.Replace("\"gate\":\"limits\"", "\"gate\":\"asks\""),
+            Signed.Replace("\"gate\":\"limits\"", "\"gate\":\"asks\",\"gate_why\":\"access\",\"gate_else\":\"limits\""),
+        })
+        {
+            var row = Assert.Single(ToolKinds.Rows(Cards(g)));
+            Assert.False(row.SaidReads, g);
+            Assert.NotEqual(En.Get("may_do.kind.you_said_reads"), Assert.Single(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups).Rows.Single().Mark);
+        }
+    }
+
+    /// <summary>
     /// The shared vector (tafs <c>vectors/card-gate.json</c>, one case for each combination KIFF's gate can take at kiff/cloud
     /// <c>card_gate.go</c>), the same on every app: each grant's row draws the rule KIFF serves, inside <c>rule_when</c> with
     /// KIFF's own words when it holds only for some values, the access lines under it in order, and the not-known why.

@@ -36,6 +36,11 @@ public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyLi
     public string? GateElse { get; init; }
     /// <summary><c>guard</c> when the only count a <c>limits</c> gate rests on is KIFF's daily safety limit (<c>gate_limit</c>).</summary>
     public string? GateLimit { get; init; }
+    /// <summary>
+    /// <c>person_read</c> when the person's own signed "it only reads" is why a <c>limits</c> gate runs the calls within the Card's
+    /// count (<c>gate_from</c>, kiff/cloud <c>gateFrom</c>): served beside <c>gate: limits</c> alone, never worked out here.
+    /// </summary>
+    public string? GateFrom { get; init; }
 
     // ToolClass, Kind, KindFloor, KindKnown and KindUnknown: KIFF's kind for the tool, the kind the grant signs when it isn't the
     // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
@@ -371,7 +376,7 @@ public static class KiffDrafts
                 {
                     // The gate KIFF serves on the grant, read leniently as the kind fields are: another shape is none.
                     Gate = Kinded(g, "gate"), GateWhen = Kinded(g, "gate_when"), GateWhy = Kinded(g, "gate_why"),
-                    GateElse = Kinded(g, "gate_else"), GateLimit = Kinded(g, "gate_limit"),
+                    GateElse = Kinded(g, "gate_else"), GateLimit = Kinded(g, "gate_limit"), GateFrom = Kinded(g, "gate_from"),
                 }),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
