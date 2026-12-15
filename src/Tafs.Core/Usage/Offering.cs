@@ -17,7 +17,8 @@ public sealed record OfferPrice(long? Cents, string? Currency, string Text, stri
 /// their line, the bar KIFF drew to scale (<c>bar_pct</c>, 0 to 100), the "What you get" lines, the price, the badge, and
 /// whether it's the account's plan (<c>current</c>), the highlighted one (<c>featured</c>), and on sale to this account here
 /// now (<c>buy</c>), the product the channel sells it as (<c>product</c>), and the plan change it would be (<c>change</c>,
-/// "upgrade" or "downgrade"). A field KIFF leaves out is none.
+/// "upgrade" or "downgrade"), and a plan's <c>scheduled</c> mark with its <c>scheduled_line</c>: the account moves to it at the
+/// renewal (a downgrade chosen in the period), as KIFF read it from the store's own record. A field KIFF leaves out is none.
 /// </summary>
 public sealed record OfferItem(string Id, bool IsPack, string Name)
 {
@@ -33,6 +34,8 @@ public sealed record OfferItem(string Id, bool IsPack, string Name)
     public bool Buy { get; init; }
     public string? Product { get; init; }
     public string? Change { get; init; }
+    public bool Scheduled { get; init; }
+    public string? ScheduledLine { get; init; }
 }
 
 /// <summary>How an item of the offering is drawn: as the account's current plan, with a Buy, or with no button.</summary>
@@ -151,17 +154,20 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
             Buy = Lenient.Bool(e, "buy"),
             Product = Text(e, "product"),
             Change = Text(e, "change"),
+            Scheduled = kind == "plan" && Lenient.Bool(e, "scheduled"),
+            ScheduledLine = kind == "plan" ? Text(e, "scheduled_line") : null,
         };
     }
 }
 
 /// <summary>
 /// Why a card has no Buy, drawn in the button's place (<c>vectors/plan-cards.json</c>'s <c>slot</c>): the account's plan
-/// ("Current plan"); another channel bills it, with KIFF's <c>billed_elsewhere</c>; the account holds a plan kiff.dev's
+/// ("Current plan"); the account already moves to it at the renewal, with KIFF's <c>scheduled_line</c> (a Buy would ask for
+/// the same change twice); another channel bills it, with KIFF's <c>billed_elsewhere</c>; the account holds a plan kiff.dev's
 /// checkout can't change, with KIFF's <c>cancel_first</c>; on sale, but KIFF sent no period for its price, so no price and no
 /// Buy; else not available here. The last two in the app's own line, "Not available here right now.".
 /// </summary>
-public enum NoBuy { None, Current, BilledElsewhere, CancelFirst, NotPriced, NotAvailable }
+public enum NoBuy { None, Current, Scheduled, BilledElsewhere, CancelFirst, NotPriced, NotAvailable }
 
 /// <summary>
 /// A card in Choose a plan: its item, what its Buy sends when it has one, and when it hasn't, why, with KIFF's line for it
@@ -209,6 +215,9 @@ public sealed record PlansView(IReadOnlyList<PlanCard> Plans, string? Renews, st
             // An id BuyItem won't send has no Buy, as if KIFF didn't sell it here.
             OfferDraw.Choose => new(i, null, NoBuy.NotAvailable),
             OfferDraw.Current => new(i, null, NoBuy.Current),
+            // The change the store already holds for the renewal, in KIFF's words, in the Buy's place: before any other reason,
+            // since it's what is true of this plan. Marked with no line, it's drawn as any other card with no Buy.
+            _ when !i.IsPack && i.Scheduled && i.ScheduledLine is { } line => new(i, null, NoBuy.Scheduled, line),
             // The reason a plan can't be bought here, whatever KIFF's buy says, with KIFF's line for it: another channel bills
             // the account's plan, or the account holds a plan kiff.dev's checkout can't change. Without KIFF's line, the
             // app's own. A pack has no such reason.

@@ -76,7 +76,10 @@ time it opens, as the iPad's `.task`: tafs cloud's balance (`GET /v1/usage/balan
     renewal line under the cards says how, once. Nothing else draws or hides it.
   - **Why not, in the button's place** on every card with no Buy (`PlanCard.Why`), never a disabled button or a blank
     card, as kiff/tafs's `vectors/plan-cards.json` says, walked case by case in the tests: "Current plan" on the
-    account's plan; KIFF's `words.billed_elsewhere` while another channel bills it; KIFF's `words.cancel_first` when the
+    account's plan; KIFF's `scheduled_line` on a plan KIFF marks `scheduled`, the one the store already moves the
+    account to at the renewal (a downgrade chosen in the period), before any other reason, since a Buy would ask for the
+    same change twice (a mark with no line, or a pack's, changes nothing); KIFF's `words.billed_elsewhere` while another
+    channel bills it; KIFF's `words.cancel_first` when the
     account holds a plan kiff.dev's checkout can't change (whatever the plan's `buy` says); else the app's own line, "Not
     available here right now." (`plans.not_available`), also where KIFF sent no line for why. No price is drawn without
     its period: with no `words.per_month`, no plan shows a price or a Buy.
