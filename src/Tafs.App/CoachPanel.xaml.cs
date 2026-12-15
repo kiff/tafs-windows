@@ -1047,6 +1047,8 @@ public sealed partial class CoachPanel : UserControl
         foreach (var group in kinds.Groups)
         {
             section.Children.Add(Words(group.Heading, 13, "TafsInkText"));
+            // For an access gate: which calls ask or are closed, then what the tool's other calls get, as KIFF serves them.
+            foreach (var accessLine in group.Lines) section.Children.Add(Words(accessLine, 12, "TafsSoftText"));
             foreach (var row in group.Rows)
             {
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(12, 0, 0, 0) };
@@ -1079,7 +1081,13 @@ public sealed partial class CoachPanel : UserControl
                     line.Children.Add(backButton);
                 }
                 if (row.Picked && row.Mark is { } saidMark) line.Children.Add(Words(saidMark, 12, "TafsAmberWords"));
-                if (row.Mark is not { } mark || row.Why is not { } whyWords) continue;
+                if (row.Mark is not { } mark) continue;
+                // A mark with no why (a tool KIFF doesn't know that a Card signs a read and counts) is still drawn, as a plain line.
+                if (row.Why is not { } whyWords)
+                {
+                    if (!row.Picked) line.Children.Add(Words(mark, 12, "TafsAmberWords"));
+                    continue;
+                }
                 var why = Words(whyWords, 12, "TafsSoftText");
                 (why.Margin, why.Visibility) = (new Thickness(12, 0, 0, 0), Visibility.Collapsed);
                 var button = new HyperlinkButton { Content = mark, FontSize = 12, Padding = new Thickness(0) };

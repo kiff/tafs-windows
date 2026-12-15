@@ -18,14 +18,56 @@ public enum Sureness
     Unmarked,
 }
 
+/// <summary>
+/// What KIFF does with a grant's calls on its Card, as KIFF serves it (<c>gate</c>, kiff/cloud <c>handlers/card_gate.go</c>):
+/// none for a read or a change, closed where the Card doesn't open the call's class, asks, limits within a count of all the Card's
+/// calls, open for an opened delete nothing counts, and unknown while KIFF can't yet say whether a call hands out access.
+/// <see cref="Missing"/> is a grant KIFF served no gate for, or one this app doesn't know: drawn as not known, never a softer line.
+/// </summary>
+public enum Gate { None, Asks, Limits, Open, Closed, Unknown, Missing }
+
 /// <summary>One tool of a drafted Card, by the kind it signs: the grant's own kind, else the tool's class.</summary>
 public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, ToolKind ToolClass, Sureness Sureness, IReadOnlyList<ToolKind> Choices)
 {
+    /// <summary>What KIFF serves for the grant's calls on its Card (<c>gate</c>); <see cref="Gate.Missing"/> when it serves none.</summary>
+    public Gate Gate { get; init; } = Gate.Missing;
+
+    /// <summary>KIFF's own words for the values an opening holds for (<c>gate_when</c>), as served; none when it holds for every call.</summary>
+    public string? GateWhen { get; init; }
+
+    /// <summary>Only the calls that may hand out access get <see cref="Gate"/> (<c>gate_why: access</c>).</summary>
+    public bool Access { get; init; }
+
+    /// <summary>What the tool's other calls get with an access gate (<c>gate_else</c>); none when every call can give someone access.</summary>
+    public Gate? GateElse { get; init; }
+
+    /// <summary>The only count a <see cref="Gate.Limits"/> rests on is KIFF's daily safety limit (<c>gate_limit: guard</c>).</summary>
+    public bool GuardLimit { get; init; }
+
+    /// <summary>
+    /// KIFF runs the calls within the Card's limits because the person signed that the tool only reads: <c>gate_from:
+    /// person_read</c> beside a <see cref="Gate.Limits"/> gate, as KIFF serves it. Drawn "you said it only reads", never "not known"
+    /// or "asks you each time", with nothing to offer or take back. A mark beside any other gate, or one this app doesn't know, is
+    /// no mark.
+    /// </summary>
+    public bool SaidReads { get; init; }
+
+    /// <summary>KIFF served no gate, or can't say yet whether a call hands out access: the row is marked not known and says why.</summary>
+    /// <remarks><c>none</c> on a kind stricter than a change also reads not known (<see cref="ToolKinds.RuleKey"/>): the row says so too.</remarks>
+    public bool GateNotKnown => Gate is Gate.Unknown or Gate.Missing || (Gate == Gate.None && Kind > ToolKind.Write);
+
     /// <summary>
     /// KIFF doesn't know the tool and its app marks it read-only (<c>kind_floor: read</c> above a read class, with KIFF's
-    /// <c>kind_unknown</c> mark): the one row the person may say only reads, as on Android and the iPhone.
+    /// <c>kind_unknown</c> mark): the one row the person may say only reads, as on Android and the iPhone. Never one whose
+    /// Card already signs it a read: saying so again would change nothing.
     /// </summary>
-    public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read;
+    public bool SaysReads => Sureness == Sureness.Unknown && Choices is [ToolKind.Read, ..] && ToolClass > ToolKind.Read && Kind > ToolKind.Read;
+
+    /// <summary>
+    /// The kind whose heading the row goes under: its kind, except a read the person signed that KIFF marks (<see cref="SaidReads"/>),
+    /// which goes under its class, as KIFF classes the tool: the heading's rule is still true there, and the mark names the person's word.
+    /// </summary>
+    public ToolKind FiledUnder => SaidReads ? ToolClass : Kind;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
@@ -36,7 +78,11 @@ public sealed record KindLines(string Heading, string? UnknownCount, IReadOnlyLi
 }
 
 /// <summary>One kind's tools: "Reads · always allowed", then each.</summary>
-public sealed record KindGroup(ToolKind Kind, string Heading, IReadOnlyList<KindRowLine> Rows);
+public sealed record KindGroup(ToolKind Kind, string Heading, IReadOnlyList<KindRowLine> Rows)
+{
+    /// <summary>For an access gate, the lines under the heading: which calls ask or are closed, then what the others get.</summary>
+    public IReadOnlyList<string> Lines { get; init; } = [];
+}
 
 /// <summary>One tool: its title, how sure KIFF is ("✓ known", "? guessed", "not known"), and why, said when the mark is pressed.</summary>
 public sealed record KindRowLine(string Action, string Title, Sureness Sureness, string? Mark, string? Why)
@@ -78,6 +124,18 @@ public static class ToolKinds
     /// <summary>KIFF's name for a kind.</summary>
     public static string Wire(ToolKind kind) => kind.ToString().ToLowerInvariant();
 
+    /// <summary>The gate KIFF serves, or <see cref="Gate.Missing"/> for none or a value this app doesn't know.</summary>
+    public static Gate GateOf(string? wire) => wire switch
+    {
+        "none" => Gate.None,
+        "asks" => Gate.Asks,
+        "limits" => Gate.Limits,
+        "open" => Gate.Open,
+        "closed" => Gate.Closed,
+        "unknown" => Gate.Unknown,
+        _ => Gate.Missing,
+    };
+
     /// <summary>
     /// Every grant KIFF shows a class for, in the drafted Cards' order, each action once. A grant with no class, or a class KIFF
     /// doesn't name, isn't drawn.
@@ -97,7 +155,16 @@ public static class ToolKinds
                 : floor < cls ? Sureness.Guessed
                 : Sureness.Unmarked;
             var title = g.Title?.Trim() is { Length: > 0 } t ? t : g.Action;
-            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls)));
+            var access = g.GateWhy == "access";
+            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls))
+            {
+                // A gate_why this app doesn't read says the gate covers only some calls, in a way not drawn here: not known.
+                Gate = g.GateWhy is null || access ? GateOf(g.Gate) : Gate.Missing, GateWhen = g.GateWhen, Access = access,
+                // No gate_else with an access gate: every call of the tool can give someone access (KIFF's HandsOutEvery).
+                GateElse = access && g.GateElse is { } e ? GateOf(e) : null,
+                GuardLimit = g.GateLimit == "guard",
+                SaidReads = g.GateFrom == "person_read" && g.GateWhy is null && GateOf(g.Gate) == Gate.Limits,
+            });
         }
         return rows;
     }
@@ -143,9 +210,17 @@ public static class ToolKinds
         rows.Where(r => picks.TryGetValue(r.Action, out var k) && r.Choices.Contains(k) && k < r.Kind)
             .Select(r => (r, picks[r.Action])).ToList();
 
-    /// <summary>The rows by kind, reads first and money last, each kind once, only those with rows.</summary>
+    /// <summary>
+    /// The rows by kind (a read the person signed, KIFF marking it, under its class: <see cref="ToolKindRow.FiledUnder"/>), reads first and money last, and within a kind by what KIFF serves for their calls (its gate, the values it
+    /// holds for, and for an access gate what the other calls get), so one heading never holds two rules: a refund that asks and a
+    /// lookup that's closed are two headings, and so are two asks that hold for different values.
+    /// </summary>
     public static IReadOnlyList<(ToolKind Kind, IReadOnlyList<ToolKindRow> Rows)> Groups(IReadOnlyList<ToolKindRow> rows) =>
-        All.Select(k => (k, (IReadOnlyList<ToolKindRow>)rows.Where(r => r.Kind == k).ToList())).Where(g => g.Item2.Count > 0).ToList();
+        All.SelectMany(k => Enum.GetValues<Gate>().SelectMany(gate => rows.Where(r => r.FiledUnder == k && r.Gate == gate)
+                // The guard limit splits a group only where it changes a line: a limits gate, or other calls within limits.
+                .GroupBy(r => (r.GateWhen, r.Access, r.GateElse, r.GuardLimit && (r.Gate == Gate.Limits || r.GateElse == Gate.Limits)))
+                .Select(g => (k, (IReadOnlyList<ToolKindRow>)g.ToList()))))
+            .ToList();
 
     /// <summary>A kind's name on the screen.</summary>
     public static string Name(WordBook w, ToolKind kind) => w.Get(kind switch
@@ -157,15 +232,62 @@ public static class ToolKinds
         _ => "may_do.category.money",
     });
 
-    /// <summary>How a kind runs, as the Card's rules have it.</summary>
-    public static string Rule(WordBook w, ToolKind kind) => w.Get(kind switch
+    /// <summary>
+    /// How a row's calls run, from the gate KIFF serves for them, never from the kind alone: a money lookup its Card doesn't open is
+    /// closed, never "asks you every time". With <c>gate_when</c>, the rule holds only for the values KIFF names in its own words,
+    /// and every other call is closed. A gate KIFF didn't serve, or can't say yet, reads "not known", never a softer line.
+    /// </summary>
+    public static string Rule(WordBook w, ToolKindRow row)
     {
-        ToolKind.Read => "may_do.kind.read_rule",
-        ToolKind.Write => "may_do.kind.change_rule",
-        ToolKind.Irreversible => "may_do.kind.asks_each",
-        ToolKind.Delete => "may_do.kind.closed",
-        _ => "may_do.kind.asks_always",
-    });
+        var rule = w.Get(RuleKey(row.Gate, row.Kind, row.GuardLimit));
+        return row.GateWhen is { } when ? w.Get("may_do.kind.rule_when", ("rule", rule), ("when", when)) : rule;
+    }
+
+    /// <summary>One gate's rule key (vectors/card-gate.json), for the row's own gate or for what its tool's other calls get.</summary>
+    public static string RuleKey(Gate gate, ToolKind kind, bool guardLimit) => gate switch
+    {
+        Gate.None => kind switch
+        {
+            ToolKind.Read => "may_do.kind.read_rule",
+            ToolKind.Write => "may_do.kind.change_rule",
+            _ => "may_do.kind.unknown",
+        },
+        Gate.Closed => "may_do.kind.closed",
+        Gate.Asks => kind == ToolKind.Money ? "may_do.kind.asks_always" : "may_do.kind.asks_each",
+        Gate.Limits => guardLimit ? "may_do.kind.opened_guard_limit" : "may_do.kind.opened_limits",
+        Gate.Open => "may_do.kind.opened_no_limit",
+        _ => "may_do.kind.unknown",
+    };
+
+    /// <summary>
+    /// For an access gate, the lines under the heading: the calls that can give someone access ask, or are closed, and then what
+    /// the tool's other calls get; or, when every call of the tool can give someone access, that alone. Empty otherwise.
+    /// </summary>
+    public static IReadOnlyList<string> AccessLines(WordBook w, ToolKindRow row)
+    {
+        if (!row.Access) return [];
+        // The calls that can give someone access ask, or are closed, only where KIFF serves that: a gate it can't say yet, or
+        // one this app doesn't know, says neither (the heading reads not known), never a softer line.
+        var first = row.Gate switch { Gate.Asks => "may_do.kind.access_asks", Gate.Closed => "may_do.kind.access_closed", _ => null };
+        if (row.GateElse is not { } other) return first is null ? [] : [w.Get("may_do.kind.access_every")];
+        var elseLine = w.Get("may_do.kind.access_else", ("rule", w.Get(RuleKey(other, row.Kind, row.GuardLimit))));
+        return first is null ? [elseLine] : [w.Get(first), elseLine];
+    }
+
+    /// <summary>
+    /// The why key under a not-known row, by the gate KIFF serves: asks says it asks each time (or, on a read floor this PC offers
+    /// the pick on, that its app marks it read-only), closed that KIFF refuses it, unknown that KIFF can't yet say whether a call
+    /// hands out access, and no gate served that it isn't known. A Card that signs it a read and counts it needs no why line.
+    /// </summary>
+    public static string? UnknownWhyKey(ToolKindRow row, bool offersReads) => row.Gate switch
+    {
+        Gate.Asks => offersReads ? "may_do.kind.unknown_why" : "may_do.kind.unknown_why_write",
+        Gate.Closed => "may_do.kind.unknown_why_closed_write",
+        Gate.Unknown => "may_do.kind.unknown_why_hands_out",
+        Gate.Missing => "may_do.kind.unknown_why_gate_missing",
+        Gate.None when row.Kind > ToolKind.Write => "may_do.kind.unknown_why_gate_missing",
+        _ => null,
+    };
 
     /// <summary>
     /// The section's words for these rows, <paramref name="app"/> naming the vendor. None when there are no rows: nothing is drawn
@@ -190,20 +312,25 @@ public static class ToolKinds
         bool Said(ToolKindRow r) => here && r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
         KindRowLine Line(ToolKindRow r) => Said(r)
             ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null) { Picked = true, TakeBack = Name(w, r.Kind) }
+            // Already signed: KIFF serves that the person's read is why its calls run within the Card's limits (gate_from), so the
+            // row says so, on a re-ask's card too, and offers nothing to pick or take back.
+            : r.SaidReads ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null)
             : Marked(r) with { SayReads = here && r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
-        KindRowLine Marked(ToolKindRow r) => r.Sureness switch
+        KindRowLine Marked(ToolKindRow r) => r.Sureness == Sureness.Unknown || r.GateNotKnown
+            // A tool KIFF doesn't know, or one KIFF served no gate for or can't say yet: not known, and why by the gate KIFF serves.
+            // "{app} marks it as read-only: you can say so" only on a row this PC offers it on (SaysReads, the phones'
+            // mayBeSaidToRead, and here): else it just asks each time, a re-ask's card included (see LinesOnPhone).
+            ? new KindRowLine(r.Action, r.Title, Sureness.Unknown, w.Get("may_do.kind.unknown"),
+                UnknownWhyKey(r, here && r.SaysReads) is { } why ? w.Get(why, ("app", app)) : null)
+            : r.Sureness switch
             {
                 Sureness.Known => new KindRowLine(r.Action, r.Title, r.Sureness, "✓ " + w.Get("may_do.kind.known"), w.Get("may_do.kind.known_why", ("app", app))),
-                // "{app} marks it as read-only: you can say so" only on a row this PC offers it on (SaysReads, the phones'
-                // mayBeSaidToRead, and here): else it just asks each time, a re-ask's card included (see LinesOnPhone).
-                Sureness.Unknown => new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.unknown"), here && r.SaysReads
-                    ? w.Get("may_do.kind.unknown_why", ("app", app))
-                    : w.Get("may_do.kind.unknown_why_write")),
                 Sureness.Guessed => new KindRowLine(r.Action, r.Title, r.Sureness, "? " + w.Get("may_do.kind.guessed"), w.Get("may_do.kind.guessed_why")),
                 _ => new KindRowLine(r.Action, r.Title, r.Sureness, null, null),
             };
-        var groups = Groups(rows).Select(g => new KindGroup(g.Kind, $"{Name(w, g.Kind)} · {Rule(w, g.Kind)}",
-            g.Rows.Select(Line).ToList())).ToList();
+        // Each group's heading is the rule KIFF serves for its calls, and for an access gate the lines under it.
+        var groups = Groups(rows).Select(g => new KindGroup(g.Kind, $"{Name(w, g.Kind)} · {Rule(w, g.Rows[0])}",
+            g.Rows.Select(Line).ToList()) { Lines = AccessLines(w, g.Rows[0]) }).ToList();
         return new KindLines(w.Get("may_do.heading"), unknown > 0 ? w.Count("may_do.kind.unknown_count", unknown) : null, groups);
     }
 
