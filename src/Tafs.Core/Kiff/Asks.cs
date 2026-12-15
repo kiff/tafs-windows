@@ -129,10 +129,13 @@ public static class Asks
             "{n}" => pair.Second.Length is > 0 and <= 10 && pair.Second.All(char.IsAsciiDigit) && pair.Second[0] != '0' &&
                      long.Parse(pair.Second, System.Globalization.CultureInfo.InvariantCulture) <= MaxVersion,
             var w when w.StartsWith('{') && w.EndsWith('}') =>
-                pair.Second.Length is > 0 and <= 128 && pair.Second.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-'),
+                IsId(pair.Second),
             var w => w == pair.Second,
         });
     }
+
+    /// <summary>An id as the phone reads one: 1 to 128 URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>).</summary>
+    public static bool IsId(string s) => s.Length is > 0 and <= 128 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '~' or '-');
 
     /// <summary>A status word as KIFF says it; any other word is <see cref="AskStatus.NotKnown"/>.</summary>
     public static AskStatus StatusOf(string? word) => word switch
@@ -234,7 +237,7 @@ public sealed record SignedAsk(byte[] Body, string Header);
 /// <summary>KIFF's answer about an ask: its <c>201</c> once taken, and <c>GET /v1/me/asks/{id}</c> after.</summary>
 public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
 {
-    /// <summary>The ask's id, status and end, as KIFF said them. No id, no status or no end isn't KIFF's answer: KIFF always says when an ask ends, and a wait with no end would never stop.</summary>
+    /// <summary>The ask's id, status and end, as KIFF said them. No id, no status or no end (a time) isn't KIFF's answer: KIFF always says when an ask ends, and a wait with no end would never stop.</summary>
     public static Asked? Read(byte[] body)
     {
         try
@@ -243,7 +246,10 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
             var r = doc.RootElement;
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
-            return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends ? new Asked(id, Asks.StatusOf(status), ends) : null;
+            return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends &&
+                   DateTimeOffset.TryParse(ends, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+                ? new Asked(id, Asks.StatusOf(status), ends)
+                : null;
         }
         catch (JsonException)
         {
@@ -252,7 +258,7 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
     }
 
     /// <summary>The path to read this ask again, or none for an id that would name another route.</summary>
-    public string? ReadPath => Id is "." or ".." ? null : Asks.Path + "/" + Uri.EscapeDataString(Id);
+    public string? ReadPath => Id is "." or ".." || !Asks.IsId(Id) ? null : Asks.Path + "/" + Id;
 }
 
 /// <summary>One answer from KIFF: its status and body. None from a call means it didn't get there.</summary>

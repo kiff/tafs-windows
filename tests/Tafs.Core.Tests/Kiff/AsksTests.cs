@@ -199,12 +199,15 @@ public class AsksTests
         var asked = Asked.Read(Encoding.UTF8.GetBytes("{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}"))!;
         Assert.Equal(new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), asked);
         Assert.Equal("/v1/me/asks/ask_1", asked.ReadPath);
-        Assert.Equal("/v1/me/asks/a%2Fb", new Asked("a/b", AskStatus.Open, "").ReadPath);
+        // An id the phone wouldn't read (a slash, a space, over 128) names no path to read again.
+        foreach (var odd in new[] { "a/b", "a b", "a%2Fb", new string('a', 129) })
+            Assert.Null(new Asked(odd, AskStatus.Open, "").ReadPath);
+        Assert.Equal("/v1/me/asks/a.b~c_d-1", new Asked("a.b~c_d-1", AskStatus.Open, "").ReadPath);
         Assert.Null(new Asked("..", AskStatus.Open, "").ReadPath);
         Assert.Null(new Asked(".", AskStatus.Open, "").ReadPath);
         foreach (var bad in new[] { "{\"status\":\"open\"}", "{\"id\":\"a\"}", "{\"id\":\"\",\"status\":\"open\"}", "[]", "nope", "{\"id\":1,\"status\":\"open\"}",
                                     // No end: KIFF always says one, and a wait with none would never stop.
-                                    "{\"id\":\"a\",\"status\":\"open\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":\"\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":7}" })
+                                    "{\"id\":\"a\",\"status\":\"open\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":\"\"}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":7}", "{\"id\":\"a\",\"status\":\"open\",\"expires_at\":\"soon\"}" })
             Assert.Null(Asked.Read(Encoding.UTF8.GetBytes(bad)));
     }
 
@@ -294,7 +297,7 @@ public class AskFlowTests
     [InlineData(503, "{}", SentKind.Refused, AskRefused.Unavailable)]
     [InlineData(401, "{}", SentKind.SignedOut, null)]
     [InlineData(201, "{\"status\":\"open\"}", SentKind.Failed, null)]
-    [InlineData(201, "{\"id\":\"..\",\"status\":\"open\",\"expires_at\":\"y\"}", SentKind.Failed, null)]
+    [InlineData(201, "{\"id\":\"..\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}", SentKind.Failed, null)]
     [InlineData(201, "{\"id\":\"\",\"status\":\"open\"}", SentKind.Failed, null)]
     public async Task KIFFs_refusals_end_the_ask_and_an_unreadable_taking_is_no_ask(int status, string body, SentKind kind, AskRefused? why)
     {
@@ -316,7 +319,7 @@ public class AskFlowTests
     public async Task Checking_reads_the_ask_again_and_only_its_own_answer_counts()
     {
         var asked = Asked.Read(Encoding.UTF8.GetBytes(Open))!;
-        var kiff = new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"done\",\"created_at\":\"x\",\"expires_at\":\"y\",\"ended_at\":\"z\"}"));
+        var kiff = new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"done\",\"created_at\":\"x\",\"expires_at\":\"2026-12-15T01:10:00Z\",\"ended_at\":\"z\"}"));
         var now = await AskFlow.CheckAsync(asked, kiff);
         Assert.Equal("/v1/me/asks/ask_1", Assert.Single(kiff.Read));
         Assert.Equal(CheckedKind.Now, now.Kind);
@@ -324,7 +327,7 @@ public class AskFlowTests
 
         foreach (var (answer, kind) in new (AskAnswer?, CheckedKind)[]
                  {
-                     (Answer(200, "{\"id\":\"ask_2\",\"status\":\"done\",\"expires_at\":\"y\"}"), CheckedKind.Failed),
+                     (Answer(200, "{\"id\":\"ask_2\",\"status\":\"done\",\"expires_at\":\"2026-12-15T01:10:00Z\"}"), CheckedKind.Failed),
                      (Answer(200, "{\"id\":\"ask_1\"}"), CheckedKind.Failed),
                      (Answer(404, "{\"error\":\"not_found\"}"), CheckedKind.Failed),
                      (Answer(401, "{}"), CheckedKind.SignedOut),
@@ -333,7 +336,7 @@ public class AskFlowTests
             Assert.Equal(kind, (await AskFlow.CheckAsync(asked, new Fake(answer))).Kind);
 
         // A word this app doesn't know is read, and waited on: never done.
-        var unknown = await AskFlow.CheckAsync(asked, new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"signed\",\"expires_at\":\"y\"}")));
+        var unknown = await AskFlow.CheckAsync(asked, new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"signed\",\"expires_at\":\"2026-12-15T01:10:00Z\"}")));
         Assert.Equal(AskStatus.NotKnown, unknown.Asked!.Status);
         Assert.False(unknown.Asked.Status.IsOver());
         // An id that names another route is never read.
