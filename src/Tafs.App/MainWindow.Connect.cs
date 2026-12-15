@@ -190,6 +190,14 @@ public sealed partial class MainWindow
         {
             // An app that reaches only the files the owner picks: a Windows Hello whose prompt names exactly the files signed.
             SignPicked = async words => await ConfirmStepAsync(words) == Tafs.Core.NeedsYou.StepConfirmed.Yes,
+            // The account erase, inside the window as every routine planque call of a computer's.
+            TapDelete = async (window, path) =>
+            {
+                if (await Device() is not { } device) return (0, "{}");
+                using var key = TpmKey.Open(session.KeyName);
+                var header = await ApprovalWindow.PlanqueTapAsync(session.Tenant, device, window, key, SigningTime.Next(DateTimeOffset.UtcNow), "DELETE", path, []);
+                return await KiffHttp.PlanqueDeleteAsync(new Uri(PlanqueProof.Api, path), header, w.Language);
+            },
         };
     }
 }
