@@ -64,26 +64,17 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A POST to one of planque's grant routes as this device (Sign in again, Watch the run): with a passkey, signed inside
-    /// KIFF's approval window as a computer's must be (planque's PLANQUE_COMPUTER_WINDOW_REQUIRED), the open window, else one
-    /// Windows Hello opens it; else signed by this PC's TPM key. planque's answer; none when planque has no name for this PC.
+    /// A POST to one of planque's grant routes as this device (Sign in again, Watch the run), signed inside KIFF's approval window
+    /// as a computer's must be (planque's PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it with
+    /// this PC's passkey. Never signed outside a window: a session with no passkey can't open one, so nothing is sent (both
+    /// callers already stop before planque is set up, which takes a passkey).
     /// </summary>
     /// <exception cref="OperationCanceledException">Windows Hello was closed: nothing was sent.</exception>
+    /// <exception cref="InvalidOperationException">No passkey to open a window with: nothing was sent.</exception>
     async Task<(int Status, string Body)?> PlanqueDevicePostAsync(KeptSession session, string path, byte[] body)
     {
-        if (session.PasskeyId is { } passkeyId)
-            return await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, body);
-        var reading = sessions;
-        using var device = TpmKey.Open(session.KeyName);
-        var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, async () =>
-        {
-            var devices = await ReadAsync(new Uri(DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
-            var id = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
-            if (reading == sessions) deviceId = id;
-            return id;
-        }, device, () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, body);
-        if (signature is null) return null;
-        return await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), body, signature, App.Words.Language);
+        if (session.PasskeyId is not { } passkeyId) throw new InvalidOperationException("no passkey opens a window on this PC");
+        return await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, body);
     }
 
     /// <summary>Shows the view over the window. False when its web view couldn't start (and it's taken away again).</summary>
