@@ -126,6 +126,18 @@ static class ChatViews
     }
 
     /// <summary>
+    /// How a silent run ended (<see cref="RunEnded"/>): tafs cloud's words as they are, the chat's last line, in the soft colour,
+    /// as it isn't a failure. Selectable, with nothing to press.
+    /// </summary>
+    public static TextBlock EndedLine(string ended, Func<string, Brush> brush)
+    {
+        var words = new TextBlock { Text = ended, FontSize = 13, Foreground = brush("TafsSoftText"), TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true };
+        AutomationProperties.SetAutomationId(words, "chat.ended");
+        return words;
+    }
+
+    /// <summary>
     /// A message that wasn't taken, kept where it was written, as the iPad's <c>UnsentBubble</c>: the person's bubble faded,
     /// "Not sent · why" in red under it, then Edit (its words back in the box) and Retry (sent again once). Copy and Delete
     /// in its menu. Narrator reads it as one line, with Retry and Edit as its actions' buttons.

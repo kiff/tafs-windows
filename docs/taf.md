@@ -366,6 +366,8 @@ rules and totals.
 - **Sending:** an empty message sends nothing and says nothing; one over 2000 characters says "That's longer than 2000
   characters…" and sends nothing. Otherwise it shows at once, never above the thread's latest, and goes to tafs cloud
   (`POST /v1/tafs/{id}/messages`, `{text}`). One at a time: Send is off while it goes.
+- **Until the thread has it,** it stays on screen after the thread, matched once by its id, else its words, for two
+  minutes at most.
 - **A run that ended without an answer** (the conversation's `failed`, contracts/conversation-failed.json; `RunFailed`):
   tafs cloud's words (never the agent's), in red, as the chat's last line, in a taf's chat and in Coach's; not while a run
   is followed live, nor twice when the live end already said them. **Try again** under it, in tafs cloud's `retry_label`
@@ -375,8 +377,11 @@ rules and totals.
   - the run's own message (`<run>.in`, the person's) is in the chat as plain words: not one with files, nor a card's answer;
   - nothing is sending or at work, and it wasn't pressed for that run already.
   Pressed, the words go again as a new message, once, and the button goes for that run; not tried, they go back in the box.
-$1, matched once by its id, else its words, for two
-  minutes at most.
+- **How a silent run ended** (the conversation's `ended`, tafs docs/chat.md, "Stop, caps and failures"; `RunEnded`): a run
+  that ended done with no answer while a call wasn't sent or its outcome isn't known. tafs cloud's `words` as they are
+  (Activity's line for that run), the last line of a taf's chat, in the soft colour, with nothing to press. Not while
+  `failed` is served, the taf is at work, a message is sending or a run is followed live, nor twice when the live end
+  already said them. None without its `run` or its `words`.
 - **Not taken:** it stays in the thread where it was written, as the iPad's `UnsentBubble` (`Unsent`): the bubble faded,
   "Not sent · Too busy." in red under it (tafs cloud's words for why, else not reached), then **Edit**, which puts its
   words back in the box and takes it out of the thread, and **Retry**, which sends it again once. Its menu has Copy and
