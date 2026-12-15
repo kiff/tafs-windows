@@ -205,3 +205,124 @@ public class AsksTests
     public void Why_KIFF_didnt_take_an_ask_is_read_by_status_and_word(int status, string body, AskRefused why) =>
         Assert.Equal(why, Asks.RefusedOf(status, Encoding.UTF8.GetBytes(body)));
 }
+
+[Part("pairing")]
+public class AskFlowTests
+{
+    static readonly DateTimeOffset Now = new(2026, 12, 15, 1, 0, 0, TimeSpan.Zero);
+    const string At = "2026-12-15T01:00:00Z";
+    static readonly byte[] Act = Encoding.UTF8.GetBytes("{\"max\":5}");
+
+    static KeptSession Kept(ApprovalMode mode, string tenant = "t1", string? device = "d1") =>
+        KeptSession.Of(DeviceSignIn.Api, "token", tenant, "s1", device, mode, TimeSpan.FromDays(90), Now, "tafs device key");
+
+    static AskAnswer Answer(int status, string json) => new(status, Encoding.UTF8.GetBytes(json));
+
+    const string Open = "{\"id\":\"ask_1\",\"status\":\"open\",\"expires_at\":\"2026-12-15T01:10:00Z\"}";
+
+    /// <summary>KIFF as the app's HTTP: each call answered in turn, and what was sent kept.</summary>
+    sealed class Fake(params AskAnswer?[] answers) : IAskCalls
+    {
+        readonly Queue<AskAnswer?> answers = new(answers);
+        public List<SignedAsk> Sent { get; } = [];
+        public List<string> Read { get; } = [];
+
+        public Task<AskAnswer?> SendAsync(SignedAsk signed, CancellationToken cancel)
+        {
+            Sent.Add(signed);
+            return Task.FromResult(answers.Dequeue());
+        }
+
+        public Task<AskAnswer?> ReadAsync(string path, CancellationToken cancel)
+        {
+            Read.Add(path);
+            return Task.FromResult(answers.Dequeue());
+        }
+    }
+
+    [Fact]
+    public async Task An_ask_sends_the_acts_request_signed_and_waits_on_KIFFs_id()
+    {
+        using var key = new TestSigner();
+        var kiff = new Fake(Answer(201, Open));
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, kiff);
+        Assert.Equal(SentKind.Asked, sent.Kind);
+        Assert.Equal(new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), sent.Asked);
+        var signed = Assert.Single(kiff.Sent);
+        Assert.Equal(Ask.Of("POST", "/v1/me/mandates", Act)!.Body, signed.Body);
+        var der = Convert.FromBase64String(signed.Header[$"t={At},v1=".Length..]);
+        Assert.True(TestSigner.Verify(key.PublicKeyDer, KiffSigning.RequestV1("t1", "POST", Asks.Path, signed.Body, At), der));
+    }
+
+    [Fact]
+    public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_an_act_no_phone_is_asked_for()
+    {
+        using var key = new TestSigner();
+        foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.View), Kept(ApprovalMode.Key), Kept(ApprovalMode.Passkey),
+                     Kept(ApprovalMode.Phone, tenant: ""), Kept(ApprovalMode.Phone, device: null) })
+        {
+            var kiff = new Fake();
+            Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(kept, "POST", "/v1/me/mandates", Act, key, At, kiff)).Kind);
+            Assert.Empty(kiff.Sent);
+        }
+        var none = new Fake();
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/pairings", Act, key, At, none)).Kind);
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, "", none)).Kind);
+        Assert.Empty(none.Sent);
+    }
+
+    [Theory]
+    [InlineData(409, "{\"error\":\"ask_open\"}", SentKind.Refused, AskRefused.AskOpen)]
+    [InlineData(403, "{\"error\":\"asks_paused\"}", SentKind.Refused, AskRefused.Paused)]
+    [InlineData(403, "{\"error\":\"view_only\"}", SentKind.Refused, AskRefused.ViewOnly)]
+    [InlineData(503, "{}", SentKind.Refused, AskRefused.Unavailable)]
+    [InlineData(401, "{}", SentKind.SignedOut, null)]
+    [InlineData(201, "{\"status\":\"open\"}", SentKind.Failed, null)]
+    [InlineData(201, "{\"id\":\"..\",\"status\":\"open\"}", SentKind.Failed, null)]
+    [InlineData(201, "{\"id\":\"\",\"status\":\"open\"}", SentKind.Failed, null)]
+    public async Task KIFFs_refusals_end_the_ask_and_an_unreadable_taking_is_no_ask(int status, string body, SentKind kind, AskRefused? why)
+    {
+        using var key = new TestSigner();
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(status, body)));
+        Assert.Equal(kind, sent.Kind);
+        Assert.Equal(why, sent.Refused);
+        Assert.Null(sent.Asked);
+    }
+
+    [Fact]
+    public async Task An_ask_that_didnt_get_there_failed()
+    {
+        using var key = new TestSigner();
+        Assert.Equal(SentKind.Failed, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake([null]))).Kind);
+    }
+
+    [Fact]
+    public async Task Checking_reads_the_ask_again_and_only_its_own_answer_counts()
+    {
+        var asked = Asked.Read(Encoding.UTF8.GetBytes(Open))!;
+        var kiff = new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"done\",\"created_at\":\"x\",\"expires_at\":\"y\",\"ended_at\":\"z\"}"));
+        var now = await AskFlow.CheckAsync(asked, kiff);
+        Assert.Equal("/v1/me/asks/ask_1", Assert.Single(kiff.Read));
+        Assert.Equal(CheckedKind.Now, now.Kind);
+        Assert.True(now.Asked!.Status.IsOver());
+
+        foreach (var (answer, kind) in new (AskAnswer?, CheckedKind)[]
+                 {
+                     (Answer(200, "{\"id\":\"ask_2\",\"status\":\"done\"}"), CheckedKind.Failed),
+                     (Answer(200, "{\"id\":\"ask_1\"}"), CheckedKind.Failed),
+                     (Answer(404, "{\"error\":\"not_found\"}"), CheckedKind.Failed),
+                     (Answer(401, "{}"), CheckedKind.SignedOut),
+                     (null, CheckedKind.Failed),
+                 })
+            Assert.Equal(kind, (await AskFlow.CheckAsync(asked, new Fake(answer))).Kind);
+
+        // A word this app doesn't know is read, and waited on: never done.
+        var unknown = await AskFlow.CheckAsync(asked, new Fake(Answer(200, "{\"id\":\"ask_1\",\"status\":\"signed\"}")));
+        Assert.Equal(AskStatus.NotKnown, unknown.Asked!.Status);
+        Assert.False(unknown.Asked.Status.IsOver());
+        // An id that names another route is never read.
+        var dots = new Fake();
+        Assert.Equal(CheckedKind.Failed, (await AskFlow.CheckAsync(asked with { Id = ".." }, dots)).Kind);
+        Assert.Empty(dots.Read);
+    }
+}

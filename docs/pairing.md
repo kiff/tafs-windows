@@ -141,6 +141,10 @@ A `phone` session approves nothing here, but it may ask the phone that paired it
   `declined`, `expired` or `ended`, and any other word as not known, never as done, and still waited on until the ask's
   end; refusals `409 ask_open`, `403 asks_paused`, `403 view_only` (its phone removed), `400 not_askable` and
   `503 ask_unavailable`.
+- **Sending and waiting** (`AskFlow.AskAsync`, `AskFlow.CheckAsync`, over the app's `IAskCalls`): nothing is sent for a
+  session that may not ask or an act no phone is asked for. KIFF's `201` must name an id this PC can read again, or it isn't
+  an ask. Each read goes to that ask's own path, and an answer about another ask, or a failed read, is no answer: the wait
+  goes on, never shown as done. A `401` ends the session.
 
 **Not yet:**
 - Closing Windows Hello's prompt when the attempt is stopped (`WebAuthNCancelCurrentOperation`).

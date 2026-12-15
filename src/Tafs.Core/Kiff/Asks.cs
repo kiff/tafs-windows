@@ -250,3 +250,87 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt)
     /// <summary>The path to read this ask again, or none for an id that would name another route.</summary>
     public string? ReadPath => Id is "." or ".." ? null : Asks.Path + "/" + Uri.EscapeDataString(Id);
 }
+
+/// <summary>One answer from KIFF: its status and body. None from a call means it didn't get there.</summary>
+public sealed record AskAnswer(int Status, byte[] Body);
+
+/// <summary>The calls an ask makes, the app's HTTP: KIFF's API, with the session's token.</summary>
+public interface IAskCalls
+{
+    /// <summary>The signed ask to <c>POST /v1/me/asks</c>, <c>KIFF-Device-Signature</c> beside it. None when it didn't get there.</summary>
+    Task<AskAnswer?> SendAsync(SignedAsk signed, CancellationToken cancel);
+
+    /// <summary><c>GET</c> at KIFF of this path (<see cref="Asked.ReadPath"/>). None when it didn't get there.</summary>
+    Task<AskAnswer?> ReadAsync(string path, CancellationToken cancel);
+}
+
+/// <summary>What sending an ask came to.</summary>
+public enum SentKind
+{
+    /// <summary>KIFF took it: the phone has it, and this PC waits on it (<see cref="AskFlow.CheckAsync"/>).</summary>
+    Asked,
+    /// <summary>KIFF didn't take it (<see cref="Sent.Refused"/> says why).</summary>
+    Refused,
+    /// <summary>Nothing sent: this session may not ask (<see cref="Asks.MayAsk"/>), or the act isn't one a phone is asked for.</summary>
+    NotAsked,
+    /// <summary>KIFF's <c>401</c>: the session ended.</summary>
+    SignedOut,
+    /// <summary>It didn't get there, or KIFF's answer wasn't one.</summary>
+    Failed,
+}
+
+/// <summary>What sending an ask came to, with KIFF's ask when it took it, and why when it didn't.</summary>
+public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null);
+
+/// <summary>What reading an ask again came to.</summary>
+public enum CheckedKind
+{
+    /// <summary>Where the ask is now (<see cref="Checked.Asked"/>; <see cref="Asks.IsOver"/> says whether to stop waiting).</summary>
+    Now,
+    /// <summary>KIFF's <c>401</c>: the session ended.</summary>
+    SignedOut,
+    /// <summary>
+    /// It didn't get there, KIFF refused the read, or its answer was for another ask or none: the wait goes on until the ask's end,
+    /// and nothing is shown as done.
+    /// </summary>
+    Failed,
+}
+
+/// <summary>What reading an ask again came to, with the ask as KIFF says it now.</summary>
+public sealed record Checked(CheckedKind Kind, Asked? Asked = null);
+
+/// <summary>Sending an ask, and reading it again, over the app's <see cref="IAskCalls"/>.</summary>
+public static class AskFlow
+{
+    /// <summary>
+    /// Asks the phone for one act's request: the ask made from it (<see cref="Ask.Of"/>), signed by the device key with nothing asked
+    /// of the person, and sent to KIFF. Nothing is sent for a session that may not ask, or an act no phone is asked for. KIFF's
+    /// <c>201</c> must name an id this PC can read again, or it isn't an ask.
+    /// </summary>
+    public static async Task<Sent> AskAsync(KeptSession? kept, string method, string path, byte[] body, IKiffSigner key, string signedAt,
+        IAskCalls calls, CancellationToken cancel = default)
+    {
+        if (!Asks.MayAsk(kept) || Ask.Of(method, path, body) is not { } ask ||
+            await ask.SignAsync(kept!.Tenant, key, signedAt, cancel) is not { } signed)
+            return new(SentKind.NotAsked);
+        if (await calls.SendAsync(signed, cancel) is not { } answer) return new(SentKind.Failed);
+        return answer.Status switch
+        {
+            401 => new(SentKind.SignedOut),
+            >= 200 and <= 299 => Asked.Read(answer.Body) is { ReadPath: not null } asked ? new(SentKind.Asked, asked) : new(SentKind.Failed),
+            _ => new(SentKind.Refused, Refused: Asks.RefusedOf(answer.Status, answer.Body)),
+        };
+    }
+
+    /// <summary>Reads <paramref name="asked"/> again at KIFF (<c>GET /v1/me/asks/{id}</c>). An answer about another ask is no answer.</summary>
+    public static async Task<Checked> CheckAsync(Asked asked, IAskCalls calls, CancellationToken cancel = default)
+    {
+        if (asked.ReadPath is not { } path || await calls.ReadAsync(path, cancel) is not { } answer) return new(CheckedKind.Failed);
+        return answer.Status switch
+        {
+            401 => new(CheckedKind.SignedOut),
+            >= 200 and <= 299 when Asked.Read(answer.Body) is { } now && now.Id == asked.Id => new(CheckedKind.Now, now),
+            _ => new(CheckedKind.Failed),
+        };
+    }
+}
