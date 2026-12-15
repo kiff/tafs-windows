@@ -82,7 +82,9 @@ tafs cloud, the agent or KIFF. Ported from the iPad's `setUpPlanque` and `enrolP
    window, else one Windows Hello opens it, one that ended is opened again once), as planque requires of a computer once
    `PLANQUE_COMPUTER_WINDOW_REQUIRED` is on. Hello closed is "Cancelled. Nothing changed." and nothing is sent. A session
    with no passkey signs `v1` with the device key alone (`PlanqueProof.SignAsync`), which planque refuses once the switch is
-   on: that step is the phone's. A site's Sign in again (`POST …/grants/{id}/sign-in`) goes the same way.
+   on: that step is the phone's. A site's Sign in again (`POST …/grants/{id}/sign-in`) and Watch the run are signed in
+   the window too, but never outside one: with no passkey they send nothing (both stop before planque is set up, which
+   takes a passkey). The account erase (`DELETE /v1/accounts/{tenant}`) is signed in the window too ([account](account.md)).
    A 2xx with `kept: true` means planque still holds a connector key KIFF takes: **done, and nothing is minted.** A
    device can't revoke a connector key, so a new one would only be left live in KIFF.
 2. **Only when planque needs one** (`409` with `needs_key`, and nothing else): **one** key is minted,
