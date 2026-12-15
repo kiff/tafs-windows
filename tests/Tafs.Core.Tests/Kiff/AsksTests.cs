@@ -326,3 +326,48 @@ public class AskFlowTests
         Assert.Empty(dots.Read);
     }
 }
+
+[Part("pairing")]
+public class AskVectorTests
+{
+    /// <summary>
+    /// The shared vector (tafs <c>vectors/asks-ask.json</c>): each asked request makes exactly its ask, on its service's host, its body
+    /// byte for byte with the sha256 KIFF stores; each never-asked one makes none.
+    /// </summary>
+    [Fact]
+    public void Every_PC_asks_as_the_shared_vector_says()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "asks-ask.json")));
+        static (string Method, string Path, byte[] Body) Request(JsonElement c)
+        {
+            var r = c.GetProperty("request");
+            var body = r.TryGetProperty("body", out var b) ? b.GetString()!
+                : string.Concat(Enumerable.Repeat(r.GetProperty("body_repeat").GetProperty("text").GetString()!,
+                    r.GetProperty("body_repeat").GetProperty("count").GetInt32()));
+            return (r.GetProperty("method").GetString()!, r.GetProperty("path").GetString()!, Encoding.UTF8.GetBytes(body));
+        }
+        var asked = doc.RootElement.GetProperty("asked").EnumerateArray().ToList();
+        var never = doc.RootElement.GetProperty("never_asked").EnumerateArray().ToList();
+        Assert.NotEmpty(asked);
+        Assert.NotEmpty(never);
+        foreach (var c in asked)
+        {
+            var name = c.GetProperty("name").GetString();
+            var (method, path, body) = Request(c);
+            var ask = Ask.Of(method, path, body);
+            Assert.True(ask is not null, name);
+            using var made = JsonDocument.Parse(ask!.Body);
+            var want = c.GetProperty("ask");
+            Assert.True(want.GetProperty("method").GetString() == made.RootElement.GetProperty("method").GetString(), name);
+            Assert.True(want.GetProperty("url").GetString() == made.RootElement.GetProperty("url").GetString(), name);
+            Assert.True(want.GetProperty("body").GetString() == made.RootElement.GetProperty("body").GetString(), name);
+            Assert.True(Encoding.UTF8.GetBytes(made.RootElement.GetProperty("body").GetString()!).SequenceEqual(body), name);
+            Assert.True(c.GetProperty("body_sha256").GetString() == Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant(), name);
+        }
+        foreach (var c in never)
+        {
+            var (method, path, body) = Request(c);
+            Assert.True(Ask.Of(method, path, body) is null, c.GetProperty("name").GetString());
+        }
+    }
+}
