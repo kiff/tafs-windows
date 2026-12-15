@@ -101,16 +101,20 @@ public static class ChatsExport
     }
 
     /// <summary>
-    /// The export, as <c>exportChats</c>: tafs cloud's answer split and written. A refusal that says why in the person's words
-    /// (tafs cloud's <c>words</c>: more chats with one taf than one export takes, <c>export_too_many_chats</c>) says those; a
-    /// read that didn't come, a refusal with none, or an answer that isn't an export says to check the connection; files that
-    /// couldn't be written say this PC couldn't save them.
+    /// The export, as <c>exportChats</c>: tafs cloud's answer split and written. Why one didn't go, as Android's
+    /// <c>ErrorWords.of</c> and the Mac's <c>ChatsExport.why</c> say it: a refusal that says why in the person's words (tafs
+    /// cloud's <c>words</c>: more chats with one taf than one export takes, <c>export_too_many_chats</c>) says those; one with
+    /// none says what its status means after "Your chats weren't exported." (a 5xx is on our side, a 401 a sign-in), never
+    /// tafs cloud's <c>error</c>, which is English and for the code; an answer that isn't an export is ours; "check your
+    /// connection" only when no answer came; files that couldn't be written say this PC couldn't save them.
     /// </summary>
     public static async Task<(IReadOnlyList<string>? Files, string? Why)> RunAsync(WordBook w, Func<string, Task<Taf.CloudRead>> read, string folder)
     {
         var r = await read(Path);
         if (r.Answer is null && r.Words?.Trim() is { Length: > 0 } words) return (null, words);
-        if (r.Answer is not { } a || Split(a) is not { } export) return (null, w.Get("connect.chats_were_not_exported_check"));
+        if (r.Answer is null && r.Status == 0) return (null, w.Get("connect.chats_were_not_exported_check"));
+        if (r.Answer is null) return (null, w.Get("export.not_exported", ("why", Kiff.SiteSignIn.Plain(w, r.Status))));
+        if (Split(r.Answer.Value) is not { } export) return (null, w.Get("export.not_exported", ("why", w.Get("error.ours"))));
         try
         {
             return (Write(folder, export.Json, export.Text), null);

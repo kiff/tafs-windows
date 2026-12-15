@@ -73,9 +73,12 @@ public class ChatsExportTests
         ChatsExport.Remove(folder);
     }
 
-    /// <summary>The read is GET /v1/me/chats/export; one that fails, or isn't an export, says to check the connection.</summary>
+    /// <summary>
+    /// The read is GET /v1/me/chats/export; one that didn't reach tafs cloud says to check the connection. An answer that
+    /// came but isn't an export is on our side, as the Mac says it: the connection was fine.
+    /// </summary>
     [Fact]
-    public async Task A_read_that_fails_says_to_check_the_connection()
+    public async Task A_read_that_never_came_says_to_check_the_connection()
     {
         string? asked = null;
         var folder = Folder();
@@ -83,7 +86,10 @@ public class ChatsExportTests
         Assert.Equal("/v1/me/chats/export", asked);
         Assert.Null(files);
         Assert.Equal("Your chats weren't exported. Check your connection and try again.", why);
-        Assert.Equal(why, (await ChatsExport.RunAsync(En, _ => Task.FromResult(CloudRead.Of(Json("[1]"))), folder)).Why);
+        Assert.Equal("Your chats weren't exported. This app and the server didn't understand each other. We're on it.",
+            (await ChatsExport.RunAsync(En, _ => Task.FromResult(CloudRead.Of(Json("[1]"))), folder)).Why);
+        Assert.Equal("Your chats weren't exported. This app and the server didn't understand each other. We're on it.",
+            (await ChatsExport.RunAsync(En, _ => Task.FromResult(CloudRead.Answered(En, 200, "not json")), folder)).Why);
         Assert.False(Directory.Exists(folder));
     }
 
@@ -101,9 +107,35 @@ public class ChatsExportTests
         Assert.Null(files);
         Assert.Equal(line, why);
         var english = CloudRead.Answered(En, 503, """{"error":"more than 200 chats with one taf to export at once"}""");
-        Assert.Equal("Your chats weren't exported. Check your connection and try again.", (await ChatsExport.RunAsync(En, _ => Task.FromResult(english), folder)).Why);
+        Assert.Equal("Your chats weren't exported. It isn't working on our side right now. Try again later.",
+            (await ChatsExport.RunAsync(En, _ => Task.FromResult(english), folder)).Why);
         var blank = CloudRead.Answered(En, 503, """{"error":"x","words":"  "}""");
-        Assert.Equal("Your chats weren't exported. Check your connection and try again.", (await ChatsExport.RunAsync(En, _ => Task.FromResult(blank), folder)).Why);
+        Assert.Equal("Your chats weren't exported. It isn't working on our side right now. Try again later.",
+            (await ChatsExport.RunAsync(En, _ => Task.FromResult(blank), folder)).Why);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    /// <summary>
+    /// A refusal without the person's words says what its status means, as Android's ErrorWords.of and the Mac say it, after
+    /// "Your chats weren't exported.": a 5xx is on our side, a 401 is a sign-in, a 403 not allowed, a 429 busy. Never "check
+    /// your connection": tafs cloud answered. tafs cloud's error, in English and for the code, is never shown.
+    /// </summary>
+    [Theory]
+    [InlineData(500, "It isn't working on our side right now. Try again later.")]
+    [InlineData(502, "It isn't working on our side right now. Try again later.")]
+    [InlineData(401, "You're signed out. Sign in again.")]
+    [InlineData(403, "WORDS:error.not_allowed")]
+    [InlineData(429, "WORDS:error.busy")]
+    [InlineData(404, "WORDS:error.ours")]
+    public async Task A_refusal_without_words_says_what_its_status_means(int status, string means)
+    {
+        var folder = Folder();
+        if (means.StartsWith("WORDS:", StringComparison.Ordinal)) means = En.Get(means["WORDS:".Length..]);
+        var refused = CloudRead.Answered(En, status, """{"error":"refused for the code, in English"}""");
+        var (files, why) = await ChatsExport.RunAsync(En, _ => Task.FromResult(refused), folder);
+        Assert.Null(files);
+        Assert.Equal($"Your chats weren't exported. {means}", why);
+        Assert.DoesNotContain("refused for the code", why);
         Assert.False(Directory.Exists(folder));
     }
 
