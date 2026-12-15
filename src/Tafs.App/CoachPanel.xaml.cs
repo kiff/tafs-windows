@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
 using KiffDrafts = Tafs.Core.Approvals.KiffDrafts;
+using SetupReadsPreviews = Tafs.Core.Approvals.SetupReadsPreviews;
 using KindLines = Tafs.Core.Approvals.KindLines;
 using KindPicks = Tafs.Core.Approvals.KindPicks;
 using KindsPicked = Tafs.Core.Approvals.KindsPicked;
@@ -360,7 +361,7 @@ public sealed partial class CoachPanel : UserControl
     /// KIFF's preview of Setup's read Card for a connection's re-ask, by grant, with the re-ask's digest it was read for: its kinds
     /// are drawn on the re-ask's card, or why it wasn't read with Try again, never once the re-ask is another.
     /// </summary>
-    readonly Tafs.Core.Approvals.SetupReadsPreviews setupReads = new();
+    readonly SetupReadsPreviews setupReads = new();
 
     /// <summary>The grants and drafts the thread's approvals name, as last read (the iPad's <c>grants</c> and <c>setupDrafts</c>).</summary>
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants;
@@ -543,7 +544,7 @@ public sealed partial class CoachPanel : UserControl
             if (KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools) is not { } path) continue;
             var answer = await read(path);
             if (gen != generation) return;
-            setupReads.Took(grant.Id, ask.Digest, Tafs.Core.Approvals.SetupReadsPreviews.Read(App.Words, answer, grant.Id));
+            setupReads.Took(grant.Id, ask.Digest, SetupReadsPreviews.Read(App.Words, answer, grant.Id));
         }
     }
 
