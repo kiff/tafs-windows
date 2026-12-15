@@ -15,7 +15,14 @@ namespace Tafs.Core.Connections;
 public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grants, Func<Task<OpenWindow?>> ReadWindow,
     Func<Task<(OpenWindow? Window, string? Why)>> OpenWindow, Func<string, string, byte[], Task<(int Status, string Body)>> Tap,
     Func<Uri, string, Task<string?>> SignIn, Func<bool> Current, Func<Exception, string> Why,
-    Func<string, string, byte[], string, Task<(int Status, string Body)>>? TapKey = null);
+    Func<string, string, byte[], string, Task<(int Status, string Body)>>? TapKey = null)
+{
+    /// <summary>
+    /// For an app that reaches only the files the owner picks: a Windows Hello whose prompt is these words, naming exactly the
+    /// files signed (<c>connect.picked.sign</c>). True once it's passed; closed, or none given, nothing is signed or sent.
+    /// </summary>
+    public Func<string, Task<bool>>? SignPicked { get; init; }
+}
 
 /// <summary>
 /// What approving a connection came to: connected (or planque holding the sign-in, <c>listed</c>), the grant that changed since
@@ -84,9 +91,12 @@ public static class ConnectFlow
         string? code = answer.SignIn is { } page ? await calls.SignIn(page, grant.Id) : answer.Status == "signed_in" ? answer.ConfirmCode : null;
         if (!calls.Current()) return none;
         if (code is null) return answer.SignIn is not null ? none : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
+        // A sign-in that came back through planque's picker page signs exactly the files picked for it, named.
+        var (go, picked) = await PickedForConfirmAsync(w, grant.Id, calls);
+        if (!calls.Current() || !go) return none;
 
         (int Status, string Body, OpenWindow? Window) confirmed;
-        try { confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, grant.Id), ApprovalWindow.ConfirmBody(code)); }
+        try { confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, grant.Id), ApprovalWindow.ConfirmBody(code, picked)); }
         catch (OperationCanceledException) { return none; }
         catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? Failed(w, Vendor(), w.Get("error.offline")) : none; }
@@ -127,7 +137,10 @@ public static class ConnectFlow
             else if (answer.Status == "signed_in" && answer.ConfirmCode is { } given) code = given;
             // planque already holds the sign-in: approving connected it, with no second sign-in.
             else return answer.Status is "connected" or "listed" ? new(answer.Status) : new("not_connected", answer.Status);
-            var confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, p.Grant), ApprovalWindow.ConfirmBody(code));
+            // The files picked for this sign-in, named and signed; refused, nothing is confirmed, as Windows Hello closed.
+            var (go, picked) = await PickedForConfirmAsync(w, p.Grant, calls);
+            if (!go) throw new OperationCanceledException();
+            var confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, p.Grant), ApprovalWindow.ConfirmBody(code, picked));
             if (confirmed.Status is < 200 or > 299) return new("failed", Why: Refusal(w, confirmed.Status, confirmed.Body));
             var status = Status(confirmed.Body);
             return status is "connected" or "listed" ? new(answer.SignIn is null && status == "listed" ? "listed" : "connected")
@@ -136,6 +149,72 @@ public static class ConnectFlow
         }
         catch (WindowRefused refused) { return new("failed", Why: refused.Message); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return new("failed", Why: w.Get("error.offline")); }
+    }
+
+    /// <summary>
+    /// Before a confirm, as the iPhone's <c>confirmSignIn</c>: the grant read again, and the files picked for this sign-in
+    /// (<see cref="PlanqueGrant.PickedForSignIn"/>), if any, signed under a Windows Hello whose prompt names them; then their ids
+    /// go with the confirm, exactly those. For any other app there are none, and the confirm is as it always was. Refused, or
+    /// no Windows Hello to ask, it doesn't go.
+    /// </summary>
+    static async Task<(bool Go, IReadOnlyList<string>? Picked)> PickedForConfirmAsync(WordBook w, string grantId, ConnectCalls calls)
+    {
+        var grants = await calls.Grants();
+        if (grants?.FirstOrDefault(g => g.Id == grantId) is not { PickedForSignIn: { } files } grant) return (true, null);
+        if (calls.SignPicked is not { } sign) return (false, null);
+        var words = w.Get("connect.picked.sign", ("app", grant.Vendor), ("files", PlanqueGrant.ShownTitles(files)));
+        return await sign(words) ? (true, files.Select(f => f.Id).ToList()) : (false, null);
+    }
+
+    /// <summary>
+    /// Changes which files a connection that reaches only picked files can act on, as the iPhone's <c>changePicked</c>: KIFF's
+    /// window opened with Windows Hello; planque's <c>picking</c> as a tap, which answers its picker page; the page opened only
+    /// if it's planque's own (<see cref="ApprovalWindow.PickLink"/>), never logged; once the owner says they're done there
+    /// (<paramref name="pick"/> true), the grant read again, and the files picked signed under a Windows Hello that names them,
+    /// then sent (<c>picked</c>), which replace the grant's. Until then the old files stay. What didn't go through, or none:
+    /// done, or left with nothing said (a Windows Hello closed, the page left).
+    /// </summary>
+    public static async Task<string?> ChangePickedAsync(WordBook w, string tenant, string grantId, ConnectCalls calls, Func<Uri, Task<bool>> pick)
+    {
+        var grants = await calls.Grants();
+        if (!calls.Current() || grants?.FirstOrDefault(g => g.Id == grantId) is not { PicksFiles: true, Connected: true }) return null;
+        var ask = w.Get("connect.picked.change");
+        string DidntGo(string why) => w.Get("common.didnt_go_through", ("what", ask), ("why", why));
+        OpenWindow? window;
+        try { window = await WindowAsync(calls, fresh: false); }
+        catch (OperationCanceledException) { return null; }
+        catch (WindowRefused refused) { return calls.Current() ? DidntGo(refused.Message) : null; }
+        if (!calls.Current() || window is null) return null;
+
+        (int Status, string Body, OpenWindow? Window) asked;
+        try { asked = await TapAsync(calls, window, ApprovalWindow.PickingPath(tenant, grantId), ApprovalWindow.PickingBody); }
+        catch (OperationCanceledException) { return null; }
+        catch (WindowRefused refused) { return calls.Current() ? DidntGo(refused.Message) : null; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? DidntGo(w.Get("error.offline")) : null; }
+        if (!calls.Current()) return null;
+        if (asked.Status is < 200 or > 299) return DidntGo(Refusal(w, asked.Status, asked.Body));
+        Uri? link;
+        try
+        {
+            using var doc = JsonDocument.Parse(asked.Body);
+            link = ApprovalWindow.PickLink(doc.RootElement);
+        }
+        catch (JsonException) { link = null; }
+        if (link is null) return w.Get("connect.picked.not_opened");
+        if (!await pick(link) || !calls.Current()) return null;
+
+        var after = await calls.Grants();
+        if (!calls.Current()) return null;
+        if (after?.FirstOrDefault(g => g.Id == grantId) is not { PickedForChange: { } files } grant) return w.Get("connect.picked.nothing_picked");
+        var words = w.Get("connect.picked.sign", ("app", grant.Vendor), ("files", PlanqueGrant.ShownTitles(files)));
+        if (calls.SignPicked is not { } sign || !await sign(words) || !calls.Current()) return null;
+        (int Status, string Body, OpenWindow? Window) set;
+        try { set = await TapAsync(calls, asked.Window ?? window, ApprovalWindow.PickedPath(tenant, grantId), ApprovalWindow.PickedBody(files.Select(f => f.Id).ToList())); }
+        catch (OperationCanceledException) { return null; }
+        catch (WindowRefused refused) { return calls.Current() ? DidntGo(refused.Message) : null; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? DidntGo(w.Get("error.offline")) : null; }
+        if (!calls.Current()) return null;
+        return set.Status is < 200 or > 299 ? w.Get("common.didnt_go_through", ("what", words), ("why", Refusal(w, set.Status, set.Body))) : null;
     }
 
     static string? Status(string body)

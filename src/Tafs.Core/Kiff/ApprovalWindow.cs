@@ -126,8 +126,41 @@ public static class ApprovalWindow
         return Encoding.UTF8.GetBytes(o.ToJsonString());
     }
 
-    /// <summary>The confirm body: <c>{"confirm": "&lt;code&gt;"}</c>.</summary>
-    public static byte[] ConfirmBody(string code) => Encoding.UTF8.GetBytes(new JsonObject { ["confirm"] = code }.ToJsonString());
+    /// <summary>
+    /// The confirm body: <c>{"confirm": "&lt;code&gt;"}</c>, and, for a sign-in that came back through planque's picker page,
+    /// <c>picked</c>: exactly the ids of the files picked for it (<see cref="PlanqueGrant.PickedForSignIn"/>), each once. planque
+    /// connects only with exactly those; with none, the body is as it always was.
+    /// </summary>
+    public static byte[] ConfirmBody(string code, IReadOnlyList<string>? picked = null)
+    {
+        var o = new JsonObject { ["confirm"] = code };
+        if (picked is { Count: > 0 }) o["picked"] = new JsonArray(picked.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray());
+        return Encoding.UTF8.GetBytes(o.ToJsonString());
+    }
+
+    /// <summary>Asks planque for its picker page, to change a connected grant's files: <c>…/grants/{id}/picking</c>, with <see cref="PickingBody"/>.</summary>
+    public static string PickingPath(string tenant, string grant) => PlanqueProof.GrantsPath(tenant) + "/" + CloudRead.PathPart(grant) + "/picking";
+
+    public static byte[] PickingBody => "{}"u8.ToArray();
+
+    /// <summary>Signs exactly the files a change picked, which then replace the grant's: <c>…/grants/{id}/picked</c>.</summary>
+    public static string PickedPath(string tenant, string grant) => PlanqueProof.GrantsPath(tenant) + "/" + CloudRead.PathPart(grant) + "/picked";
+
+    public static byte[] PickedBody(IReadOnlyList<string> picked) =>
+        Encoding.UTF8.GetBytes(new JsonObject { ["picked"] = new JsonArray(picked.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()) }.ToJsonString());
+
+    /// <summary>
+    /// The page planque's <c>picking</c> answer hands back (<c>pick_url</c>), opened only when it's planque's own picker: its
+    /// scheme, host and port, the path <c>/oauth/pick</c>, no query and no user. Its one-use key is in the fragment, so it's never
+    /// logged. None for any other link.
+    /// </summary>
+    public static Uri? PickLink(JsonElement answer)
+    {
+        if (Lenient.Text(answer, "pick_url") is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var link)) return null;
+        var own = PlanqueProof.Api;
+        return link.Scheme == own.Scheme && link.Host == own.Host && link.Port == own.Port && link.AbsolutePath == "/oauth/pick"
+            && link.Query.Length == 0 && link.UserInfo.Length == 0 ? link : null;
+    }
 
     /// <summary>
     /// planque's answer to an approve, as the iPad's <c>PlanqueClient.Approved</c>: its status (required), the vendor's sign-in

@@ -35,6 +35,35 @@ public sealed record ChromeConnection(string ChromeId, string? ChromeName, IRead
 /// <summary>planque's <c>setup_reads_ask</c> on a grant: every Setup read on it, in KIFF's names, sorted, and the digest the approve signs.</summary>
 public sealed record SetupReadsAsk(IReadOnlyList<string> Tools, string Digest);
 
+/// <summary>
+/// A file an app that reaches only picked files may act on (Google Sheets with <c>drive.file</c>): planque's id for it and its
+/// title as planque keeps it.
+/// </summary>
+public sealed record PickedFile(string Id, string Title)
+{
+    /// <summary>The title as drawn, with no direction mark or other hidden character; the id when no title is left.</summary>
+    public string ShownTitle
+    {
+        get
+        {
+            var b = new System.Text.StringBuilder(Title.Length);
+            for (var i = 0; i < Title.Length; i += char.IsSurrogatePair(Title, i) ? 2 : 1)
+            {
+                var piece = char.IsSurrogatePair(Title, i) ? Title.Substring(i, 2) : Title[i].ToString();
+                if (!Tafs.Core.Account.BuyingProfile.HasHidden(piece)) b.Append(piece);
+            }
+            var shown = b.ToString().Trim();
+            return shown.Length > 0 ? shown : Id;
+        }
+    }
+}
+
+/// <summary>
+/// A pick waiting for this PC's signature (planque's <c>picking</c>): the files picked on planque's page, and whether it's a
+/// change of a connected grant's files (<c>change</c>) or this sign-in's.
+/// </summary>
+public sealed record Picking(IReadOnlyList<PickedFile> Files, bool Change);
+
 public sealed record PlanqueGrant(string Id, string Status, string Text, string Digest, GrantRequest Request, IReadOnlyList<(string At, string What)> Events)
 {
     public string? StatusWords { get; init; }
@@ -75,6 +104,22 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// sent from this PC, so a malformed one fails closed (<see cref="SetupReadsAsk"/> alone is for drawing its kinds).
     /// </summary>
     public bool Reasked { get; init; }
+    /// <summary>
+    /// For an app that reaches only the files the owner picks: the files it may act on, as planque keeps them. None for any
+    /// other app, and none for a Sheets connection approved before picks, which keeps its old sign-in until connected anew.
+    /// </summary>
+    public IReadOnlyList<PickedFile>? Picked { get; init; }
+    /// <summary>A pick waiting for this PC's signature, read leniently (<see cref="PlanqueGrants.PickingOf"/>).</summary>
+    public Picking? Picking { get; init; }
+
+    /// <summary>It reaches only the files the owner picked, and has some: its row lists them and offers to change them.</summary>
+    public bool PicksFiles => Picked is { Count: > 0 };
+    /// <summary>The files picked for this sign-in, signed with its confirm (exactly these); none for any other sign-in.</summary>
+    public IReadOnlyList<PickedFile>? PickedForSignIn => Picking is { Change: false, Files.Count: > 0 } p ? p.Files : null;
+    /// <summary>The files a change picked, waiting to be signed on their own.</summary>
+    public IReadOnlyList<PickedFile>? PickedForChange => Picking is { Change: true, Files.Count: > 0 } p ? p.Files : null;
+    /// <summary>Files as one line, by their titles, in the order planque keeps them.</summary>
+    public static string ShownTitles(IEnumerable<PickedFile> files) => string.Join(", ", files.Select(f => f.ShownTitle));
 
     /// <summary>The vendor's name, as planque gives it, else its server.</summary>
     public string Vendor => VendorName ?? Request.Server;
@@ -187,7 +232,34 @@ public static class PlanqueGrants
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
             Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },
+            Picked = Files(Lenient.Field(g, "picked")),
+            Picking = PickingOf(Lenient.Field(g, "picking")),
         };
+    }
+
+    /// <summary>
+    /// A list of picked files: each entry an object with an id (its title, if any, words); anything but a list is none, and an
+    /// entry with no id is no file. It never fails the grant's read.
+    /// </summary>
+    static IReadOnlyList<PickedFile>? Files(JsonElement? a)
+    {
+        if (a is not { ValueKind: JsonValueKind.Array } list) return null;
+        return list.EnumerateArray()
+            .Where(f => f.ValueKind == JsonValueKind.Object && Lenient.Text(f, "id") is { Length: > 0 })
+            .Select(f => new PickedFile(Lenient.Text(f, "id")!, Lenient.Text(f, "title") ?? ""))
+            .ToList();
+    }
+
+    /// <summary>
+    /// A grant's <c>picking</c>: its files, and <c>change</c> (absent is false). None when it's any other shape, its files
+    /// aren't a list, none has an id, or <c>change</c> isn't true or false. It never fails the grant's read.
+    /// </summary>
+    public static Picking? PickingOf(JsonElement? a)
+    {
+        if (a is not { ValueKind: JsonValueKind.Object } o || Files(Lenient.Field(o, "files")) is not { Count: > 0 } files) return null;
+        var change = Lenient.Field(o, "change");
+        if (change is { ValueKind: not (JsonValueKind.True or JsonValueKind.False or JsonValueKind.Null) }) return null;
+        return new Picking(files, change is { ValueKind: JsonValueKind.True });
     }
 
     /// <summary>
