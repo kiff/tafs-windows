@@ -109,6 +109,14 @@ public class OfferingTests
         var current = With(a => { Plan(a, "solo")["scheduled"] = true; Plan(a, "solo")["scheduled_line"] = line; });
         Assert.Equal(NoBuy.Current, current.Plans[0].Why);
 
+        // A plan on sale here (no plan yet, KIFF says buy) keeps its Buy, marked or not.
+        var noPlan = JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("kiff-offering-web-no-plan.json")).GetRawText())!;
+        Plan(noPlan, "solo_plus")["scheduled"] = true;
+        Plan(noPlan, "solo_plus")["scheduled_line"] = line;
+        var onSale = PlansView.Of(Answer(noPlan.ToJsonString()), managesBilling: true).Plans.Single(p => p.Item.Id == "solo_plus");
+        Assert.Equal(NoBuy.None, onSale.Why);
+        Assert.NotNull(onSale.Buy);
+
         // A pack's mark is no mark.
         var pack = With(a =>
         {
