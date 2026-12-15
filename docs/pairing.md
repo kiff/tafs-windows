@@ -146,6 +146,9 @@ A `phone` session approves nothing here, but it may ask the phone that paired it
   session that may not ask or an act no phone is asked for. KIFF's `201` must name an id this PC can read again (an id the
   phone reads, so its path is the ask's own), or it isn't an ask. Each read goes to that ask's own path, and an answer about another ask, or a failed read, is no answer: the wait
   goes on, never shown as done. A `401` ends the session.
+- **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, declined, no answer and paused each
+  name the phone as KIFF gives it (`phone_name`, cleaned). With no name, each takes its own whole line (`<key>_unnamed`,
+  "your phone"), since the ask only goes to the phone this PC pairs with; "A device" is never put into a sentence.
 
 **Not yet:**
 - Closing Windows Hello's prompt when the attempt is stopped (`WebAuthNCancelCurrentOperation`).
