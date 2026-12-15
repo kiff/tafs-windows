@@ -545,8 +545,17 @@ public class ToolKindsTests
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         // Drawn from KIFF's preview for exactly that re-ask, pointed to the phone; never the draft's picks.
-        Assert.Contains("setupReadsCards.TryGetValue(grant!.Id, out var reads) && reads.Digest == reask.Digest", page);
-        Assert.Contains("ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads.Card])", page);
+        Assert.Contains("setupReads.CardFor(grant!.Id, reask) is { } reads", page);
+        Assert.Contains("ToolKinds.LinesOnPhone(w, ToolKinds.Rows([reads])", page);
+        // Not read: why, with Try again, for exactly that re-ask; read only while neither is kept, and again on Try again.
+        Assert.Contains("else if (setupReads.WhyFor(grant.Id, reask) is { } readsWhy) box.Children.Add(SetupReadsNotRead(grant.Id, readsWhy));", page);
+        Assert.Contains("!setupReads.Wants(grant.Id, ask)", page);
+        Assert.Contains("setupReads.Took(grant.Id, ask.Digest, SetupReadsPreviews.Read(App.Words, answer, grant.Id));", page);
+        Assert.Contains("setupReads.ReadAgain(grant);", page);
+        // Inside the panel, `Tafs` is the panel's own member, so the type is reached by its alias, never by `Tafs.Core…`.
+        Assert.Contains("using SetupReadsPreviews = Tafs.Core.Approvals.SetupReadsPreviews;", page);
+        Assert.DoesNotContain("Tafs.Core.Approvals.SetupReadsPreviews.", page);
+        Assert.Contains("w.Get(\"coach.card_draft_not_read\", (\"why\", why))", page[page.IndexOf("UIElement SetupReadsNotRead(", StringComparison.Ordinal)..]);
         Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
         // Approve tells Core whether the grant carries a re-ask at all, so the send path refuses it (CoachApproval.ApproveAsync).
         Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)?.Reasked == true); }", page);
@@ -555,7 +564,7 @@ public class ToolKindsTests
         Assert.Contains(".Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null)", page);
         Assert.Contains("ApprovalCard.Reask(c, grant) is { } reask", page);
         var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
-        Assert.Contains("setupReadsCards.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
+        Assert.Contains("setupReads.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         // No Approve for a re-ask on any PC, passkey or not: the gate line takes its place, and no tap goes to KIFF's window.
         Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", page);
         // The gate line is GateLine's, so a re-ask's card sends no one to another device.
