@@ -330,7 +330,7 @@ public sealed partial class TafPage
                 };
                 AutomationProperties.SetName(info, sheet.Title);
                 AutomationProperties.SetAutomationId(info, setting.Which == DoorAnswers.ProvenSenders ? "door.sheet.proven_senders" : "door.sheet.replies");
-                info.Click += async (_, _) => await ShowSettingSheetAsync(sheet);
+                info.Click += async (_, _) => await SettingSheet.ShowAsync(XamlRoot, ActualTheme, sheet);
                 head.Children.Add(info);
                 said.Children.Add(head);
             }
@@ -351,27 +351,6 @@ public sealed partial class TafPage
         }
         if (settings.Any(s => !s.On) && opening?.DoorSigning is null)
             top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
-    }
-
-    /// <summary>A setting's ⓘ sheet: tafs cloud's title, then each section's heading and text, as served. It only reads.</summary>
-    async Task ShowSettingSheetAsync(DoorSettingSheet sheet)
-    {
-        var body = new StackPanel { Spacing = 14 };
-        foreach (var section in sheet.Sections)
-        {
-            var heading = Words(section.Heading, 14, "TafsInkText");
-            heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-            var part = new StackPanel { Spacing = 4 };
-            part.Children.Add(heading);
-            part.Children.Add(Words(section.Text, 13, "TafsSoftText"));
-            body.Children.Add(part);
-        }
-        await new ContentDialog
-        {
-            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = sheet.Title,
-            Content = new ScrollViewer { Content = body, MaxHeight = 520 }, CloseButtonText = App.Words.Get("common.done"),
-        }.ShowAsync();
     }
 
     async Task PairAsync(Door door)

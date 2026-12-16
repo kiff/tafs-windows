@@ -589,11 +589,24 @@ public sealed partial class MainWindow : Window
                 });
             // An email door's two answer settings, from doors-api.json beside the Home file (tests/fixtures/taf-door-answers), as
             // whoever manages the taf on a PC with no passkey: the one that's on can be turned off, the one that's off is the phone's.
-            if (page == "taf-door-answers" && home?.Tafs.FirstOrDefault() is { } answering)
+            // taf-door-answers-sheet: the same, with Answers any proven address's ⓘ sheet open over it, as tafs cloud serves it.
+            if (page is "taf-door-answers" or "taf-door-answers-sheet" && home?.Tafs.FirstOrDefault() is { } answering)
+            {
                 OpenBeside(typeof(TafPage), OpenTaf(w, answering.Id, TafTab.Setup) with
                 {
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_email",
                 });
+                if (page == "taf-door-answers-sheet"
+                    && ContractRead(w, homeFile, TafDoors.Path(answering.Id)).Answer is { } doorsRead
+                    && TafDoors.Read(doorsRead)?.Doors.FirstOrDefault(d => d.Id == "door_email") is { } emailDoor
+                    && TafDoors.AnswerSettings(emailDoor).FirstOrDefault(s => s.Which == DoorAnswers.ProvenSenders)?.Sheet is { } sheet)
+                {
+                    var preview = SettingSheet.Preview(sheet, Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
+                    Grid.SetRowSpan((FrameworkElement)preview, 99);
+                    Grid.SetColumnSpan((FrameworkElement)preview, 99);
+                    Root.Children.Add(preview);
+                }
+            }
             // A door's mail threads on the Activity, from cases-list.json beside the Home file, as whoever manages the taf; taf-case
             // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
             if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)

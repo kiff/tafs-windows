@@ -161,7 +161,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-door-answers taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -220,7 +220,7 @@ jobs:
               # A door "From another application": its keys, today against its cap, from tafs cloud's pinned doors.
               taf-api-door) opts=(--home shared/contracts/home.json --page taf-api-door) ;;
               # An email door's two answer settings, one on and one off, with tafs cloud's words for each.
-              taf-door-answers) mkdir -p "$RUNNER_TEMP/answers"; cp shared/contracts/*.json "$RUNNER_TEMP/answers/"; cp tests/fixtures/taf-door-answers/doors-api.json "$RUNNER_TEMP/answers/"; opts=(--home "$RUNNER_TEMP/answers/home.json" --page taf-door-answers) ;;
+              taf-door-answers|taf-door-answers-sheet) mkdir -p "$RUNNER_TEMP/answers"; cp shared/contracts/*.json "$RUNNER_TEMP/answers/"; cp tests/fixtures/taf-door-answers/doors-api.json "$RUNNER_TEMP/answers/"; opts=(--home "$RUNNER_TEMP/answers/home.json" --page "$screen") ;;
               # A door's mail threads on the Activity, then Ben's thread open: the contracts, with the list beside them.
               # What a taf made: the first three of tafs cloud's item fixtures, one generic card each, above its work.
               taf-items) mkdir -p "$RUNNER_TEMP/items"; cp shared/contracts/*.json "$RUNNER_TEMP/items/"; cp shared/contracts/items-fixtures.json "$RUNNER_TEMP/items/taf-items.json"; opts=(--home "$RUNNER_TEMP/items/home.json" --page taf) ;;
