@@ -91,13 +91,13 @@ public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, 
 public static class HeldAskScreen
 {
     /// <summary>
-    /// Whether a held call gets "Approve once" sent to the phone as an ask, as the Mac's <c>HeldAsk.offers</c> and Android's
-    /// <c>heldAskable</c>: a hold of KIFF's, with its accounting version, that approving once can pass and that reads whole. Never a
-    /// sealed fill (only the phone's release allows it), an install (installed from the Card), or a purchase (answered on the
-    /// phone alone, over what it drew). The card and the ask itself both go by it.
+    /// Whether a held call gets "Approve once" sent to the phone as an ask: only when KIFF says it may (<c>askable</c>, by the rule
+    /// KIFF holds the ask to, so a purchase, a sealed fill, an install, a hold past its time or one approving once can't pass is
+    /// never offered), and the hold reads whole here, with KIFF's id and accounting version for the ask to name. This PC keeps no
+    /// copy of KIFF's rule. The card and the ask itself both go by it.
     /// </summary>
     public static bool Offers(Tafs.Core.NeedsYou.HeldCall call) =>
-        call is { KiffId: not null, AccountingVersion: not null, ApprovableOnce: true, PartlyRead: false, NeedsRelease: false, IsInstall: false, Purchase: false };
+        call is { KiffId: not null, AccountingVersion: not null, Askable: true, PartlyRead: false };
 
     /// <summary>
     /// The card's ask lines, in <paramref name="w"/>'s words, at <paramref name="now"/>. No ask, or this PC's own Cancel: the gate's
