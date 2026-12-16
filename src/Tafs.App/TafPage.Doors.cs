@@ -361,7 +361,7 @@ public sealed partial class TafPage
         {
             var heading = Words(section.Heading, 14, "TafsInkText");
             heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+            AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
             var part = new StackPanel { Spacing = 4 };
             part.Children.Add(heading);
             part.Children.Add(Words(section.Text, 13, "TafsSoftText"));
