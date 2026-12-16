@@ -5,8 +5,7 @@ using Tafs.Core.NeedsYou;
 namespace Tafs.App;
 
 /// <summary>
-/// Needs you's hand-overs in planque's hosted browser (Home's <c>your_turns</c> and <c>held_sends</c>; kiff/work
-/// design/held-send-handover-mockup): a "Your turn" step, a held send, and a held send that couldn't be shown. Open asks
+/// Needs you's hand-overs in planque's hosted browser (Home's <c>your_turns</c> and <c>held_sends</c>): a "Your turn" step, a held send, and a held send that couldn't be shown. Open asks
 /// planque for the hand's view as this device and shows it over the window, as Sign in again does. A held send's view is
 /// planque's own page: what would be sent, Don't send and Send it, and what happened, all in planque's words. Not now, and OK
 /// on a notice, is planque's signed decline. Closing a view reads Home again.

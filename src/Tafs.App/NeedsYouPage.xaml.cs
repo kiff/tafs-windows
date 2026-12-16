@@ -637,7 +637,7 @@ public sealed partial class NeedsYouPage : Page
     int handsShown;
 
     /// <summary>
-    /// The hand-overs in planque's hosted browser (design/held-send-handover-mockup, frames 1 and 5), every word tafs cloud's:
+    /// The hand-overs in planque's hosted browser, as the held-send design draws them, every word tafs cloud's:
     /// the taf, the title, the taf's ask or tafs cloud's line, and until when it waits; then Not now and Open, or OK alone
     /// on a send that couldn't be shown; then why the last try didn't go through. Open and Not now only once this PC can sign
     /// at planque: never a button that does nothing.
