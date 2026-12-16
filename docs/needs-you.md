@@ -226,6 +226,27 @@ Home's `needs_you` items `sign_in_soon` and `sign_in_stopped`, as the iPad's `Si
   planque. Why it didn't open shows on the card.
 - Signed out, no need, problem or put-off is kept.
 
+## What a taf handed the person in planque's hosted browser (`HeldSends`, `YourTurns`, `MainWindow.Hands.cs`)
+
+Home's `held_sends` and `your_turns` (tafs cloud's `heldSendsOf` and `handsOf`), after the sign-ins: held sends first,
+then "Your turn" steps, each oldest first, at most 20 of each. Each is read on its own, and one that doesn't read (an id
+or host that isn't one, no taf, or without the words its kind is drawn with) is left out, never Home.
+- **The card:** every word tafs cloud's: the taf, the title, the line (a "Your turn" step's is the taf's ask, quoted),
+  and until when it waits. A held send and a step have **Not now** and **Open**; a send that couldn't be shown has
+  **OK** alone, since nothing can be sent.
+- **Open** asks planque for the hand's view, signed as this PC in KIFF's approval window:
+  `POST /v1/accounts/{tenant}/grants/{grant}/hands/{hand}/view` with `{}`. The view opens over the window, as Sign in
+  does, only on planque's own views (`/browser/view/`). A held send's view is planque's own page: the page as it was at
+  the hold, what would be sent (secret values masked), **Don't send** and **Send it**, and what happened, all in
+  planque's words. The app never sends a held request itself: Send it is on the view, so trying again is always Open
+  again, with a fresh view.
+- **Not now**, and **OK** on a notice, is planque's decline, signed the same way: `…/hands/{hand}/decline` with `{}`.
+- **A hand that no longer waits** (planque's 410) leaves at once, and Home is read again; closing a view reads Home again
+  too. Why anything else didn't go through shows on the card.
+- **This PC never asks planque to send.** `HeldSendAsk` builds only Open and Not now; Send it, and how it ended, are on
+  planque's view. A row leaves once Home no longer lists its hand.
+- Signed out, no hand, problem or ask is kept.
+
 ## Did this happen? (`DidThisHappen`, `Unproven`)
 
 Ported from the iPad's `DidThisHappenCard` (NeedsYouView.swift), `KIFFClient.Unproven`/`didThisHappen` and

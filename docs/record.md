@@ -15,7 +15,7 @@ against. What it says is in `Tafs.Core.Record` (`RecordScreen`), tested in the `
   - All;
   - Money moved: an amount that went, done or approved;
   - Stopped: refused, not done or revoked;
-  - Waiting: held, sending or unknown.
+  - Waiting: held, sending, handed to you or unknown.
   A taf's start shows under All only.
 - **The chips:** 13 in a capsule, on the panel with a line around. The chosen one inverts: the ink's
   fill with the ground's colour on it. They have their own template, so pointing at the chosen one never
@@ -23,7 +23,7 @@ against. What it says is in `Tafs.Core.Record` (`RecordScreen`), tested in the `
 - **Each day:** its eyebrow, "TODAY · NOV 15", "YESTERDAY · NOV 14", else the weekday and date, 11 medium
   monospaced, in capitals by the language's own rules. Then its lines.
 - **Each line,** on a panel with corners of 14:
-  - the status dot: green done, approved or started; amber held, sending or unknown; red refused, not
+  - the status dot: green done, approved or started; amber held, sending, handed to you or unknown; red refused, not
     done or revoked. Those are tafs cloud's kinds (`done`, `approved`, `held`, `refused`, `not_done`,
     `sending`, `unknown`) and KIFF's `revoked`. Any other value reads as unknown, so it waits under
     Waiting rather than passing as done (`EntryKinds.Parse`);
@@ -51,6 +51,13 @@ the iPad's `refresh` does:
   saying it still counts against the Card when it moved money or another unit; not sent, sending, answer
   lost, or not recorded. A status this app doesn't know reads as not recorded, never done. A connection
   that refused it before sending says so.
+- **Handed to you** (`held_for_person`): the connection held the call's send and handed it to the
+  person, who sends it from planque's view exactly as held, or not. It reads in KIFF's own line
+  ("Allowed by its Card, and handed to you: its send waits for you to send it from its view, or
+  not"), else "Waiting for you", amber under Waiting. Nothing is sent yet, so it never says "sent":
+  with an answer or a receipt it's "within its Card · nothing sent yet", and its receipt's head is
+  "Held for you" with KIFF's line as the Outcome. It's allowed within its Card, never held by it
+  (`EntryKind.Handed`, not `Held`). A status this app doesn't know still reads as not recorded.
 - **The title:** the tool's title from KIFF, else the action in words, then its amount: "Refund a payment
   · €150" (`titleWithAmount`). Money is written as the app writes it everywhere; another unit as KIFF
   wrote it ("3 seats"); a value that isn't a number, or can't be written as the money it is (more than
