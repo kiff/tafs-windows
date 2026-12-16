@@ -27,17 +27,27 @@ public class HeldSendAskTests
     public void Each_ask_goes_to_its_hand_on_its_grant()
     {
         Assert.Equal("/v1/accounts/ten_1/grants/grt_1/hands/hh_1/view", HeldSendAsk.ViewPath("ten_1", "grt_1", "hh_1"));
-        Assert.Equal("/v1/accounts/ten_1/grants/grt_1/hands/hh_1/send", HeldSendAsk.SendPath("ten_1", "grt_1", "hh_1"));
         Assert.Equal("/v1/accounts/ten_1/grants/grt_1/hands/hh_1/decline", HeldSendAsk.DeclinePath("ten_1", "grt_1", "hh_1"));
         // An id is one path part, never more.
         Assert.Equal("/v1/accounts/ten_1/grants/grt_1/hands/hh%2F..%2Fx/view", HeldSendAsk.ViewPath("ten_1", "grt_1", "hh/../x"));
     }
 
     [Fact]
-    public void Open_and_not_now_sign_an_empty_object_and_send_it_signs_the_digest_its_view_showed()
+    public void Open_and_not_now_sign_an_empty_object()
     {
         Assert.Equal("{}", Encoding.UTF8.GetString(HeldSendAsk.Empty));
-        Assert.Equal("""{"digest":"sha256:ab12","nonce":"n_1"}""", Encoding.UTF8.GetString(HeldSendAsk.SendBody("sha256:ab12", "n_1")));
+    }
+
+    [Fact]
+    public void This_pc_has_no_way_to_ask_planque_to_send_a_held_request()
+    {
+        // Send it is on planque's own view (d-2026-12-08-planque714-merged): the asks here are Open and Not now, and
+        // nothing builds a send's path or body.
+        var asks = typeof(HeldSendAsk).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(m => m.MemberType is System.Reflection.MemberTypes.Method or System.Reflection.MemberTypes.Property)
+            .Select(m => m.Name).Where(n => !n.StartsWith("get_")).OrderBy(n => n).ToArray();
+        Assert.Equal(new[] { "DeclinePath", "Empty", "ReadView", "ViewPath" }, asks);
+        Assert.DoesNotContain(typeof(HeldSendAsk).Assembly.GetTypes(), t => t.Name is "HeldSendAnswer" or "HeldSendEnd");
     }
 
     [Fact]
@@ -122,61 +132,5 @@ public class HeldSendAskTests
         Assert.Null(view);
         Assert.False(gone);
         Assert.Equal(En.Get(key), why);
-    }
-
-    [Fact]
-    public void Only_planques_sent_true_says_it_was_sent()
-    {
-        var sent = HeldSendAsk.ReadSend(En, 200, """{"sent":true,"title":"Sent to desk.example.com","words":"It went exactly as held."}""");
-        Assert.Equal((HeldSendEnd.Sent, "Sent to desk.example.com", "It went exactly as held."), (sent.End, sent.Title, sent.Words));
-        // A 200 that doesn't say sent: true isn't a send: never "sent" on the app's guess.
-        Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 200, """{"ok":true}""").End);
-        Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 200, "not json").End);
-        Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 200, """{"sent":"true"}""").End);
-    }
-
-    [Fact]
-    public void A_send_planque_didnt_make_says_why_in_planques_words()
-    {
-        var notSent = HeldSendAsk.ReadSend(En, 409, """{"sent":false,"code":"held_moved","title":"Not sent","words":"The page changed, so nothing was sent."}""");
-        Assert.Equal((HeldSendEnd.NotSent, "Not sent", "The page changed, so nothing was sent."), (notSent.End, notSent.Title, notSent.Words));
-        // sent: false with no words: the plain line for a 409.
-        var plain = HeldSendAsk.ReadSend(En, 409, """{"sent":false,"code":"held_gone"}""");
-        Assert.Equal((HeldSendEnd.NotSent, null, En.Get("error.changed")), (plain.End, plain.Title, plain.Words));
-        Assert.Equal(HeldSendEnd.Gone, HeldSendAsk.ReadSend(En, 410, """{"error":"this send is already answered"}""").End);
-    }
-
-    [Fact]
-    public void A_send_whose_answer_was_lost_is_unknown_never_not_sent()
-    {
-        // No answer, or planque down: it may have gone. The next read of Home says which.
-        Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 0, "").End);
-        Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 502, "").End);
-        Assert.Equal(En.Get("error.offline"), HeldSendAsk.ReadSend(En, 0, "").Words);
-    }
-
-    [Theory]
-    [InlineData("""{"error":"the page couldn't be checked, so nothing was sent; try again in a moment"}""")]
-    [InlineData("""{"error":"this send can be sent only from its view"}""")]
-    [InlineData("""{"sent":"false","words":"not planque's final word"}""")]
-    [InlineData("conflict")]
-    public void A_409_that_doesnt_say_sent_false_is_not_yet_and_the_send_still_waits(string body)
-    {
-        // planque's {error} alone: nothing went, and the send still waits for its view. Never read as final.
-        var a = HeldSendAsk.ReadSend(En, 409, body);
-        Assert.Equal((HeldSendEnd.NotYet, null, En.Get("error.down")), (a.End, a.Title, a.Words));
-    }
-
-    [Theory]
-    [InlineData(200, """{"sent":true,"title":"Sent","words":"It went exactly as held."}""", HeldSendEnd.Sent, false, false)]
-    [InlineData(409, """{"sent":false,"code":"held_moved","words":"The page changed."}""", HeldSendEnd.NotSent, false, false)]
-    [InlineData(410, """{"error":"this send is already answered"}""", HeldSendEnd.Gone, false, false)]
-    [InlineData(409, """{"error":"the page couldn't be checked, so nothing was sent; try again in a moment"}""", HeldSendEnd.NotYet, true, true)]
-    [InlineData(0, "", HeldSendEnd.Unknown, true, false)]
-    [InlineData(502, "", HeldSendEnd.Unknown, true, false)]
-    public void A_row_stays_while_the_send_may_still_wait_and_is_sent_again_only_when_nothing_went(int status, string body, HeldSendEnd end, bool stays, bool again)
-    {
-        var a = HeldSendAsk.ReadSend(En, status, body);
-        Assert.Equal((end, stays, again), (a.End, a.Stays, a.CanSendAgain));
     }
 }

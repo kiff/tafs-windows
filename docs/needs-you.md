@@ -243,9 +243,8 @@ or host that isn't one, no taf, or without the words its kind is drawn with) is 
 - **Not now**, and **OK** on a notice, is planque's decline, signed the same way: `…/hands/{hand}/decline` with `{}`.
 - **A hand that no longer waits** (planque's 410) leaves at once, and Home is read again; closing a view reads Home again
   too. Why anything else didn't go through shows on the card.
-- **planque's answer to Send it** (`HeldSendAsk.ReadSend`): only `sent: true` is sent; a 409 with `sent: false` is not
-  sent, final; any other 409 is not yet (nothing went, and the send still waits); 410 is gone; anything else is unknown,
-  which the next read of Home settles. A row stays on not yet and unknown, and Send it again is offered only on not yet.
+- **This PC never asks planque to send.** `HeldSendAsk` builds only Open and Not now; Send it, and how it ended, are on
+  planque's view. A row leaves once Home no longer lists its hand.
 - Signed out, no hand, problem or ask is kept.
 
 ## Did this happen? (`DidThisHappen`, `Unproven`)

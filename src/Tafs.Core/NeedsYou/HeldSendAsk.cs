@@ -21,32 +21,10 @@ public sealed record HeldSendView(Uri View, string Digest, string Method, string
     IReadOnlyList<HeldField> Fields, IReadOnlyList<HeldField> Query);
 
 /// <summary>
-/// How Send it ended: sent, as planque says (<c>sent: true</c>); not sent, as planque says (<c>sent: false</c>), final;
-/// not yet (nothing went and the send still waits, so it can be sent again from its view); gone (it no longer waits); or
-/// unknown (no answer that says either), which the next read of Home settles.
-/// </summary>
-public enum HeldSendEnd { Sent, NotSent, NotYet, Gone, Unknown }
-
-/// <summary>Send it's answer: how it ended, and planque's words for it, else the plain line.</summary>
-public sealed record HeldSendAnswer(HeldSendEnd End, string? Title, string? Words)
-{
-    /// <summary>
-    /// Whether the row stays in Needs you: it does while the send still waits (not yet) or may still wait (unknown, until
-    /// the next read of Home says), and leaves once planque says it went, didn't, or no longer waits.
-    /// </summary>
-    public bool Stays => End is HeldSendEnd.NotYet or HeldSendEnd.Unknown;
-
-    /// <summary>
-    /// Whether Send it can be pressed again on the row: only on not yet, where planque said nothing went. On unknown it may
-    /// have gone, so it waits for the next read of Home rather than ask twice.
-    /// </summary>
-    public bool CanSendAgain => End == HeldSendEnd.NotYet;
-}
-
-/// <summary>
 /// A held send's asks to planque, each signed by this device (planque's server.go): Open,
-/// <c>POST /v1/accounts/{tenant}/grants/{grant}/hands/{hand}/view</c> with <c>{}</c>; Send it, <c>…/send</c> with the
-/// digest its view showed (<c>{digest, nonce}</c>); and Not now, or OK on a notice, <c>…/decline</c> with <c>{}</c>.
+/// <c>POST /v1/accounts/{tenant}/grants/{grant}/hands/{hand}/view</c> with <c>{}</c>; and Not now, or OK on a notice,
+/// <c>…/decline</c> with <c>{}</c>. There is no Send it here: it's on planque's own view, so this PC never asks planque to
+/// send a held request.
 /// </summary>
 public static class HeldSendAsk
 {
@@ -60,16 +38,10 @@ public static class HeldSendAsk
 
     public static string ViewPath(string tenant, string grant, string hand) => HandPath(tenant, grant, hand) + "/view";
 
-    public static string SendPath(string tenant, string grant, string hand) => HandPath(tenant, grant, hand) + "/send";
-
     public static string DeclinePath(string tenant, string grant, string hand) => HandPath(tenant, grant, hand) + "/decline";
 
     /// <summary>Open's and Not now's body, exactly: what the device signs.</summary>
     public static byte[] Empty => "{}"u8.ToArray();
-
-    /// <summary>Send it's body, exactly: the digest the view showed, and a nonce so the signed request is never the same twice.</summary>
-    public static byte[] SendBody(string digest, string nonce) =>
-        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Dictionary<string, string> { ["digest"] = digest, ["nonce"] = nonce }));
 
     /// <summary>
     /// planque's answer to Open.
@@ -93,30 +65,6 @@ public static class HeldSendAsk
             || Lenient.Text(j, "to") is not { Length: <= 253 } to || !Host.IsMatch(to))
             return (null, false, w.Get("error.ours"));
         return (new HeldSendView(view, digest, method, origin, to, Lenient.Text(j, "path") ?? "", Fields(j, "fields"), Fields(j, "query")), false, null);
-    }
-
-    /// <summary>
-    /// planque's answer to Send it. Only <c>sent: true</c> is sent. A 409 with <c>sent: false</c> is not sent, final, in
-    /// planque's words when it sends them; any other 409 (<c>{error}</c> alone: the page couldn't be checked, or the send
-    /// wasn't viewed) is not yet: nothing went, the send still waits and its row stays, with the plain line, as planque's
-    /// <c>error</c> is for the log. 410 is gone; anything else (no answer, planque down, an answer that says neither) is unknown: it may have gone, and the
-    /// next read of Home says which.
-    /// </summary>
-    public static HeldSendAnswer ReadSend(WordBook w, int status, string body)
-    {
-        var json = Parse(body);
-        string? Title() => json is { } j ? BrowserWays.Shown(Lenient.Text(j, "title")) : null;
-        return status switch
-        {
-            >= 200 and <= 299 when json is { } j && j.ValueKind == JsonValueKind.Object && j.TryGetProperty("sent", out var s) && s.ValueKind == JsonValueKind.True
-                => new(HeldSendEnd.Sent, Title(), Words(json)),
-            409 when json is { ValueKind: JsonValueKind.Object } j && j.TryGetProperty("sent", out var s) && s.ValueKind == JsonValueKind.False
-                => new(HeldSendEnd.NotSent, Title(), Words(json) ?? SiteSignIn.Plain(w, status)),
-            409 => new(HeldSendEnd.NotYet, null, w.Get("error.down")),
-            410 => new(HeldSendEnd.Gone, Title(), Words(json)),
-            >= 200 and <= 299 => new(HeldSendEnd.Unknown, null, w.Get("error.ours")),
-            _ => new(HeldSendEnd.Unknown, null, Words(json) ?? SiteSignIn.Plain(w, status)),
-        };
     }
 
     static JsonElement? Parse(string body)
