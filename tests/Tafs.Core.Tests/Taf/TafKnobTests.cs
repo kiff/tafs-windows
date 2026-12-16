@@ -162,7 +162,7 @@ public class TafKnobTests
     {
         var home = HomeList.Read(En, Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract("home.json")), TimeZoneInfo.Utc);
         var starts = home.Tafs[0].Starts!;
-        Assert.Equal(("Next run Fri 12:30", false), (starts.NextRunWords, starts.Unscheduled));
+        Assert.Equal(("Next run Fri 16 Oct 12:30", false), (starts.NextRunWords, starts.Unscheduled));
         Assert.Equal(["door_reply"], starts.Results!);
     }
 
