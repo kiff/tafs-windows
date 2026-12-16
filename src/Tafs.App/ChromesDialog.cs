@@ -87,8 +87,8 @@ static class ChromesDialog
             AutomationProperties.SetAutomationId(pair, "chrome.pair");
             pair.Click += (_, _) =>
             {
-                // Pairing binds the approval key the extension trusts later: on the phone, as on Linux.
-                pairSaid = w.Get("approval.device_can_not_approve_approve");
+                // Pairing binds the approval key the extension trusts later: on the phone, so this says where to go.
+                pairSaid = PlanqueChromes.PairLine(w);
                 _ = Draw();
             };
             body.Children.Add(pair);

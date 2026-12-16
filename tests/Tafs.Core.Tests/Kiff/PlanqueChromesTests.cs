@@ -86,4 +86,30 @@ public class PlanqueChromesTests
         Assert.Equal(("chr_1", "Work laptop"), (grants[0].Chrome!.ChromeId, grants[0].Chrome!.ChromeName));
         Assert.Null(grants[1].Chrome);
     }
+    /// <summary>
+    /// Pair a Chrome is the phone's (the extension trusts only the phone's approval key), so this computer says where to go:
+    /// tafs on the phone, Account › Chrome › Pair a Chrome (<c>chrome.pair_on_phone</c>). With words that lack it, it keeps
+    /// saying it can't approve here, never nothing.
+    /// </summary>
+    [Fact]
+    public void Pair_a_Chrome_says_to_pair_it_from_the_phone()
+    {
+        // The shared words have it: Pair a Chrome says it, and it isn't the can't-approve line.
+        Assert.True(En.Has("chrome.pair_on_phone"), "the pin's words have chrome.pair_on_phone");
+        Assert.Equal(En.Get("chrome.pair_on_phone"), PlanqueChromes.PairLine(En));
+        Assert.Contains("Pair a Chrome", PlanqueChromes.PairLine(En));
+        Assert.NotEqual(En.Get("approval.device_can_not_approve_approve"), PlanqueChromes.PairLine(En));
+        // Words without it (an older pin): the can't-approve line, never an empty one.
+        var root = Path.Combine(Path.GetTempPath(), "tafs-pair-on-phone-" + Guid.NewGuid().ToString("N"));
+        var en = Directory.CreateDirectory(Path.Combine(root, "en")).FullName;
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(SharedFiles.Strings, "en"), "*.json"))
+        {
+            var words = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f))!.AsObject();
+            words.Remove("chrome.pair_on_phone");
+            File.WriteAllText(Path.Combine(en, Path.GetFileName(f)), words.ToJsonString());
+        }
+        var without = WordBook.Load(root, "en");
+        Assert.False(without.Has("chrome.pair_on_phone"));
+        Assert.Equal(En.Get("approval.device_can_not_approve_approve"), PlanqueChromes.PairLine(without));
+    }
 }
