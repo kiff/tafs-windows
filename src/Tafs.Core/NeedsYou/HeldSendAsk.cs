@@ -28,7 +28,20 @@ public sealed record HeldSendView(Uri View, string Digest, string Method, string
 public enum HeldSendEnd { Sent, NotSent, NotYet, Gone, Unknown }
 
 /// <summary>Send it's answer: how it ended, and planque's words for it, else the plain line.</summary>
-public sealed record HeldSendAnswer(HeldSendEnd End, string? Title, string? Words);
+public sealed record HeldSendAnswer(HeldSendEnd End, string? Title, string? Words)
+{
+    /// <summary>
+    /// Whether the row stays in Needs you: it does while the send still waits (not yet) or may still wait (unknown, until
+    /// the next read of Home says), and leaves once planque says it went, didn't, or no longer waits.
+    /// </summary>
+    public bool Stays => End is HeldSendEnd.NotYet or HeldSendEnd.Unknown;
+
+    /// <summary>
+    /// Whether Send it can be pressed again on the row: only on not yet, where planque said nothing went. On unknown it may
+    /// have gone, so it waits for the next read of Home rather than ask twice.
+    /// </summary>
+    public bool CanSendAgain => End == HeldSendEnd.NotYet;
+}
 
 /// <summary>
 /// A held send's asks to planque, each signed by this device (planque's server.go): Open,

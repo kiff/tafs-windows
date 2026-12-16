@@ -166,4 +166,17 @@ public class HeldSendAskTests
         var a = HeldSendAsk.ReadSend(En, 409, body);
         Assert.Equal((HeldSendEnd.NotYet, null, En.Get("error.down")), (a.End, a.Title, a.Words));
     }
+
+    [Theory]
+    [InlineData(200, """{"sent":true,"title":"Sent","words":"It went exactly as held."}""", HeldSendEnd.Sent, false, false)]
+    [InlineData(409, """{"sent":false,"code":"held_moved","words":"The page changed."}""", HeldSendEnd.NotSent, false, false)]
+    [InlineData(410, """{"error":"this send is already answered"}""", HeldSendEnd.Gone, false, false)]
+    [InlineData(409, """{"error":"the page couldn't be checked, so nothing was sent; try again in a moment"}""", HeldSendEnd.NotYet, true, true)]
+    [InlineData(0, "", HeldSendEnd.Unknown, true, false)]
+    [InlineData(502, "", HeldSendEnd.Unknown, true, false)]
+    public void A_row_stays_while_the_send_may_still_wait_and_is_sent_again_only_when_nothing_went(int status, string body, HeldSendEnd end, bool stays, bool again)
+    {
+        var a = HeldSendAsk.ReadSend(En, status, body);
+        Assert.Equal((end, stays, again), (a.End, a.Stays, a.CanSendAgain));
+    }
 }
