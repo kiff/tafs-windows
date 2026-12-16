@@ -91,7 +91,8 @@ public sealed partial class TafPage
         // A door's mail threads first, as tafs cloud lists them; an open thread in the knocks' place. tafs cloud marks a knock a
         // case covers with that case, and a knock on a thread drawn here is left to it, so nothing shows twice.
         CasePanels(w);
-        if (caseOpen is not null || doors is null) return;
+        // Activity's record sections list the cases and the unknown senders: nothing twice.
+        if (caseOpen is not null || doors is null || RecordServed) return;
         var (waiting, paired) = DrawnDoors(doors).ActivityKnocks;
         if (waiting.Count > 0)
         {

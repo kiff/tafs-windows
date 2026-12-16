@@ -550,7 +550,9 @@ public sealed partial class MainWindow : Window
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
             // taf-item-opened: the first item of taf-items.json beside it opened once drawn (the typed items mockup's frame 3).
             if (page == "taf-item-opened") TafPage.OpenItemShot = "invoice:INV-2026-118";
-            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call"
+            // taf-handling: what it's handling, from taf-handling.json beside the Home file, opened over the chat once its line is drawn.
+            if (page == "taf-handling") TafPage.OpenHandlingShot = true;
+            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-handling" or "taf-talk" or "taf-talk-consent" or "taf-talk-call"
                     or "taf-talk-call-small" or "taf-talk-call-muted" && home?.Tafs.FirstOrDefault() is { } first)
                 OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf" or "taf-item-opened" => TafTab.Activity, _ => TafTab.Chat }) with
                 {
@@ -589,7 +591,8 @@ public sealed partial class MainWindow : Window
                 });
             // A door's mail threads on the Activity, from cases-list.json beside the Home file, as whoever manages the taf; taf-case
             // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
-            if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)
+            // taf-record: Activity as the record, its Cases and Unknown senders sections from taf-sections-*.json beside the Home file.
+            if (page is "taf-cases" or "taf-case" or "taf-record" && home?.Tafs.FirstOrDefault() is { } cased)
                 OpenBeside(typeof(TafPage), OpenTaf(w, cased.Id, TafTab.Activity) with
                 {
                     Manages = true, CaseOn = page == "taf-case" ? "c-9YSA1C_y5N-sTHfXp4-xw8" : null,
@@ -842,6 +845,22 @@ public sealed partial class MainWindow : Window
         ShowRequestedHold();
         // Not listed yet: KIFF is read again, as the iPad's onHoldAlert. Before sign-in, the first read brings it.
         if (requestedHold is not null && home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions);
+    }
+
+    /// <summary>Needs you from a taf's running list: at the hold's card when one is named, else at its top, under the brief.</summary>
+    internal void OpenNeedsYouAt(string? hold)
+    {
+        if (hold is not null)
+        {
+            OpenHold(hold);
+            return;
+        }
+        needsYouUnderBrief = true;
+        if (needsYouRow is { } row)
+        {
+            if (ReferenceEquals(Nav.SelectedItem, row) && Pages.Content is not NeedsYouPage) ShowNeedsYou();
+            Nav.SelectedItem = row;
+        }
     }
 
     /// <summary>The requested hold's card brought into view, once Needs you lists it; then it's forgotten.</summary>
@@ -2281,6 +2300,14 @@ public sealed partial class MainWindow : Window
     {
         // A taf's whole thread, when there's a stand-in for it; Coach's is read by its conversation's session.
         var tafThread = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-conversation.json");
+        // Activity's record sections (the taf-record screenshot): one page each, from taf-sections-<cases | unknown>.json beside the
+        // Home file. With none, the section isn't served (tafs cloud's 404), so every other screen keeps what it shows. Read before
+        // the mail threads' "/cases" below, which the Cases section's route also ends with.
+        if (path.Split('?')[0] is var bare && bare.Contains("/activity/sections/", StringComparison.Ordinal))
+        {
+            var section = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-sections-" + bare[(bare.LastIndexOf('/') + 1)..] + ".json");
+            return File.Exists(section) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(section)) : new CloudRead(null, w.Get("error.offline"), Status: 404);
+        }
         // A taf's mail threads: none, unless a list is beside the Home file (the taf-cases screenshots). Not tafs cloud's pinned
         // door-cases.json, which sits beside home.json in shared/contracts for every screen read from there.
         if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "cases-list.json")))
@@ -2308,6 +2335,8 @@ public sealed partial class MainWindow : Window
                 : path.StartsWith(Tafs.Core.Files.DeliveredFiles.ListPath + "?", StringComparison.Ordinal) || path == Tafs.Core.Files.DeliveredFiles.ListPath ? "files-list.json"
                 : path.StartsWith(Tafs.Core.Files.DeliveredFiles.ListPath + "/", StringComparison.Ordinal) ? (path.EndsWith("/download") ? "files-download.json" : "files-file.json")
                 : path == Gallery.Path ? "gallery.json" : path == Gallery.HomePath ? "recipes-home.json"
+                // What a taf is handling (the running list's page), one page from taf-handling.json beside it.
+                : path.Split('?')[0].EndsWith("/handling", StringComparison.Ordinal) ? "taf-handling.json"
                 : path.Contains("/activity?") ? "taf-activity.json"
                 // Coach's first start, the Card step (coach-start), else a Coach that exists.
                 : path == "/v1/setup" ? (coachStartShown ? "setup-start.json" : "setup-coach.json")
@@ -2724,6 +2753,8 @@ public sealed partial class MainWindow : Window
                 SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),
                 // Disconnect on a connection tafs cloud offers as unused: checked again first, then ended as Remove access.
                 DisconnectCheck = DisconnectCheckFor(taf),
+                // A run waiting on the person, from the running list: Needs you, at its card when tafs cloud names it.
+                OpenNeedsYou = OpenNeedsYouAt,
             }
             : SampleTaf(w, key, opensOn);
 

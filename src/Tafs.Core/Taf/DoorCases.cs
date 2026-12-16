@@ -13,6 +13,9 @@ public sealed record CaseRow(string Id, string Door, string App, string From, st
     public string Who => DoorCases.WhoOf(Name, From);
     /// <summary>Drawn with the amber edge every "needs you" has.</summary>
     public bool WaitsOnYou => Status == "waiting_on_you";
+
+    /// <summary>Its handle ("Case 12"): a number tafs cloud keeps per taf, never given twice; none from a server before handles.</summary>
+    public string? Handle { get; init; }
 }
 
 /// <summary>
@@ -23,6 +26,9 @@ public sealed record CaseMessage(string Dir, string From, string? Name, string? 
 {
     public bool Incoming => Dir == "in";
     public string Who => DoorCases.WhoOf(Name, From);
+
+    /// <summary>Its id, kept across reads of the thread; none from a server before paging.</summary>
+    public string? Id { get; init; }
 }
 
 /// <summary>The taf's own one-line reason, labelled as its words ("Note from Refunds"): shown as the taf's, never deciding anything.</summary>
@@ -52,6 +58,26 @@ public sealed record CaseView(string Id, string Door, string App, string From, s
     IReadOnlyList<CaseMessage> Messages, CaseProposal? Proposal, IReadOnlyList<CaseAction> Actions)
 {
     public string Who => DoorCases.WhoOf(Name, From);
+
+    /// <summary>Its handle ("Case 12"), as the case list's.</summary>
+    public string? Handle { get; init; }
+
+    /// <summary>Where the 20 messages before these are (<c>?older=</c>); none: the thread is whole.</summary>
+    public string? Older { get; init; }
+
+    /// <summary>
+    /// This read with the one before it (read with <see cref="Older"/>) above it: its messages first, oldest first, each once (by
+    /// id), and that read's <c>older</c>, so the thread is whole once a read names none. Everything else is this read's, the newest.
+    /// </summary>
+    public CaseView WithEarlier(CaseView earlier)
+    {
+        var shown = Messages.Select(m => m.Id).OfType<string>().ToHashSet();
+        return this with
+        {
+            Messages = [.. earlier.Messages.Where(m => m.Id is null || !shown.Contains(m.Id)), .. Messages],
+            Older = earlier.Older is { Length: > 0 } o ? o : null,
+        };
+    }
 }
 
 /// <summary>What a thread draws below its draft: the buttons, in tafs cloud's order, and whether an action only a PC that signs can take was offered.</summary>
@@ -83,6 +109,10 @@ public static class DoorCases
     public static string ListPath(string taf) => Taf(taf);
     public static string CasePath(string taf, string id) => Taf(taf) + "/" + CloudRead.PathPart(id);
     /// <summary>Where an action goes; for a signed one, what its signature covers, with its body.</summary>
+    /// <summary>A case's newest messages, or with <paramref name="older"/> (a cursor a read gave) the 20 before.</summary>
+    public static string CasePagePath(string taf, string id, string? older) =>
+        CasePath(taf, id) + (older is { Length: > 0 } o ? "?older=" + CloudRead.QueryPart(o) : "");
+
     public static string ActionPath(string taf, string id) => CasePath(taf, id) + "/actions";
 
     internal static string WhoOf(string? name, string from) => name?.Trim() is { Length: > 0 } n ? n : from;
@@ -103,7 +133,10 @@ public static class DoorCases
     {
         if (c.ValueKind != JsonValueKind.Object || Lenient.Text(c, "id") is not { } id || Lenient.Text(c, "door") is not { } door
             || Lenient.Text(c, "from") is not { } from || Lenient.Text(c, "status") is not { } status) return null;
-        return new(id, door, Lenient.Text(c, "app") ?? "", from, Lenient.Text(c, "name"), Lenient.Text(c, "subject"), status);
+        return new(id, door, Lenient.Text(c, "app") ?? "", from, Lenient.Text(c, "name"), Lenient.Text(c, "subject"), status)
+        {
+            Handle = Lenient.Text(c, "handle")?.Trim() is { Length: > 0 } handle ? handle : null,
+        };
     }
 
     /// <summary>One case, bare or under <c>case</c>; none it can't read.</summary>
@@ -115,12 +148,16 @@ public static class DoorCases
         var messages = Lenient.Array(c, "messages").Where(m => m.ValueKind == JsonValueKind.Object && Lenient.Text(m, "dir") is not null)
             .Select(m => new CaseMessage(Lenient.Text(m, "dir")!, Lenient.Text(m, "from") ?? "", Lenient.Text(m, "name"), Lenient.Text(m, "text"),
                 Lenient.Array(m, "attachment_names").Where(n => n.ValueKind == JsonValueKind.String).Select(n => n.GetString()!).ToList(),
-                Math.Max(0, Lenient.Int(m, "attachments") ?? 0)))
+                Math.Max(0, Lenient.Int(m, "attachments") ?? 0)) { Id = Lenient.Text(m, "id") is { Length: > 0 } mid ? mid : null })
             .ToList();
         var actions = Lenient.Array(c, "actions").Where(x => x.ValueKind == JsonValueKind.Object && Lenient.Text(x, "id") is not null && Lenient.Text(x, "label") is not null)
             .Select(x => new CaseAction(Lenient.Text(x, "id")!, Lenient.Text(x, "label")!, Lenient.Bool(x, "signed"), Lenient.Text(x, "prompt")))
             .ToList();
-        return new(row.Id, row.Door, row.App, row.From, row.Name, row.Subject, row.Status, messages, Proposal(c), actions);
+        return new(row.Id, row.Door, row.App, row.From, row.Name, row.Subject, row.Status, messages, Proposal(c), actions)
+        {
+            Handle = row.Handle,
+            Older = Lenient.Text(c, "older") is { Length: > 0 } older ? older : null,
+        };
     }
 
     static CaseProposal? Proposal(JsonElement c)

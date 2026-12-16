@@ -50,6 +50,20 @@ Activity. The core is `Tafs.Core.Taf` (`TafScreen`, `TafActivity` and `TafSetup`
   (`POST /v1/tafs/{id}/messages/{message}/report`), for a KIFF account, on an answer tafs cloud has an id for.
   While the taf works, the step running is on the live line, and the steps done are under it (`TafChatStream.DoneRows`,
   the iPad's `LiveWork`): tries of one step as one row, and failures left out until it's done.
+- **What it's handling** (`HandlingCount`, `HandlingList`, `TafPage.Handling.cs`; kiff/tafs `contracts/taf-handling.json`, the
+  running list): one line at the top of a tafs cloud taf's chat, in tafs cloud's words whole (the thread's `handling_count`,
+  "Handling 11 · 2 need you"), marked in amber only while something needs the person. The app joins no words and applies no
+  plural or zero rule of its own; no line with nothing open, or in a trial. A tap opens the whole list in the chat's place,
+  with Back (`GET /v1/tafs/{id}/handling`): tafs cloud's groups (Needs you, Today, This week, Earlier) in its order and words,
+  so the app computes no day or week. Each row is titled "From {door}" for a case or "A scheduled run" for a run
+  (`chat.handling.case_from`, `chat.handling.run`), then tafs cloud's line; a row whose target this build can't read isn't
+  drawn. A case opens its thread on Activity, a run waiting on others its run on Activity, and a run waiting on the person
+  (`needs_you`) opens Needs you, at the card of KIFF's hold when tafs cloud names one (`hold`). The next 20 are read with tafs
+  cloud's cursor as the list is scrolled to its end, under one quiet "Loading…" line; each item shows once, the newest kept,
+  in the group it's in now. A page that can't be read says why, with Try again, and keeps what was shown.
+  CI's `taf-chat-handling` (the line) and `taf-handling` (the list opened over the chat) read `taf-conversation.json` and
+  `taf-handling.json` from `tests/fixtures/taf-handling` beside the Home file (synthetic, shaped as tafs cloud's
+  `contracts/taf-handling.json`), one page.
 - **The Card bar:** a small Card in the taf's colour with the Card's mark, its Card's figure and words ("€1,960 left
   today of €2,000"), and under it the Card's name, its environment when it isn't production, and "· 3 Cards" when the
   taf holds more than one (`TafCard.Bar`).
@@ -521,6 +535,9 @@ While tafs cloud keeps no cases, the list is empty and nothing shows.
   as the taf's (`by: "taf"`); why tafs cloud held the draft (the proposal's `concerns`, kiff/tafs
   `contracts/door-case-concerns.json`), each line amber as served, and "Held for a reason this app couldn't read" when one
   can't be read, so Send is never drawn without them; the draft that would go, amber-edged.
+- **Its handle** ("Case 12", tafs cloud's `handle`) shows above who wrote. A long thread opens on its newest 20 messages; the
+  20 before are read (`GET …/cases/{case}?older=…`) only as the person scrolls up to its top, under one quiet "Loading…" line,
+  until the thread is whole. Each message is kept once, by its id.
 - **Buttons come only from the case's `actions`**, in their order and words, and only the ones this build knows (Send, Edit,
   Reply myself, Close, Archive, Keep, Undo, Pair, Do it, Connect an app); the app decides nothing from the status or the reason
   (`POST …/cases/{case}/actions`, then everything is read again; one refused because the case moved on shows where it is now).
@@ -538,6 +555,20 @@ While tafs cloud keeps no cases, the list is empty and nothing shows.
     other apps; without that it isn't drawn and the rest of the case's buttons still are.
 - `--page taf-cases` or `taf-case` with `--home` opens the Activity with the threads from `cases-list.json` beside it, or Ben's
   thread open (`door-case.json`) on a PC that signs.
+
+**Its record** (`RecordSection`, `TafPage.Sections.cs`; `GET /v1/tafs/{id}/activity/sections/{cases|unknown}`): where tafs
+cloud serves them, a managed taf's Activity is its record, a **Cases** section and an **Unknown senders** section above its runs.
+- **Each section:** its title as tafs cloud gives it, then its rows under tafs cloud's day titles (`day_title`), in its order.
+- **Each row** says what happened and when, in tafs cloud's words: a case's handle or a knock's title, its subject, its time,
+  its line with where it came from (`source_line`), and its link in amber where it has one. The record has no buttons: the
+  whole row only opens where its item is, a case's thread on Activity, or the door's screen for a knock, where it's answered.
+- **20 at a time:** the next 20 are read as the section's end comes into view, under one quiet "Loading…" line; rows are kept
+  once by id, the newest kept. A page that can't be read says why with Try again and keeps what was shown. A section tafs
+  cloud doesn't serve yet (404), or one with no rows, isn't drawn.
+- **Nothing twice:** once a section is served with rows, its cases and knocks are listed there only, and the threads and
+  knocks above step aside (an open case's thread still shows).
+- `--page taf-record` with `--home` opens that Activity with both sections from `taf-sections-cases.json` and
+  `taf-sections-unknown.json` beside it (`tests/fixtures/taf-record`); with neither, nothing is served, as tafs cloud's 404.
 
 **Remove for good** (`TafRemoval`, ported from the iPad's `removeTaf` and `removalWords`): "Remove for good" (Narrator: "Remove Rae"),
 outlined in red, last on Setup as the iPad's (a revoked taf too), for whoever manages the taf as KIFF says, on a PC that signs with its passkey, as Resume (a removal
