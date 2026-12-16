@@ -25,6 +25,50 @@ public class HaltTests
         Assert.Equal("/v1/halt", Halt.Path(null));
     }
 
+    const string Halted = """{"state":"halted","runtime":true,"kiff":true,"planque":true,"account":false}""";
+
+    /// <summary>
+    /// Halt all's ⓘ sheet and Resume's line beside the halt, as tafs cloud's English serves them (<c>GET /v1/halt</c>'s
+    /// <c>sheet</c> and <c>held_line</c>): each read only when whole or words, and either one wrong takes nothing of the halt with it.
+    /// </summary>
+    [Fact]
+    public void Halt_all_s_sheet_and_Resume_s_line_are_read_beside_the_halt()
+    {
+        var h = Read($$"""
+            {"halt":{{Halted}},"held_count":3,
+            "sheet":{"title":"Halt all","sections":[
+              {"heading":"What it does","text":"Stops every taf at once, Coach included: nothing runs and nothing is sent until you resume."},
+              {"heading":"What waits","text":"Mail to their doors and app events wait, up to 48 hours. When you resume, they run on their own, oldest first. To keep a door's mail from running, close its door before you resume."},
+              {"heading":"When to use it","text":"When a taf does what it shouldn't and everything has to stop now. To stop one taf starting on its own, use Pause every start."}]},
+            "held_line":"3 messages wait: they run as soon as you resume, oldest first."}
+            """)!;
+        Assert.Equal(HaltState.Halted, h.State);
+        Assert.Equal("Halt all", h.Sheet!.Title);
+        Assert.Equal(["What it does", "What waits", "When to use it"], h.Sheet.Sections.Select(s => s.Heading));
+        Assert.Equal("3 messages wait: they run as soon as you resume, oldest first.", h.HeldLine);
+
+        // None served (a taf's own halt, nothing waiting, a language without the words): none.
+        var plain = Read($$"""{"halt":{{Halted}},"held_count":0}""")!;
+        Assert.Null(plain.Sheet);
+        Assert.Null(plain.HeldLine);
+
+        // Half a sheet, or a line that isn't words: none, and the halt is read all the same.
+        foreach (var (sheet, line) in new[]
+        {
+            ("""{"title":"Halt all","sections":[{"heading":"What it does","text":" "}]}""", "\"  \""),
+            ("""{"title":"","sections":[{"heading":"a","text":"b"}]}""", "3"),
+            ("\"Halt all\"", "[\"x\"]"),
+            ("[1]", "null"),
+        })
+        {
+            var r = Read($$"""{"halt":{{Halted}},"sheet":{{sheet}},"held_line":{{line}}}""");
+            Assert.NotNull(r);
+            Assert.Equal(HaltState.Halted, r.State);
+            Assert.Null(r.Sheet);
+            Assert.Null(r.HeldLine);
+        }
+    }
+
     /// <summary>Each state as sent; halted_at and stopped absent or null when not given; anything else fails the read.</summary>
     [Fact]
     public void A_halt_reads_as_sent()

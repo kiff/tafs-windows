@@ -76,7 +76,7 @@ public class TafKnobTests
     {
         var sheet = Knob("""
             {"can_pause": true, "pause_sheet": {"title": "Pause every start", "sections": [
-              {"heading": "What it does", "text": "Stops what starts Rae on its own: its schedule, follow-ups still to come and app events. Runs already going finish. Resume brings them back."},
+              {"heading": "What it does", "text": "Stops what starts Rae on its own: its schedule, follow-ups still to come and app events. Runs already going finish. Resume brings them back. An app's event that arrives meanwhile is let go, not kept for later."},
               {"heading": "What it doesn't stop", "text": "Mail to its door still starts it. To stop mail, close its door."},
               {"heading": "When to use it", "text": "When Rae starts when it shouldn't. To stop every taf at once, use Halt all."}]}}
             """).PauseSheet!;
