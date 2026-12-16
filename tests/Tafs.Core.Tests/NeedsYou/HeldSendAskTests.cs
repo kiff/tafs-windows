@@ -1,4 +1,6 @@
 using System.Text;
+using Tafs.Core.Kiff;
+using Tafs.Core.Tests.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -46,7 +48,7 @@ public class HeldSendAskTests
         var asks = typeof(HeldSendAsk).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
             .Where(m => m.MemberType is System.Reflection.MemberTypes.Method or System.Reflection.MemberTypes.Property)
             .Select(m => m.Name).Where(n => !n.StartsWith("get_")).OrderBy(n => n).ToArray();
-        Assert.Equal(new[] { "DeclinePath", "Empty", "ReadView", "ViewPath" }, asks);
+        Assert.Equal(new[] { "DeclinePath", "Empty", "ReadView", "SignDeclineAsync", "ViewPath" }, asks);
         Assert.DoesNotContain(typeof(HeldSendAsk).Assembly.GetTypes(), t => t.Name is "HeldSendAnswer" or "HeldSendEnd");
     }
 
@@ -132,5 +134,33 @@ public class HeldSendAskTests
         Assert.Null(view);
         Assert.False(gone);
         Assert.Equal(En.Get(key), why);
+    }
+
+    /// <summary>
+    /// Not now (and OK on a notice) only ends a hand: planque takes it signed by this PC's device key alone, as a sign-in's
+    /// cancel, with no approval window. It's signed over exactly planque's decline for that hand, with <c>{}</c>, so Windows
+    /// Hello isn't asked and a PC with no passkey can still say Not now.
+    /// </summary>
+    [Fact]
+    public async Task Not_now_is_signed_by_the_device_key_alone_over_its_decline()
+    {
+        using var key = new TestSigner();
+        const string at = "2026-12-16T15:40:00.000Z";
+        var signature = await HeldSendAsk.SignDeclineAsync("ten_1", "dev_1", () => Task.FromResult<string?>(null), key, () => at,
+            "grt_1", "hh_1");
+        Assert.NotNull(signature);
+        Assert.StartsWith($"t={at},v1=", signature);
+        Assert.EndsWith(",d=dev_1", signature);
+        var der = Convert.FromBase64String(signature!.Split(",v1=")[1].Split(",d=")[0]);
+        var signed = PlanqueProof.Message(PlanqueProof.Api, "ten_1", "POST", "/v1/accounts/ten_1/grants/grt_1/hands/hh_1/decline",
+            "{}"u8.ToArray(), at);
+        Assert.True(TestSigner.Verify(key.PublicKeyDer, signed, der));
+        // Never Open's view: a signature over the decline can't open a view.
+        var view = PlanqueProof.Message(PlanqueProof.Api, "ten_1", "POST", "/v1/accounts/ten_1/grants/grt_1/hands/hh_1/view",
+            "{}"u8.ToArray(), at);
+        Assert.False(TestSigner.Verify(key.PublicKeyDer, view, der));
+        // No account, or no device KIFF knows: nothing is signed.
+        Assert.Null(await HeldSendAsk.SignDeclineAsync(null, "dev_1", () => Task.FromResult<string?>(null), key, () => at, "grt_1", "hh_1"));
+        Assert.Null(await HeldSendAsk.SignDeclineAsync("ten_1", null, () => Task.FromResult<string?>(null), key, () => at, "grt_1", "hh_1"));
     }
 }

@@ -40,6 +40,10 @@ public static class HeldSendAsk
 
     public static string DeclinePath(string tenant, string grant, string hand) => HandPath(tenant, grant, hand) + "/decline";
 
+    /// <summary>Not now's signature (not yet: none).</summary>
+    public static Task<string?> SignDeclineAsync(string? tenant, string? device, Func<Task<string?>> loadDevice, IKiffSigner key,
+        Func<string> signedAt, string grant, string hand, CancellationToken cancel = default) => Task.FromResult<string?>(null);
+
     /// <summary>Open's and Not now's body, exactly: what the device signs.</summary>
     public static byte[] Empty => "{}"u8.ToArray();
 
