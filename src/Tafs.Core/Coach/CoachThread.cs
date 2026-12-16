@@ -151,10 +151,11 @@ public sealed record ThreadItem(ChatMessage? Message, ShownCard? Card)
 /// <param name="Steering">What the thread says of messages written while it works.</param>
 /// <param name="Failed">The last run, when it ended without an answer: tafs cloud's words, and whether Try again is safe (<see cref="RunFailed"/>).</param>
 /// <param name="Ended">The last run, when it ended done with no answer while a call wasn't sent or its outcome isn't known: tafs cloud's words (<see cref="RunEnded"/>).</param>
+/// <param name="Handling">What the taf is handling, and the chat's one line for it (<see cref="Taf.HandlingCount"/>); none with nothing open.</param>
 public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyList<CoachLine> Lines, string? Working,
     IReadOnlyList<ShownCard>? Cards = null, string? WorkingRun = null, Taf.Steering? Steering = null,
     IReadOnlyList<AskCoachCard>? AskCoachCards = null, IReadOnlyList<LoopCard>? LoopCardList = null, RunFailed? Failed = null,
-    IReadOnlyList<Taf.RunResult>? ResultList = null, RunEnded? Ended = null)
+    IReadOnlyList<Taf.RunResult>? ResultList = null, RunEnded? Ended = null, Taf.HandlingCount? Handling = null)
 {
     /// <summary>Each run's result card no person's chat started (<c>results</c>), oldest first, one per run; none from a thread without them.</summary>
     public IReadOnlyList<Taf.RunResult> Results => ResultList ?? [];
@@ -197,7 +198,7 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
         var cards = ShownCard.Fold(Lenient.Array(answer, "components").Select(ShownCard.Read).OfType<ShownCard>());
         return new(messages, lines, Lenient.Text(Lenient.Field(answer, "working") ?? default, "session"), cards,
             Taf.TafSteer.WorkingRun(answer), Taf.TafSteer.Read(answer), AskCoachRead(answer), LoopRead(answer), RunFailed.Read(answer),
-            Taf.TafResults.ReadAll(answer), RunEnded.Read(answer));
+            Taf.TafResults.ReadAll(answer), RunEnded.Read(answer), Taf.HandlingCount.Read(answer));
     }
 
     /// <summary>

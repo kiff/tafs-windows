@@ -83,9 +83,44 @@ public sealed partial class TafPage
         ShowWork();
     }
 
+    /// <summary>The 20 messages before the open case's are being read; the edge that reads them once scrolled into view.</summary>
+    bool caseEarlierReading, caseScrollWatched;
+    FrameworkElement? caseEarlierEdge;
+
+    /// <summary>
+    /// The 20 messages before the open case's, read with the <c>older</c> tafs cloud gave and joined above them; once at a time,
+    /// and dropped if another case opened meanwhile. A read that fails says why and keeps the thread.
+    /// </summary>
+    async Task LoadEarlierAsync()
+    {
+        if (caseEarlierReading || caseOpen is not { Older: { } older } shown || opening is not { CloudId: { } id, Read: { } read } mine) return;
+        caseEarlierReading = true;
+        ShowWork();
+        var answer = await read(DoorCases.CasePagePath(id, shown.Id, older));
+        caseEarlierReading = false;
+        if (opening != mine) return;
+        if (answer.Answer is { } a && DoorCases.ReadCase(a) is { } earlier)
+        {
+            if (caseOpen is { } now && now.Id == shown.Id) caseOpen = now.WithEarlier(earlier);
+        }
+        else caseWhy = answer.Why ?? App.Words.Get("door.not_read");
+        ShowWork();
+    }
+
+    /// <summary>
+    /// A long thread opens on its newest 20; the 20 before are read once the person scrolls its top into view. Only a scroll reads
+    /// them, never the thread being drawn.
+    /// </summary>
+    void EarlierIfInView()
+    {
+        if (caseEarlierReading || caseOpen?.Older is null || tab != TafTab.Activity || caseEarlierEdge is not { } edge || edge.XamlRoot is null) return;
+        var y = edge.TransformToVisual(PageScroll).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        if (y >= 0 && y < PageScroll.ViewportHeight) _ = LoadEarlierAsync();
+    }
+
     void CloseCase()
     {
-        (caseOpen, caseWhy, caseEditing) = (null, null, null);
+        (caseOpen, caseWhy, caseEditing, caseEarlierReading) = (null, null, null, false);
         ShowWork();
     }
 
@@ -136,6 +171,8 @@ public sealed partial class TafPage
             WorkHost.Children.Add(CaseThread(w, open));
             return;
         }
+        // Listed in Activity's record sections instead: a thread opened from a row draws above.
+        if (RecordServed) return;
         if (cases.Count > 0)
         {
             var panel = Panel([.. cases.Select(CaseRowButton)]);
@@ -182,10 +219,24 @@ public sealed partial class TafPage
         var back = new Button { Content = w.Get("common.back"), Style = Look("TafsQuietButton") };
         back.Click += (_, _) => CloseCase();
         inside.Add(back);
+        // Its handle ("Case 12"), tafs cloud's, above who wrote.
+        if (c.Handle is { } handle) inside.Add(Words(handle, 12, "TafsDimText"));
         var who = Written(c.Who, 16, "TafsInkText");
         who.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         inside.Add(who);
         if (c.Subject is { } subject && !string.IsNullOrWhiteSpace(subject)) inside.Add(Written(subject, 14, "TafsSoftText"));
+        // A long thread: the 20 before are read as the person scrolls up to its top, with one quiet "Loading…" line.
+        caseEarlierEdge = null;
+        if (c.Older is not null)
+        {
+            if (!caseScrollWatched)
+            {
+                caseScrollWatched = true;
+                PageScroll.ViewChanged += (_, _) => EarlierIfInView();
+            }
+            if (caseEarlierReading) inside.Add(Words(w.Get("common.loading"), 13, "TafsDimText"));
+            else inside.Add(caseEarlierEdge = new Border { Height = 1 });
+        }
         foreach (var m in c.Messages) inside.Add(CaseMessageCard(m));
         if (DoorCases.ReasonShown(c.Proposal) is { } reason)
         {

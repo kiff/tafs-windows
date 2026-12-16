@@ -161,7 +161,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -214,6 +214,9 @@ jobs:
               taf-talk-long) python ci/taf-talk.py "$RUNNER_TEMP/talk-long" --long; opts=(--home "$RUNNER_TEMP/talk-long/home.json" --page taf-talk) ;;
               # A call's turns in a taf's chat (design/voice-f-mockup, "After the call"): the contracts, with the taf's thread
               # holding the frame's turns (tests/fixtures/taf-chat-turns).
+              # What it's handling (the running list): its line over the chat, and its list opened in the chat's place
+              # (tests/fixtures/taf-handling, synthetic, shaped as tafs cloud's contracts/taf-handling.json).
+              taf-chat-handling|taf-handling) mkdir -p "$RUNNER_TEMP/handling"; cp shared/contracts/*.json "$RUNNER_TEMP/handling/"; cp tests/fixtures/taf-handling/*.json "$RUNNER_TEMP/handling/"; opts=(--home "$RUNNER_TEMP/handling/home.json" --page "${screen/taf-chat-handling/taf-chat}") ;;
               taf-chat-turns) mkdir -p "$RUNNER_TEMP/turns"; cp shared/contracts/*.json tests/fixtures/taf-chat-turns/*.json "$RUNNER_TEMP/turns/"; opts=(--home "$RUNNER_TEMP/turns/home.json" --page taf-chat) ;;
               # Files: the account's, from tafs cloud's pinned list, its first file open beside it.
               files) opts=(--home shared/contracts/home.json --page files) ;;
@@ -228,6 +231,7 @@ jobs:
               taf-items-typed|taf-item-opened) mkdir -p "$RUNNER_TEMP/$screen"; cp shared/contracts/*.json "$RUNNER_TEMP/$screen/"; cp "tests/fixtures/$screen/taf-items.json" "$RUNNER_TEMP/$screen/"; opts=(--home "$RUNNER_TEMP/$screen/home.json" --page "${screen/taf-items-typed/taf}") ;;
               # A products item (the product-cards mockup's frames 2 and 9): tafs cloud's example, its picks as light cards.
               taf-products) mkdir -p "$RUNNER_TEMP/products"; cp shared/contracts/*.json "$RUNNER_TEMP/products/"; cp shared/contracts/items-products.json "$RUNNER_TEMP/products/taf-items.json"; opts=(--home "$RUNNER_TEMP/products/home.json" --page taf) ;;
+              taf-record) mkdir -p "$RUNNER_TEMP/record"; cp shared/contracts/*.json "$RUNNER_TEMP/record/"; cp tests/fixtures/taf-record/*.json "$RUNNER_TEMP/record/"; opts=(--home "$RUNNER_TEMP/record/home.json" --page "$screen") ;;
               taf-cases|taf-case) mkdir -p "$RUNNER_TEMP/cases"; cp shared/contracts/*.json tests/fixtures/taf-cases/*.json "$RUNNER_TEMP/cases/"; opts=(--home "$RUNNER_TEMP/cases/home.json" --page "$screen") ;;
               taf) opts=(--page taf --sample) ;;
               taf-setup) opts=(--page taf-setup --sample) ;;

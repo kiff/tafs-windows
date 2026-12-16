@@ -231,4 +231,38 @@ public class DoorCasesTests
         // tafs cloud's hash in capitals, or with a space, is still its hash.
         Assert.True(DoorCases.DrawnAsServed(draft with { TextSha256 = " " + draft.TextSha256.ToUpperInvariant() }));
     }
+
+    static CaseView Page(string handle, IEnumerable<string> ids, string? older) => DoorCases.ReadCase(JsonDocument.Parse(
+        "{\"case\": {\"id\": \"c1\", \"handle\": \"" + handle + "\", \"door\": \"email\", \"from\": \"ben@partner.example\", \"status\": \"working\", \"messages\": ["
+        + string.Join(", ", ids.Select(id => "{\"id\": \"" + id + "\", \"dir\": \"in\", \"from\": \"ben@partner.example\", \"text\": \"" + id + "\"}"))
+        + "]" + (older is null ? "" : ", \"older\": \"" + older + "\"") + "}}").RootElement)!;
+
+    [Fact]
+    public void A_case_reads_its_handle_and_where_its_earlier_messages_are()
+    {
+        var c = Page("Case 12", ["m21", "m22"], "20");
+        Assert.Equal(("Case 12", "20"), (c.Handle, c.Older));
+        Assert.Equal("m21", c.Messages[0].Id);
+        // A case from before handles, and its whole thread: neither.
+        var whole = DoorCases.ReadCase(JsonDocument.Parse("""{"id": "c1", "door": "email", "from": "x@y.example", "status": "working"}""").RootElement)!;
+        Assert.Equal((null, null), (whole.Handle, whole.Older));
+        var rows = DoorCases.ReadList(JsonDocument.Parse("""{"cases": [{"id": "c1", "handle": "Case 3", "door": "email", "from": "x@y.example", "status": "working"}]}""").RootElement)!;
+        Assert.Equal("Case 3", rows[0].Handle);
+    }
+
+    /// <summary>
+    /// A long thread: its newest 20, then the 20 before them, read with the <c>older</c> tafs cloud gave, go above, oldest first,
+    /// each message once; the thread is whole when a read names no <c>older</c>.
+    /// </summary>
+    [Fact]
+    public void The_20_before_go_above_once_each_and_the_thread_ends_with_no_older()
+    {
+        var shown = Page("Case 12", Enumerable.Range(20, 20).Select(n => $"m{n:00}"), "20");
+        var both = shown.WithEarlier(Page("Case 12", Enumerable.Range(0, 21).Select(n => $"m{n:00}"), null));
+        Assert.Equal(Enumerable.Range(0, 40).Select(n => $"m{n:00}"), both.Messages.Select(m => m.Text));
+        Assert.Null(both.Older);
+        Assert.Equal("Case 12", both.Handle);
+        Assert.Equal("/v1/tafs/t%201/cases/c%2F1?older=20", DoorCases.CasePagePath("t 1", "c/1", "20"));
+        Assert.Equal(DoorCases.CasePath("t1", "c1"), DoorCases.CasePagePath("t1", "c1", null));
+    }
 }
