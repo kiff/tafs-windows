@@ -317,7 +317,24 @@ public sealed partial class TafPage
             var said = new StackPanel { Spacing = 2 };
             var title = Words(setting.Title, 14, "TafsInkText");
             title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            said.Children.Add(title);
+            if (setting.Sheet is { } sheet)
+            {
+                // Its ⓘ, only with tafs cloud's whole sheet.
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                head.Children.Add(title);
+                var info = new HyperlinkButton
+                {
+                    Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+                    Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
+                    Foreground = ChatViews.Themed("TafsDim"),
+                };
+                AutomationProperties.SetName(info, sheet.Title);
+                AutomationProperties.SetAutomationId(info, setting.Which == DoorAnswers.ProvenSenders ? "door.sheet.proven_senders" : "door.sheet.replies");
+                info.Click += async (_, _) => await ShowSettingSheetAsync(sheet);
+                head.Children.Add(info);
+                said.Children.Add(head);
+            }
+            else said.Children.Add(title);
             said.Children.Add(Words(setting.Line, 12, "TafsSoftText"));
             row.Children.Add(said);
             var on = new ToggleSwitch { IsOn = setting.On, IsEnabled = !doorsBusy && setting.On, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
@@ -334,6 +351,27 @@ public sealed partial class TafPage
         }
         if (settings.Any(s => !s.On) && opening?.DoorSigning is null)
             top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
+    }
+
+    /// <summary>A setting's ⓘ sheet: tafs cloud's title, then each section's heading and text, as served. It only reads.</summary>
+    async Task ShowSettingSheetAsync(DoorSettingSheet sheet)
+    {
+        var body = new StackPanel { Spacing = 14 };
+        foreach (var section in sheet.Sections)
+        {
+            var heading = Words(section.Heading, 14, "TafsInkText");
+            heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+            var part = new StackPanel { Spacing = 4 };
+            part.Children.Add(heading);
+            part.Children.Add(Words(section.Text, 13, "TafsSoftText"));
+            body.Children.Add(part);
+        }
+        await new ContentDialog
+        {
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = sheet.Title,
+            Content = new ScrollViewer { Content = body, MaxHeight = 520 }, CloseButtonText = App.Words.Get("common.done"),
+        }.ShowAsync();
     }
 
     async Task PairAsync(Door door)

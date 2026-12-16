@@ -15,13 +15,23 @@ public sealed record DoorKey(string Id, string? Name, bool Auto, string? Last4 =
 public sealed record DoorWords(string State, string Tap, string Settings);
 
 /// <summary>tafs cloud's words for one of an email door's answer settings: its title, its line, and what turning it on asks.</summary>
-public sealed record DoorSettingWords(string Title, string Line, string OnPrompt);
+/// <param name="Sheet">Its ⓘ sheet, only when tafs cloud serves it whole.</param>
+public sealed record DoorSettingWords(string Title, string Line, string OnPrompt, DoorSettingSheet? Sheet = null);
+
+/// <summary>
+/// A setting's ⓘ sheet as tafs cloud serves it: its title, then its sections (what it does, why it starts off, what could go
+/// wrong, when to turn it on), each a heading and its text, filled with this taf's facts.
+/// </summary>
+public sealed record DoorSettingSheet(string Title, IReadOnlyList<SheetSection> Sections);
+
+/// <summary>One section of a setting's sheet.</summary>
+public sealed record SheetSection(string Heading, string Text);
 
 /// <summary>An email door's two answer settings (tafs cloud's <c>proven_senders</c> and <c>replies</c>).</summary>
 public enum DoorAnswers { ProvenSenders, Replies }
 
 /// <summary>One answer setting as drawn: which, its title and line in tafs cloud's words, and whether it's on.</summary>
-public sealed record DoorAnswerSetting(DoorAnswers Which, string Title, string Line, bool On);
+public sealed record DoorAnswerSetting(DoorAnswers Which, string Title, string Line, bool On, DoorSettingSheet? Sheet = null);
 
 /// <summary>
 /// One door (the iPad's <c>TafsCloud.Door</c>, docs/doors.md): an email address, a WhatsApp number or a Slack channel where
@@ -168,7 +178,25 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     {
         if (words is not { } w || Lenient.Field(w, name) is not { ValueKind: JsonValueKind.Object } o) return null;
         string? T(string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
-        return T("title") is { } title && T("line") is { } line && T("on_prompt") is { } prompt ? new(title, line, prompt) : null;
+        return T("title") is { } title && T("line") is { } line && T("on_prompt") is { } prompt ? new(title, line, prompt, Sheet(o)) : null;
+    }
+
+    /// <summary>
+    /// A setting's sheet, only when whole: a title, at least one section, and no blank heading or text, so it never shows half
+    /// of what tafs cloud says. A section that isn't an object makes it not whole.
+    /// </summary>
+    static DoorSettingSheet? Sheet(JsonElement setting)
+    {
+        if (Lenient.Field(setting, "sheet") is not { ValueKind: JsonValueKind.Object } sheet) return null;
+        static string? T(JsonElement o, string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
+        if (T(sheet, "title") is not { } title || Lenient.Field(sheet, "sections") is not { ValueKind: JsonValueKind.Array } items) return null;
+        var sections = new List<SheetSection>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || T(item, "heading") is not { } heading || T(item, "text") is not { } text) return null;
+            sections.Add(new(heading, text));
+        }
+        return sections.Count > 0 ? new(title, sections) : null;
     }
 
     /// <summary>
@@ -180,8 +208,8 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     {
         if (d.Kind != "email") return [];
         var list = new List<DoorAnswerSetting>();
-        if (d.ProvenSendersWords is { } p) list.Add(new(DoorAnswers.ProvenSenders, p.Title, p.Line, d.ProvenSenders == true));
-        if (d.RepliesWords is { } r) list.Add(new(DoorAnswers.Replies, r.Title, r.Line, d.Replies == "auto"));
+        if (d.ProvenSendersWords is { } p) list.Add(new(DoorAnswers.ProvenSenders, p.Title, p.Line, d.ProvenSenders == true, p.Sheet));
+        if (d.RepliesWords is { } r) list.Add(new(DoorAnswers.Replies, r.Title, r.Line, d.Replies == "auto", r.Sheet));
         return list;
     }
 
