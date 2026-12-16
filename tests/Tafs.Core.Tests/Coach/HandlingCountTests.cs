@@ -35,9 +35,26 @@ public class HandlingCountTests
     {
         var h = With(JsonNode.Parse("""{"open": 3, "need_you": 0, "line": "Handling 3"}""")).Handling!;
         Assert.Equal(("Handling 3", false), (h.Line, h.NeedsYou));
-        Assert.False(With(JsonNode.Parse("""{"open": 3, "line": "Handling 3"}""")).Handling!.NeedsYou);
-        Assert.False(With(JsonNode.Parse("""{"open": 3, "need_you": -1, "line": "Handling 3"}""")).Handling!.NeedsYou);
-        Assert.False(With(JsonNode.Parse("""{"open": 3, "need_you": "2", "line": "Handling 3"}""")).Handling!.NeedsYou);
+        // All of them may need the person.
+        Assert.True(With(JsonNode.Parse("""{"open": 2, "need_you": 2, "line": "Handling 2 · 2 need you"}""")).Handling!.NeedsYou);
+    }
+
+    /// <summary>
+    /// A count that can't be true draws nothing, neither its line nor its mark, as the phones and the Mac read it: more needing
+    /// the person than are open, or a need-you that isn't a whole number from 0 (missing, negative, a fraction or text).
+    /// </summary>
+    [Theory]
+    [InlineData("""{"open": 1, "need_you": 5, "line": "Handling 1 · 5 need you"}""")]
+    [InlineData("""{"open": 3, "need_you": 4, "line": "Handling 3 · 4 need you"}""")]
+    [InlineData("""{"open": 3, "need_you": -1, "line": "Handling 3"}""")]
+    [InlineData("""{"open": 3, "need_you": 1.5, "line": "Handling 3"}""")]
+    [InlineData("""{"open": 3, "need_you": "2", "line": "Handling 3"}""")]
+    [InlineData("""{"open": 3, "line": "Handling 3"}""")]
+    public void A_count_that_can_t_be_true_draws_none(string handling)
+    {
+        var thread = With(JsonNode.Parse(handling));
+        Assert.Null(thread.Handling);
+        Assert.NotEmpty(thread.Messages);
     }
 
     /// <summary>Nothing open, no line, or a field of another type: no line, and the rest of the chat read as ever.</summary>

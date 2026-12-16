@@ -33,15 +33,15 @@ public class HandlingListTests
 
     static IEnumerable<string?> Ids(HandlingGroup g) => g.Items.Select(i => i.Item);
 
-    /// <summary>tafs cloud's own first page (contracts/taf-handling.json on its route's branch), as it writes it.</summary>
+    /// <summary>A pinned contract's answer, as tafs cloud serves it.</summary>
+    static HandlingList Pinned(string name) =>
+        HandlingList.Read(Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract(name)))!;
+
+    /// <summary>tafs cloud's own first page (the pinned contracts/taf-handling.json), as it writes it.</summary>
     [Fact]
     public void Tafs_cloud_s_first_page_is_read_as_served()
     {
-        var page = Read("""
-            {"groups": [{"group": "need_you", "title": "Needs you", "items": [{"item": "c-0000000000000000000000", "kind": "case",
-              "state": "waiting_on_you", "line": "Needs you", "since": "2026-10-24T09:00:00.000Z", "door": "email",
-              "open": {"screen": "case", "taf": "taf-aaaa0000000000000000", "case": "c-0000000000000000000000"}}]}]}
-            """);
+        var page = Pinned("taf-handling.json");
         var row = Assert.Single(Assert.Single(page.Groups).Items);
         Assert.Equal(new HandlingItem("c-0000000000000000000000", "case", "waiting_on_you", "Needs you",
             DateTimeOffset.Parse("2026-10-24T09:00:00Z"), "email",
@@ -50,15 +50,11 @@ public class HandlingListTests
         Assert.Null(page.Next);
     }
 
-    /// <summary>The German page once the case is closed (contracts/taf-handling-closed.json): titles and lines as served.</summary>
+    /// <summary>The German page once the case is closed (the pinned contracts/taf-handling-closed.json): titles and lines as served.</summary>
     [Fact]
     public void A_closed_case_s_page_draws_tafs_cloud_s_words()
     {
-        var page = Read("""
-            {"groups": [{"group": "today", "title": "Heute", "items": [{"item": "c-0000000000000000000000", "kind": "case",
-              "state": "closed", "line": "Geschlossen", "since": "2026-10-24T09:00:00.000Z", "door": "E-Mail",
-              "open": {"screen": "case", "taf": "taf-aaaa0000000000000000", "case": "c-0000000000000000000000"}}]}]}
-            """);
+        var page = Pinned("taf-handling-closed.json");
         var g = Assert.Single(page.Groups);
         Assert.Equal(("Heute", "Geschlossen", "E-Mail"), (g.Title, g.Items[0].Line, g.Items[0].Door));
     }
@@ -201,7 +197,7 @@ public class HandlingListTests
         JsonElement Answer(string name) => JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "taf-handling", name)))
             .RootElement.GetProperty("answer").Clone();
         var list = HandlingList.Read(Answer("taf-handling.json"))!;
-        Assert.Equal(new[] { "need_you", "today", "week", "earlier" }, list.Groups.Select(g => g.Group));
+        Assert.Equal(new[] { "need_you", "today", "this_week", "earlier" }, list.Groups.Select(g => g.Group));
         Assert.Equal(6, list.Groups.Sum(g => g.Items.Count));
         Assert.Null(list.Next);
         Assert.Contains(list.Groups[0].Items, i => i.Open.Screen == "needs_you" && !string.IsNullOrEmpty(i.Open.Hold));
