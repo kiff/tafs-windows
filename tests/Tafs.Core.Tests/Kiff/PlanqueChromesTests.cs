@@ -86,4 +86,25 @@ public class PlanqueChromesTests
         Assert.Equal(("chr_1", "Work laptop"), (grants[0].Chrome!.ChromeId, grants[0].Chrome!.ChromeName));
         Assert.Null(grants[1].Chrome);
     }
+    /// <summary>
+    /// Pair a Chrome is the phone's (the extension trusts only the phone's approval key), so this computer says where to go:
+    /// tafs on the phone, Account › Chrome › Pair a Chrome (<c>chrome.pair_on_phone</c>). Until those words are shared, it keeps
+    /// saying it can't approve here, never nothing.
+    /// </summary>
+    [Fact]
+    public void Pair_a_Chrome_says_to_pair_it_from_the_phone()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tafs-pair-on-phone-" + Guid.NewGuid().ToString("N"));
+        var en = Directory.CreateDirectory(Path.Combine(root, "en")).FullName;
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(SharedFiles.Strings, "en"), "*.json")) File.Copy(f, Path.Combine(en, Path.GetFileName(f)), overwrite: true);
+        File.WriteAllText(Path.Combine(en, "zz-pair-on-phone.json"), """
+            {"chrome.pair_on_phone": "Pair it from your phone: open tafs, then Account › Chrome › Pair a Chrome, and type the code it shows into Chrome."}
+            """);
+        var with = WordBook.Load(root, "en");
+        Assert.Equal("Pair it from your phone: open tafs, then Account › Chrome › Pair a Chrome, and type the code it shows into Chrome.",
+            PlanqueChromes.PairLine(with));
+        // Before the words are shared: today's line, never an empty one.
+        var without = En.Has("chrome.pair_on_phone") ? null : En;
+        if (without is not null) Assert.Equal(En.Get("approval.device_can_not_approve_approve"), PlanqueChromes.PairLine(without));
+    }
 }
