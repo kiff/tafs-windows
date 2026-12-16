@@ -587,6 +587,13 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
+            // An email door's two answer settings, from doors-api.json beside the Home file (tests/fixtures/taf-door-answers), as
+            // whoever manages the taf on a PC with no passkey: the one that's on can be turned off, the one that's off is the phone's.
+            if (page == "taf-door-answers" && home?.Tafs.FirstOrDefault() is { } answering)
+                OpenBeside(typeof(TafPage), OpenTaf(w, answering.Id, TafTab.Setup) with
+                {
+                    Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_email",
+                });
             // A door's mail threads on the Activity, from cases-list.json beside the Home file, as whoever manages the taf; taf-case
             // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
             if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)

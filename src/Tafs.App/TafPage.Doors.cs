@@ -223,6 +223,7 @@ public sealed partial class TafPage
         }
         top.Add(new ProgressBar { Value = door.Limit > 0 ? 100.0 * Math.Min(door.Today, door.Limit) / door.Limit : 0, Height = 4 });
         foreach (var line in TafDoors.Day(w, door)) top.Add(Words(line, 12, "TafsDimText"));
+        AddAnswerSettings(top, door, id);
         SetupPane.Children.Add(Panel([.. top]));
 
         var keys = new List<UIElement> { Eyebrow(door.HoldsKeys ? "door.key.paired" : "door.key.no_one_paired") };
@@ -299,6 +300,42 @@ public sealed partial class TafPage
     }
 
     /// <summary>Pair someone: their address or number as the door names them, and a name if wanted.</summary>
+    /// <summary>
+    /// An email door's two answer settings (TafDoors.AnswerSettings): each its title, its line and a switch showing its state.
+    /// Turning one on stays the phone's, signed; here a switch is live only while it's on, and turning it off sends the door's
+    /// PATCH as the session. With one off and no way to sign here, the line that another device approves.
+    /// </summary>
+    void AddAnswerSettings(List<UIElement> top, Door door, string id)
+    {
+        var w = App.Words;
+        var settings = TafDoors.AnswerSettings(door);
+        foreach (var setting in settings)
+        {
+            var row = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 8, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var said = new StackPanel { Spacing = 2 };
+            var title = Words(setting.Title, 14, "TafsInkText");
+            title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            said.Children.Add(title);
+            said.Children.Add(Words(setting.Line, 12, "TafsSoftText"));
+            row.Children.Add(said);
+            var on = new ToggleSwitch { IsOn = setting.On, IsEnabled = !doorsBusy && setting.On, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(on, setting.Title);
+            AutomationProperties.SetAutomationId(on, setting.Which == DoorAnswers.ProvenSenders ? "door.proven_senders" : "door.replies");
+            on.Toggled += (_, _) =>
+            {
+                if (on.IsOn || !setting.On) return;
+                _ = DoorChangeAsync(HttpMethod.Patch, TafDoors.DoorPath(id, door.Id), TafDoors.AnswersOffBody(setting.Which));
+            };
+            Grid.SetColumn(on, 1);
+            row.Children.Add(on);
+            top.Add(row);
+        }
+        if (settings.Any(s => !s.On) && opening?.DoorSigning is null)
+            top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
+    }
+
     async Task PairAsync(Door door)
     {
         if (opening?.CloudId is not { } id) return;
