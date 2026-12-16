@@ -110,7 +110,7 @@ public static class PairingScreen
 
     /// <summary>
     /// A refused pairing, in tafs's words (<c>pair.refused_*</c>): the phone didn't add this PC, and why, by KIFF's reason
-    /// (<c>key_registered</c>: it's already paired with the account), then a new code to scan. Before those words are shared,
+    /// (<c>key_registered</c> or the claim's <c>already_paired</c>: it's already paired with the account), then a new code to scan. Before those words are shared,
     /// the failed line with KIFF's 403.
     /// </summary>
     /// <param name="reason">KIFF's reason code, as <see cref="ClaimResult.Reason"/>.</param>
@@ -120,7 +120,8 @@ public static class PairingScreen
         if (!w.Has("pair.refused_title") || !w.Has("pair.refused_other"))
             return new PairingLines(w.Get("pair.title", device), null, null, null,
                 w.Get("pair.failed", device, ("why", w.Get("error.kiff_answered", ("status", "403")))), newCode, false);
-        var said = reason == "key_registered" && w.Has("pair.refused_key_registered") ? "pair.refused_key_registered" : "pair.refused_other";
+        // key_registered (the phone's refusal) and already_paired (the claim's 409) say the same: this PC's key is already the account's.
+        var said = reason is "key_registered" or "already_paired" && w.Has("pair.refused_key_registered") ? "pair.refused_key_registered" : "pair.refused_other";
         return new PairingLines(w.Get("pair.refused_title", device), null, null, null, w.Get(said, device), newCode, false);
     }
 

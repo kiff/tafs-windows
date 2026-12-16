@@ -111,8 +111,28 @@ public class HoldToastTests
     public void Only_a_call_held_since_the_last_read_is_new()
     {
         var calls = new[] { Call("ce_1"), Call("ce_2") };
-        Assert.Empty(HoldToast.New(null, calls));
-        Assert.Equal(["ce_2"], HoldToast.New(new HashSet<string> { "ce_1" }, calls).Select(c => c.KiffId));
-        Assert.Empty(HoldToast.New(new HashSet<string> { "ce_1", "ce_2" }, calls));
+        var before = DateTimeOffset.Parse("2026-10-19T14:00:00Z");
+        Assert.Empty(HoldToast.New(null, calls, before));
+        Assert.Equal(["ce_2"], HoldToast.New(new HashSet<string> { "ce_1" }, calls, before).Select(c => c.KiffId));
+        Assert.Empty(HoldToast.New(new HashSet<string> { "ce_1", "ce_2" }, calls, before));
+    }
+
+    /// <summary>
+    /// A hold whose time to answer has ended (its <c>expires_at</c> at or before now) gets no notification, as on the phones:
+    /// it can't be approved any more, and "Answer by 14:05" after 14:05 only leads to a tap on a call that has ended. KIFF
+    /// can still list it as held, and the first read after a minimised pause sees everything held meanwhile. It stays in
+    /// Needs you, as KIFF lists it.
+    /// </summary>
+    [Fact]
+    public void A_call_at_or_past_its_time_is_never_new()
+    {
+        var calls = new[] { Call("ce_1"), Call("ce_2") };
+        var seen = new HashSet<string> { "ce_1" };
+        // Held until 14:05.
+        Assert.Equal(["ce_2"], HoldToast.New(seen, calls, DateTimeOffset.Parse("2026-10-19T14:04:59Z")).Select(c => c.KiffId));
+        Assert.Empty(HoldToast.New(seen, calls, DateTimeOffset.Parse("2026-10-19T14:05:00Z")));
+        Assert.Empty(HoldToast.New(seen, calls, DateTimeOffset.Parse("2026-10-19T14:06:00Z")));
+        // In another zone, the same instant.
+        Assert.Empty(HoldToast.New(seen, calls, DateTimeOffset.Parse("2026-10-19T16:05:00+02:00")));
     }
 }

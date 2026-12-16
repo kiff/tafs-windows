@@ -240,7 +240,9 @@ or host that isn't one, no taf, or without the words its kind is drawn with) is 
   the hold, what would be sent (secret values masked), **Don't send** and **Send it**, and what happened, all in
   planque's words. The app never sends a held request itself: Send it is on the view, so trying again is always Open
   again, with a fresh view.
-- **Not now**, and **OK** on a notice, is planque's decline, signed the same way: `…/hands/{hand}/decline` with `{}`.
+- **Not now**, and **OK** on a notice, is planque's decline, `…/hands/{hand}/decline` with `{}`, signed by this PC's
+  device key alone (`HeldSendAsk.SignDeclineAsync`). It only ends the hand, so planque takes it as a sign-in's cancel,
+  with no approval window: Windows Hello isn't asked, and a PC with no passkey can still say Not now.
 - **A hand that no longer waits** (planque's 410) leaves at once, and Home is read again; closing a view reads Home again
   too. Why anything else didn't go through shows on the card.
 - **This PC never asks planque to send.** `HeldSendAsk` builds only Open and Not now; Send it, and how it ended, are on
@@ -384,7 +386,8 @@ Notification Center without a banner or sound, as the iPad's passive alert (tafs
     every 15 minutes. Sign-in, F5, Home's refresh and coming back to the window read both.
 - **Which holds:** one KIFF has held since the last read of Needs you. A session's first read notifies nothing, so opening
   tafs doesn't announce what was already waiting: it's all in Needs you. A sample is never notified. A sign-out starts
-  again.
+  again. A hold at or past its time to answer (`expires_at` at or before now) is never notified, as on the phones: it
+  can't be approved any more, though KIFF may still list it (`HoldToast.New`).
 - **One per hold:** each is tagged with the SHA-256 of the hold's id (Windows keeps 64 characters), so it's never shown
   twice.
 - **Gone when the hold is:** a hold no longer held at a read, answered elsewhere or lapsed, loses its notification, as the
