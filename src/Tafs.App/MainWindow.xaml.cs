@@ -319,6 +319,8 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
+        NeedsYouPage.HandOpenChosen += (grant, hand, send) => _ = OpenHandAsync(grant, hand, send);
+        NeedsYouPage.HandDeclineChosen += (grant, hand) => _ = DeclineHandAsync(grant, hand);
         NeedsYouPage.RefusalChosen += AskCoachAbout;
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
@@ -745,6 +747,8 @@ public sealed partial class MainWindow : Window
         ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         ReadSignInNeeds(answer);
+        // What a taf handed the person in planque's hosted browser, on Needs you.
+        ReadHands(answer);
         // A fill and click refused because it's closed on its Card, on Needs you.
         ReadRefusals(answer);
         ShowHaltAll();
@@ -1607,6 +1611,7 @@ public sealed partial class MainWindow : Window
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
         ForgetSignInNeeds();
+        ForgetHands();
         ForgetRefusals();
         ForgetSiteSignIn();
         ForgetRunWatch();

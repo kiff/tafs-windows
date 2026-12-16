@@ -476,7 +476,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with no held call and no call to say about, as the iPad's.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && refusalsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
+        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && handsShown == 0 && refusalsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -626,6 +626,79 @@ public sealed partial class NeedsYouPage : Page
             SignInNeedCards.Children.Add(card);
         }
         ShowEmpty();
+    }
+
+    /// <summary>Open on a "Your turn" step (false) or a held send (true): planque's view of the hand, as this device.</summary>
+    public static event Action<string, string, bool>? HandOpenChosen;
+
+    /// <summary>Not now on a step or a held send, and OK on a notice: planque's signed decline.</summary>
+    public static event Action<string, string>? HandDeclineChosen;
+
+    int handsShown;
+
+    /// <summary>
+    /// The hand-overs in planque's hosted browser (design/held-send-handover-mockup, frames 1 and 5), every word tafs cloud's:
+    /// the taf, the title, the taf's ask or tafs cloud's line, and until when it waits; then Not now and Open, or OK alone
+    /// on a send that couldn't be shown; then why the last try didn't go through. Open and Not now only once this PC can sign
+    /// at planque: never a button that does nothing.
+    /// </summary>
+    internal void ShowHands(IReadOnlyList<Tafs.Core.NeedsYou.YourTurn> turns, IReadOnlyList<Tafs.Core.NeedsYou.HeldSend> sends,
+        IReadOnlyDictionary<string, string> problems, IReadOnlySet<string> busy, bool canAsk)
+    {
+        handsShown = turns.Count + sends.Count;
+        HandCards.Children.Clear();
+        foreach (var send in sends)
+        {
+            var w = send.Words;
+            HandCards.Children.Add(HandCard(send.Grant, send.Hand, send.TafName, w.Title, w.Line, w.Until,
+                send.CanSend ? w.NotNow : w.Ok, send.CanSend ? w.Open : null, send: true, problems, busy, canAsk,
+                send.CanSend ? "needs-you.held-send" : "needs-you.held-send-not-shown"));
+        }
+        foreach (var turn in turns)
+        {
+            var w = turn.Words;
+            HandCards.Children.Add(HandCard(turn.Grant, turn.Hand, turn.TafName, w.Title, w.Ask, w.Until, w.NotNow, w.Open,
+                send: false, problems, busy, canAsk, "needs-you.your-turn"));
+        }
+        ShowEmpty();
+    }
+
+    Border HandCard(string grant, string hand, string taf, string title, string line, string? until, string? decline, string? open,
+        bool send, IReadOnlyDictionary<string, string> problems, IReadOnlySet<string> busy, bool canAsk, string id)
+    {
+        var key = grant + "|" + hand;
+        var lines = new StackPanel { Spacing = 8 };
+        if (taf.Length > 0) lines.Children.Add(Words(taf, 12, "TafsDim", semibold: true));
+        lines.Children.Add(Words(title, 15, "TafsInk", semibold: true));
+        if (line.Length > 0) lines.Children.Add(Words(line, 14, "TafsSoft"));
+        if (until is { Length: > 0 }) lines.Children.Add(Words(until, 13, "TafsDim"));
+        if (canAsk && decline is { } declineWords)
+        {
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            var no = Button(declineWords, "TafsOutlineButton", sending: busy.Contains(key));
+            no.Click += (_, _) => HandDeclineChosen?.Invoke(grant, hand);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(no, id + (open is null ? ".ok" : ".not-now"));
+            row.Children.Add(no);
+            if (open is { } openWords)
+            {
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                var yes = Button(openWords, "TafsPrimary", sending: busy.Contains(key));
+                yes.Click += (_, _) => HandOpenChosen?.Invoke(grant, hand, send);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(yes, id + ".open");
+                Grid.SetColumn(yes, 1);
+                row.Children.Add(yes);
+            }
+            lines.Children.Add(row);
+        }
+        if (problems.TryGetValue(key, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));
+        var card = new Border
+        {
+            Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, id);
+        return card;
     }
 
     /// <summary>Add it to its Card on a refusal card: Coach about its taf, with tafs cloud's message in the box.</summary>
