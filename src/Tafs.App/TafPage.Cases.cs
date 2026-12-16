@@ -171,6 +171,8 @@ public sealed partial class TafPage
             WorkHost.Children.Add(CaseThread(w, open));
             return;
         }
+        // Listed in Activity's record sections instead: a thread opened from a row draws above.
+        if (RecordServed) return;
         if (cases.Count > 0)
         {
             var panel = Panel([.. cases.Select(CaseRowButton)]);

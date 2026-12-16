@@ -24,6 +24,9 @@ public sealed partial class TafPage
 
     readonly Dictionary<SectionKind, SectionState> sections = [];
 
+    /// <summary>A record section is served with rows: the cases and knocks are listed there, so the doors' panels draw only an open thread.</summary>
+    bool RecordServed => sections.Values.Any(s => s.Section is { Entries.Count: > 0 });
+
     /// <summary>Both sections' first pages, read again.</summary>
     Task LoadSectionsAsync()
     {
@@ -48,6 +51,8 @@ public sealed partial class TafPage
             (s.Section, s.Why) = (cursor is not null && s.Section is { } shown ? shown.Then(page) : page, null);
         else s.Why = answer.Why ?? App.Words.Get("error.ours");
         ShowSections();
+        // The doors' panels step aside once a section lists their rows.
+        ShowWork();
     }
 
     void ShowSections()
