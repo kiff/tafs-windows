@@ -104,6 +104,10 @@ public static class PairingClaim
                 (409, "terms_outdated") => new ClaimResult(ClaimStatus.TermsOutdated),
                 (403, "pairing_refused") => new ClaimResult(ClaimStatus.Refused,
                     Reason: root.TryGetProperty("reason", out var why) && why.ValueKind == JsonValueKind.String ? why.GetString() : null),
+                // This code's device key is already this account's device (the phone approved an earlier code from this
+                // page, and its claim never landed): refused, so the page drops the key and the next code is a new key's.
+                // KIFF's "keep using it as it is" fits a computer with a session, which this page doesn't have.
+                (409, "already_paired") => new ClaimResult(ClaimStatus.Refused, Reason: "already_paired"),
                 _ => new ClaimResult(ClaimStatus.Failed, Detail: $"{status} {error}"),
             };
         }

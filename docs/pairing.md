@@ -46,7 +46,10 @@ this against KIFF's worked example (§2.4), down to verifying its signature.
 4. **The claim.** `PairingClaim.PollAsync` posts to `/v1/pair/claim` with no auth, proving with the
    device key that it holds the key the QR showed (`kiff.pair.claim.v1`: nonce, sha256(key) hex). It
    polls every 3 s, adds 3 s on `slow_down`, and stops on expiry, `expired_token`, `invalid_proof`,
-   `pairing_refused` or the session.
+   `pairing_refused`, `already_paired` or the session. `already_paired` (409) means this code's device key is
+   already the account's device: the phone approved an earlier code from this page, and that claim never landed.
+   It's read as a refusal (`key_registered`'s words), so the page drops the key and the next code is a new
+   key's, which pairs. Read as a failure, the page would keep the key and meet the same answer on every code.
 5. **The session** (`PairedSession`) is handed over once. Its `ToString()` never shows the token, and
    an unreadable answer is never echoed, since a 200 holds the token.
 

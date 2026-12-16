@@ -267,6 +267,29 @@ public class PairingScreenTests
             PairingScreen.Lines(w, PairingStep.Refused, Offer(), null).Status);
     }
 
+    /// <summary>
+    /// KIFF's 409 <c>already_paired</c> (b-tc-repair-already-paired): the phone scanned a code whose device key is already this
+    /// account's device, which happens when the phone approved an earlier code from this page but its claim never landed.
+    /// It's a refusal, so the page drops that key and the next code is a new key's, which pairs; never a failure that keeps
+    /// the key and meets the same answer on every code after it.
+    /// </summary>
+    [Fact]
+    public void An_already_paired_key_is_refused_so_the_next_code_is_a_new_key_s()
+    {
+        var already = PairingClaim.Read(409, """{"error":"already_paired","message":"this computer is already paired with this account: keep using it as it is"}""");
+        Assert.Equal(new ClaimResult(ClaimStatus.Refused, Reason: "already_paired"), already);
+        Assert.Equal(PairingStep.Refused, PairingScreen.After(already.Status));
+        // Its message is KIFF's, never shown: the words are tafs's.
+        var w = WithRefusedWords();
+        var lines = PairingScreen.Lines(w, PairingStep.Refused, Offer(), already.Reason);
+        Assert.Equal("Your phone didn't add this Windows PC", lines.Title);
+        Assert.Equal("Your phone says this Windows PC is already paired with your account. Show a new code and scan it again.", lines.Status);
+        Assert.Equal(w.Get("pair.new_code"), lines.NewCode);
+        Assert.DoesNotContain("keep using it", lines.Status);
+        // Another 409 is still a failure with its status.
+        Assert.Equal(ClaimStatus.Failed, PairingClaim.Read(409, """{"error":"something_new"}""").Status);
+    }
+
     [Fact]
     public void Before_the_refused_words_are_shared_a_refusal_reads_as_KIFF_s_403()
     {

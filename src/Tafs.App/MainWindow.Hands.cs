@@ -123,7 +123,22 @@ public sealed partial class MainWindow
         var ended = false;
         try
         {
-            var answer = await PlanqueDevicePostAsync(session, HeldSendAsk.DeclinePath(session.Tenant, grant, hand), HeldSendAsk.Empty);
+            // It only ends the hand: the device key alone, no approval window and no Windows Hello (HeldSendAsk.SignDeclineAsync).
+            using var device = TpmKey.Open(session.KeyName);
+            async Task<string?> LoadDevice()
+            {
+                var devices = await KiffReadAsync(session.AccessToken, PlanqueProof.DevicesPath);
+                var id = devices.Answer is { } read ? PlanqueProof.ThisDevice(read) : null;
+                if (reading == sessions) deviceId = id;
+                return id;
+            }
+            var signature = await HeldSendAsk.SignDeclineAsync(session.Tenant, deviceId, LoadDevice, device,
+                () => SigningTime.Next(DateTimeOffset.UtcNow), grant, hand);
+            // Signed out while the TPM signed: nothing is sent for the account that's gone.
+            if (reading != sessions) return;
+            (int Status, string Body)? answer = signature is null ? null
+                : await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, HeldSendAsk.DeclinePath(session.Tenant, grant, hand)),
+                    HeldSendAsk.Empty, signature, w.Language);
             if (answer is not { } said) why = w.Get("error.no_device_name");
             else if (said.Status is >= 200 and <= 299 || YourTurns.Gone(said.Status)) ended = true;
             else why = SiteSignIn.Read(w, said.Status, said.Body).Why;
