@@ -386,7 +386,8 @@ Notification Center without a banner or sound, as the iPad's passive alert (tafs
     every 15 minutes. Sign-in, F5, Home's refresh and coming back to the window read both.
 - **Which holds:** one KIFF has held since the last read of Needs you. A session's first read notifies nothing, so opening
   tafs doesn't announce what was already waiting: it's all in Needs you. A sample is never notified. A sign-out starts
-  again.
+  again. A hold at or past its time to answer (`expires_at` at or before now) is never notified, as on the phones: it
+  can't be approved any more, though KIFF may still list it (`HoldToast.New`).
 - **One per hold:** each is tagged with the SHA-256 of the hold's id (Windows keeps 64 characters), so it's never shown
   twice.
 - **Gone when the hold is:** a hold no longer held at a read, answered elsewhere or lapsed, loses its notification, as the

@@ -74,8 +74,9 @@ public static class HoldToast
     /// <summary>
     /// The calls held since the last read: their ids weren't in <paramref name="seen"/>. A session's first read
     /// (<paramref name="seen"/> none) notifies nothing, so opening tafs doesn't announce what was already waiting; it's
-    /// all in Needs you.
+    /// all in Needs you. A call at or past its time to answer (<see cref="HeldCall.ExpiresAt"/> at or before
+    /// <paramref name="now"/>) is never new, as on the phones: it can't be approved any more, though KIFF may still list it.
     /// </summary>
     public static IReadOnlyList<HeldCall> New(IReadOnlySet<string>? seen, IReadOnlyList<HeldCall> calls, DateTimeOffset now) =>
-        seen is null ? [] : calls.Where(c => c.KiffId is { } id && !seen.Contains(id)).ToList();
+        seen is null ? [] : calls.Where(c => c.KiffId is { } id && !seen.Contains(id) && c.ExpiresAt > now).ToList();
 }
