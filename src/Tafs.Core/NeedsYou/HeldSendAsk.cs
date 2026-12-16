@@ -21,10 +21,11 @@ public sealed record HeldSendView(Uri View, string Digest, string Method, string
     IReadOnlyList<HeldField> Fields, IReadOnlyList<HeldField> Query);
 
 /// <summary>
-/// How Send it ended: sent, as planque says (<c>sent: true</c>); not sent, as planque says; gone (it no longer waits);
-/// or unknown (no answer that says either), which the next read of Home settles.
+/// How Send it ended: sent, as planque says (<c>sent: true</c>); not sent, as planque says (<c>sent: false</c>), final;
+/// not yet (nothing went and the send still waits, so it can be sent again from its view); gone (it no longer waits); or
+/// unknown (no answer that says either), which the next read of Home settles.
 /// </summary>
-public enum HeldSendEnd { Sent, NotSent, Gone, Unknown }
+public enum HeldSendEnd { Sent, NotSent, NotYet, Gone, Unknown }
 
 /// <summary>Send it's answer: how it ended, and planque's words for it, else the plain line.</summary>
 public sealed record HeldSendAnswer(HeldSendEnd End, string? Title, string? Words);
@@ -82,8 +83,10 @@ public static class HeldSendAsk
     }
 
     /// <summary>
-    /// planque's answer to Send it. Only <c>sent: true</c> is sent; a 409 is not sent, in planque's words when it sends them;
-    /// 410 is gone; anything else (no answer, planque down, an answer that says neither) is unknown: it may have gone, and the
+    /// planque's answer to Send it. Only <c>sent: true</c> is sent. A 409 with <c>sent: false</c> is not sent, final, in
+    /// planque's words when it sends them; any other 409 (<c>{error}</c> alone: the page couldn't be checked, or the send
+    /// wasn't viewed) is not yet: nothing went, the send still waits and its row stays, with the plain line, as planque's
+    /// <c>error</c> is for the log. 410 is gone; anything else (no answer, planque down, an answer that says neither) is unknown: it may have gone, and the
     /// next read of Home says which.
     /// </summary>
     public static HeldSendAnswer ReadSend(WordBook w, int status, string body)
@@ -94,7 +97,9 @@ public static class HeldSendAsk
         {
             >= 200 and <= 299 when json is { } j && j.ValueKind == JsonValueKind.Object && j.TryGetProperty("sent", out var s) && s.ValueKind == JsonValueKind.True
                 => new(HeldSendEnd.Sent, Title(), Words(json)),
-            409 => new(HeldSendEnd.NotSent, Title(), Words(json) ?? SiteSignIn.Plain(w, status)),
+            409 when json is { ValueKind: JsonValueKind.Object } j && j.TryGetProperty("sent", out var s) && s.ValueKind == JsonValueKind.False
+                => new(HeldSendEnd.NotSent, Title(), Words(json) ?? SiteSignIn.Plain(w, status)),
+            409 => new(HeldSendEnd.NotYet, null, w.Get("error.down")),
             410 => new(HeldSendEnd.Gone, Title(), Words(json)),
             >= 200 and <= 299 => new(HeldSendEnd.Unknown, null, w.Get("error.ours")),
             _ => new(HeldSendEnd.Unknown, null, Words(json) ?? SiteSignIn.Plain(w, status)),

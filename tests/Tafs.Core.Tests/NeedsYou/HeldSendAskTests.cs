@@ -140,8 +140,8 @@ public class HeldSendAskTests
     {
         var notSent = HeldSendAsk.ReadSend(En, 409, """{"sent":false,"code":"held_moved","title":"Not sent","words":"The page changed, so nothing was sent."}""");
         Assert.Equal((HeldSendEnd.NotSent, "Not sent", "The page changed, so nothing was sent."), (notSent.End, notSent.Title, notSent.Words));
-        // Its plain refusals ("only from its view", "try again") carry no words: the plain line for a 409.
-        var plain = HeldSendAsk.ReadSend(En, 409, """{"error":"this send can be sent only from its view"}""");
+        // sent: false with no words: the plain line for a 409.
+        var plain = HeldSendAsk.ReadSend(En, 409, """{"sent":false,"code":"held_gone"}""");
         Assert.Equal((HeldSendEnd.NotSent, null, En.Get("error.changed")), (plain.End, plain.Title, plain.Words));
         Assert.Equal(HeldSendEnd.Gone, HeldSendAsk.ReadSend(En, 410, """{"error":"this send is already answered"}""").End);
     }
@@ -153,5 +153,17 @@ public class HeldSendAskTests
         Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 0, "").End);
         Assert.Equal(HeldSendEnd.Unknown, HeldSendAsk.ReadSend(En, 502, "").End);
         Assert.Equal(En.Get("error.offline"), HeldSendAsk.ReadSend(En, 0, "").Words);
+    }
+
+    [Theory]
+    [InlineData("""{"error":"the page couldn't be checked, so nothing was sent; try again in a moment"}""")]
+    [InlineData("""{"error":"this send can be sent only from its view"}""")]
+    [InlineData("""{"sent":"false","words":"not planque's final word"}""")]
+    [InlineData("conflict")]
+    public void A_409_that_doesnt_say_sent_false_is_not_yet_and_the_send_still_waits(string body)
+    {
+        // planque's {error} alone: nothing went, and the send still waits for its view. Never read as final.
+        var a = HeldSendAsk.ReadSend(En, 409, body);
+        Assert.Equal((HeldSendEnd.NotYet, null, En.Get("error.down")), (a.End, a.Title, a.Words));
     }
 }
