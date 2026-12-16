@@ -70,7 +70,7 @@ public sealed partial class TafPage
                 continue;
             }
             var header = new TextBlock { Text = section.Title.ToUpper(culture), Style = Look("TafsEyebrow"), Margin = new Thickness(0, 8, 0, 0) };
-            AutomationProperties.SetHeadingLevel(header, AutomationHeadingLevel.Level2);
+            AutomationProperties.SetHeadingLevel(header, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
             SectionsHost.Children.Add(header);
             foreach (var day in section.Days())
             {
@@ -91,7 +91,7 @@ public sealed partial class TafPage
             {
                 // The section's end: the next page is read once it comes into view, once for each cursor.
                 var end = new Border { Height = 1 };
-                end.EffectiveViewportChanged += (_, e) =>
+                end.EffectiveViewportChanged += (sender, e) =>
                 {
                     if (e.EffectiveViewport.Height > 0 && e.BringIntoViewDistanceY <= 240 && sections.TryGetValue(kind, out var x)
                         && !x.Reading && x.Why is null && x.Section?.Next == next)
