@@ -1728,13 +1728,11 @@ public sealed partial class MainWindow : Window
                 {
                     var path = PlanqueEnrolment.Path(session.Tenant);
                     // A routine planque call, signed inside KIFF's approval window as a computer's must be (planque's
-                    // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it.
-                    if (session.PasskeyId is { } passkeyId)
-                        return await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, body);
-                    var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDeviceAsync, key,
-                        () => SigningTime.Next(DateTimeOffset.UtcNow), "POST", path, body)
-                        ?? throw new System.Net.Http.HttpRequestException("this device isn't listed in KIFF yet");
-                    return await KiffHttp.PlanquePostAsync(new Uri(PlanqueProof.Api, path), body, signature, w.Language);
+                    // PLANQUE_COMPUTER_WINDOW_REQUIRED): the open window, else one Windows Hello opens it. Only this PC's
+                    // passkey opens one, so a session without it sends nothing (Start's MayStart lets none through): never
+                    // the TPM key alone, which asks no one.
+                    if (session.PasskeyId is not { } passkeyId) throw new OperationCanceledException();
+                    return await Tafs.Core.Connections.ConnectFlow.WindowedAsync(ConnectCallsFor(session, passkeyId), path, body);
                 },
                 async () =>
                 {
@@ -1779,15 +1777,6 @@ public sealed partial class MainWindow : Window
                 await key.SignDerAsync(KiffSigning.RequestV1(session.Tenant, "POST", Tafs.Core.Coach.CoachStart.DraftPath, body, at)))),
         };
         return await act(calls);
-
-        async Task<string?> LoadDeviceAsync()
-        {
-            var devices = await ReadAsync(new Uri(kiff, PlanqueProof.DevicesPath), bearer);
-            var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
-            // A late answer never puts the last account's device on the next session's proofs.
-            if (gen == sessions) deviceId = device;
-            return device;
-        }
     }
 
     /// <summary>
