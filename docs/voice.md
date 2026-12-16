@@ -77,10 +77,10 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   `X-Tafs-App: windows/<x.y.z>`, this build's three numbers as the update check sends them. tafs cloud gives Talk, and a
   call's voice turns in the chat, only to a Windows build at or past the one it names, and none to a request without it.
   Every `HttpClient` in the app is made over `AppBuild.Handler`, which puts it only on tafs cloud's hosts over https:
-  never KIFF, storage, a download's link, GitHub or the relay. The handler sees the request as the app made it: a client
-  that follows redirects (`KiffHttp`'s `Client`, `Patient`, `Storage` and `Streaming`) would carry it on if tafs cloud
-  ever answered a 3xx to another host, as .NET carries every header but `Authorization`. tafs cloud doesn't redirect, and
-  the header holds only the platform and the version.
+  never KIFF, storage, a download's link, GitHub or the relay. The handler sees the request as the app made it, and .NET
+  carries every header but `Authorization` on a redirect. `KiffHttp`'s clients to KIFF and tafs cloud (`Client`,
+  `Patient` and `Streaming`) follow no redirect, for the trace each request there carries
+  ([The trace on each request](session.md#the-trace-on-each-request)), so a 3xx from tafs cloud reads as its status.
 - **A call's turns in the chat:** a taf's own chat asks for them (`?spoken_turns=1`, `TafChat.Path`), the person's
   (`from: owner, spoken: true`) and the voice's (`from: voice`), and reads them as said in the call
   (`ChatFrom.OwnerSpoken`, `ChatFrom.Voice`), never as typed and never as the taf's. The person's are drawn in their own

@@ -24,10 +24,14 @@ public static class AppBuild
 
     /// <summary>
     /// The handler every <see cref="HttpClient"/> in the app is made over (<see cref="Handler"/>): it puts the header on a
-    /// request to tafs cloud, replacing any set before, and leaves every other request as it was.
+    /// request to tafs cloud, replacing any set before. It takes every trace header off every request, and puts a fresh
+    /// <c>traceparent</c> on one to our own hosts (<see cref="TraceParent"/>), unless <paramref name="inner"/> follows redirects
+    /// by itself. Every other request goes as it was.
     /// </summary>
-    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running) : DelegatingHandler(inner)
+    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running, TraceParent.Fill fill) : DelegatingHandler(inner)
     {
+        readonly bool traces = TraceParent.MayCarryOver(inner);
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
             if (SentTo(request.RequestUri, running()) is { } h)
@@ -35,14 +39,21 @@ public static class AppBuild
                 request.Headers.Remove(h.Header);
                 request.Headers.TryAddWithoutValidation(h.Header, h.Value);
             }
+            TraceParent.Put(request, traces, fill);
             return base.SendAsync(request, cancel);
         }
     }
 
     /// <summary><paramref name="inner"/> with the header carried to tafs cloud, for this build's version.</summary>
-    public static HttpMessageHandler Handler(HttpMessageHandler inner, Version? running) => new Carrier(inner, () => running);
+    public static HttpMessageHandler Handler(HttpMessageHandler inner, Version? running) =>
+        new Carrier(inner, () => running, System.Security.Cryptography.RandomNumberGenerator.Fill);
+
+    /// <summary>As <see cref="Handler(HttpMessageHandler, Version?)"/>, with the trace's random given: for a test.</summary>
+    public static HttpMessageHandler Handler(HttpMessageHandler inner, Version? running, TraceParent.Fill fill) =>
+        new Carrier(inner, () => running, fill);
 
     /// <summary><paramref name="inner"/> with the header carried to tafs cloud, for the running app's own version.</summary>
     public static HttpMessageHandler Handler(HttpMessageHandler inner) =>
-        new Carrier(inner, () => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version);
+        new Carrier(inner, () => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version,
+            System.Security.Cryptography.RandomNumberGenerator.Fill);
 }
