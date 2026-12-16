@@ -216,7 +216,7 @@ jobs:
               # holding the frame's turns (tests/fixtures/taf-chat-turns).
               # What it's handling (the running list): its line over the chat, and its list opened in the chat's place
               # (tests/fixtures/taf-handling, synthetic, shaped as tafs cloud's contracts/taf-handling.json).
-              taf-chat-handling|taf-handling) mkdir -p "$RUNNER_TEMP/handling"; cp shared/contracts/*.json tests/fixtures/taf-handling/*.json "$RUNNER_TEMP/handling/"; opts=(--home "$RUNNER_TEMP/handling/home.json" --page "${screen/taf-chat-handling/taf-chat}") ;;
+              taf-chat-handling|taf-handling) mkdir -p "$RUNNER_TEMP/handling"; cp shared/contracts/*.json "$RUNNER_TEMP/handling/"; cp tests/fixtures/taf-handling/*.json "$RUNNER_TEMP/handling/"; opts=(--home "$RUNNER_TEMP/handling/home.json" --page "${screen/taf-chat-handling/taf-chat}") ;;
               taf-chat-turns) mkdir -p "$RUNNER_TEMP/turns"; cp shared/contracts/*.json tests/fixtures/taf-chat-turns/*.json "$RUNNER_TEMP/turns/"; opts=(--home "$RUNNER_TEMP/turns/home.json" --page taf-chat) ;;
               # Files: the account's, from tafs cloud's pinned list, its first file open beside it.
               files) opts=(--home shared/contracts/home.json --page files) ;;
@@ -229,7 +229,7 @@ jobs:
               taf-items-typed|taf-item-opened) mkdir -p "$RUNNER_TEMP/$screen"; cp shared/contracts/*.json "$RUNNER_TEMP/$screen/"; cp "tests/fixtures/$screen/taf-items.json" "$RUNNER_TEMP/$screen/"; opts=(--home "$RUNNER_TEMP/$screen/home.json" --page "${screen/taf-items-typed/taf}") ;;
               # A products item (the product-cards mockup's frames 2 and 9): tafs cloud's example, its picks as light cards.
               taf-products) mkdir -p "$RUNNER_TEMP/products"; cp shared/contracts/*.json "$RUNNER_TEMP/products/"; cp shared/contracts/items-products.json "$RUNNER_TEMP/products/taf-items.json"; opts=(--home "$RUNNER_TEMP/products/home.json" --page taf) ;;
-              taf-record) mkdir -p "$RUNNER_TEMP/record"; cp shared/contracts/*.json tests/fixtures/taf-record/*.json "$RUNNER_TEMP/record/"; opts=(--home "$RUNNER_TEMP/record/home.json" --page "$screen") ;;
+              taf-record) mkdir -p "$RUNNER_TEMP/record"; cp shared/contracts/*.json "$RUNNER_TEMP/record/"; cp tests/fixtures/taf-record/*.json "$RUNNER_TEMP/record/"; opts=(--home "$RUNNER_TEMP/record/home.json" --page "$screen") ;;
               taf-cases|taf-case) mkdir -p "$RUNNER_TEMP/cases"; cp shared/contracts/*.json tests/fixtures/taf-cases/*.json "$RUNNER_TEMP/cases/"; opts=(--home "$RUNNER_TEMP/cases/home.json" --page "$screen") ;;
               taf) opts=(--page taf --sample) ;;
               taf-setup) opts=(--page taf-setup --sample) ;;
