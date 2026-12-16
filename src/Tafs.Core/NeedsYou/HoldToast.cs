@@ -76,6 +76,6 @@ public static class HoldToast
     /// (<paramref name="seen"/> none) notifies nothing, so opening tafs doesn't announce what was already waiting; it's
     /// all in Needs you.
     /// </summary>
-    public static IReadOnlyList<HeldCall> New(IReadOnlySet<string>? seen, IReadOnlyList<HeldCall> calls) =>
+    public static IReadOnlyList<HeldCall> New(IReadOnlySet<string>? seen, IReadOnlyList<HeldCall> calls, DateTimeOffset now) =>
         seen is null ? [] : calls.Where(c => c.KiffId is { } id && !seen.Contains(id)).ToList();
 }
