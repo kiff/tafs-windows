@@ -207,4 +207,24 @@ public class PlanqueEnrolmentTests
         Assert.Equal(new EnrolResult(EnrolOutcome.Cancelled),
             await PlanqueEnrolment.GateAsync(En, Session(ApprovalMode.Passkey, "AQ"), (_, _) => throw new Tafs.Core.Approvals.PasskeyRefusedException("Windows Hello didn't verify the person")));
     }
+
+    /// <summary>
+    /// planque's enrolment is a routine route: with <c>PLANQUE_COMPUTER_WINDOW_REQUIRED</c> on, a computer's device key signing
+    /// it with no window is refused (<c>window_required</c>). This PC sends it only inside KIFF's approval window, which only its
+    /// passkey opens, and never by the TPM key alone: no fallback for a session without a passkey.
+    /// </summary>
+    [Fact]
+    public void This_pc_enrols_with_planque_only_inside_the_approval_window()
+    {
+        var main = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var start = main.IndexOf("Enrol: () => PlanqueEnrolment.EnrolAsync(", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the enrolment's call is where it was");
+        var end = main.IndexOf("PlanqueEnrolment.MintSignatureAsync", start, StringComparison.Ordinal);
+        Assert.True(end > start, "the mint follows the enrolment's post");
+        var post = main[start..end];
+        Assert.Contains("ConnectFlow.WindowedAsync(", post);
+        Assert.DoesNotContain("PlanqueProof.SignAsync", post);
+        Assert.DoesNotContain("PlanquePostAsync", post);
+        Assert.Contains("throw new OperationCanceledException()", post);
+    }
 }
