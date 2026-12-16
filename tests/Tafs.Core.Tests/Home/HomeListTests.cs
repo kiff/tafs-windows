@@ -41,7 +41,7 @@ public class HomeListTests
         Assert.Equal(("taf-aaaa0000000000000000", "Rae", 0, "working"), (taf.Id, taf.Name, taf.Colour, taf.StateKey));
         // Its KIFF agent: what Coach's result card names the taf by.
         Assert.Equal("rae", taf.Agent);
-        Assert.Equal("Next run Fri 12:30", taf.Now);
+        Assert.Equal("Next run Fri 16 Oct 12:30", taf.Now);
         Assert.Equal("Its last 2 checks found work too big for one run, so nothing ran", taf.Attention);
         Assert.Equal("card_rae", Assert.Single(taf.Cards).Id);
         Assert.Equal(new DateTimeOffset(2026, 10, 15, 9, 0, 0, TimeSpan.Zero), taf.LastChange);
@@ -72,7 +72,7 @@ public class HomeListTests
     {
         var row = Assert.Single(HomeList.Rows(En, Home("home.json"), TimeZoneInfo.Utc));
 
-        Assert.Equal(("taf-aaaa0000000000000000", "Rae", "Next run Fri 12:30", "Nothing yet"), (row.Key, row.Taf, row.Now, row.LastResult));
+        Assert.Equal(("taf-aaaa0000000000000000", "Rae", "Next run Fri 16 Oct 12:30", "Nothing yet"), (row.Key, row.Taf, row.Now, row.LastResult));
         var read = new Dictionary<string, LatestRun> { ["taf-aaaa0000000000000000"] = new(Text: "3 refunds sent") };
         Assert.Equal("3 refunds sent", HomeList.Rows(En, Home("home.json"), TimeZoneInfo.Utc, read)[0].LastResult);
         Assert.StartsWith("€800 ", row.Card);

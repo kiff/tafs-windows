@@ -162,7 +162,7 @@ public static class HomeList
             Knocks: Lenient.Array(t, "doors").Sum(d => Math.Max(0, Lenient.Int(d, "knocks") ?? 0)));
     }
 
-    /// <summary>What it's doing, as the iPad says it: tafs cloud's "Next run Fri 12:30" while it works on a schedule.</summary>
+    /// <summary>What it's doing, as the iPad says it: tafs cloud's "Next run Fri 16 Oct 12:30" while it works on a schedule.</summary>
     static string Now(WordBook w, JsonElement t, string state, TimeZoneInfo zone) => state switch
     {
         "waiting" => w.Get("taf.now.waiting_on_you"),
