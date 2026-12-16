@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Tafs.Core.Contracts;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -125,5 +126,103 @@ public class TafDoorsTests
         Assert.Equal("""{"action":"ignore"}""", Encoding.UTF8.GetString(TafDoors.AnswerBody("ignore")));
         Assert.Equal("door_1", TafDoors.Changed(JsonDocument.Parse(Doors).RootElement.GetProperty("doors")[0].GetRawText() is var raw
             ? JsonDocument.Parse("{\"door\":" + raw + "}").RootElement : default)!.Id);
+    }
+
+    static Door Answering(string replies, bool proven, string repliesPrompt = "Replies prompt", string kind = "email") =>
+        TafDoors.Read(JsonDocument.Parse($$"""
+            {"doors": [{"id": "door_1", "app": "{{kind}}", "kind": "{{kind}}", "label": "Email", "open": true, "address": "a@tafs.example",
+                        "proof": "proven", "how": "x", "keys": [], "today": 0, "limit": 20, "resting": false,
+                        "replies": "{{replies}}", "proven_senders": {{(proven ? "true" : "false")}},
+                        "words": {"proven_senders": {"title": "Answers any proven address", "line": "Proven line", "on_prompt": "Proven prompt"},
+                                  "replies": {"title": "Sends its replies by itself", "line": "Replies line", "on_prompt": "{{repliesPrompt}}"} } }],
+             "apps": [], "knocks": []}
+            """).RootElement)!.Doors.Single();
+
+    [Fact]
+    public void An_email_door_s_answer_settings_are_tafs_cloud_s_lines_and_state()
+    {
+        var settings = TafDoors.AnswerSettings(Answering("ask", true));
+        Assert.Equal([DoorAnswers.ProvenSenders, DoorAnswers.Replies], settings.Select(s => s.Which));
+        Assert.Equal(("Answers any proven address", "Proven line", true), (settings[0].Title, settings[0].Line, settings[0].On));
+        Assert.Equal(("Sends its replies by itself", "Replies line", false), (settings[1].Title, settings[1].Line, settings[1].On));
+        Assert.Equal([false, true], TafDoors.AnswerSettings(Answering("auto", false)).Select(s => s.On));
+        // The pinned shape tafs cloud serves, as the screenshot reads it.
+        var file = Path.Combine(RepoFiles.Root, "tests", "fixtures", "taf-door-answers", "doors-api.json");
+        var door = TafDoors.Read(ContractFile.Answer(file))!.Doors.Single(d => d.Id == "door_email");
+        Assert.Equal([true, false], TafDoors.AnswerSettings(door).Select(s => s.On));
+    }
+
+    [Fact]
+    public void A_setting_is_drawn_only_with_all_its_lines_and_only_on_an_email_door()
+    {
+        // replies' on_prompt blank: only Answers any proven address is drawn.
+        var blank = Answering("ask", true, repliesPrompt: " ");
+        Assert.Equal([DoorAnswers.ProvenSenders], TafDoors.AnswerSettings(blank).Select(s => s.Which));
+        Assert.Empty(TafDoors.AnswerSettings(Answering("ask", true, kind: "whatsapp")));
+        // No words for either: nothing drawn, whatever the state.
+        var none = TafDoors.Read(JsonDocument.Parse(Doors).RootElement)!.Doors[0];
+        Assert.Empty(TafDoors.AnswerSettings(none));
+        Assert.Null(none.ProvenSenders);
+        Assert.Null(none.Replies);
+    }
+
+    [Fact]
+    public void A_setting_s_sheet_is_drawn_only_when_tafs_cloud_serves_it_whole()
+    {
+        static DoorSettingSheet? Sheet(string sections) =>
+            TafDoors.AnswerSettings(TafDoors.Read(JsonDocument.Parse($$"""
+                {"doors": [{"id": "door_1", "app": "email", "kind": "email", "label": "Email", "open": true, "address": "a@tafs.example",
+                            "proof": "proven", "how": "x", "keys": [], "today": 0, "limit": 20, "resting": false,
+                            "replies": "ask", "proven_senders": true,
+                            "words": {"proven_senders": {"title": "Answers any proven address", "line": "L", "on_prompt": "P",
+                                                         "sheet": {"title": "Answers any proven address", "sections": {{sections}} } } } }],
+                 "apps": [], "knocks": []}
+                """).RootElement)!.Doors.Single())[0].Sheet;
+        // None served: the switch is drawn, with no ⓘ.
+        Assert.All(TafDoors.AnswerSettings(Answering("ask", true)), s => Assert.Null(s.Sheet));
+        var whole = Sheet("""[{"heading": "What it does", "text": "Mail from someone you haven't paired runs it."}, {"heading": "Why it starts off", "text": "Only you and paired senders give work at first."}]""")!;
+        Assert.Equal("Answers any proven address", whole.Title);
+        Assert.Equal(["What it does", "Why it starts off"], whole.Sections.Select(s => s.Heading));
+        // A blank heading or text, a section that isn't an object, or no sections: never half of it.
+        Assert.Null(Sheet("""[{"heading": "What it does", "text": " "}]"""));
+        Assert.Null(Sheet("""[{"heading": "", "text": "x"}]"""));
+        Assert.Null(Sheet("""[{"heading": "What it does", "text": "x"}, "y"]"""));
+        Assert.Null(Sheet("[]"));
+        // The pinned shape the screenshot reads: both sheets whole, four sections each.
+        var file = Path.Combine(RepoFiles.Root, "tests", "fixtures", "taf-door-answers", "doors-api.json");
+        var door = TafDoors.Read(ContractFile.Answer(file))!.Doors.Single(d => d.Id == "door_email");
+        Assert.All(TafDoors.AnswerSettings(door), s => Assert.Equal(4, s.Sheet!.Sections.Count));
+    }
+
+    [Fact]
+    public void Pair_someone_s_sheet_is_read_only_when_tafs_cloud_serves_it_whole()
+    {
+        static DoorSettingSheet? Pair(string sheet) =>
+            TafDoors.Read(JsonDocument.Parse($$"""
+                {"doors": [{"id": "door_1", "app": "email", "kind": "email", "label": "Email", "open": true, "address": "a@tafs.example",
+                            "proof": "proven", "how": "x", "keys": [], "today": 0, "limit": 20, "resting": false,
+                            "words": {"pair_sheet": {{sheet}} } }],
+                 "apps": [], "knocks": []}
+                """).RootElement)!.Doors.Single().PairSheet;
+        var whole = Pair("""{"title": "Pair someone", "sections": [{"heading": "What it does", "text": "Their mail starts it."}, {"heading": "When to pair", "text": "A colleague."}]}""")!;
+        Assert.Equal("Pair someone", whole.Title);
+        Assert.Equal(["What it does", "When to pair"], whole.Sections.Select(s => s.Heading));
+        // Half of it, or not an object: none, and Pair someone is drawn with no ⓘ.
+        Assert.Null(Pair("""{"title": " ", "sections": [{"heading": "What it does", "text": "x"}]}"""));
+        Assert.Null(Pair("""{"title": "Pair someone", "sections": [{"heading": "What it does"}]}"""));
+        Assert.Null(Pair("""{"title": "Pair someone", "sections": []}"""));
+        Assert.Null(Pair("\"Pair someone\""));
+        Assert.Null(TafDoors.Read(JsonDocument.Parse(Doors).RootElement)!.Doors[0].PairSheet);
+        // The pinned shape the screenshot reads: four sections, tafs cloud's own headings for pairing.
+        var file = Path.Combine(RepoFiles.Root, "tests", "fixtures", "taf-door-answers", "doors-api.json");
+        var door = TafDoors.Read(ContractFile.Answer(file))!.Doors.Single(d => d.Id == "door_email");
+        Assert.Equal(["What it does", "Why no one is paired at first", "What could go wrong", "When to pair"], door.PairSheet!.Sections.Select(s => s.Heading));
+    }
+
+    [Fact]
+    public void This_computer_only_turns_a_setting_off()
+    {
+        Assert.Equal("""{"proven_senders":false}""", Encoding.UTF8.GetString(TafDoors.AnswersOffBody(DoorAnswers.ProvenSenders)));
+        Assert.Equal("""{"replies":"ask"}""", Encoding.UTF8.GetString(TafDoors.AnswersOffBody(DoorAnswers.Replies)));
     }
 }

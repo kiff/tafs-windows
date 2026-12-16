@@ -223,6 +223,7 @@ public sealed partial class TafPage
         }
         top.Add(new ProgressBar { Value = door.Limit > 0 ? 100.0 * Math.Min(door.Today, door.Limit) / door.Limit : 0, Height = 4 });
         foreach (var line in TafDoors.Day(w, door)) top.Add(Words(line, 12, "TafsDimText"));
+        AddAnswerSettings(top, door, id);
         SetupPane.Children.Add(Panel([.. top]));
 
         var keys = new List<UIElement> { Eyebrow(door.HoldsKeys ? "door.key.paired" : "door.key.no_one_paired") };
@@ -253,7 +254,15 @@ public sealed partial class TafPage
             keys.Add(Words(w.Get("door.key.foot", ("how", door.How)), 12, "TafsDimText"));
             var pair = new Button { Content = w.Get("door.pair_someone"), Style = Look("TafsOutlineButton"), IsEnabled = !doorsBusy };
             pair.Click += (_, _) => _ = PairAsync(door);
-            keys.Add(pair);
+            if (door.PairSheet is { } pairSheet)
+            {
+                // Its ⓘ, only with tafs cloud's whole sheet.
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                line.Children.Add(pair);
+                line.Children.Add(SheetButton(pairSheet, "door.sheet.pair"));
+                keys.Add(line);
+            }
+            else keys.Add(pair);
         }
         else keys.Add(Words(w.Get("door.key.none", ("how", door.How), ("taf", opening.Head.Name)), 15, "TafsInkText"));
         var remove = new Button { Content = w.Get("door.remove_door"), Style = Look("TafsOutlineNo"), IsEnabled = !doorsBusy };
@@ -299,6 +308,65 @@ public sealed partial class TafPage
     }
 
     /// <summary>Pair someone: their address or number as the door names them, and a name if wanted.</summary>
+    /// <summary>
+    /// An email door's two answer settings (TafDoors.AnswerSettings): each its title, its line and a switch showing its state.
+    /// Turning one on stays the phone's, signed; here a switch is live only while it's on, and turning it off sends the door's
+    /// PATCH as the session. With one off and no way to sign here, the line that another device approves.
+    /// </summary>
+    void AddAnswerSettings(List<UIElement> top, Door door, string id)
+    {
+        var w = App.Words;
+        var settings = TafDoors.AnswerSettings(door);
+        foreach (var setting in settings)
+        {
+            var row = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 8, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var said = new StackPanel { Spacing = 2 };
+            var title = Words(setting.Title, 14, "TafsInkText");
+            title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            if (setting.Sheet is { } sheet)
+            {
+                // Its ⓘ, only with tafs cloud's whole sheet.
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+                head.Children.Add(title);
+                head.Children.Add(SheetButton(sheet, setting.Which == DoorAnswers.ProvenSenders ? "door.sheet.proven_senders" : "door.sheet.replies"));
+                said.Children.Add(head);
+            }
+            else said.Children.Add(title);
+            said.Children.Add(Words(setting.Line, 12, "TafsSoftText"));
+            row.Children.Add(said);
+            var on = new ToggleSwitch { IsOn = setting.On, IsEnabled = !doorsBusy && setting.On, OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(on, setting.Title);
+            AutomationProperties.SetAutomationId(on, setting.Which == DoorAnswers.ProvenSenders ? "door.proven_senders" : "door.replies");
+            on.Toggled += (_, _) =>
+            {
+                if (on.IsOn || !setting.On) return;
+                _ = DoorChangeAsync(HttpMethod.Patch, TafDoors.DoorPath(id, door.Id), TafDoors.AnswersOffBody(setting.Which));
+            };
+            Grid.SetColumn(on, 1);
+            row.Children.Add(on);
+            top.Add(row);
+        }
+        if (settings.Any(s => !s.On) && opening?.DoorSigning is null)
+            top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
+    }
+
+    /// <summary>An ⓘ that opens a sheet, named by the sheet's title for a screen reader.</summary>
+    HyperlinkButton SheetButton(DoorSettingSheet sheet, string automationId)
+    {
+        var info = new HyperlinkButton
+        {
+            Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+            Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
+            Foreground = ChatViews.Themed("TafsDim"),
+        };
+        AutomationProperties.SetName(info, sheet.Title);
+        AutomationProperties.SetAutomationId(info, automationId);
+        info.Click += async (_, _) => await SettingSheet.ShowAsync(XamlRoot, ActualTheme, sheet);
+        return info;
+    }
+
     async Task PairAsync(Door door)
     {
         if (opening?.CloudId is not { } id) return;

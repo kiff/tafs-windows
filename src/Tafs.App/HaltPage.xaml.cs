@@ -148,6 +148,11 @@ public sealed partial class HaltPage : Page
         Art.Visibility = allHalted ? Visibility.Visible : Visibility.Collapsed;
         if (allHalted) Art.Child ??= Illustrations.AllHalted();
         Explanation.Text = Halt.Explanation(w, halt, opening.Taf is null, TimeZoneInfo.Local);
+        // Halt all's ⓘ: what it does, what waits, when to use it; a taf's own halt has none.
+        var sheet = opening.Taf is null ? halt.Sheet : null;
+        if (sheet is null) SheetSlot.Content = null;
+        else if (SheetSlot.Content is not HyperlinkButton { Tag: DoorSettingSheet shown } || !SameSheet(shown, sheet)) SheetSlot.Content = SheetButton(sheet);
+        SheetSlot.Visibility = sheet is null ? Visibility.Collapsed : Visibility.Visible;
 
         Holds.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         HoldRows.Children.Clear();
@@ -177,6 +182,28 @@ public sealed partial class HaltPage : Page
         if (busy && resumable) ResumeButton.Content = w.Get("taf.halt.resuming");
         else ResumeButton.Content = w.Get("taf.halt.resume_with", ("biometry", Tafs.Core.Coach.CoachScreen.Biometry));
         ResumeElsewhere.Visibility = resumable && opening.Resume is null ? Visibility.Visible : Visibility.Collapsed;
+        // Beside Resume, what runs first once it's resumed, when anything waits.
+        var held = resumable && opening.Taf is null ? halt.HeldLine : null;
+        HeldLine.Text = held ?? "";
+        HeldLine.Visibility = held is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    static bool SameSheet(DoorSettingSheet a, DoorSettingSheet b) => a.Title == b.Title && a.Sections.SequenceEqual(b.Sections);
+
+    /// <summary>Halt all's ⓘ, named by its sheet's title for a screen reader; it opens the sheet.</summary>
+    HyperlinkButton SheetButton(DoorSettingSheet sheet)
+    {
+        var info = new HyperlinkButton
+        {
+            Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+            Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
+            Foreground = Brush("TafsDim"),
+            Tag = sheet,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(info, sheet.Title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(info, "halt.sheet");
+        info.Click += async (_, _) => await SettingSheet.ShowAsync(XamlRoot, ActualTheme, sheet);
+        return info;
     }
 
     /// <summary>One part of the halt (the iPad's <c>HoldRow</c>): a check once it holds it, its words, and Done or Waiting.</summary>

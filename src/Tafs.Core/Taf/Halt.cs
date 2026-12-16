@@ -16,12 +16,22 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
     /// <summary>Running, until read.</summary>
     public static readonly Halt Running = new(HaltState.Running, null, false, false, false, false);
 
+    /// <summary>
+    /// Halt all's ⓘ sheet (the answer's <c>sheet</c>, beside <c>halt</c>): the account's only, and only when tafs cloud
+    /// serves it whole in the person's language.
+    /// </summary>
+    public DoorSettingSheet? Sheet { get; init; }
+
+    /// <summary>Resume's line on what runs first once it's resumed (the answer's <c>held_line</c>), only when something waits.</summary>
+    public string? HeldLine { get; init; }
+
     /// <summary>A taf's halt by its tafs cloud id, or every taf's with none.</summary>
     public static string Path(string? taf) => taf is null ? "/v1/halt" : $"/v1/tafs/{CloudRead.PathPart(taf)}/halt";
 
     /// <summary>
     /// <c>{"halt": {…}}</c>, as the iPad decodes it: its state one of the three, its four flags true or false, and
-    /// <c>halted_at</c> and <c>stopped</c> absent or null when not given. None when it doesn't read.
+    /// <c>halted_at</c> and <c>stopped</c> absent or null when not given. None when it doesn't read. Beside it, Halt
+    /// all's <c>sheet</c> and Resume's <c>held_line</c> where tafs cloud serves them.
     /// </summary>
     public static Halt? Read(JsonElement answer)
     {
@@ -48,7 +58,13 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
             if (!n.TryGetInt32(out var count)) return null;
             stopped = count;
         }
-        return new(s, at, runtime, kiff, planque, account, stopped);
+        // Beside the halt, each read on its own: a sheet that isn't whole, or a line that isn't words, is none and takes
+        // nothing of the halt with it.
+        return new(s, at, runtime, kiff, planque, account, stopped)
+        {
+            Sheet = Lenient.Field(answer, "sheet") is { } sheet ? TafDoors.WholeSheet(sheet) : null,
+            HeldLine = Lenient.Text(answer, "held_line")?.Trim() is { Length: > 0 } line ? line : null,
+        };
     }
 
     /// <summary>The screen's headline (the iPad's <c>HaltScreen.headline</c>): Running, Halting… or Halted.</summary>

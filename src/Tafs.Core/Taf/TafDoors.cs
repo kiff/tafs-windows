@@ -14,13 +14,34 @@ public sealed record DoorKey(string Id, string? Name, bool Auto, string? Last4 =
 /// <summary>tafs cloud's words for a door: where it stands, what a tap on it does, and that its settings are below.</summary>
 public sealed record DoorWords(string State, string Tap, string Settings);
 
+/// <summary>tafs cloud's words for one of an email door's answer settings: its title, its line, and what turning it on asks.</summary>
+/// <param name="Sheet">Its ⓘ sheet, only when tafs cloud serves it whole.</param>
+public sealed record DoorSettingWords(string Title, string Line, string OnPrompt, DoorSettingSheet? Sheet = null);
+
+/// <summary>
+/// A setting's ⓘ sheet as tafs cloud serves it: its title, then its sections (what it does, why it starts off, what could go
+/// wrong, when to turn it on), each a heading and its text, filled with this taf's facts.
+/// </summary>
+public sealed record DoorSettingSheet(string Title, IReadOnlyList<SheetSection> Sections);
+
+/// <summary>One section of a setting's sheet.</summary>
+public sealed record SheetSection(string Heading, string Text);
+
+/// <summary>An email door's two answer settings (tafs cloud's <c>proven_senders</c> and <c>replies</c>).</summary>
+public enum DoorAnswers { ProvenSenders, Replies }
+
+/// <summary>One answer setting as drawn: which, its title and line in tafs cloud's words, and whether it's on.</summary>
+public sealed record DoorAnswerSetting(DoorAnswers Which, string Title, string Line, bool On, DoorSettingSheet? Sheet = null);
+
 /// <summary>
 /// One door (the iPad's <c>TafsCloud.Door</c>, docs/doors.md): an email address, a WhatsApp number or a Slack channel where
 /// work reaches the taf from outside, the answer going back the same way. <c>proven</c>: it can tell who wrote, so it holds keys.
 /// </summary>
 public sealed record Door(string Id, string App, string Kind, string Label, bool Open, string Address, string Proof, string How,
     IReadOnlyList<DoorKey> Keys, int Today, int Limit, bool Resting, int? OthersToday = null, int? OthersLimit = null, DoorWords? Words = null,
-    int? CountedToday = null, ApiLastRequest? LastRequest = null, string? Grant = null, string? Trigger = null)
+    int? CountedToday = null, ApiLastRequest? LastRequest = null, string? Grant = null, string? Trigger = null,
+    string? Replies = null, bool? ProvenSenders = null, DoorSettingWords? ProvenSendersWords = null, DoorSettingWords? RepliesWords = null,
+    DoorSettingSheet? PairSheet = null)
 {
     public bool HoldsKeys => Proof == "proven";
 
@@ -66,6 +87,12 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     static byte[] Json(JsonObject o) => Encoding.UTF8.GetBytes(o.ToJsonString());
     public static byte[] AddBody(string app) => Json(new JsonObject { ["app"] = app });
     public static byte[] OpenBody(bool open) => Json(new JsonObject { ["open"] = open });
+    /// <summary>
+    /// Turning an answer setting off, as the session (<c>PATCH</c> on <see cref="DoorPath"/>): this computer never turns one on,
+    /// which stays the phone's, signed.
+    /// </summary>
+    public static byte[] AnswersOffBody(DoorAnswers which) =>
+        Json(which == DoorAnswers.ProvenSenders ? new JsonObject { ["proven_senders"] = false } : new JsonObject { ["replies"] = "ask" });
     public static byte[] PairBody(string sender, string? name)
     {
         var o = new JsonObject { ["id"] = sender.Trim() };
@@ -139,9 +166,56 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
             : null;
         var words = Lenient.Field(d, "words") is { ValueKind: JsonValueKind.Object } w && Lenient.Text(w, "state") is { } state
             && Lenient.Text(w, "tap") is { } tap && Lenient.Text(w, "settings") is { } settings ? new DoorWords(state, tap, settings) : null;
+        var allWords = Lenient.Field(d, "words") is { ValueKind: JsonValueKind.Object } aw ? aw : (JsonElement?)null;
+        var proven = Lenient.Field(d, "proven_senders") switch { { ValueKind: JsonValueKind.True } => true, { ValueKind: JsonValueKind.False } => false, _ => (bool?)null };
         return new(T("id"), T("app"), T("kind"), T("label"), Lenient.Bool(d, "open"), T("address"), T("proof"), T("how"), keys, today, limit,
             Lenient.Bool(d, "resting"), Lenient.Int(d, "others_today"), Lenient.Int(d, "others_limit"), words, counted, last,
-            Lenient.Text(d, "grant"), Lenient.Text(d, "trigger"));
+            Lenient.Text(d, "grant"), Lenient.Text(d, "trigger"), Lenient.Text(d, "replies"), proven,
+            SettingWords(allWords, "proven_senders"), SettingWords(allWords, "replies"),
+            allWords is { } pw && Lenient.Field(pw, "pair_sheet") is { } pair ? WholeSheet(pair) : null);
+    }
+
+    /// <summary>One setting's words, only when all three are there and none is blank.</summary>
+    static DoorSettingWords? SettingWords(JsonElement? words, string name)
+    {
+        if (words is not { } w || Lenient.Field(w, name) is not { ValueKind: JsonValueKind.Object } o) return null;
+        string? T(string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
+        return T("title") is { } title && T("line") is { } line && T("on_prompt") is { } prompt ? new(title, line, prompt, Sheet(o)) : null;
+    }
+
+    /// <summary>
+    /// A setting's sheet, only when whole: a title, at least one section, and no blank heading or text, so it never shows half
+    /// of what tafs cloud says. A section that isn't an object makes it not whole.
+    /// </summary>
+    static DoorSettingSheet? Sheet(JsonElement setting) => Lenient.Field(setting, "sheet") is { } sheet ? WholeSheet(sheet) : null;
+
+    /// <summary>A sheet object (a setting's <c>sheet</c>, the door's <c>pair_sheet</c>, or the knob's <c>pause_sheet</c>), only when whole.</summary>
+    internal static DoorSettingSheet? WholeSheet(JsonElement sheet)
+    {
+        if (sheet.ValueKind != JsonValueKind.Object) return null;
+        static string? T(JsonElement o, string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
+        if (T(sheet, "title") is not { } title || Lenient.Field(sheet, "sections") is not { ValueKind: JsonValueKind.Array } items) return null;
+        var sections = new List<SheetSection>();
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || T(item, "heading") is not { } heading || T(item, "text") is not { } text) return null;
+            sections.Add(new(heading, text));
+        }
+        return sections.Count > 0 ? new(title, sections) : null;
+    }
+
+    /// <summary>
+    /// An email door's answer settings as drawn, in tafs cloud's words and state: Answers any proven address
+    /// (<c>proven_senders</c> true) and Sends its replies by itself (<c>replies</c> "auto"). Each only when its words are whole,
+    /// and only on an email door; none on any other.
+    /// </summary>
+    public static IReadOnlyList<DoorAnswerSetting> AnswerSettings(Door d)
+    {
+        if (d.Kind != "email") return [];
+        var list = new List<DoorAnswerSetting>();
+        if (d.ProvenSendersWords is { } p) list.Add(new(DoorAnswers.ProvenSenders, p.Title, p.Line, d.ProvenSenders == true, p.Sheet));
+        if (d.RepliesWords is { } r) list.Add(new(DoorAnswers.Replies, r.Title, r.Line, d.Replies == "auto", r.Sheet));
+        return list;
     }
 
     static DoorApp? App(JsonElement a)

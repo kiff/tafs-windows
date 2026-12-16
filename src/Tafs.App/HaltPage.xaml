@@ -13,7 +13,11 @@
 
       <Border Style="{StaticResource TafsCard}">
         <StackPanel Spacing="8">
-          <TextBlock x:Name="TafName" Style="{StaticResource TafsEyebrow}" />
+          <!-- Halt all's ⓘ beside its name, only with tafs cloud's whole sheet. -->
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock x:Name="TafName" Style="{StaticResource TafsEyebrow}" VerticalAlignment="Center" />
+            <ContentControl x:Name="SheetSlot" VerticalAlignment="Center" Visibility="Collapsed" />
+          </StackPanel>
           <TextBlock x:Name="Headline" FontSize="26" FontWeight="Bold" Foreground="{ThemeResource TafsInk}" />
           <TextBlock x:Name="Explanation" FontSize="15" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
         </StackPanel>
@@ -30,6 +34,8 @@
         <TextBlock x:Name="WaitingText" FontSize="14" Foreground="{ThemeResource TafsDim}" VerticalAlignment="Center" />
       </StackPanel>
       <Button x:Name="AgainButton" Style="{StaticResource TafsOutlineNo}" HorizontalAlignment="Left" Click="OnHalt" Visibility="Collapsed" />
+      <!-- What runs first once it's resumed, in tafs cloud's words, when anything waits. -->
+      <TextBlock x:Name="HeldLine" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
       <!-- Resuming gives authority back, so it's signed: until this PC can sign it, the line for an approval made elsewhere. -->
       <Button x:Name="ResumeButton" Style="{StaticResource TafsOutlineButton}" HorizontalAlignment="Left" Click="OnResume" Visibility="Collapsed"
               AutomationProperties.AutomationId="halt.resume" />

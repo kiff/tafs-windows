@@ -576,11 +576,23 @@ public sealed partial class MainWindow : Window
                 {
                     Manages = true, CardOn = page == "taf-versions" ? CardScreen.Versions : CardScreen.Usage,
                 });
-            if (page is "taf-starts" or "taf-results" && home?.Tafs.FirstOrDefault() is { } shown)
+            // taf-starts-pause-sheet: Starts when with Pause every start's ⓘ sheet open over it, as tafs cloud serves it.
+            if (page is "taf-starts" or "taf-starts-pause-sheet" or "taf-results" && home?.Tafs.FirstOrDefault() is { } shown)
+            {
                 OpenBeside(typeof(TafPage), OpenTaf(w, shown.Id, TafTab.Setup) with
                 {
-                    Manages = true, SetupOn = page == "taf-starts" ? SetupScreen.StartsWhen : SetupScreen.ResultsGoTo,
+                    Manages = true, SetupOn = page == "taf-results" ? SetupScreen.ResultsGoTo : SetupScreen.StartsWhen,
                 });
+                if (page == "taf-starts-pause-sheet"
+                    && ContractRead(w, homeFile, TafKnob.Path(shown.Id)).Answer is { } knobRead
+                    && TafKnob.Read(knobRead)?.PauseSheet is { } pauseSheet)
+                {
+                    var preview = SettingSheet.Preview(pauseSheet, Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
+                    Grid.SetRowSpan((FrameworkElement)preview, 99);
+                    Grid.SetColumnSpan((FrameworkElement)preview, 99);
+                    Root.Children.Add(preview);
+                }
+            }
             // A door "From another application", from doors-api.json beside the Home file, as whoever manages the taf on a PC
             // whose passkey signs: its keys, New key and Revoke drawn; a signed change says it didn't reach, as offline.
             if (page == "taf-api-door" && home?.Tafs.FirstOrDefault() is { } doored)
@@ -589,6 +601,26 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
+            // An email door's two answer settings, from doors-api.json beside the Home file (tests/fixtures/taf-door-answers), as
+            // whoever manages the taf on a PC with no passkey: the one that's on can be turned off, the one that's off is the phone's.
+            // taf-door-answers-sheet: the same, with Answers any proven address's ⓘ sheet open over it, as tafs cloud serves it.
+            if (page is "taf-door-answers" or "taf-door-answers-sheet" && home?.Tafs.FirstOrDefault() is { } answering)
+            {
+                OpenBeside(typeof(TafPage), OpenTaf(w, answering.Id, TafTab.Setup) with
+                {
+                    Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_email",
+                });
+                if (page == "taf-door-answers-sheet"
+                    && ContractRead(w, homeFile, TafDoors.Path(answering.Id)).Answer is { } doorsRead
+                    && TafDoors.Read(doorsRead)?.Doors.FirstOrDefault(d => d.Id == "door_email") is { } emailDoor
+                    && TafDoors.AnswerSettings(emailDoor).FirstOrDefault(s => s.Which == DoorAnswers.ProvenSenders)?.Sheet is { } sheet)
+                {
+                    var preview = SettingSheet.Preview(sheet, Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
+                    Grid.SetRowSpan((FrameworkElement)preview, 99);
+                    Grid.SetColumnSpan((FrameworkElement)preview, 99);
+                    Root.Children.Add(preview);
+                }
+            }
             // A door's mail threads on the Activity, from cases-list.json beside the Home file, as whoever manages the taf; taf-case
             // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
             // taf-record: Activity as the record, its Cases and Unknown senders sections from taf-sections-*.json beside the Home file.

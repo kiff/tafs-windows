@@ -67,6 +67,36 @@ public class TafKnobTests
         Assert.Null(knob.Busy);
     }
 
+    /// <summary>
+    /// Pause every start's ⓘ sheet (<c>pause_sheet</c>, beside <c>can_pause</c>), as tafs cloud's English serves it: read only
+    /// when whole; half of it, or one that isn't a sheet, is none and takes nothing else of the dial with it.
+    /// </summary>
+    [Fact]
+    public void Pause_every_start_s_sheet_is_read_only_when_whole()
+    {
+        var sheet = Knob("""
+            {"can_pause": true, "pause_sheet": {"title": "Pause every start", "sections": [
+              {"heading": "What it does", "text": "Stops what starts Rae on its own: its schedule, follow-ups still to come and app events. Runs already going finish. Resume brings them back. An app's event that arrives meanwhile is let go, not kept for later."},
+              {"heading": "What it doesn't stop", "text": "Mail to its door still starts it. To stop mail, close its door."},
+              {"heading": "When to use it", "text": "When Rae starts when it shouldn't. To stop every taf at once, use Halt all."}]}}
+            """).PauseSheet!;
+        Assert.Equal("Pause every start", sheet.Title);
+        Assert.Equal(["What it does", "What it doesn't stop", "When to use it"], sheet.Sections.Select(x => x.Heading));
+        Assert.Null(Knob().PauseSheet);
+        foreach (var half in new[]
+        {
+            """{"title": " ", "sections": [{"heading": "a", "text": "b"}]}""",
+            """{"title": "Pause every start", "sections": [{"heading": "a", "text": ""}]}""",
+            """{"title": "Pause every start", "sections": []}""",
+            "\"Pause every start\"",
+        })
+        {
+            var knob = Knob($$"""{"can_pause": true, "pause_sheet": {{half}}}""");
+            Assert.Null(knob.PauseSheet);
+            Assert.True(knob.CanPause);
+        }
+    }
+
     /// <summary>As strict as the iPad's decoder: a stop with no id, or a field of the wrong type, is no dial.</summary>
     [Theory]
     [InlineData("""{"wakes": [{"label": "09:00"}]}""")]
