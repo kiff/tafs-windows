@@ -8,6 +8,7 @@ namespace Tafs.Core.Tests.NeedsYou;
 /// hosted browser held and handed to the person, to send from its view exactly as held, or not; or one it couldn't show,
 /// said once with OK. Read leniently, one at a time: a malformed one is left out, never drawn, and never takes the others.
 /// </summary>
+[Part("approvals")]
 public class HeldSendTests
 {
     static JsonElement Home(string held) => JsonDocument.Parse("{\"held_sends\":" + held + "}").RootElement;

@@ -10,6 +10,7 @@ namespace Tafs.Core.Tests.NeedsYou;
 /// (<c>…/hands/{hand}/send</c> with the digest its view showed) and Not now (<c>…/hands/{hand}/decline</c>). Only planque's
 /// own answer says a send was sent; a view off planque's views, or an answer that isn't a held send's, is never drawn.
 /// </summary>
+[Part("approvals")]
 public class HeldSendAskTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
