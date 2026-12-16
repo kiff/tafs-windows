@@ -41,6 +41,8 @@ public sealed record HeldCall(
     /// phone to approve it once (KIFF refuses that ask, <c>not_askable</c>).
     /// </summary>
     public bool Purchase { get; init; }
+    /// <summary>KIFF says the phone may be asked to approve it once (<c>askable</c>): the only rule for an ask (<see cref="Tafs.Core.Kiff.HeldAskScreen.Offers"/>).</summary>
+    public bool Askable { get; init; }
 
     /// <summary>The held browser step's place on the card (<see cref="BrowserStep"/>); none for any other call.</summary>
     public BrowserStep? Browser { get; init; }
