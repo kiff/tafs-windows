@@ -189,8 +189,8 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     /// </summary>
     static DoorSettingSheet? Sheet(JsonElement setting) => Lenient.Field(setting, "sheet") is { } sheet ? WholeSheet(sheet) : null;
 
-    /// <summary>A sheet object (a setting's <c>sheet</c>, or the door's <c>pair_sheet</c> beside Pair someone), only when whole.</summary>
-    static DoorSettingSheet? WholeSheet(JsonElement sheet)
+    /// <summary>A sheet object (a setting's <c>sheet</c>, the door's <c>pair_sheet</c>, or the knob's <c>pause_sheet</c>), only when whole.</summary>
+    internal static DoorSettingSheet? WholeSheet(JsonElement sheet)
     {
         if (sheet.ValueKind != JsonValueKind.Object) return null;
         static string? T(JsonElement o, string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;

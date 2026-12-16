@@ -56,7 +56,7 @@ public sealed record KnobChange(int Version, IReadOnlyList<string> Words)
 /// </summary>
 public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, IReadOnlyList<KnobItem> Wakes, IReadOnlyList<KnobItem> Results,
     IReadOnlyList<string> DraftWords, string? Busy, IReadOnlyList<string>? SettingPlaces, JsonElement? Setting = null, int? Shown = null,
-    int? DraftVersion = null)
+    int? DraftVersion = null, DoorSettingSheet? PauseSheet = null)
 {
     /// <summary>
     /// Whether a choice may be made now, as the iPad's <c>acceptsChoices(waitingFor:)</c>: only from the newest draft this PC
@@ -152,7 +152,8 @@ public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, 
             }
             return new(Lenient.Field(a, "can_pause") is not { ValueKind: JsonValueKind.False }, Lenient.Int(a, "version"), pending, wakes, results,
                 draft, busy, places, Lenient.Field(a, "setting") is { ValueKind: JsonValueKind.Object } setting ? setting.Clone() : null,
-                Lenient.Int(a, "shown"), Lenient.Field(a, "draft") is { ValueKind: JsonValueKind.Object } dv ? Lenient.Int(dv, "version") : null);
+                Lenient.Int(a, "shown"), Lenient.Field(a, "draft") is { ValueKind: JsonValueKind.Object } dv ? Lenient.Int(dv, "version") : null,
+                Lenient.Field(a, "pause_sheet") is { } pauseSheet ? TafDoors.WholeSheet(pauseSheet) : null);
         }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or FormatException) { return null; }
     }

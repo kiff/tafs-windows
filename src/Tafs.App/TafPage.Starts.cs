@@ -274,7 +274,19 @@ public sealed partial class TafPage
                     ShowSetup();
                 }
             };
-            SetupPane.Children.Add(pause);
+            if (k.PauseSheet is { } pauseSheet)
+            {
+                // Its ⓘ, only with tafs cloud's whole sheet: what it does, what it doesn't stop, when to use it.
+                var line = new Grid { ColumnSpacing = 6 };
+                line.ColumnDefinitions.Add(new ColumnDefinition());
+                line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                line.Children.Add(pause);
+                var info = SheetButton(pauseSheet, "setup.sheet.pause");
+                Grid.SetColumn(info, 1);
+                line.Children.Add(info);
+                SetupPane.Children.Add(line);
+            }
+            else SetupPane.Children.Add(pause);
         }
     }
 
