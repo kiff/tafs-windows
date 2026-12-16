@@ -26,6 +26,9 @@
         </Grid>
         <TextBlock Text="{x:Bind Lines.Amount}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Amount)}"
                    FontSize="44" FontWeight="Bold" Foreground="{ThemeResource TafsInk}" />
+        <!-- A money call KIFF couldn't read in a currency says so in the amount's place (moves.read false): no figure. -->
+        <TextBlock Text="{x:Bind Lines.AmountUnread}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.AmountUnread)}"
+                   FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsAmberText}" />
         <TextBlock Text="{x:Bind Lines.Summary}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
         <TextBlock Text="{x:Bind Lines.Context}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Context)}"
                    FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />

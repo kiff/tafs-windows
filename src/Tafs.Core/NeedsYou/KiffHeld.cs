@@ -57,6 +57,9 @@ public sealed record KiffHold(
     /// <summary>The held mail send as it will leave, when KIFF names it whole (<see cref="HeldMail.Of"/>).</summary>
     public HeldMail? Mail { get; init; }
 
+    /// <summary>What a money call moves, as KIFF read it (<c>moves</c>, read apart: <see cref="HeldMoves.Of"/>).</summary>
+    public HeldMoves? Moves { get; init; }
+
     /// <summary>
     /// Something the owner must see before saying yes was sent but can't be read here (<see cref="KiffHeld.PartlyRead"/>): the
     /// call is listed with Refuse only (<c>needs_you.held_unreadable</c>), never approved, given extra room or allowed.
@@ -190,6 +193,7 @@ public static class KiffHeld
             CanApproveOnce = Flag(e, "can_approve_once"), Askable = Flag(e, "askable"), AskableReason = S("askable_reason"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
             NeedsRelease = Fill(e), Browser = BrowserOf(e), Mail = HeldMail.Of(e), PartlyRead = PartlyRead(e),
             Purchase = e.TryGetProperty("purchase", out var purchase) && purchase.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined),
+            Moves = HeldMoves.Of(e),
         };
     }
 
@@ -545,12 +549,16 @@ public static class KiffHeld
     {
         var name = Says(e.Action, e.Title);
         var summary = e.Arguments is null ? $"{name} {e.EntityId}" : name;
-        return new(taf, tafColor, summary, Amount(e)?.Formatted(w), "", Reason(w, e), e.ExpiresAt ?? e.CreatedAt.AddMinutes(10),
+        // A money call's amount is KIFF's own (moves, as Android's and the iPhone's): its text when KIFF read it in a currency,
+        // none when it couldn't (the card says so in its place), never a figure worked out here; with no moves, as before.
+        var amount = e.Moves is { } moves ? (moves.Read ? moves.Text : null) : Amount(e)?.Formatted(w);
+        return new(taf, tafColor, summary, amount, "", Reason(w, e), e.ExpiresAt ?? e.CreatedAt.AddMinutes(10),
             e.NextSteps ?? [], TafWords(e.TafAbout, 120), TafWords(e.TafReason, 280))
         {
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
             PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
             Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail, Purchase = e.Purchase, Askable = e.Askable == true,
+            Moves = e.Moves,
         };
     }
 

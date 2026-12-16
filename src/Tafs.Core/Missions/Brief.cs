@@ -37,6 +37,20 @@ public sealed record BriefDecision(string Id, string Question, IReadOnlyList<Bri
 
     /// <summary>Later is offered only when tafs cloud sends its words, and never for an urgent decision.</summary>
     public bool OffersLater => Later is not null && !Urgent;
+
+    /// <summary>On a held money call's decision, what it moves as KIFF served it (<c>moves</c>, read apart); none for every other one.</summary>
+    public Tafs.Core.NeedsYou.HeldMoves? Moves { get; init; }
+
+    /// <summary>
+    /// A held money call's amount under its question, KIFF's own (as Android's and the iPhone's): "Amount: …" when KIFF read
+    /// it, that it couldn't when it couldn't (true: drawn in amber); none with no <c>moves</c>.
+    /// </summary>
+    public (string Line, bool Unread)? AmountLine(Tafs.Core.Words.WordBook w) => Moves switch
+    {
+        { Read: true, Text: { } text } => (w.Get("needs_you.moves", ("amount", text)), false),
+        { Read: false } => (w.Get("needs_you.moves_unread"), true),
+        _ => null,
+    };
 }
 
 /// <summary>One item a job works on (an invoice, a ticket): what was done, its state, and when it's next checked.</summary>
@@ -137,7 +151,10 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
         Obj(d, "later") is { } l ? T(l, "words") : null,
         // tafs cloud's route says why it can't wait as now_why.
         T(d, "cant_wait") ?? T(d, "now_why"), T(d, "note"),
-        Obj(d, "ref") is { } r ? new BriefRef(T(r, "kind") ?? "", T(r, "id") ?? "", T(r, "taf") ?? "") : BriefRef.None);
+        Obj(d, "ref") is { } r ? new BriefRef(T(r, "kind") ?? "", T(r, "id") ?? "", T(r, "taf") ?? "") : BriefRef.None)
+    {
+        Moves = Tafs.Core.NeedsYou.HeldMoves.Of(d),
+    };
 
     static BriefDone DoneOf(JsonElement d) => new(
         // The mission as words, or as {id, name}.
