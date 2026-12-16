@@ -193,4 +193,20 @@ public class HandlingListTests
         Assert.Equal("/v1/tafs/t1/handling?cursor=k%2B2%3D", HandlingList.Path("t1", "k+2="));
         Assert.Equal("/v1/tafs/t1/handling", HandlingList.Path("t1", ""));
     }
+
+    [Fact]
+    public void The_screenshots_list_and_line_read_as_tafs_cloud_s()
+    {
+        // tests/fixtures/taf-handling, CI's taf-chat-handling and taf-handling screens.
+        JsonElement Answer(string name) => JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "taf-handling", name)))
+            .RootElement.GetProperty("answer").Clone();
+        var list = HandlingList.Read(Answer("taf-handling.json"))!;
+        Assert.Equal(new[] { "need_you", "today", "week", "earlier" }, list.Groups.Select(g => g.Group));
+        Assert.Equal(6, list.Groups.Sum(g => g.Items.Count));
+        Assert.Null(list.Next);
+        Assert.Contains(list.Groups[0].Items, i => i.Open.Screen == "needs_you" && !string.IsNullOrEmpty(i.Open.Hold));
+        var count = HandlingCount.Read(Answer("taf-conversation.json"))!;
+        Assert.Equal("Handling 6 · 2 need you", count.Line);
+        Assert.True(count.NeedsYou);
+    }
 }

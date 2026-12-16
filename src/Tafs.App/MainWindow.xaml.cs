@@ -550,7 +550,9 @@ public sealed partial class MainWindow : Window
             // The first taf's page, its Activity from taf-activity.json beside the Home contract, its Chat from taf-conversation.json.
             // taf-item-opened: the first item of taf-items.json beside it opened once drawn (the typed items mockup's frame 3).
             if (page == "taf-item-opened") TafPage.OpenItemShot = "invoice:INV-2026-118";
-            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-talk" or "taf-talk-consent" or "taf-talk-call"
+            // taf-handling: what it's handling, from taf-handling.json beside the Home file, opened over the chat once its line is drawn.
+            if (page == "taf-handling") TafPage.OpenHandlingShot = true;
+            if (page is "taf" or "taf-item-opened" or "taf-setup" or "taf-chat" or "taf-handling" or "taf-talk" or "taf-talk-consent" or "taf-talk-call"
                     or "taf-talk-call-small" or "taf-talk-call-muted" && home?.Tafs.FirstOrDefault() is { } first)
                 OpenBeside(typeof(TafPage), OpenTaf(w, first.Id, page switch { "taf-setup" => TafTab.Setup, "taf" or "taf-item-opened" => TafTab.Activity, _ => TafTab.Chat }) with
                 {
@@ -2324,6 +2326,8 @@ public sealed partial class MainWindow : Window
                 : path.StartsWith(Tafs.Core.Files.DeliveredFiles.ListPath + "?", StringComparison.Ordinal) || path == Tafs.Core.Files.DeliveredFiles.ListPath ? "files-list.json"
                 : path.StartsWith(Tafs.Core.Files.DeliveredFiles.ListPath + "/", StringComparison.Ordinal) ? (path.EndsWith("/download") ? "files-download.json" : "files-file.json")
                 : path == Gallery.Path ? "gallery.json" : path == Gallery.HomePath ? "recipes-home.json"
+                // What a taf is handling (the running list's page), one page from taf-handling.json beside it.
+                : path.Split('?')[0].EndsWith("/handling", StringComparison.Ordinal) ? "taf-handling.json"
                 : path.Contains("/activity?") ? "taf-activity.json"
                 // Coach's first start, the Card step (coach-start), else a Coach that exists.
                 : path == "/v1/setup" ? (coachStartShown ? "setup-start.json" : "setup-coach.json")

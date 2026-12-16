@@ -14,6 +14,9 @@ namespace Tafs.App;
 /// </summary>
 public sealed partial class TafPage
 {
+    /// <summary>The taf-handling screenshot: the list opened once the chat's line is drawn.</summary>
+    public static bool OpenHandlingShot { get; set; }
+
     /// <summary>Whether the list shows in the chat's place.</summary>
     bool handlingOpen;
     HandlingList? handling;
@@ -38,6 +41,12 @@ public sealed partial class TafPage
         AutomationProperties.SetAutomationId(open, "chat.handling");
         AutomationProperties.SetName(open, h.Line);
         open.Click += (_, _) => OpenHandling();
+        // A screenshot's list opened once its line is drawn (taf-handling), as a click on it.
+        if (OpenHandlingShot)
+        {
+            OpenHandlingShot = false;
+            DispatcherQueue.TryEnqueue(() => OpenHandling());
+        }
         return open;
     }
 

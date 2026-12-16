@@ -61,6 +61,9 @@ Activity. The core is `Tafs.Core.Taf` (`TafScreen`, `TafActivity` and `TafSetup`
   (`needs_you`) opens Needs you, at the card of KIFF's hold when tafs cloud names one (`hold`). The next 20 are read with tafs
   cloud's cursor as the list is scrolled to its end, under one quiet "Loading…" line; each item shows once, the newest kept,
   in the group it's in now. A page that can't be read says why, with Try again, and keeps what was shown.
+  CI's `taf-chat-handling` (the line) and `taf-handling` (the list opened over the chat) read `taf-conversation.json` and
+  `taf-handling.json` from `tests/fixtures/taf-handling` beside the Home file (synthetic, shaped as tafs cloud's
+  `contracts/taf-handling.json`), one page.
 - **The Card bar:** a small Card in the taf's colour with the Card's mark, its Card's figure and words ("€1,960 left
   today of €2,000"), and under it the Card's name, its environment when it isn't production, and "· 3 Cards" when the
   taf holds more than one (`TafCard.Bar`).
