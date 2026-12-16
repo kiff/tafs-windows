@@ -195,6 +195,31 @@ public class TafDoorsTests
     }
 
     [Fact]
+    public void Pair_someone_s_sheet_is_read_only_when_tafs_cloud_serves_it_whole()
+    {
+        static DoorSettingSheet? Pair(string sheet) =>
+            TafDoors.Read(JsonDocument.Parse($$"""
+                {"doors": [{"id": "door_1", "app": "email", "kind": "email", "label": "Email", "open": true, "address": "a@tafs.example",
+                            "proof": "proven", "how": "x", "keys": [], "today": 0, "limit": 20, "resting": false,
+                            "words": {"pair_sheet": {{sheet}} } }],
+                 "apps": [], "knocks": []}
+                """).RootElement)!.Doors.Single().PairSheet;
+        var whole = Pair("""{"title": "Pair someone", "sections": [{"heading": "What it does", "text": "Their mail starts it."}, {"heading": "When to pair", "text": "A colleague."}]}""")!;
+        Assert.Equal("Pair someone", whole.Title);
+        Assert.Equal(["What it does", "When to pair"], whole.Sections.Select(s => s.Heading));
+        // Half of it, or not an object: none, and Pair someone is drawn with no ⓘ.
+        Assert.Null(Pair("""{"title": " ", "sections": [{"heading": "What it does", "text": "x"}]}"""));
+        Assert.Null(Pair("""{"title": "Pair someone", "sections": [{"heading": "What it does"}]}"""));
+        Assert.Null(Pair("""{"title": "Pair someone", "sections": []}"""));
+        Assert.Null(Pair("\"Pair someone\""));
+        Assert.Null(TafDoors.Read(JsonDocument.Parse(Doors).RootElement)!.Doors[0].PairSheet);
+        // The pinned shape the screenshot reads: four sections, tafs cloud's own headings for pairing.
+        var file = Path.Combine(RepoFiles.Root, "tests", "fixtures", "taf-door-answers", "doors-api.json");
+        var door = TafDoors.Read(ContractFile.Answer(file))!.Doors.Single(d => d.Id == "door_email");
+        Assert.Equal(["What it does", "Why no one is paired at first", "What could go wrong", "When to pair"], door.PairSheet!.Sections.Select(s => s.Heading));
+    }
+
+    [Fact]
     public void This_computer_only_turns_a_setting_off()
     {
         Assert.Equal("""{"proven_senders":false}""", Encoding.UTF8.GetString(TafDoors.AnswersOffBody(DoorAnswers.ProvenSenders)));

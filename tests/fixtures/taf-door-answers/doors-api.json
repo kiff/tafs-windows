@@ -1,5 +1,5 @@
 {
-  "about": "An email door with tafs cloud's two answer settings: Answers any proven address on, Sends its replies by itself off (replies \"ask\"), each with its words as tafs cloud's English serves them. The taf-door-answers screenshot reads it beside the contracts.",
+  "about": "An email door with tafs cloud's two answer settings: Answers any proven address on, Sends its replies by itself off (replies \"ask\"), each with its words and ⓘ sheet as tafs cloud's English serves them, and Pair someone's sheet. The taf-door-answers screenshot reads it beside the contracts.",
   "answer": {
     "doors": [
       {
@@ -42,7 +42,7 @@
               "sections": [
                 {
                   "heading": "What it does",
-                  "text": "Mail from someone you haven't paired can start Rae, if the door proves the mail really comes from that address. Up to 3 a day from one address, and 30 a day in all. Anything else waits in Needs you, and nothing runs."
+                  "text": "Mail from someone you haven't paired can start Rae, if the door proves the mail really comes from that address. Up to 3 a day from one address, and 30 a day in all. Anything else waits for you under Unknown senders, and nothing runs."
                 },
                 {
                   "heading": "Why it starts off",
@@ -50,7 +50,7 @@
                 },
                 {
                   "heading": "What could go wrong",
-                  "text": "Anyone can write. Rae still keeps to its Card, newsletters and notifications never start it, and the daily limits stop a flood."
+                  "text": "A proven address shows where the mail came from, not who wrote it or whether the request is fair. A stranger can ask Rae for anything its Card and tools let it do. Newsletters and notifications never start it, and the daily limits stop a flood."
                 },
                 {
                   "heading": "When to turn it on",
@@ -84,6 +84,27 @@
                 }
               ]
             }
+          },
+          "pair_sheet": {
+            "title": "Pair someone",
+            "sections": [
+              {
+                "heading": "What it does",
+                "text": "That person's mail starts Rae as yours does, when the door proves it's from them. You and everyone you pair share 20 starts a day. Their replies wait for you unless \"Sends its replies by itself\" is on."
+              },
+              {
+                "heading": "Why no one is paired at first",
+                "text": "Anyone you pair can give Rae work in your name, within its Card."
+              },
+              {
+                "heading": "What could go wrong",
+                "text": "Anyone who can send from that address can start Rae. Pair one person, not a shared inbox or a list."
+              },
+              {
+                "heading": "When to pair",
+                "text": "A colleague or client you'd let ask Rae directly."
+              }
+            ]
           }
         }
       },

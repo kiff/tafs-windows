@@ -254,7 +254,15 @@ public sealed partial class TafPage
             keys.Add(Words(w.Get("door.key.foot", ("how", door.How)), 12, "TafsDimText"));
             var pair = new Button { Content = w.Get("door.pair_someone"), Style = Look("TafsOutlineButton"), IsEnabled = !doorsBusy };
             pair.Click += (_, _) => _ = PairAsync(door);
-            keys.Add(pair);
+            if (door.PairSheet is { } pairSheet)
+            {
+                // Its ⓘ, only with tafs cloud's whole sheet.
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+                line.Children.Add(pair);
+                line.Children.Add(SheetButton(pairSheet, "door.sheet.pair"));
+                keys.Add(line);
+            }
+            else keys.Add(pair);
         }
         else keys.Add(Words(w.Get("door.key.none", ("how", door.How), ("taf", opening.Head.Name)), 15, "TafsInkText"));
         var remove = new Button { Content = w.Get("door.remove_door"), Style = Look("TafsOutlineNo"), IsEnabled = !doorsBusy };
@@ -322,16 +330,7 @@ public sealed partial class TafPage
                 // Its ⓘ, only with tafs cloud's whole sheet.
                 var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
                 head.Children.Add(title);
-                var info = new HyperlinkButton
-                {
-                    Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
-                    Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
-                    Foreground = ChatViews.Themed("TafsDim"),
-                };
-                AutomationProperties.SetName(info, sheet.Title);
-                AutomationProperties.SetAutomationId(info, setting.Which == DoorAnswers.ProvenSenders ? "door.sheet.proven_senders" : "door.sheet.replies");
-                info.Click += async (_, _) => await SettingSheet.ShowAsync(XamlRoot, ActualTheme, sheet);
-                head.Children.Add(info);
+                head.Children.Add(SheetButton(sheet, setting.Which == DoorAnswers.ProvenSenders ? "door.sheet.proven_senders" : "door.sheet.replies"));
                 said.Children.Add(head);
             }
             else said.Children.Add(title);
@@ -351,6 +350,21 @@ public sealed partial class TafPage
         }
         if (settings.Any(s => !s.On) && opening?.DoorSigning is null)
             top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
+    }
+
+    /// <summary>An ⓘ that opens a sheet, named by the sheet's title for a screen reader.</summary>
+    HyperlinkButton SheetButton(DoorSettingSheet sheet, string automationId)
+    {
+        var info = new HyperlinkButton
+        {
+            Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
+            Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
+            Foreground = ChatViews.Themed("TafsDim"),
+        };
+        AutomationProperties.SetName(info, sheet.Title);
+        AutomationProperties.SetAutomationId(info, automationId);
+        info.Click += async (_, _) => await SettingSheet.ShowAsync(XamlRoot, ActualTheme, sheet);
+        return info;
     }
 
     async Task PairAsync(Door door)

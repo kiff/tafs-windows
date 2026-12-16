@@ -40,7 +40,8 @@ public sealed record DoorAnswerSetting(DoorAnswers Which, string Title, string L
 public sealed record Door(string Id, string App, string Kind, string Label, bool Open, string Address, string Proof, string How,
     IReadOnlyList<DoorKey> Keys, int Today, int Limit, bool Resting, int? OthersToday = null, int? OthersLimit = null, DoorWords? Words = null,
     int? CountedToday = null, ApiLastRequest? LastRequest = null, string? Grant = null, string? Trigger = null,
-    string? Replies = null, bool? ProvenSenders = null, DoorSettingWords? ProvenSendersWords = null, DoorSettingWords? RepliesWords = null)
+    string? Replies = null, bool? ProvenSenders = null, DoorSettingWords? ProvenSendersWords = null, DoorSettingWords? RepliesWords = null,
+    DoorSettingSheet? PairSheet = null)
 {
     public bool HoldsKeys => Proof == "proven";
 
@@ -170,7 +171,8 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
         return new(T("id"), T("app"), T("kind"), T("label"), Lenient.Bool(d, "open"), T("address"), T("proof"), T("how"), keys, today, limit,
             Lenient.Bool(d, "resting"), Lenient.Int(d, "others_today"), Lenient.Int(d, "others_limit"), words, counted, last,
             Lenient.Text(d, "grant"), Lenient.Text(d, "trigger"), Lenient.Text(d, "replies"), proven,
-            SettingWords(allWords, "proven_senders"), SettingWords(allWords, "replies"));
+            SettingWords(allWords, "proven_senders"), SettingWords(allWords, "replies"),
+            allWords is { } pw && Lenient.Field(pw, "pair_sheet") is { } pair ? WholeSheet(pair) : null);
     }
 
     /// <summary>One setting's words, only when all three are there and none is blank.</summary>
@@ -185,9 +187,12 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     /// A setting's sheet, only when whole: a title, at least one section, and no blank heading or text, so it never shows half
     /// of what tafs cloud says. A section that isn't an object makes it not whole.
     /// </summary>
-    static DoorSettingSheet? Sheet(JsonElement setting)
+    static DoorSettingSheet? Sheet(JsonElement setting) => Lenient.Field(setting, "sheet") is { } sheet ? WholeSheet(sheet) : null;
+
+    /// <summary>A sheet object (a setting's <c>sheet</c>, or the door's <c>pair_sheet</c> beside Pair someone), only when whole.</summary>
+    static DoorSettingSheet? WholeSheet(JsonElement sheet)
     {
-        if (Lenient.Field(setting, "sheet") is not { ValueKind: JsonValueKind.Object } sheet) return null;
+        if (sheet.ValueKind != JsonValueKind.Object) return null;
         static string? T(JsonElement o, string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
         if (T(sheet, "title") is not { } title || Lenient.Field(sheet, "sections") is not { ValueKind: JsonValueKind.Array } items) return null;
         var sections = new List<SheetSection>();
