@@ -39,15 +39,22 @@ public static class TraceParent
     public static bool GoesTo(Uri? url) => url is not null && KeptSessions.MaySendTo(url, DeviceSignIn.Api);
 
     /// <summary>
-    /// Whether a handler may carry one at all: not over one that follows redirects by itself, nor over one that hands on to
-    /// such a handler, since a redirect keeps the request's headers and could take the trace to a host that isn't ours.
+    /// Marks a handler that sends each request as it's given and follows no redirect (a test's handler that answers itself).
+    /// </summary>
+    public interface IFollowsNoRedirect;
+
+    /// <summary>
+    /// Whether a handler may carry one at all: only over one known to follow no redirect, by itself or through the handlers
+    /// it hands on to, since a redirect keeps the request's headers and could take the trace to a host that isn't ours. A
+    /// handler it doesn't know, or one with nothing to hand on to yet, carries none.
     /// </summary>
     public static bool MayCarryOver(HttpMessageHandler? inner) => inner switch
     {
         HttpClientHandler h => !h.AllowAutoRedirect,
         SocketsHttpHandler h => !h.AllowAutoRedirect,
+        IFollowsNoRedirect => true,
         DelegatingHandler d => MayCarryOver(d.InnerHandler),
-        _ => true,
+        _ => false,
     };
 
     /// <summary>

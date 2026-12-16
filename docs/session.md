@@ -54,7 +54,8 @@ tafs cloud, KIFF and the services behind them, as work's `design/what-may-be-log
   or tafs cloud's two hosts, on the default port, with no user in the link. Never to planque, storage, a download's link,
   GitHub or the relay. `AppBuild.Handler`, which every `HttpClient` in the app is made over, puts it on.
 - **Never carried on:** a `traceparent`, `tracestate` or `baggage` set before is taken off every request, wherever it's
-  going. A handler that follows redirects by itself sends none, since a redirect keeps a request's headers;
+  going. A handler that follows redirects by itself, or one this code doesn't know, sends none, since a redirect keeps a
+  request's headers;
   `KiffHttp`'s clients to KIFF and tafs cloud follow no redirect.
 - **Never logged and never in a link:** only the handler makes or reads it. The id is a label: it proves nothing and
   authorizes nothing.

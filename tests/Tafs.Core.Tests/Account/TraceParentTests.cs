@@ -18,7 +18,7 @@ public class TraceParentTests
     static readonly Regex Shape = new("^00-[0-9a-f]{32}-[0-9a-f]{16}-01$");
 
     /// <summary>The request a handler was given, as the server would see it.</summary>
-    sealed class Seen : HttpMessageHandler
+    sealed class Seen : HttpMessageHandler, TraceParent.IFollowsNoRedirect
     {
         public HttpRequestMessage? Last;
 
@@ -40,6 +40,16 @@ public class TraceParentTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
         }
     }
+
+    /// <summary>A handler this code doesn't know (as a WinHttpHandler would be): whether it follows redirects isn't known.</summary>
+    sealed class Unknown : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+    }
+
+    /// <summary>A handler that hands on, with nothing to hand on to yet.</summary>
+    sealed class Empty : DelegatingHandler;
 
     static string[] Values(HttpRequestMessage request, string name) =>
         request.Headers.TryGetValues(name, out var v) ? v.ToArray() : [];
@@ -196,6 +206,17 @@ public class TraceParentTests
         Assert.True(TraceParent.MayCarryOver(new HttpClientHandler { AllowAutoRedirect = false }));
         Assert.True(TraceParent.MayCarryOver(new SocketsHttpHandler { AllowAutoRedirect = false }));
         Assert.True(TraceParent.MayCarryOver(new Seen()));
+        // A handler it doesn't know, or one with nothing to hand on to yet, fails closed.
+        Assert.False(TraceParent.MayCarryOver(new Unknown()));
+        Assert.False(TraceParent.MayCarryOver(new SeenBefore(new Unknown())));
+        Assert.False(TraceParent.MayCarryOver(new Empty()));
+        Assert.False(TraceParent.MayCarryOver(null));
+        var unknown = new SeenBefore(new Unknown());
+        using (var client = new HttpClient(AppBuild.Handler(unknown, new Version(1, 2, 23))))
+        {
+            await client.GetAsync(Ours[0]);
+            Assert.Empty(Values(unknown.Last!, TraceParent.Header));
+        }
 
         var following = new SeenBefore(new HttpClientHandler());
         Assert.False(TraceParent.MayCarryOver(following));
