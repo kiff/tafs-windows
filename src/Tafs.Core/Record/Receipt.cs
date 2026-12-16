@@ -87,7 +87,7 @@ public static class Receipt
             EntryKind.Done => w.Get("receipt.label.done"),
             EntryKind.Approved => w.Get("receipt.label.approved"),
             EntryKind.Refused => w.Get("record.filter.refused"),
-            EntryKind.Held => w.Get("receipt.label.held"),
+            EntryKind.Held or EntryKind.Handed => w.Get("receipt.label.held"),
             EntryKind.NotDone => w.Get("receipt.label.not_done"),
             EntryKind.Sending => w.Get("receipt.label.sending"),
             EntryKind.Revoked => w.Get("card.card_revoked"),

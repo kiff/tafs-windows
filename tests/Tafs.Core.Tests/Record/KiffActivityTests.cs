@@ -149,6 +149,36 @@ public class KiffActivityTests
     [InlineData(""", "outcome": "owner_required", "receipt": {"trace_id": "t", "status": "pending"}""", "waiting for you · nothing sent yet")]
     public void Who_decided_and_what_became_of_it(string more, string detail) => Assert.Equal(detail, Line(more).Detail);
 
+    /// <summary>
+    /// KIFF's held_for_person (planque's held send, handed to the person): its Card allowed it and nothing was sent, so it
+    /// waits for them in KIFF's own words, amber under Waiting, "Held for you" on its receipt; never "sent" and never the
+    /// Card's hold. With no words from KIFF, "Waiting for you". A status this app doesn't know stays Unknown.
+    /// </summary>
+    [Fact]
+    public void A_send_handed_to_the_person_waits_for_them_in_kiffs_words()
+    {
+        const string kiffs = "Allowed by its Card, and handed to you: its send waits for you to send it from its view, or not";
+        var line = Line($$""", "tool_outcome": {"status": "held_for_person", "code": "held_send"}, "detail": "{{kiffs}}" """);
+        Assert.Equal((EntryKind.Handed, kiffs), (line.Kind, line.Detail));
+        Assert.Equal("Waiting for you", Line(""", "tool_outcome": {"status": "held_for_person"}""").Detail);
+        Assert.Equal("Waiting for you", Line(""", "tool_outcome": {"status": "held_for_person"}, "detail": "  " """).Detail);
+
+        Assert.True(RecordScreen.Keeps(RecordFilter.Waiting, line));
+        Assert.False(RecordScreen.Keeps(RecordFilter.Stopped, line));
+        Assert.False(RecordScreen.Keeps(RecordFilter.MoneyMoved, line with { Amount = "€150.00" }));
+        Assert.Equal(Dot.Waiting, RecordScreen.DotOf(line.Kind));
+
+        Assert.Equal("Held for you", Receipt.StateLabel(En, line));
+        Assert.Equal(kiffs, Receipt.Outcome(En, line));
+        Assert.Equal("within its Card · nothing sent yet",
+            Line(""", "tool_outcome": {"status": "held_for_person"}, "receipt": {"trace_id": "t", "status": "pending"}""").Detail);
+        Assert.DoesNotContain("sent,", line.Detail + Receipt.StateLabel(En, line));
+
+        // Only an allowed call's tool status is read; a status this app doesn't know yet is never Handed.
+        Assert.Equal(EntryKind.Unknown, Line(""", "tool_outcome": {"status": "held_for_someone"}, "detail": "x" """).Kind);
+        Assert.Equal(EntryKind.Refused, Line(""", "outcome": "denied", "tool_outcome": {"status": "held_for_person"}, "detail": "x" """).Kind);
+    }
+
     /// <summary>Only the calls of a taf on Home's list, by its agent in KIFF; KIFF's order kept.</summary>
     [Fact]
     public void Only_a_taf_s_calls_are_lines()

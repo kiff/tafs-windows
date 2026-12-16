@@ -125,6 +125,9 @@ public static class KiffActivity
             };
             if (allowed && c.Tool is { Status: "refused_by_tool", RefusedBy: "connection", Code: not null })
                 detail = c.Detail ?? w.Get("record.connection_refused_before_sending");
+            // A send handed to the person: KIFF's own line says it waits for them, in their language.
+            if (allowed && c.Tool is { Status: "held_for_person" } && !string.IsNullOrWhiteSpace(c.Detail))
+                detail = c.Detail;
             if (c.Receipt is not null || c.Answer is not null)
                 detail = Decided(w, c.Answer, kind, allowed && approvedOnce) + " · " + Result(w, kind);
             var name = Name(c.ActionName, c.Title);
@@ -174,6 +177,9 @@ public static class KiffActivity
             }),
             "not_sent" => (EntryKind.NotDone, w.Get("record.not_sent_nothing_reached_why", ("allowed", allowed), ("why", why))),
             "sending" => (EntryKind.Sending, w.Get("record.sent_waiting", ("allowed", allowed))),
+            // KIFF's held_for_person (planque's held_send): its Card allowed it and the send was handed to the person,
+            // nothing sent; Handed, not Held (its Card didn't hold it) and never Sending ("sent" isn't true).
+            "held_for_person" => (EntryKind.Handed, w.Get("record.waiting_for_you")),
             "unknown" => (EntryKind.Unknown, w.Get("record.answer_lost", ("allowed", allowed))),
             _ => (EntryKind.Unknown, w.Get("record.not_recorded", ("allowed", allowed))),
         };
@@ -236,7 +242,7 @@ public static class KiffActivity
         EntryKind.Done or EntryKind.Approved => "record.result.done",
         EntryKind.Refused or EntryKind.Revoked => "record.nothing_sent",
         EntryKind.NotDone => "record.result.not_done",
-        EntryKind.Held => "record.result.nothing_sent_yet",
+        EntryKind.Held or EntryKind.Handed => "record.result.nothing_sent_yet",
         EntryKind.Sending => "record.result.no_answer_yet",
         EntryKind.Started => "record.result.started",
         _ => "record.result.unknown",

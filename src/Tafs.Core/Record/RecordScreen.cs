@@ -9,7 +9,7 @@ namespace Tafs.Core.Record;
 /// `sending`, `unknown`) and KIFF's activity (`revoked`); and a taf's start, which only All shows.
 /// Its dot: green done, approved or started; amber held, sending or unknown; red refused, not done or revoked.
 /// </summary>
-public enum EntryKind { Done, Approved, Held, Refused, NotDone, Sending, Unknown, Revoked, Started, InTafs }
+public enum EntryKind { Done, Approved, Held, Refused, NotDone, Sending, Unknown, Revoked, Started, InTafs, Handed }
 
 /// <summary>
 /// One line of the Record: a taf's call, what KIFF decided and what the tool did. <paramref name="Amount"/> is
@@ -82,14 +82,14 @@ public static class RecordScreen
     {
         RecordFilter.MoneyMoved => e.Amount is not null && e.Kind is EntryKind.Done or EntryKind.Approved,
         RecordFilter.Stopped => e.Kind is EntryKind.Refused or EntryKind.NotDone or EntryKind.Revoked,
-        RecordFilter.Waiting => e.Kind is EntryKind.Held or EntryKind.Sending or EntryKind.Unknown,
+        RecordFilter.Waiting => e.Kind is EntryKind.Held or EntryKind.Handed or EntryKind.Sending or EntryKind.Unknown,
         _ => true,
     };
 
     /// <summary>A line's dot: what became of the call, at a glance.</summary>
     public static Dot DotOf(EntryKind kind) => kind switch
     {
-        EntryKind.Held or EntryKind.Sending or EntryKind.Unknown => Dot.Waiting,
+        EntryKind.Held or EntryKind.Handed or EntryKind.Sending or EntryKind.Unknown => Dot.Waiting,
         EntryKind.Refused or EntryKind.NotDone or EntryKind.Revoked => Dot.Stopped,
         // Done in tafs itself, not a call (a halt, a knock): dim, as the iPad's.
         EntryKind.InTafs => Dot.Quiet,
