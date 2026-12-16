@@ -591,7 +591,8 @@ public sealed partial class MainWindow : Window
                 });
             // A door's mail threads on the Activity, from cases-list.json beside the Home file, as whoever manages the taf; taf-case
             // with Ben's thread open (door-case.json) on a PC whose passkey signs: Send, Edit and Reply myself drawn.
-            if (page is "taf-cases" or "taf-case" && home?.Tafs.FirstOrDefault() is { } cased)
+            // taf-record: Activity as the record, its Cases and Unknown senders sections from taf-sections-*.json beside the Home file.
+            if (page is "taf-cases" or "taf-case" or "taf-record" && home?.Tafs.FirstOrDefault() is { } cased)
                 OpenBeside(typeof(TafPage), OpenTaf(w, cased.Id, TafTab.Activity) with
                 {
                     Manages = true, CaseOn = page == "taf-case" ? "c-9YSA1C_y5N-sTHfXp4-xw8" : null,
@@ -2299,6 +2300,14 @@ public sealed partial class MainWindow : Window
     {
         // A taf's whole thread, when there's a stand-in for it; Coach's is read by its conversation's session.
         var tafThread = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-conversation.json");
+        // Activity's record sections (the taf-record screenshot): one page each, from taf-sections-<cases | unknown>.json beside the
+        // Home file. With none, the section isn't served (tafs cloud's 404), so every other screen keeps what it shows. Read before
+        // the mail threads' "/cases" below, which the Cases section's route also ends with.
+        if (path.Split('?')[0] is var bare && bare.Contains("/activity/sections/", StringComparison.Ordinal))
+        {
+            var section = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "taf-sections-" + bare[(bare.LastIndexOf('/') + 1)..] + ".json");
+            return File.Exists(section) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(section)) : new CloudRead(null, w.Get("error.offline"), Status: 404);
+        }
         // A taf's mail threads: none, unless a list is beside the Home file (the taf-cases screenshots). Not tafs cloud's pinned
         // door-cases.json, which sits beside home.json in shared/contracts for every screen read from there.
         if (path.EndsWith("/cases", StringComparison.Ordinal) && !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "cases-list.json")))

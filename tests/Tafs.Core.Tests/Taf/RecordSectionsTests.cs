@@ -120,4 +120,23 @@ public class RecordSectionsTests
         Assert.Equal("/v1/tafs/t1/activity/sections/unknown?cursor=a%2Bb%2Fc", RecordSection.Path("t1", SectionKind.Unknown, "a+b/c"));
         Assert.Equal("/v1/tafs/t1/activity/sections/unknown", RecordSection.Path("t1", SectionKind.Unknown, ""));
     }
+
+    [Fact]
+    public void The_screenshots_sections_read_as_tafs_cloud_s()
+    {
+        // tests/fixtures/taf-record, CI's taf-record screen: every row drawn, under its day, each opening where its item is.
+        JsonElement Answer(string name) => JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "taf-record", name)))
+            .RootElement.GetProperty("answer").Clone();
+        var cases = RecordSection.Read(SectionKind.Cases, Answer("taf-sections-cases.json"))!;
+        Assert.Equal("Cases", cases.Title);
+        Assert.Equal(new[] { "c-12", "c-11", "c-10", "c-9" }, cases.Entries.Select(e => e.Id));
+        Assert.Equal(new[] { "Today", "Yesterday", "Tuesday 8 December" }, cases.Days().Select(d => d.Title));
+        Assert.All(cases.Entries, e => Assert.Equal("case", e.Open.Screen));
+        Assert.Null(cases.Next);
+        var unknown = RecordSection.Read(SectionKind.Unknown, Answer("taf-sections-unknown.json"))!;
+        Assert.Equal("Unknown senders", unknown.Title);
+        Assert.Equal("door", Assert.Single(unknown.Entries).Open.Screen);
+        // Each file is its own section's answer, never the other's.
+        Assert.Null(RecordSection.Read(SectionKind.Unknown, Answer("taf-sections-cases.json")));
+    }
 }

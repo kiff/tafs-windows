@@ -1,0 +1,23 @@
+{
+  "about": "GET /v1/tafs/{id}/activity/sections/unknown, Activity's Unknown senders section as tafs cloud serves it: one knock. Synthetic; nothing is sent.",
+  "answer": {
+    "kind": "unknown",
+    "title": "Unknown senders",
+    "entries": [
+      {
+        "id": "k-3",
+        "kind": "knock",
+        "title": "An unknown sender wrote",
+        "line": "By email · not paired · nothing was done",
+        "time": "07:58",
+        "day_title": "Today",
+        "at": "2026-12-15T07:58:00.000Z",
+        "open": {
+          "screen": "door",
+          "taf": "taf-aaaa0000000000000000",
+          "door": "door_email"
+        }
+      }
+    ]
+  }
+}

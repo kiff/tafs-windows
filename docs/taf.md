@@ -567,6 +567,8 @@ cloud serves them, a managed taf's Activity is its record, a **Cases** section a
   cloud doesn't serve yet (404), or one with no rows, isn't drawn.
 - **Nothing twice:** once a section is served with rows, its cases and knocks are listed there only, and the threads and
   knocks above step aside (an open case's thread still shows).
+- `--page taf-record` with `--home` opens that Activity with both sections from `taf-sections-cases.json` and
+  `taf-sections-unknown.json` beside it (`tests/fixtures/taf-record`); with neither, nothing is served, as tafs cloud's 404.
 
 **Remove for good** (`TafRemoval`, ported from the iPad's `removeTaf` and `removalWords`): "Remove for good" (Narrator: "Remove Rae"),
 outlined in red, last on Setup as the iPad's (a revoked taf too), for whoever manages the taf as KIFF says, on a PC that signs with its passkey, as Resume (a removal
