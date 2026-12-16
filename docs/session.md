@@ -42,3 +42,19 @@ closing the window would sign the PC out while its device stayed at KIFF.
 - the exact host;
 - the expiry;
 - an unreadable store.
+
+## The trace on each request
+
+Each request to our own hosts carries a fresh W3C `traceparent` (`TraceParent`), so one request can be followed through
+tafs cloud, KIFF and the services behind them, as work's `design/what-may-be-logged.md` has it.
+
+- **Its shape:** `00-<32 lowercase hex>-<16 lowercase hex>-01`, a new trace id and parent id for every request, from the
+  system's secure random. An id that comes out all zeros is drawn again.
+- **Where it goes:** only where the session's token may go (`KeptSessions.MaySendTo`): https, on exactly `api.kiff.dev`
+  or tafs cloud's two hosts, on the default port, with no user in the link. Never to planque, storage, a download's link,
+  GitHub or the relay. `AppBuild.Handler`, which every `HttpClient` in the app is made over, puts it on.
+- **Never carried on:** a `traceparent`, `tracestate` or `baggage` set before is taken off every request, wherever it's
+  going. A handler that follows redirects by itself sends none, since a redirect keeps a request's headers;
+  `KiffHttp`'s clients to KIFF and tafs cloud follow no redirect.
+- **Never logged and never in a link:** only the handler makes or reads it. The id is a label: it proves nothing and
+  authorizes nothing.
