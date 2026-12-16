@@ -21,6 +21,13 @@ public sealed record ChromeUse(string Grant, string Name, IReadOnlyList<string> 
 /// </summary>
 public static class PlanqueChromes
 {
+    /// <summary>
+    /// What Pair a Chrome says on this computer: where to pair it, tafs on the phone (<c>chrome.pair_on_phone</c>), since the
+    /// extension trusts only the phone's approval key. Before those words are shared, that it can't approve here.
+    /// </summary>
+    public static string PairLine(WordBook w) =>
+        w.Get(w.Has("chrome.pair_on_phone") ? "chrome.pair_on_phone" : "approval.device_can_not_approve_approve");
+
     public static string ListPath(string tenant) => $"/v1/accounts/{CloudRead.PathPart(tenant)}/chromes";
     public static string ChromePath(string tenant, string chrome) => ListPath(tenant) + "/" + CloudRead.PathPart(chrome);
 

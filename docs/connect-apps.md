@@ -14,6 +14,9 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
   - **No Chrome paired** (`paired: false`): the Chrome way offers **Pair a Chrome**, which opens Account › Chrome. It's offered
     only where Account offers Chrome (planque lists the account's Chromes). When tafs cloud leaves `paired` out (it couldn't
     read the pairing, or is a tafs cloud before it), nothing is offered on a guess.
+    Account › Chrome's own Pair a Chrome says where to pair it: tafs on the phone, Account › Chrome › Pair a Chrome
+    (`chrome.pair_on_phone`, `PlanqueChromes.PairLine`), since the extension trusts only the phone's approval key. Until
+    those words are shared, it says this PC can't approve, as before.
 - **The saved sign-ins** (`saved_sign_ins`, the iPad's `SavedSignInRow`; `BrowserWays.SavedSignIns`,
   `ConnectAppsPage.SavedSignInRow`), set in under the cloud browser's way, each once (`BrowserWays.SignInsAfter`: tafs cloud
   lists only cloud connections' sites, so that's their browser); with no cloud way sent, after the ways, never dropped. Each
