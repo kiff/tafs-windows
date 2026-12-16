@@ -22,8 +22,8 @@ public sealed record HeldSendView(Uri View, string Digest, string Method, string
 
 /// <summary>
 /// A held send's asks to planque, each signed by this device (planque's server.go): Open,
-/// <c>POST /v1/accounts/{tenant}/grants/{grant}/hands/{hand}/view</c> with <c>{}</c>; and Not now, or OK on a notice,
-/// <c>…/decline</c> with <c>{}</c>. There is no Send it here: it's on planque's own view, so this PC never asks planque to
+/// <c>POST /v1/accounts/{tenant}/grants/{grant}/hands/{hand}/view</c> with <c>{}</c>, inside KIFF's approval window; and Not
+/// now, or OK on a notice, <c>…/decline</c> with <c>{}</c>, by the device key alone (<see cref="SignDeclineAsync"/>). There is no Send it here: it's on planque's own view, so this PC never asks planque to
 /// send a held request.
 /// </summary>
 public static class HeldSendAsk
@@ -40,9 +40,16 @@ public static class HeldSendAsk
 
     public static string DeclinePath(string tenant, string grant, string hand) => HandPath(tenant, grant, hand) + "/decline";
 
-    /// <summary>Not now's signature (not yet: none).</summary>
+    /// <summary>
+    /// Not now's (and a notice's OK's) <c>Planque-Device-Signature</c>: this device's key alone, over exactly planque's decline
+    /// for this hand with <c>{}</c>. planque takes a decline as a sign-in's cancel (it only ends the hand), so it needs no
+    /// approval window: Windows Hello isn't asked, and a PC with no passkey can still say Not now. None with no account or no
+    /// device, as <see cref="PlanqueProof.SignAsync"/>.
+    /// </summary>
     public static Task<string?> SignDeclineAsync(string? tenant, string? device, Func<Task<string?>> loadDevice, IKiffSigner key,
-        Func<string> signedAt, string grant, string hand, CancellationToken cancel = default) => Task.FromResult<string?>(null);
+        Func<string> signedAt, string grant, string hand, CancellationToken cancel = default) =>
+        PlanqueProof.SignAsync(tenant, device, loadDevice, key, signedAt, "POST",
+            tenant is null ? "" : DeclinePath(tenant, grant, hand), Empty, cancel);
 
     /// <summary>Open's and Not now's body, exactly: what the device signs.</summary>
     public static byte[] Empty => "{}"u8.ToArray();
