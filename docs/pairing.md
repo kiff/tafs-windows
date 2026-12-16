@@ -149,6 +149,11 @@ A `phone` session approves nothing here, but it may ask the phone that paired it
   session that may not ask or an act no phone is asked for. KIFF's `201` must name an id this PC can read again (an id the
   phone reads, so its path is the ask's own), or it isn't an ask. Each read goes to that ask's own path, and an answer about another ask, or a failed read, is no answer: the wait
   goes on, never shown as done. A `401` ends the session.
+- **Which held calls offer it** (`HeldAskScreen.Offers`): only one KIFF serves as `askable: true` on
+  `GET /v1/me/card-exceptions`, read whole, with its id and accounting version. KIFF says why not in
+  `askable_reason` (`not_held`, `expired`, `not_approvable_once`, `install`, `phone_only`, `unchecked`), and
+  `POST /v1/me/asks` checks the same rule, so this PC keeps no copy of it. A hold KIFF says nothing about is
+  never offered.
 - **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, declined, no answer and paused each
   name the phone as KIFF gives it (`phone_name`, cleaned). With no name, each takes its own whole line (`<key>_unnamed`,
   "your phone"), since the ask only goes to the phone this PC pairs with; "A device" is never put into a sentence.
