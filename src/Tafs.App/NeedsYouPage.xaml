@@ -49,6 +49,9 @@
         <!-- A fill and click refused because it's closed on its Card, after the sign-ins, as the phones' RefusalPanel. Drawn in code. -->
         <StackPanel x:Name="RefusalCards" Spacing="14" />
 
+        <!-- A run waiting on its taf's question, after the refusals, as Android's ReplyWaitingPanel. Drawn in code. -->
+        <StackPanel x:Name="QuestionCards" Spacing="14" />
+
         <!-- Did this happen?: a money call whose outcome KIFF can't prove, before the held calls, as the iPad's. Drawn in code. -->
         <StackPanel x:Name="UnprovenCalls" Spacing="14" />
 

@@ -322,6 +322,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.HandOpenChosen += (grant, hand, send) => _ = OpenHandAsync(grant, hand, send);
         NeedsYouPage.HandDeclineChosen += (grant, hand) => _ = DeclineHandAsync(grant, hand);
         NeedsYouPage.RefusalChosen += AskCoachAbout;
+        NeedsYouPage.ReplyWaitingChosen += OpenReplyWaiting;
         // F5 or Ctrl+R reads Home again, as the iPad's pull to refresh.
         ListenForRefresh();
         // A payment reported from a receipt halts its taf: Home is read again to show it.
@@ -755,6 +756,8 @@ public sealed partial class MainWindow : Window
         ReadHands(answer);
         // A fill and click refused because it's closed on its Card, on Needs you.
         ReadRefusals(answer);
+        // A run waiting on its taf's question, on Needs you.
+        ReadRepliesWaiting(answer);
         ShowHaltAll();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
@@ -1619,6 +1622,7 @@ public sealed partial class MainWindow : Window
         ForgetSignInNeeds();
         ForgetHands();
         ForgetRefusals();
+        ForgetRepliesWaiting();
         ForgetSiteSignIn();
         ForgetRunWatch();
         ShowHaltAll();

@@ -258,6 +258,26 @@ or host that isn't one, no taf, or without the words its kind is drawn with) is 
   planque's view. A row leaves once Home no longer lists its hand.
 - Signed out, no hand, problem or ask is kept.
 
+## A taf's question (`RepliesWaiting`, `MainWindow.RepliesWaiting.cs`, `TafQuestion`)
+
+A taf that can't go on without a word or a choice from the person its run acts for asks with kiff/agents' `ask_owner`
+card, and its run waits on it in its chat for a day at most (tafs `docs/chat.md`, "A taf's question"). tafs cloud turns
+it on with `TAFS_ASK_OWNER`, once every app draws both halves below, as Android's `docs/android-app.md` sets them. The app
+decides nothing about it.
+- **In Needs you:** Home's `replies_waiting`, oldest first, one per run, each a card after the refusals with every word
+  but the eyebrow tafs cloud's: Needs you in amber, `words.line`, and `words.open`. Open opens the taf on Chat, whatever
+  tab its page was left on. A row with no taf, run, chat or either of its words is left out, never Home, and a second for
+  the same run too (`RepliesWaiting.Read`). Only a question whose taf this PC lists is drawn, since Open goes to its page.
+  A question still waits on the person, so Needs you never says nothing does while one is there. Read with each Home read;
+  signed out, none is kept.
+- **In the taf's chat** (`TafPage.QuestionView`): the card where it was asked, on the panel with an amber edge: its title,
+  its words, then one outlined button per choice in the taf's own labels (`TafQuestion.Choices`; a choice with no label
+  or no value is no button). A choice is the option's value on the taf's own route, `POST /v1/tafs/{id}/components/{card}/answer`
+  with `{answer, session}`, the question's own chat, which kiff/agents takes it only from (`TafQuestion.Answer`; none
+  without that chat). The run goes on and is followed again; a 409 reads the chat again, and any other failure says why
+  under the chat. With no choices it's the question alone: a message typed in that chat answers it. Answered, it shows
+  kiff/agents' words for the answer and no buttons. It's words, never an approval: nothing is signed.
+
 ## Did this happen? (`DidThisHappen`, `Unproven`)
 
 Ported from the iPad's `DidThisHappenCard` (NeedsYouView.swift), `KIFFClient.Unproven`/`didThisHappen` and
