@@ -2887,8 +2887,9 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// One of planque's <c>signedSafe</c> calls as this device: signed by the TPM key the session is bound to, which asks no one,
     /// with this device's id in KIFF (read once from <c>GET /v1/me/devices</c>). <c>(0, "")</c> when it couldn't be signed.
+    /// <paramref name="body"/> is signed and sent as it is: only a body planque takes as safe (a pictures off).
     /// </summary>
-    async Task<(int Status, string Body)> PlanqueDeviceSendAsync(KeptSession session, HttpMethod method, string path)
+    async Task<(int Status, string Body)> PlanqueDeviceSendAsync(KeptSession session, HttpMethod method, string path, byte[]? body = null)
     {
         using var key = TpmKey.Open(session.KeyName);
         var gen = sessions;
@@ -2898,9 +2899,9 @@ public sealed partial class MainWindow : Window
             var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
             if (gen == sessions) deviceId = device;
             return device;
-        }, key, () => SigningTime.Next(DateTimeOffset.UtcNow), method.Method, path, []);
+        }, key, () => SigningTime.Next(DateTimeOffset.UtcNow), method.Method, path, body ?? []);
         if (signature is null) return (0, "");
-        return await KiffHttp.PlanqueSendAsync(method, new Uri(PlanqueProof.Api, path), signature, App.Words.Language);
+        return await KiffHttp.PlanqueSendAsync(method, new Uri(PlanqueProof.Api, path), signature, App.Words.Language, body: body);
     }
 
     /// <summary>
@@ -2951,7 +2952,24 @@ public sealed partial class MainWindow : Window
     {
         if (sample || App.Sessions.Kept() is not { } session) return null;
         var w = App.Words;
-        Task<(int Status, string Body)> Send(HttpMethod method, string path) => PlanqueDeviceSendAsync(session, method, path);
+        Task<(int Status, string Body)> Send(HttpMethod method, string path, byte[]? body = null) => PlanqueDeviceSendAsync(session, method, path, body);
+        // A pictures off, as this device (planque takes the off as safe): none when it went through, else why it didn't, and
+        // whether planque is still deleting kept pictures.
+        async Task<(string? Why, bool Deleting)> Off(string path, byte[] body, string what)
+        {
+            try
+            {
+                var (status, answer) = await Send(HttpMethod.Put, path, body);
+                if (status is >= 200 and <= 299)
+                    return (null, PlanqueChromes.Deleting(System.Text.Json.JsonDocument.Parse(answer is { Length: > 0 } ? answer : "{}").RootElement));
+                return (w.Get("common.didnt_go_through", ("what", what), ("why", status == 0 ? w.Get("error.offline") : KiffErrors.Words(w, status))), false);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
+                or System.Security.Cryptography.CryptographicException or InvalidOperationException)
+            {
+                return (w.Get("common.didnt_go_through", ("what", what), ("why", w.Get("error.offline"))), false);
+            }
+        }
         return new(
             async () =>
             {
@@ -2959,11 +2977,14 @@ public sealed partial class MainWindow : Window
                 {
                     var (status, body) = await Send(HttpMethod.Get, PlanqueChromes.ListPath(session.Tenant));
                     if (status is >= 200 and <= 299)
-                        return (status, PlanqueChromes.Read(System.Text.Json.JsonDocument.Parse(body).RootElement), null);
-                    return (status, null, status == 0 ? w.Get("error.offline") : KiffErrors.Words(w, status));
+                    {
+                        var root = System.Text.Json.JsonDocument.Parse(body).RootElement;
+                        return (status, PlanqueChromes.Read(root), null, PlanqueChromes.PicturesOff(root));
+                    }
+                    return (status, null, status == 0 ? w.Get("error.offline") : KiffErrors.Words(w, status), false);
                 }
                 catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException
-                    or System.Security.Cryptography.CryptographicException or InvalidOperationException) { return (0, null, w.Get("error.offline")); }
+                    or System.Security.Cryptography.CryptographicException or InvalidOperationException) { return (0, null, w.Get("error.offline"), false); }
             },
             async chrome =>
             {
@@ -2978,7 +2999,10 @@ public sealed partial class MainWindow : Window
                 {
                     return w.Get("common.didnt_go_through", ("what", w.Get("chrome.remove_named", ("name", chrome.Name))), ("why", w.Get("error.offline")));
                 }
-            });
+            },
+            (chrome, lines) => Off(PlanqueChromes.PicturesPath(session.Tenant, chrome.Id), PlanqueChromes.KeepOffBody.ToArray(), lines.ThisChrome),
+            lines => Off(PlanqueChromes.PicturesOffPath(session.Tenant), PlanqueChromes.OffAllBody.ToArray(), lines.OffAll),
+            () => kiffAccount?.Capabilities);
     }
 
     /// <summary>
