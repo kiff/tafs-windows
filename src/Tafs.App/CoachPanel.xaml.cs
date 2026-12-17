@@ -109,6 +109,17 @@ public sealed partial class CoachPanel : UserControl
     /// </summary>
     public Func<Task<StartResult>>? TalkFirst { get; set; }
 
+    /// <summary>
+    /// A first start's Card words from this PC's own preview of its draft (<see cref="SignCheck.StepAsync"/>): what Start's
+    /// screen draws as signed, and the only start it offers to sign. None, and no Card words are drawn and Start stays off.
+    /// </summary>
+    public Func<FirstStart, Task<SignCheck.Checked?>>? CheckStep { get; set; }
+
+    /// <summary>KIFF's words for the start shown, once this PC's preview held them; and whether that check is still running.</summary>
+    SignCheck.Checked? worded;
+    FirstStart? wordedFor;
+    bool wording;
+
     /// <summary>Coach's own control server at this app's tafs cloud, which a tools batch must connect (shown = signed).</summary>
     public string Mcp { get; set; } = CoachStart.Mcp(global::Tafs.Core.Home.HomeList.Api);
 
@@ -118,8 +129,10 @@ public sealed partial class CoachPanel : UserControl
     void ShowStart()
     {
         // The Card step whose plain list isn't exactly what the draft signs asks for no signature: no button, and it says so.
-        var mismatch = shown is { CardStep: true } step && !step.CardStepSigns(Mcp);
-        var on = startCoach is not null && !starting && !firstStart && !mismatch;
+        // Nor does a start KIFF hasn't worded for this PC: Start waits while the preview runs, and stays off when it didn't hold.
+        var unworded = shown is { } s && (worded is not { } k || !SignCheck.For(k, s));
+        var mismatch = shown is { CardStep: true } step && !step.CardStepSigns(Mcp) || unworded && !wording;
+        var on = startCoach is not null && !starting && !firstStart && !mismatch && !unworded;
         // Windows Hello not ready, for a session that could start: its line and buttons in Start's place.
         var notReady = !startGate && startCoach is not null ? global::Tafs.Core.Approvals.HelloGate.NotReady(App.Words, HelloState.Readiness) : null;
         StartHello.Content = notReady is null ? null : ApprovalGate.NotReadyView(notReady);
@@ -142,6 +155,8 @@ public sealed partial class CoachPanel : UserControl
     void ShowFirstStart(FirstStart? first)
     {
         shown = first is { OneScreen: true } ? first : null;
+        // A new start is read from KIFF before its words are drawn or it's offered to sign.
+        if (shown is not null && !ReferenceEquals(shown, wordedFor)) _ = WordAsync(shown);
         var intro = CoachScreen.Intro(App.Words);
         LineText.Text = shown?.Words!.Lead ?? intro.Line;
         LineText.Foreground = Brush(shown is null ? "TafsSoft" : "TafsInk");
@@ -153,12 +168,7 @@ public sealed partial class CoachPanel : UserControl
         if (shown is { CardStep: true } step) ShowCardStep(step);
         else if (shown is { } s)
         {
-            if (s.Draft!.CardTitle is { Length: > 0 } title) Given.Children.Add(Said(title, 14, "TafsInk", bold: true));
-            foreach (var card in s.Draft.Cards)
-            {
-                if (card.Title.Length > 0) Given.Children.Add(Said(card.Title, 13, "TafsInk", bold: true));
-                foreach (var line in card.Lines) Given.Children.Add(Said(line, 13, "TafsSoft"));
-            }
+            ShowWorded(Given, s);
             var tools = new StackPanel { Spacing = 8 };
             foreach (var group in s.Groups)
             {
@@ -221,12 +231,7 @@ public sealed partial class CoachPanel : UserControl
         }
         // What's signed, in KIFF's own words, folded at first.
         var exact = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed };
-        if (step.Draft!.CardTitle is { Length: > 0 } title) exact.Children.Add(Said(title, 14, "TafsInk", bold: true));
-        foreach (var card in step.Draft.Cards)
-        {
-            if (card.Title.Length > 0) exact.Children.Add(Said(card.Title, 13, "TafsInk", bold: true));
-            foreach (var line in card.Lines) exact.Children.Add(Said(line, 13, "TafsSoft"));
-        }
+        ShowWorded(exact, step);
         var fold = new Button { Content = w.Exact + " ⌄", MinHeight = 44, Padding = new Thickness(0), FontSize = 14,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush("TafsAmberText"),
             Style = (Style)Application.Current.Resources["TafsQuietButton"] };
@@ -243,6 +248,31 @@ public sealed partial class CoachPanel : UserControl
         var locked = Said(w.LockedLine(App.Words), 14, "TafsDim", bold: true);
         AutomationProperties.SetAutomationId(locked, "coach-composer-locked");
         Given.Children.Add(locked);
+    }
+
+    /// <summary>
+    /// Coach's Cards as KIFF worded them for this PC (<see cref="worded"/>), into <paramref name="into"/>: never tafs cloud's
+    /// relayed words. Until the preview holds, nothing; after one that didn't, the out-of-date line stands in Start's place.
+    /// </summary>
+    void ShowWorded(Panel into, FirstStart start)
+    {
+        if (worded is not { } k || !SignCheck.For(k, start)) return;
+        if (k.CardTitle is { Length: > 0 } title) into.Children.Add(Said(title, 14, "TafsInk", bold: true));
+        foreach (var card in k.Cards)
+        {
+            if (card.Title.Length > 0) into.Children.Add(Said(card.Title, 13, "TafsInk", bold: true));
+            foreach (var line in card.Lines) into.Children.Add(Said(line, 13, "TafsSoft"));
+        }
+    }
+
+    /// <summary>This PC's preview of <paramref name="start"/>, then the screen drawn again with KIFF's words, if it's still shown.</summary>
+    async Task WordAsync(FirstStart start)
+    {
+        (wordedFor, worded, wording) = (start, null, true);
+        var held = CheckStep is { } check ? await check(start) : null;
+        if (!ReferenceEquals(wordedFor, start)) return;
+        (worded, wording) = (held, false);
+        if (ReferenceEquals(shown, start)) ShowFirstStart(start);
     }
 
     TextBlock Said(string text, double size, string brush, bool bold = false) => new()
