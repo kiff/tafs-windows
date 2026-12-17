@@ -41,7 +41,11 @@ public class OtherDeviceCardTests
         var thread = Thread("""{"type": "install_from_mars", "id": "x1", "expires": "2026-12-05T16:10:00Z"}""");
         var paris = TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris");
 
-        Assert.Equal(En.Get("needs_you.answer_by", ("time", "17:10")), OtherDeviceCard.Of(En, thread, thread.Shown[0], paris)!.By);
+        var now = new DateTimeOffset(2026, 12, 5, 16, 0, 0, TimeSpan.Zero);
+        Assert.Equal(En.Get("needs_you.answer_by", ("time", "17:10")), OtherDeviceCard.Of(En, thread, thread.Shown[0], paris, now)!.By);
+        // Two days ahead, its day too: a time alone would read as today.
+        var later = Thread("""{"type": "install_from_mars", "id": "x1", "expires": "2026-12-07T16:10:00Z"}""");
+        Assert.Equal(En.Get("needs_you.answer_by", ("time", "Mon, Dec 7 17:10")), OtherDeviceCard.Of(En, later, later.Shown[0], paris, now)!.By);
 
         var bad = Thread("""{"type": "install_from_mars", "id": "x1", "expires": "soon"}""");
         Assert.Null(OtherDeviceCard.Of(En, bad, Assert.Single(bad.Shown), paris)!.By);
@@ -53,6 +57,29 @@ public class OtherDeviceCardTests
         var recorded = Thread(Unknown, """, "answer": {"state": "answered", "words": "Approved"}""");
         Assert.Null(OtherDeviceCard.Of(En, recorded, recorded.Shown[0], TimeZoneInfo.Utc));
         Assert.DoesNotContain(recorded.Drawn("questions"), i => i.Card is not null);
+    }
+
+    [Fact]
+    public void A_sent_reply_never_answers_it_only_the_recorded_answer_does()
+    {
+        // This app reads a sent "[<kind> <id>] …" only for the kinds it knows, so only the answer tafs cloud records on the card
+        // (the phone's, say) leaves it out, as on Android.
+        const string sent = """, {"at": "2026-12-05T16:00:30Z", "from": "owner", "text": "[install_from_mars x1] Approved", "session": "s1"}""";
+        var waiting = Thread(Unknown, messages: sent);
+        Assert.NotNull(OtherDeviceCard.Of(En, waiting, waiting.Shown[0], TimeZoneInfo.Utc));
+        Assert.Contains(waiting.Drawn("questions"), i => i.Card == waiting.Shown[0]);
+
+        var recorded = Thread(Unknown, """, "answer": {"state": "answered", "words": "Approved"}""", sent);
+        Assert.Null(OtherDeviceCard.Of(En, recorded, recorded.Shown[0], TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void It_never_drives_the_needs_you_bar()
+    {
+        // Kept and said in the thread, but only the kinds that ask are what the bar waits on.
+        var thread = Thread(Unknown);
+        Assert.Equal("owner", thread.Shown[0].Card.Waits);
+        Assert.Null(CoachShape.Waiting(thread));
     }
 
     [Fact]

@@ -334,6 +334,10 @@ at sign-in, when Coach asks for Home, and with **F5** on Needs you, the Windows 
 - **The taf's own words:** one plain line each, control and format characters and breaks as spaces, cut at 120 and 280
   with "…". They're never KIFF's amount, rule or action.
 - **When it lapses:** KIFF's `expires_at`, else ten minutes after it was held.
+- **"answer by":** its time in this PC's zone, 24-hour, with its day when it isn't today (`ChatTime.Deadline`): "answer by
+  00:27" today, "answer by Tue, Nov 17 00:27" on another day, the day as the chat's own header writes it in the
+  language's order, with the year when it isn't this one. A call can be held for days, and a time alone would read as
+  today. The same goes for the sidebar row, the Overview row, the notification and a Coach card this app can't draw.
 - **Drawn again with each read:** NEEDS YOU in the sidebar, Needs you's count, and Needs you or the Overview when open.
   A sign-out clears them.
 - **Not like the iPad:**

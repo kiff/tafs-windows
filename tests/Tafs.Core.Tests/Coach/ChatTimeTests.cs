@@ -36,6 +36,31 @@ public class ChatTimeTests
     }
 
     [Fact]
+    public void A_deadline_names_its_day_unless_it_s_today()
+    {
+        var at = new DateTimeOffset(2026, 11, 18, 13, 5, 0, TimeSpan.Zero);
+        // Today: the time alone, 24-hour.
+        Assert.Equal("14:05", ChatTime.Deadline(at, Now, Paris, En));
+        // Two days ahead: its day, in the language's own order, then the time.
+        Assert.Equal("Fri, Nov 20 14:05", ChatTime.Deadline(at.AddDays(2), Now, Paris, En));
+        var fr = WordBook.Load(SharedFiles.Strings, "fr");
+        var de = WordBook.Load(SharedFiles.Strings, "de");
+        Assert.StartsWith("ven. 20 nov.", ChatTime.Deadline(at.AddDays(2), Now, Paris, fr));
+        Assert.EndsWith("14:05", ChatTime.Deadline(at.AddDays(2), Now, Paris, fr));
+        // Its day is the chat's own header for that day, in each language's order.
+        Assert.StartsWith(ChatTime.Day(at.AddDays(2), Now, Paris, de), ChatTime.Deadline(at.AddDays(2), Now, Paris, de));
+        Assert.EndsWith("14:05", ChatTime.Deadline(at.AddDays(2), Now, Paris, de));
+        // Tomorrow is a day like any other; another year says its year.
+        Assert.NotEqual("14:05", ChatTime.Deadline(at.AddDays(1), Now, Paris, En));
+        Assert.Equal("Sat, Jan 2, 2027 14:05", ChatTime.Deadline(new DateTimeOffset(2027, 1, 2, 13, 5, 0, TimeSpan.Zero), Now, Paris, En));
+        // The day is the account's: 23:30 UTC on the 18th is already the 19th in Paris.
+        Assert.StartsWith("Thu, Nov 19", ChatTime.Deadline(new DateTimeOffset(2026, 11, 18, 23, 30, 0, TimeSpan.Zero), Now, Paris, En));
+        // And so is today: at 23:30 UTC on the 18th it's the 19th in Paris, so a deadline at 14:05 on the 19th is today's.
+        var lateNow = new DateTimeOffset(2026, 11, 18, 23, 30, 0, TimeSpan.Zero);
+        Assert.Equal("14:05", ChatTime.Deadline(at.AddDays(1), lateNow, Paris, En));
+    }
+
+    [Fact]
     public void Yesterday_holds_across_a_year_s_end_and_a_later_day_is_never_Today()
     {
         var newYear = new DateTimeOffset(2026, 1, 1, 10, 0, 0, TimeSpan.Zero);

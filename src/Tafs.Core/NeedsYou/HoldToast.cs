@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Tafs.Core.Coach;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.NeedsYou;
@@ -25,14 +26,14 @@ public static class HoldToast
     /// you": no taf, amount, reason or deadline, as the iPad's alert with previews hidden and Android's while locked. It
     /// still opens that hold.
     /// </summary>
-    public static ToastLines? Lines(WordBook w, HeldCall call, TimeZoneInfo zone, bool locked = false)
+    public static ToastLines? Lines(WordBook w, HeldCall call, TimeZoneInfo zone, bool locked = false, DateTimeOffset? now = null)
     {
         if (call.KiffId is not { } hold) return null;
         if (locked) return new(w.Get("alert.needs_you"), null, hold);
         // A money call's amount is KIFF's own (moves): its text, or that KIFF couldn't read it, never the parameters' figure.
         var amount = call.Moves is { Read: false } ? w.Get("needs_you.moves_unread") : call.Amount;
         var what = string.Join(", ", new[] { call.Summary, amount }.Where(s => !string.IsNullOrEmpty(s)));
-        var by = TimeZoneInfo.ConvertTime(call.ExpiresAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var by = ChatTime.Deadline(call.ExpiresAt, now ?? DateTimeOffset.Now, zone, w);
         return new(
             Named(call) is { } taf ? w.Get("alert.taf_needs_you", ("taf", taf)) : w.Get("alert.needs_you"),
             w.Get("alert.answer_nothing_sent_until_you", ("what", what), ("why", call.Reason), ("zone", by)),

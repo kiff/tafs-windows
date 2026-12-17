@@ -73,10 +73,14 @@ public class NeedsYouScreenTests
     {
         var call = NeedsYouScreen.Sample(En, Now)[0] with { ExpiresAt = new DateTimeOffset(2026, 11, 15, 0, 27, 0, TimeSpan.Zero) };
         Assert.Equal(("Deploys: Run migration 0042_orders_index", "Schema migrations: always asks you · answer by 00:27"),
-            NeedsYouScreen.SidebarRow(En, call, TimeZoneInfo.Utc));
-        Assert.Equal(("Deploys · Run migration 0042_orders_index", "answer by 00:27"), NeedsYouScreen.OverviewRow(En, call, TimeZoneInfo.Utc));
+            NeedsYouScreen.SidebarRow(En, call, TimeZoneInfo.Utc, Now));
+        Assert.Equal(("Deploys · Run migration 0042_orders_index", "answer by 00:27"), NeedsYouScreen.OverviewRow(En, call, TimeZoneInfo.Utc, Now));
         var paris = TimeZoneInfo.CreateCustomTimeZone("Paris", TimeSpan.FromHours(1), "Paris", "Paris");
-        Assert.Equal("answer by 01:27", NeedsYouScreen.AnswerBy(En, call, paris));
+        Assert.Equal("answer by 01:27", NeedsYouScreen.AnswerBy(En, call, paris, Now));
+        // A call held for days names the day it lapses: a time alone would read as today.
+        var later = call with { ExpiresAt = call.ExpiresAt.AddDays(2) };
+        Assert.Equal("answer by Tue, Nov 17 00:27", NeedsYouScreen.AnswerBy(En, later, TimeZoneInfo.Utc, Now));
+        Assert.Equal("Schema migrations: always asks you · answer by Tue, Nov 17 00:27", NeedsYouScreen.SidebarRow(En, later, TimeZoneInfo.Utc, Now).Line);
     }
 
     [Fact]
