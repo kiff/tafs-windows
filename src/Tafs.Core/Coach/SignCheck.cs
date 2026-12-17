@@ -1,0 +1,70 @@
+using System.Text.Json;
+using Tafs.Core.Kiff;
+using Tafs.Core.Taf;
+
+namespace Tafs.Core.Coach;
+
+/// <summary>
+/// Shown = signed, from this PC's own read of KIFF (kiff/tafs docs/coach.md, "Coach's tools step"): the draft tafs cloud built
+/// is signed only as KIFF words it for this PC. The PC sends the draft's exact bytes to KIFF's preview over its own session
+/// (<c>POST /v1/me/agent-drafts/preview</c>, or the gateway's <c>/v1/connections/batch/preview</c> with the batch signed with
+/// it), and the step draws only the lines that preview answers. Never tafs cloud's relayed words.
+///
+/// <see cref="Draft"/> fails closed. It answers nothing for a body that isn't its own canonical JSON, a top-level key a draft
+/// doesn't carry, another agent, a Card the preview doesn't word, a preview with a Card the draft doesn't hold, or a digest in
+/// the body other than the one the preview gave for those bytes. A body with no digest where the preview gives one is also refused:
+/// KIFF takes such a submit only while what it filled holds, and the person would sign words it didn't bind.
+/// </summary>
+public static class SignCheck
+{
+    /// <summary>The top-level keys a draft carries (kiff/cloud <c>agentDraftBody</c>, as tafs cloud builds it): nothing else is signed.</summary>
+    static readonly HashSet<string> DraftKeys = ["agent_id", "label", "cards", "no_tools", "openings_digest", "contract_digest"];
+
+    /// <summary>What a draft that passed signs and shows: its exact bytes, and KIFF's own words for them, Card by Card.</summary>
+    public sealed record Checked(byte[] Body, string? CardTitle, IReadOnlyList<CardWords> Cards);
+
+    /// <summary>
+    /// <paramref name="body"/> as signed and shown when <paramref name="preview"/>, KIFF's answer to this PC's preview of exactly
+    /// those bytes, words every Card it holds and nothing else, for <paramref name="agent"/>, the step's own agent; none otherwise.
+    /// </summary>
+    public static Checked? Draft(byte[] body, JsonElement preview, string agent)
+    {
+        if (agent.Length == 0 || !OwnCanonical(body)) return null;
+        JsonElement draft;
+        try { draft = JsonDocument.Parse(body).RootElement.Clone(); }
+        catch (JsonException) { return null; }
+        if (draft.ValueKind != JsonValueKind.Object || preview.ValueKind != JsonValueKind.Object) return null;
+        if (!draft.EnumerateObject().All(p => DraftKeys.Contains(p.Name))) return null;
+        if (Lenient.Text(draft, "agent_id") != agent || Lenient.Text(preview, "agent_id") is { } said && said != agent) return null;
+        // Each digest the preview gave for these bytes is the one the body carries, and the body carries none it didn't give.
+        foreach (var digest in new[] { "openings_digest", "contract_digest" })
+        {
+            var given = Lenient.Text(preview, digest) is { Length: > 0 } g ? g : null;
+            var carried = Lenient.Field(draft, digest) is { } c ? (c.ValueKind == JsonValueKind.String ? c.GetString() : "") : null;
+            if (given != carried) return null;
+        }
+        var drafted = Lenient.Field(draft, "cards") is { ValueKind: JsonValueKind.Array } d ? d.EnumerateArray().ToList() : [];
+        var worded = Lenient.Field(preview, "cards") is { ValueKind: JsonValueKind.Array } w ? w.EnumerateArray().ToList() : null;
+        if (worded is null || worded.Count != drafted.Count) return null;
+        if (drafted.Count == 0 && Lenient.Field(draft, "no_tools")?.ValueKind != JsonValueKind.True) return null;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var cards = new List<CardWords>();
+        for (var i = 0; i < drafted.Count; i++)
+        {
+            // Card by Card in the draft's order, each worded: an id, its title, and its lines, every one words.
+            if (drafted[i].ValueKind != JsonValueKind.Object || Lenient.Text(drafted[i], "id") is not { Length: > 0 } id
+                || !ids.Add(id) || worded[i].ValueKind != JsonValueKind.Object || Lenient.Text(worded[i], "id") != id
+                || Lenient.Field(worded[i], "lines") is not { ValueKind: JsonValueKind.Array } lines || lines.GetArrayLength() == 0
+                || !lines.EnumerateArray().All(l => l.ValueKind == JsonValueKind.String && l.GetString()!.Trim().Length > 0)) return null;
+            cards.Add(new(Lenient.Text(worded[i], "title") ?? "", lines.EnumerateArray().Select(l => l.GetString()!).ToList()));
+        }
+        return new(body, Lenient.Text(preview, "card_title"), cards);
+    }
+
+    /// <summary>Whether <paramref name="body"/> is its own canonical JSON (JCS): the bytes hashed, sent and read are one.</summary>
+    static bool OwnCanonical(byte[] body)
+    {
+        try { return Jcs.Canonical(body).AsSpan().SequenceEqual(body); }
+        catch (Exception e) when (e is Jcs.Failure or JsonException or FormatException) { return false; }
+    }
+}
