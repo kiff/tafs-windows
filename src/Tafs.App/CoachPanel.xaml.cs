@@ -1419,7 +1419,6 @@ public sealed partial class CoachPanel : UserControl
         return Framed(box, failed);
     }
 
-    /// <summary>An approval's frame: the panel's colour, amber while it needs the person, red once it didn't go through.</summary>
     /// <summary>
     /// A card of a kind this app can't draw (<see cref="OtherDeviceCard"/>), as Android's <c>UnknownCard</c>: that it's there, in an
     /// amber frame, and when it stops waiting.
@@ -1440,6 +1439,7 @@ public sealed partial class CoachPanel : UserControl
         return framed;
     }
 
+    /// <summary>An approval's frame: the panel's colour, amber while it needs the person, red once it didn't go through.</summary>
     Border Framed(UIElement box, bool failed) => new()
     {
         Child = box, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Background = Brush("TafsPanel"),
