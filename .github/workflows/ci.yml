@@ -441,7 +441,8 @@ jobs:
   # run passed (the full suite, the app, the TPM keys, and the zip's install), none of them skipped. With "sign" ticked,
   # only if signing passed, with the signed setups. Without it, the unsigned setups, under the same names, titled and noted
   # as a beta that isn't signed yet: every desktop app ships as a public beta, signed or not, with notes that say so, and
-  # signing follows as an update (the owner's rule of 18 Nov). Each setup's SHA-256 is in the notes. A draft never shows on
+  # signing follows as an update (the owner's rule of 18 Nov). The version's notes head the draft's body, and each setup's
+  # SHA-256 is under them; a version with no notes file makes no draft. A draft never shows on
   # the page until it's published, once its install check passed.
   release:
     needs: [plan, test, app, windows-keys, zip, sign]
@@ -483,6 +484,17 @@ jobs:
           [[ "$RELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::a release is three numbers, such as 1.0.0"; exit 1; }
           x64="tafs-setup-$RELEASE-x64.exe"; arm64="tafs-setup-$RELEASE-arm64.exe"
           test -s "$x64" && test -s "$arm64"
+          # The version's notes (release-notes/v<version>.md, in the setup's 8 languages) head the draft, above the lines
+          # this run writes, so no draft needs its notes put in by hand; a version with no notes stops here, before the draft.
+          notes_file="$GITHUB_WORKSPACE/release-notes/v$RELEASE.md"
+          test -s "$notes_file" || { echo "::error::release-notes/v$RELEASE.md is missing or empty: a release ships with its notes"; exit 1; }
+          # The notes say whether the version is signed (each since v1.2.19 opens with the signed line, English first), so they
+          # must agree with this run: a person no longer reads them onto the draft.
+          if [ "$SIGNED" = true ]; then
+            if grep -qiF "isn't signed" "$notes_file"; then echo "::error::a signed run whose notes say it isn't signed"; exit 1; fi
+          elif grep -qF "This version is signed with KIFF's certificate." "$notes_file"; then
+            echo "::error::a run without signing whose notes say it's signed"; exit 1
+          fi
           if [ "$SIGNED" = true ]; then
             title="tafs for Windows v$RELEASE"
             note="Signed with KIFF's certificate."
@@ -491,6 +503,7 @@ jobs:
             note="A beta that isn't signed yet: Windows may name an unknown publisher (More info, then Run anyway). A signed build follows as an update."
           fi
           {
+            cat "$notes_file"; echo
             echo "$note"; echo
             echo "Built by CI run $GITHUB_RUN_NUMBER at $GITHUB_SHA."; echo
             echo "SHA-256:"; echo '```'; sha256sum "$x64" "$arm64"; echo '```'

@@ -94,8 +94,11 @@ The **MSIX** is built too, for the day it's signed.
   else `{"signed":false,"signer":null}`. A signed run whose setups don't read that way, or a signature that can't be read,
   fails before the draft. The page reads a release without the file (v1.2.15 and earlier) as unsigned.
 - **Its notes:** each version's are in `release-notes/v<version>.md`, in the setup's 8 languages and v1.0.0's order
-  (English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português). They're put on the draft by hand,
-  above the SHA-256 lines and the run that CI writes there, so the hashes stay CI's own.
+  (English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português). The release run puts them on the
+  draft itself, above the lines it writes (signed or not, the run, the SHA-256s), so no draft needs a hand edit; a
+  version with no notes file, or an empty one, makes no draft, and neither do notes that disagree with the run on
+  signing ("This version is signed…" on a run without **sign**, "isn't signed" on a signed one). v1.2.26 and earlier
+  have theirs put on by hand.
 - **The install check before publishing:** the release run's own checks on a fresh `windows-latest` machine (a quiet
   install, every file installed, tafs started with its sign-in screen saved, an uninstall, and an update over the last
   published release), none skipped, plus one install on a real Windows PC. That install first compares the downloaded
