@@ -96,7 +96,9 @@ The **MSIX** is built too, for the day it's signed.
 - **Its notes:** each version's are in `release-notes/v<version>.md`, in the setup's 8 languages and v1.0.0's order
   (English, Deutsch, Español, Français, Italiano, Nederlands, Polski, Português). The release run puts them on the
   draft itself, above the lines it writes (signed or not, the run, the SHA-256s), so no draft needs a hand edit; a
-  version with no notes file, or an empty one, makes no draft. v1.2.26 and earlier had theirs put on by hand.
+  version with no notes file, or an empty one, makes no draft, and neither do notes that disagree with the run on
+  signing ("This version is signed…" on a run without **sign**, "isn't signed" on a signed one). v1.2.26 and earlier
+  have theirs put on by hand.
 - **The install check before publishing:** the release run's own checks on a fresh `windows-latest` machine (a quiet
   install, every file installed, tafs started with its sign-in screen saved, an uninstall, and an update over the last
   published release), none skipped, plus one install on a real Windows PC. That install first compares the downloaded

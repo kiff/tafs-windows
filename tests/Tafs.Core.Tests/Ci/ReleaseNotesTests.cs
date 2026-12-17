@@ -31,7 +31,7 @@ public class ReleaseNotesTests
     /// <summary>Runs the step in a fresh workspace; returns its exit code, the notes gh was given (null when gh never
     /// ran) and gh's arguments.</summary>
     [UnsupportedOSPlatform("windows")]
-    static (int Code, string? Notes, string? GhArgs, string Output) Run(string? notes)
+    static (int Code, string? Notes, string? GhArgs, string Output) Run(string? notes, bool signed = true)
     {
         var root = Directory.CreateTempSubdirectory("release-step-").FullName;
         try
@@ -67,7 +67,7 @@ public class ReleaseNotesTests
             psi.Environment["GITHUB_REPOSITORY"] = "owner/repo";
             psi.Environment["GH_TOKEN"] = "unused";
             psi.Environment["RELEASE"] = Version;
-            psi.Environment["SIGNED"] = "true";
+            psi.Environment["SIGNED"] = signed ? "true" : "false";
             psi.Environment["CAPTURE"] = root;
             using var p = Process.Start(psi)!;
             var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
@@ -85,7 +85,7 @@ public class ReleaseNotesTests
     public void The_draft_carries_the_versions_notes_above_the_runs_own_lines()
     {
         if (OperatingSystem.IsWindows()) return; // the step runs on ubuntu-latest; the CI tests do too
-        const string notes = "### English\n**tafs for Windows v9.8.7 (beta)**\n\n- A line.\n";
+        const string notes = "### English\n**tafs for Windows v9.8.7 (beta)**\n\n**This version is signed with KIFF's certificate.**\n\n- A line.\n";
         var (code, drafted, gh, output) = Run(notes);
         Assert.True(code == 0, output);
         Assert.NotNull(drafted);
@@ -107,5 +107,37 @@ public class ReleaseNotesTests
         Assert.Null(gh);
         Assert.Null(drafted);
         Assert.Contains($"release-notes/v{Version}.md is missing or empty", output);
+    }
+
+    [Fact]
+    public void A_run_without_signing_drafts_notes_that_dont_say_signed()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        const string notes = "### English\n**tafs for Windows v9.8.7 (beta)**\n\n- A line.\n";
+        var (code, drafted, _, output) = Run(notes, signed: false);
+        Assert.True(code == 0, output);
+        Assert.StartsWith(notes + "\nA beta that isn't signed yet:", drafted);
+    }
+
+    [Fact]
+    public void A_run_without_signing_makes_no_draft_of_notes_that_say_signed()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var (code, drafted, gh, output) = Run("### English\n**This version is signed with KIFF's certificate. Windows names its publisher as Kiff Agents O\u00dc.**\n", signed: false);
+        Assert.NotEqual(0, code);
+        Assert.Null(gh);
+        Assert.Null(drafted);
+        Assert.Contains("a run without signing whose notes say it's signed", output);
+    }
+
+    [Fact]
+    public void A_signed_run_makes_no_draft_of_notes_that_say_not_signed()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var (code, drafted, gh, output) = Run("### English\n**tafs for Windows v9.8.7 (beta, not signed yet)**\n\nThis version isn't signed yet.\n");
+        Assert.NotEqual(0, code);
+        Assert.Null(gh);
+        Assert.Null(drafted);
+        Assert.Contains("a signed run whose notes say it isn't signed", output);
     }
 }

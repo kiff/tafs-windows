@@ -488,6 +488,13 @@ jobs:
           # this run writes, so no draft needs its notes put in by hand; a version with no notes stops here, before the draft.
           notes_file="$GITHUB_WORKSPACE/release-notes/v$RELEASE.md"
           test -s "$notes_file" || { echo "::error::release-notes/v$RELEASE.md is missing or empty: a release ships with its notes"; exit 1; }
+          # The notes say whether the version is signed (each since v1.2.19 opens with the signed line, English first), so they
+          # must agree with this run: a person no longer reads them onto the draft.
+          if [ "$SIGNED" = true ]; then
+            if grep -qiF "isn't signed" "$notes_file"; then echo "::error::a signed run whose notes say it isn't signed"; exit 1; fi
+          elif grep -qF "This version is signed with KIFF's certificate." "$notes_file"; then
+            echo "::error::a run without signing whose notes say it's signed"; exit 1
+          fi
           if [ "$SIGNED" = true ]; then
             title="tafs for Windows v$RELEASE"
             note="Signed with KIFF's certificate."
