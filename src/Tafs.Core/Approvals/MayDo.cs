@@ -57,9 +57,10 @@ public static class MayDo
     }
 
     /// <summary>
-    /// What the approval's Card draws for <paramref name="draft"/>: the lines of the draft as shown, never the unpicked draft's
-    /// in its place. With the person's picks that's KIFF's preview for them (a preview with none is drawn from its Cards); the
-    /// Card approved next is the draft as KIFF sent it. None: the Card's own lines, as before.
+    /// What the approval's Card draws for <paramref name="draft"/>: the lines of the draft as shown. With the person's picks
+    /// that's KIFF's preview for them once it's read (a preview with none is drawn from its Cards, never the unpicked draft's
+    /// lines); until it's read, the draft as drafted, as its Cards' lines are, and Approve reads the preview again instead of
+    /// signing. The Card approved next is the draft as KIFF sent it. None: the Card's own lines, as before.
     /// </summary>
     public static MayDoShown? Drawn(WordBook w, AgentDraft draft, KindPicks picks, bool next) =>
         Shown(w, (next ? draft : picks.PreviewOf(draft) ?? draft).MayDoLines);

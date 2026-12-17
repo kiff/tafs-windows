@@ -1324,7 +1324,7 @@ public sealed partial class CoachPanel : UserControl
             // With the person's kinds, KIFF's draft read with them written in: its lines, with "You said…", are what's drawn and
             // signed. None read yet for these picks: the Card as drafted, and Approve reads it again instead of signing.
             var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;
-            // KIFF's lines by category when the draft as shown carries them (with picks, the preview's own; never the unpicked
+            // KIFF's lines by category when the draft as shown carries them (with picks, the preview's own once read; never the unpicked
             // draft's in their place), else its Cards' lines.
             var mayDo = MayDo.Drawn(w, draft, kindPicks, next);
             if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next));

@@ -8,7 +8,7 @@ namespace Tafs.Core.Tests.Approvals;
 /// <summary>
 /// What the Card being approved may do, by category, in KIFF's words (design/card-lines.md, the Apple frames), as the iPhone's
 /// CardLinesTests and Linux's: the four groups in order, each line as served with its category's name, read whole or not at all,
-/// and only the draft as shown, never the unpicked draft's in its place.
+/// and only the draft as shown: with picks, KIFF's preview once it's read, never the unpicked draft's in its place.
 /// </summary>
 [Part("approvals")]
 public class MayDoTests
@@ -83,6 +83,10 @@ public class MayDoTests
         var kept = new KindPicks();
         Assert.True(kept.SayReads(d, "details"));
         var key = ToolKinds.PickKey(d);
+        // Picks made and KIFF's preview for them not read yet: the draft as drafted, as its Cards' lines are (Approve reads the
+        // preview again instead of signing).
+        Assert.Null(kept.PreviewOf(d));
+        Assert.Equal(3, MayDo.Drawn(En, d, kept, next: false)!.Groups.Count);
         // KIFF's preview for these picks, with no lines: drawn from its Cards, never the unpicked draft's lines.
         kept.TookPreview(key, kept.For(d), kept.Seq, Draft(null), null, "changed");
         Assert.NotNull(kept.PreviewOf(d));
