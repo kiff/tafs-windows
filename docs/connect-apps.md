@@ -17,6 +17,14 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
     Account › Chrome's own Pair a Chrome says where to pair it: tafs on the phone, Account › Chrome › Pair a Chrome
     (`chrome.pair_on_phone`, `PlanqueChromes.PairLine`), since the extension trusts only the phone's approval key. Until
     those words are shared, it says this PC can't approve, as before.
+    Account › Chrome also draws **Pictures of pages** once its words are pinned (`PlanqueChromes.Lines`: all six of
+    `chrome.pictures_*`, never half a section) and a Chrome is paired. On the person's own Chrome (`yours`), its switch
+    (`keep_pictures`) only goes off here: `{"keep": false}` to `…/chromes/{chrome}/pictures`. An off switch is greyed, with
+    why (`GreyedReason`): an admin's off for every Chrome, else where it turns on again (`chrome.pictures_on_from_phone`,
+    once shared). An admin (`account.settings`) gets **Turn off for every Chrome**, asked first in place, which sends
+    `{"off": true}` to `…/chromes/pictures`. While planque still deletes kept pictures (`deleting`), it says so. Turning
+    pictures on is the phone's. Both offs are planque's safe routes (planque#915), signed by this PC's device key, with no
+    window (`ChromesDialog.cs`, `Tafs.Core/Kiff/PlanqueChromes.cs`).
 - **The saved sign-ins** (`saved_sign_ins`, the iPad's `SavedSignInRow`; `BrowserWays.SavedSignIns`,
   `ConnectAppsPage.SavedSignInRow`), set in under the cloud browser's way, each once (`BrowserWays.SignInsAfter`: tafs cloud
   lists only cloud connections' sites, so that's their browser); with no cloud way sent, after the ways, never dropped. Each

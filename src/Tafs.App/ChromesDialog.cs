@@ -6,10 +6,16 @@ using Tafs.Core.Kiff;
 namespace Tafs.App;
 
 /// <summary>
-/// Account › Chrome's calls, as this device: the list (its status and planque's answer), and Unpair (why it didn't go through,
-/// or none).
+/// Account › Chrome's calls, as this device: the list (its status, planque's answer, and whether an admin turned pictures off
+/// for every Chrome), Unpair (why it didn't go through, or none), and pictures of pages: the pairer's off for their Chrome, an
+/// admin's off for every Chrome (each: why it didn't go through, or none; and whether kept pictures are still being deleted),
+/// and the person's capabilities as KIFF gave them. Turning pictures on is never here: that's the phone's.
 /// </summary>
-sealed record ChromesCalls(Func<Task<(int Status, IReadOnlyList<PairedChrome>? Chromes, string? Why)>> Load, Func<PairedChrome, Task<string?>> Remove);
+sealed record ChromesCalls(Func<Task<(int Status, IReadOnlyList<PairedChrome>? Chromes, string? Why, bool PicturesOff)>> Load,
+    Func<PairedChrome, Task<string?>> Remove,
+    Func<PairedChrome, PlanqueChromes.PictureLines, Task<(string? Why, bool Deleting)>> PicturesOff,
+    Func<PlanqueChromes.PictureLines, Task<(string? Why, bool Deleting)>> PicturesOffAll,
+    Func<IReadOnlyList<string>?> Capabilities);
 
 /// <summary>
 /// Account › Chrome (docs/chrome.md), as the iPad's <c>ChromesView</c>: the Chromes paired to the account, each with what it
@@ -34,15 +40,20 @@ static class ChromesDialog
         };
         string? said = null;
         string? pairSaid = null;
+        var deleting = false;
 
         async Task Draw()
         {
             body.Children.Clear();
             body.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
-            var (_, chromes, why) = await calls.Load();
+            var (_, chromes, why, picturesOff) = await calls.Load();
             body.Children.Clear();
             if ((said ?? (why is null ? null : w.Get("chrome.not_loaded", ("why", why)))) is { } line) body.Children.Add(Line(line, 14, "TafsNoText"));
             if (chromes is { Count: 0 }) body.Children.Add(Line(w.Get("chrome.none"), 15, "TafsDimText"));
+            // Pictures of pages, once its words are pinned and a Chrome is paired: never half a section.
+            var lines = PlanqueChromes.Lines(w);
+            var pictures = lines is not null && PlanqueChromes.DrawsSection(chromes ?? [], lines) ? lines : null;
+            if (pictures is not null && deleting) body.Children.Add(Line(pictures.Deleting, 13, "TafsDimText"));
             foreach (var chrome in chromes ?? [])
             {
                 var row = new Grid { ColumnSpacing = 12 };
@@ -55,6 +66,23 @@ static class ChromesDialog
                 if (PlanqueChromes.Says(w, chrome) is { } says) words.Children.Add(Line(says, 13, "TafsDimText"));
                 // What it's used for, as planque lists its live connections ("Your Chrome" 4): planque decides, never this PC.
                 if (PlanqueChromes.UsedFor(w, chrome) is { } used) words.Children.Add(Line(used, 13, "TafsSoftText"));
+                // Its pictures switch, on the pairer's own Chrome alone. It only goes off here: an off switch is greyed, with why.
+                if (pictures is not null && PlanqueChromes.SwitchFor(chrome, picturesOff) is { } sw)
+                {
+                    var toggle = new ToggleSwitch { Header = pictures.ThisChrome, IsOn = sw.On, IsEnabled = sw.MayTurnOff };
+                    AutomationProperties.SetName(toggle, pictures.ThisChrome);
+                    toggle.Toggled += async (_, _) =>
+                    {
+                        if (toggle.IsOn) return; // never on from this computer: an off switch is greyed
+                        toggle.IsEnabled = false;
+                        (said, var still) = await calls.PicturesOff(chrome, pictures);
+                        deleting = said is null && still;
+                        await Draw();
+                    };
+                    words.Children.Add(toggle);
+                    words.Children.Add(Line(pictures.ThisChromeNote, 12, "TafsDimText"));
+                    if (PlanqueChromes.GreyedReason(sw, picturesOff, pictures) is { } greyed) words.Children.Add(Line(greyed, 12, "TafsDimText"));
+                }
                 row.Children.Add(words);
                 var unpair = new HyperlinkButton { Content = w.Get("chrome.remove"), Foreground = ChatViews.ThemeBrush(theme, "TafsNo"), VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(unpair, w.Get("chrome.remove_named", ("name", chrome.Name)));
@@ -81,6 +109,34 @@ static class ChromesDialog
                 Grid.SetColumn(unpair, 1);
                 row.Children.Add(unpair);
                 body.Children.Add(row);
+            }
+            // An admin's off, said once: under the person's own Chrome's switch when there is one, else here.
+            if (pictures is not null && picturesOff && !(chromes ?? []).Any(c => c.Yours)) body.Children.Add(Line(pictures.AdminOff, 13, "TafsDimText"));
+            // An admin's off for every Chrome, asked first in place, as Unpair is: it deletes every Chrome's kept pictures.
+            if (pictures is not null && PlanqueChromes.OffersOffAll(calls.Capabilities(), picturesOff))
+            {
+                var offAll = new HyperlinkButton { Content = pictures.OffAll, Foreground = ChatViews.ThemeBrush(theme, "TafsNo") };
+                AutomationProperties.SetAutomationId(offAll, "chrome.pictures_off_all");
+                var allRow = new StackPanel { Spacing = 2, Children = { offAll, Line(pictures.OffAllNote, 12, "TafsDimText") } };
+                offAll.Click += (_, _) =>
+                {
+                    var ask = new StackPanel { Spacing = 10 };
+                    ask.Children.Add(Line(pictures.OffAll, 15, "TafsInkText"));
+                    ask.Children.Add(Line(pictures.OffAllNote, 13, "TafsNoText"));
+                    var yes = new Button { Content = pictures.OffAll, Style = Look("TafsOutlineNo") };
+                    var no = new Button { Content = w.Get("common.cancel"), Style = Look("TafsOutlineButton") };
+                    ask.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { yes, no } });
+                    body.Children[body.Children.IndexOf(allRow)] = ask;
+                    no.Click += (_, _) => body.Children[body.Children.IndexOf(ask)] = allRow;
+                    yes.Click += async (_, _) =>
+                    {
+                        yes.IsEnabled = no.IsEnabled = false;
+                        (said, var still) = await calls.PicturesOffAll(pictures);
+                        deleting = said is null && still;
+                        await Draw();
+                    };
+                };
+                body.Children.Add(allRow);
             }
             body.Children.Add(Line(w.Get("chrome.footer"), 12, "TafsDimText"));
             var pair = new Button { Content = w.Get("chrome.pair"), Style = Look("TafsOutlineButton") };

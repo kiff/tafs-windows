@@ -260,10 +260,17 @@ static class KiffHttp
 
     /// <summary>A bodiless planque call as this device (a read, or a Chrome unpaired), signed as <see cref="PlanqueGetAsync"/>; only planque's exact host.</summary>
     /// <exception cref="HttpRequestException">It wasn't reached, or isn't planque.</exception>
-    public static async Task<(int Status, string Body)> PlanqueSendAsync(HttpMethod method, Uri url, string deviceSignature, string language, CancellationToken cancel = default)
+    public static async Task<(int Status, string Body)> PlanqueSendAsync(HttpMethod method, Uri url, string deviceSignature, string language, CancellationToken cancel = default,
+        byte[]? body = null)
     {
         if (!Tafs.Core.Kiff.PlanqueProof.IsPlanque(url)) throw new HttpRequestException("not planque");
         using var request = new HttpRequestMessage(method, url);
+        // A body goes as signed, byte for byte, as JSON.
+        if (body is { Length: > 0 })
+        {
+            request.Content = new ByteArrayContent(body);
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        }
         request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(language));
         request.Headers.Add("Planque-Device-Signature", deviceSignature);
         return await SendAsync(request, cancel);
