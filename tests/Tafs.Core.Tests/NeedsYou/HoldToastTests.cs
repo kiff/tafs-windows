@@ -23,13 +23,16 @@ public class HoldToastTests
     [Fact]
     public void A_hold_s_notification_reads_as_the_iPad_s()
     {
-        var lines = HoldToast.Lines(En, Call(), TimeZoneInfo.Utc)!;
+        var now = new DateTimeOffset(2026, 10, 19, 14, 0, 0, TimeSpan.Zero);
+        var lines = HoldToast.Lines(En, Call(), TimeZoneInfo.Utc, now: now)!;
         Assert.Equal("Rae needs you", lines.Title);
         Assert.Equal($"Refund order 42, {new KiffAmount(15000, "EUR", 2).Formatted(En)} · Over €50 each. Answer by 14:05. Nothing is sent until you approve.", lines.Body);
         Assert.Equal("ce_1", lines.Hold);
         // In this PC's time, as every screen here.
         var paris = TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "Romance Standard Time" : "Europe/Paris");
-        Assert.Contains("Answer by 16:05.", HoldToast.Lines(En, Call(), paris)!.Body);
+        Assert.Contains("Answer by 16:05.", HoldToast.Lines(En, Call(), paris, now: now)!.Body);
+        // Seen two days before, it names its day.
+        Assert.Contains("Answer by Mon, Oct 19 14:05.", HoldToast.Lines(En, Call(), TimeZoneInfo.Utc, now: now.AddDays(-2))!.Body);
     }
 
     /// <summary>

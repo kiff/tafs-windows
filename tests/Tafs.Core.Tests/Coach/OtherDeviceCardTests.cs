@@ -41,7 +41,11 @@ public class OtherDeviceCardTests
         var thread = Thread("""{"type": "install_from_mars", "id": "x1", "expires": "2026-12-05T16:10:00Z"}""");
         var paris = TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris");
 
-        Assert.Equal(En.Get("needs_you.answer_by", ("time", "17:10")), OtherDeviceCard.Of(En, thread, thread.Shown[0], paris)!.By);
+        var now = new DateTimeOffset(2026, 12, 5, 16, 0, 0, TimeSpan.Zero);
+        Assert.Equal(En.Get("needs_you.answer_by", ("time", "17:10")), OtherDeviceCard.Of(En, thread, thread.Shown[0], paris, now)!.By);
+        // Two days ahead, its day too: a time alone would read as today.
+        var later = Thread("""{"type": "install_from_mars", "id": "x1", "expires": "2026-12-07T16:10:00Z"}""");
+        Assert.Equal(En.Get("needs_you.answer_by", ("time", "Mon, Dec 7 17:10")), OtherDeviceCard.Of(En, later, later.Shown[0], paris, now)!.By);
 
         var bad = Thread("""{"type": "install_from_mars", "id": "x1", "expires": "soon"}""");
         Assert.Null(OtherDeviceCard.Of(En, bad, Assert.Single(bad.Shown), paris)!.By);
@@ -67,6 +71,15 @@ public class OtherDeviceCardTests
 
         var recorded = Thread(Unknown, """, "answer": {"state": "answered", "words": "Approved"}""", sent);
         Assert.Null(OtherDeviceCard.Of(En, recorded, recorded.Shown[0], TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void It_never_drives_the_needs_you_bar()
+    {
+        // Kept and said in the thread, but only the kinds that ask are what the bar waits on.
+        var thread = Thread(Unknown);
+        Assert.Equal("owner", thread.Shown[0].Card.Waits);
+        Assert.Null(CoachShape.Waiting(thread));
     }
 
     [Fact]

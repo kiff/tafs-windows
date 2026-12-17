@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tafs.Core.Coach;
 using Tafs.Core.Pairing;
 using Tafs.Core.Words;
 
@@ -180,23 +181,26 @@ public static class NeedsYouScreen
         };
     }
 
-    /// <summary>"answer by 00:27": when the call lapses, in this PC's time, 24-hour, as the iPad shows it.</summary>
-    public static string AnswerBy(WordBook w, HeldCall call, TimeZoneInfo zone) =>
-        w.Get("needs_you.answer_by", ("time", TimeZoneInfo.ConvertTime(call.ExpiresAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture)));
+    /// <summary>
+    /// "answer by 00:27": when the call lapses, in this PC's time, 24-hour, as the iPad shows it, with its day when it isn't today
+    /// (<see cref="ChatTime.Deadline"/>). <paramref name="now"/> decides what today is; none is now.
+    /// </summary>
+    public static string AnswerBy(WordBook w, HeldCall call, TimeZoneInfo zone, DateTimeOffset? now = null) =>
+        w.Get("needs_you.answer_by", ("time", ChatTime.Deadline(call.ExpiresAt, now ?? DateTimeOffset.Now, zone, w)));
 
     /// <summary>
     /// A held call in the sidebar, under NEEDS YOU (the iPad's heldRow): "Deploys: Run migration…", then
     /// "Schema migrations: always asks you · answer by 00:27".
     /// </summary>
-    public static (string Title, string Line) SidebarRow(WordBook w, HeldCall call, TimeZoneInfo zone)
+    public static (string Title, string Line) SidebarRow(WordBook w, HeldCall call, TimeZoneInfo zone, DateTimeOffset? now = null)
     {
-        var time = TimeZoneInfo.ConvertTime(call.ExpiresAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var time = ChatTime.Deadline(call.ExpiresAt, now ?? DateTimeOffset.Now, zone, w);
         return ($"{call.Taf}: {call.Summary}", w.Get("home.reason_answer_by", ("why", call.Reason), ("time", time)));
     }
 
     /// <summary>A held call on the Overview, under NEEDS YOU: "Deploys · Run migration…", and "answer by 00:27" at its end.</summary>
-    public static (string Title, string AnswerBy) OverviewRow(WordBook w, HeldCall call, TimeZoneInfo zone) =>
-        ($"{call.Taf} · {call.Summary}", AnswerBy(w, call, zone));
+    public static (string Title, string AnswerBy) OverviewRow(WordBook w, HeldCall call, TimeZoneInfo zone, DateTimeOffset? now = null) =>
+        ($"{call.Taf} · {call.Summary}", AnswerBy(w, call, zone, now));
 
     /// <summary>
     /// Where the answers go, until this PC approves with Windows Hello (its own change): why it can't, and Add

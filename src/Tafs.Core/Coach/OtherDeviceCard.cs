@@ -19,9 +19,9 @@ public static class OtherDeviceCard
         !shown.Card.Known && shown.Answer is null && thread.AnswerTo(shown.Card.Id) is null;
 
     /// <summary>What it says, or none when it's a kind this app knows or it was answered.</summary>
-    public static OtherDeviceLines? Of(WordBook w, CoachThread thread, ShownCard shown, TimeZoneInfo zone) =>
+    public static OtherDeviceLines? Of(WordBook w, CoachThread thread, ShownCard shown, TimeZoneInfo zone, DateTimeOffset? now = null) =>
         !Waits(thread, shown) ? null : new(w.Get("coach.card_other_device"),
             shown.Card.Expires is { } at
-                ? w.Get("needs_you.answer_by", ("time", TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture)))
+                ? w.Get("needs_you.answer_by", ("time", ChatTime.Deadline(at, now ?? DateTimeOffset.Now, zone, w)))
                 : null);
 }

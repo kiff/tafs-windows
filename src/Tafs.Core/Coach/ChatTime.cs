@@ -50,6 +50,39 @@ public static partial class ChatTime
         return Ends().Replace(pattern, "").Trim();
     }
 
+    /// <summary>
+    /// A time to answer by, in the zone: the time alone when it's today ("14:05"), else with its day, in the language's own
+    /// order for a date and a time ("Sat, Dec 19 14:05", "sam. 19 déc. 14:05"), with the year when it isn't this one. A deadline
+    /// can be days away (a held call waits up to 7), and a time alone would read as today. The time is 24-hour, as every
+    /// answer-by here.
+    /// </summary>
+    public static string Deadline(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, WordBook w)
+    {
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        var today = TimeZoneInfo.ConvertTime(now, zone).Date;
+        var time = local.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (local.Date == today) return time;
+        var culture = Locale.Culture(w.Language);
+        return local.ToString(DayPattern(culture, withYear: local.Year != today.Year), culture) + Joint(culture) + time;
+    }
+
+    /// <summary>
+    /// What the language writes between a date and a time: its full date-and-time pattern with the long date and long time
+    /// taken out (" ", ", ", " 'à' "), else a space.
+    /// </summary>
+    static string Joint(CultureInfo culture)
+    {
+        var f = culture.DateTimeFormat;
+        var full = f.FullDateTimePattern;
+        if (!full.StartsWith(f.LongDatePattern, StringComparison.Ordinal) || !full.EndsWith(f.LongTimePattern, StringComparison.Ordinal)
+            || full.Length < f.LongDatePattern.Length + f.LongTimePattern.Length)
+            return " ";
+        var joint = full[f.LongDatePattern.Length..^f.LongTimePattern.Length];
+        // A quoted word ('à', 'um') reads as part of the time; only its spacing and punctuation stay.
+        joint = Regex.Replace(joint, "'[^']*'", "").Replace("  ", " ");
+        return joint.Length == 0 ? " " : joint;
+    }
+
     /// <summary>Whether the message at <paramref name="i"/> starts a day: the first one, or the first on a later day than the one before.</summary>
     public static bool StartsDay(IReadOnlyList<ThreadItem> items, int i, TimeZoneInfo zone) =>
         i == 0 || TimeZoneInfo.ConvertTime(items[i].At, zone).Date != TimeZoneInfo.ConvertTime(items[i - 1].At, zone).Date;
