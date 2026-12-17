@@ -43,6 +43,14 @@ public sealed record StartCalls(
     /// <summary>tafs cloud's first start as Start's screen showed it, when it did: after a Card step, only that is signed.</summary>
     public FirstStart? Shown { get; init; }
 
+    /// <summary>
+    /// KIFF's preview of a first start's draft, over this PC's own session, as <see cref="SignCheck"/> reads it: the draft's
+    /// canonical bytes to <c>POST /v1/me/agent-drafts/preview</c>, or, with the tools batch signed with it, both to the
+    /// gateway's <c>POST /v1/connections/batch/preview</c>. Set, a first start signs only a draft KIFF words for this PC, and
+    /// sends those canonical bytes; none, the draft is signed as tafs cloud served it.
+    /// </summary>
+    public Func<StartRequest, StartRequest?, Task<CloudRead>>? Preview { get; init; }
+
     /// <summary>Coach's own control server at this app's tafs cloud (<c>…/v1/mcp</c>), which a tools batch must connect.</summary>
     public string Mcp { get; init; } = "";
 
@@ -181,6 +189,21 @@ public static class CoachStart
                 || !first.CardStepSigns(calls.Mcp)))
             return new(StartOutcome.Changed, w.Get("version.out_of_date_card"));
 
+        // Shown = signed from this PC's own read of KIFF (SignCheck): the draft's canonical bytes are previewed, and signed and
+        // sent only if KIFF words them, every Card and nothing else, for Coach. A preview that doesn't answer starts nothing;
+        // one that words something else is a changed start, read and drawn again.
+        StartRequest? worded = null;
+        if (coach is null && first is { Draft: { } served } && calls.Preview is { } preview)
+        {
+            if (SignCheck.Canonical(served.Body) is not { } canonical) return new(StartOutcome.Changed, w.Get("version.out_of_date_card"));
+            var asked = served with { Body = canonical };
+            var read2 = await preview(asked, first.Connect);
+            if (!calls.Current()) return new(StartOutcome.Cancelled);
+            if (read2.Answer is not { } answer) return Failed(w, read2.Why);
+            if (SignCheck.Draft(canonical, answer, first.AgentId) is null) return new(StartOutcome.Changed, w.Get("version.out_of_date_card"));
+            worded = asked;
+        }
+
         byte[]? draft = null;
         (string Header, string Value) signature = default;
         (string Header, string Batch, string Draft)? together = null;
@@ -195,11 +218,11 @@ public static class CoachStart
         }
         if (coach is null)
         {
-            draft = first?.Draft!.Body ?? DraftBody();
+            draft = worded?.Body ?? first?.Draft!.Body ?? DraftBody();
             // A Windows Hello closed or not verified stops quietly, as the iPad's failed Face ID: nothing is sent.
             try
             {
-                if (first is { Together: true }) together = await calls.SignTogether(first.Connect!, first.Draft!, calls.SignedAt());
+                if (first is { Together: true }) together = await calls.SignTogether(first.Connect!, worded ?? first.Draft!, calls.SignedAt());
                 else signature = await calls.SignDraft(draft, calls.SignedAt());
             }
             catch (OperationCanceledException)

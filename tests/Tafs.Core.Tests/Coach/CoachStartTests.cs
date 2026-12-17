@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
 using Tafs.Core.Contracts;
@@ -84,7 +85,12 @@ public class CoachStartTests
             // What Start's screen showed: by default the start tafs cloud reads, as the person saw it.
             Shown = Unshown ? null : Shown ?? (Setup.Answer is { } a ? FirstStart.Read(a) : null),
             Mcp = "https://tafs.test/v1/mcp",
+            Preview = Previewing is { } p ? (d, c) => { Did("preview"); (Previewed, PreviewedBatch) = (d.Body, c?.Body); return Task.FromResult(p(d)); } : null,
         };
+
+        /// <summary>KIFF's answer to this PC's preview of the draft it's sent, when Start previews; and what it was sent.</summary>
+        public Func<StartRequest, CloudRead>? Previewing;
+        public byte[]? Previewed, PreviewedBatch;
 
         /// <summary>The start Start's screen showed, when it differs from what tafs cloud reads at the tap.</summary>
         public FirstStart? Shown;
@@ -485,5 +491,53 @@ public class CoachStartTests
             var authData = SHA256.HashData(Encoding.UTF8.GetBytes(rpId)).Concat(new byte[] { 0x05, 0, 0, 0, 1 }).ToArray();
             return new PasskeyAssertion(authData, await key.SignDerAsync(authData.Concat(SHA256.HashData(clientDataJson)).ToArray(), cancel));
         }
+    }
+
+    /// <summary>KIFF's words for a draft's bytes, as its preview answers them: each Card worded, and the digests it carries.</summary>
+    static CloudRead Worded(StartRequest draft, params string[] extra)
+    {
+        var body = JsonNode.Parse(draft.Body)!.AsObject();
+        var cards = new JsonArray();
+        foreach (var c in body["cards"]?.AsArray() ?? []) cards.Add(new JsonObject { ["id"] = c!["id"]!.GetValue<string>(), ["title"] = "KIFF's title", ["lines"] = new JsonArray("KIFF's line") });
+        foreach (var id in extra) cards.Add(new JsonObject { ["id"] = id, ["lines"] = new JsonArray("KIFF's line") });
+        var answer = new JsonObject { ["agent_id"] = "setup", ["cards"] = cards };
+        foreach (var d in new[] { "openings_digest", "contract_digest" })
+            if (body[d] is { } v) answer[d] = v.GetValue<string>();
+        return Json(answer.ToJsonString());
+    }
+
+    /// <summary>
+    /// Shown = signed from this PC's own read of KIFF: a first start's draft is previewed as its canonical bytes, and signed and
+    /// sent as those bytes only when KIFF words every Card it holds and nothing else. A preview that words another Card, or none,
+    /// signs nothing; one that doesn't answer starts nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("setup-start-draft-alone.json")]
+    [InlineData("setup-start.json")]
+    public async Task A_first_start_signs_only_the_bytes_KIFF_worded_for_this_PC(string file)
+    {
+        var answer = Contract(file);
+        var first = FirstStart.Read(answer)!;
+        var canonical = SignCheck.Canonical(first.Draft!.Body)!;
+        Assert.NotEqual(first.Draft.Body, canonical); // tafs cloud's bytes aren't canonical: the PC's are what's signed
+        var stubs = new Stubs { Setup = CloudRead.Of(answer), Previewing = d => Worded(d) };
+        Assert.True((await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Started);
+        Assert.Equal(canonical, stubs.Previewed);
+        Assert.Equal(canonical, stubs.DraftSent);
+        Assert.Equal(first.Connect?.Body, stubs.PreviewedBatch);
+        Assert.Equal(first.Together ? ["read", "preview", "sign together connect draft", "enrol", "batch", "draft", "claim"] : ["read", "preview", "sign draft", "enrol", "draft", "claim"],
+            stubs.Calls);
+
+        stubs = new Stubs { Setup = CloudRead.Of(answer), Previewing = d => Worded(d, "coach-sends") };
+        Assert.Equal(StartOutcome.Changed, (await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Outcome);
+        Assert.Equal(["read", "preview"], stubs.Calls);
+
+        stubs = new Stubs { Setup = CloudRead.Of(answer), Previewing = d => Json("""{"agent_id":"setup","cards":[]}""") };
+        Assert.Equal(StartOutcome.Changed, (await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Outcome);
+        Assert.Equal(["read", "preview"], stubs.Calls);
+
+        stubs = new Stubs { Setup = CloudRead.Of(answer), Previewing = _ => CloudRead.Unreached(En) };
+        Assert.Equal(StartOutcome.Failed, (await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Outcome);
+        Assert.Equal(["read", "preview"], stubs.Calls);
     }
 }

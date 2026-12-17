@@ -61,6 +61,17 @@ public static class SignCheck
         return new(body, Lenient.Text(preview, "card_title"), cards);
     }
 
+    /// <summary>
+    /// <paramref name="body"/> as its canonical JSON (JCS): the one form this PC previews, signs and sends, so the bytes KIFF
+    /// words are the bytes hashed and sent. tafs cloud's own bytes aren't canonical, and KIFF checks a signature over whatever is
+    /// sent. None for a body that isn't JSON or holds a number JCS can't keep exactly.
+    /// </summary>
+    public static byte[]? Canonical(byte[] body)
+    {
+        try { return Jcs.Canonical(body); }
+        catch (Exception e) when (e is Jcs.Failure or JsonException or FormatException) { return null; }
+    }
+
     /// <summary>Whether <paramref name="body"/> is its own canonical JSON (JCS): the bytes hashed, sent and read are one.</summary>
     static bool OwnCanonical(byte[] body)
     {
