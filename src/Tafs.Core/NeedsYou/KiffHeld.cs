@@ -330,9 +330,14 @@ public static class KiffHeld
             ("window", CardWindow.Of(w, raw).Label), ("each", each), ("nth", nth), ("item", item));
     }
 
-    /// <summary>A hold over a money limit, its amounts written as money, when KIFF declares the limit's unit and it's the amount's.</summary>
+    /// <summary>
+    /// A hold over a money limit, its amounts written as money, when KIFF declares the limit's unit and it's the amount's. None
+    /// once KIFF sends <c>moves</c> (read, unread or a shape that doesn't read): the amount is then KIFF's own, so no figure is
+    /// built here from the parameters.
+    /// </summary>
     public static string? MoneyReason(WordBook w, KiffHold e)
     {
+        if (e.Moves is not null) return null;
         if (ReasonBreach(e) is not { Limit: { } limit, Unit: { } unit } b || b.UnitAmbiguous == true || Amount(e) is not { } amount || amount.Unit != unit)
             return null;
         var cap = new KiffAmount(limit, unit, b.Scale ?? amount.Scale).Formatted(w);

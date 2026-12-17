@@ -9,6 +9,10 @@ using KiffDrafts = Tafs.Core.Approvals.KiffDrafts;
 using SetupReadsPreviews = Tafs.Core.Approvals.SetupReadsPreviews;
 using KindLines = Tafs.Core.Approvals.KindLines;
 using KindPicks = Tafs.Core.Approvals.KindPicks;
+using MayDo = Tafs.Core.Approvals.MayDo;
+using MayDoGroup = Tafs.Core.Approvals.MayDoGroup;
+using MayDoGroupShown = Tafs.Core.Approvals.MayDoGroupShown;
+using MayDoShown = Tafs.Core.Approvals.MayDoShown;
 using KindsPicked = Tafs.Core.Approvals.KindsPicked;
 using ToolKinds = Tafs.Core.Approvals.ToolKinds;
 using Windows.UI.ViewManagement;
@@ -1060,6 +1064,83 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>
+    /// What this taf may do for this job, as KIFF serves it on the draft (design/card-lines.md), drawn by the Apple frames'
+    /// two columns (design/card-lines-apple-mockup, 5): Goes ahead and Asks you first, then Hands to you and Can't, each group
+    /// only with a line, its dot and title in its tone; each line in KIFF's words on the panel, its category's name a chip under
+    /// it. In a panel too narrow for two, one column in the same order. Every word is KIFF's or the shared words.
+    /// </summary>
+    UIElement MayDoSection(MayDoShown m, bool next)
+    {
+        var section = new StackPanel { Spacing = 6 };
+        AutomationProperties.SetAutomationId(section, "approval.may-do");
+        if (next) section.Opacity = 0.6;
+        var heading = Words(m.Heading, 17, "TafsInkText");
+        heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+        section.Children.Add(heading);
+        var language = new System.Globalization.CultureInfo(App.Words.Language);
+        StackPanel Column(IEnumerable<MayDoGroupShown> groups)
+        {
+            var column = new StackPanel { Spacing = 6 };
+            foreach (var g in groups)
+            {
+                var tone = g.Group switch
+                {
+                    MayDoGroup.GoesAhead => ("TafsOk", "TafsOk"),
+                    MayDoGroup.AsksFirst => ("TafsAmber", "TafsAmberText"),
+                    MayDoGroup.HandsToYou => ("TafsBlue", "TafsBlue"),
+                    _ => ("TafsNo", "TafsNo"),
+                };
+                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
+                head.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Brush(tone.Item1), VerticalAlignment = VerticalAlignment.Center });
+                var title = Words(g.Title.ToUpper(language), 11, "TafsInkText");
+                title.Foreground = Brush(tone.Item2);
+                title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
+                head.Children.Add(title);
+                column.Children.Add(head);
+                foreach (var line in g.Lines)
+                {
+                    var inside = new StackPanel { Spacing = 5 };
+                    inside.Children.Add(Words(line.Words, 14, "TafsInkText"));
+                    if (line.CategoryName is { } name)
+                        inside.Children.Add(new Border
+                        {
+                            Child = Words(name, 11, "TafsSoftText"), Background = Brush("TafsRaised"), CornerRadius = new CornerRadius(999),
+                            Padding = new Thickness(7, 2, 7, 2), HorizontalAlignment = HorizontalAlignment.Left,
+                        });
+                    var row = new Border { Child = inside, Background = Brush("TafsPanel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9) };
+                    AutomationProperties.SetAutomationId(row, $"may-do.{MayDo.Id(g.Group)}.{line.Category}");
+                    column.Children.Add(row);
+                }
+            }
+            return column;
+        }
+        var left = Column(m.Groups.Where(g => g.Group is MayDoGroup.GoesAhead or MayDoGroup.AsksFirst));
+        var right = Column(m.Groups.Where(g => g.Group is MayDoGroup.HandsToYou or MayDoGroup.Cant));
+        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 0 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.Children.Add(left);
+        grid.Children.Add(right);
+        // Two columns from 520 wide; narrower, the right column goes under the left, in the same order.
+        void Lay(double width)
+        {
+            var two = width >= 520 && right.Children.Count > 0 && left.Children.Count > 0;
+            Grid.SetColumn(right, two ? 1 : 0);
+            Grid.SetRow(right, two ? 0 : 1);
+            Grid.SetColumnSpan(left, two ? 1 : 2);
+            Grid.SetColumnSpan(right, two ? 1 : 2);
+        }
+        Lay(0);
+        grid.SizeChanged += (_, e) => Lay(e.NewSize.Width);
+        section.Children.Add(grid);
+        return section;
+    }
+
+    /// <summary>
     /// What the Card being approved may do, by kind, as the iPad's: KIFF's count of tools it doesn't know, then each kind
     /// with its rule, and each tool under it. A tool's mark (known, not known, guessed) says why when tapped. Display only:
     /// changing a kind and signing it come in their own changes.
@@ -1243,10 +1324,23 @@ public sealed partial class CoachPanel : UserControl
             // With the person's kinds, KIFF's draft read with them written in: its lines, with "You said…", are what's drawn and
             // signed. None read yet for these picks: the Card as drafted, and Approve reads it again instead of signing.
             var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;
-            foreach (var line in shownDraft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
+            // KIFF's lines by category when the draft as shown carries them (with picks, the preview's own; never the unpicked
+            // draft's in their place), else its Cards' lines.
+            var mayDo = MayDo.Drawn(w, draft, kindPicks, next);
+            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next));
+            else foreach (var line in shownDraft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             // What the Card being approved may do, by kind, as tafs cloud classed each tool, with "It only reads" where KIFF allows it.
             if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)
                 card.Children.Add(KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id));
+            // Right above Approve: the one approval is the agreement.
+            if (mayDo is not null)
+            {
+                var one = Words(mayDo.OneApproval, 13, "TafsSoftText");
+                one.Margin = new Thickness(0, 10, 0, 0);
+                if (next) one.Opacity = 0.6;
+                AutomationProperties.SetAutomationId(one, "may-do.one-approval");
+                card.Children.Add(one);
+            }
             box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
         }
         // Its Card not read yet, while the card waits: said, never a blank.

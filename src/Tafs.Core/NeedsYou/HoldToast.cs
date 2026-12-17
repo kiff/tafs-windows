@@ -29,7 +29,9 @@ public static class HoldToast
     {
         if (call.KiffId is not { } hold) return null;
         if (locked) return new(w.Get("alert.needs_you"), null, hold);
-        var what = string.Join(", ", new[] { call.Summary, call.Amount }.Where(s => !string.IsNullOrEmpty(s)));
+        // A money call's amount is KIFF's own (moves): its text, or that KIFF couldn't read it, never the parameters' figure.
+        var amount = call.Moves is { Read: false } ? w.Get("needs_you.moves_unread") : call.Amount;
+        var what = string.Join(", ", new[] { call.Summary, amount }.Where(s => !string.IsNullOrEmpty(s)));
         var by = TimeZoneInfo.ConvertTime(call.ExpiresAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
         return new(
             Named(call) is { } taf ? w.Get("alert.taf_needs_you", ("taf", taf)) : w.Get("alert.needs_you"),

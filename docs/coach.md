@@ -198,6 +198,15 @@ work, where the iPad's decoder fails the thread.
     approved next, under its words and dimmed. Until it's read, Approve waits and the card says "Reading KIFF's words for
     this connection…"; when KIFF refuses the read, or answers what can't be read, it says why
     (`coach.card_draft_not_read`) with **Try again**, as the iPad's `setupDraftErrors`. A draft read before stays drawn.
+  - What the taf may do for this job, by category, when the draft as shown carries KIFF's `lines` (`MayDo`,
+    design/card-lines.md), in place of the Cards' lines, as the Apple frames draw it (frame 5): "What this taf may do",
+    then two columns, Goes ahead and Asks you first, then Hands to you and Can't (one column, in the same order, in a panel
+    under 520 wide). Each group is drawn only when it has a line, with its dot and title in its tone. Each line is in
+    KIFF's words, with its category's name as a chip (`card.category.<id>`; an id KIFF adds later has none). Then
+    `may_do.one_approval`, right above the buttons. The lines are read whole or not at all: if one line has a group KIFF
+    doesn't name, no category or no words, none is kept and the Cards' lines are drawn. With the person's picks, the
+    lines are KIFF's preview's own, never the unpicked draft's; a preview with none is drawn from its Cards
+    (`MayDo.Drawn`). Approve signs the draft's version with Windows Hello, as before.
   - Where it stands (`ApprovalCard.State`): done only by its answer in the thread, never by planque's state alone;
     declined; didn't go through, with why, or planque's reason when it failed the grant.
   - Answered, one line ("Approved · Refunds' Card", "Declined · Stripe"), with the Card KIFF signed under it. A newer

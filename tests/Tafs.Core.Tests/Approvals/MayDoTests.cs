@@ -1,0 +1,111 @@
+using System.Text.Json;
+using Tafs.Core.Approvals;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Approvals;
+
+/// <summary>
+/// What the Card being approved may do, by category, in KIFF's words (design/card-lines.md, the Apple frames), as the iPhone's
+/// CardLinesTests and Linux's: the four groups in order, each line as served with its category's name, read whole or not at all,
+/// and only the draft as shown, never the unpicked draft's in its place.
+/// </summary>
+[Part("approvals")]
+public class MayDoTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+    static readonly IReadOnlyDictionary<string, ToolKind> None = new Dictionary<string, ToolKind>();
+
+    /// <summary>Served out of the approval's order, with a line of a category KIFF adds later.</summary>
+    const string Lines = """
+        [{"group":"cant","category":"send","words":"Can't write to anyone: it has no tool for it"},
+         {"group":"asks_first","category":"unclear","words":"Anything it can't read clearly asks you first"},
+         {"group":"goes_ahead","category":"money","words":"\u202eRefunds a payment, up to €40 each"},
+         {"group":"goes_ahead","category":"read","words":"Looks up the payments the job needs"},
+         {"group":"asks_first","category":"teleport","words":"Moves things it hasn't named"}]
+        """;
+
+    static AgentDraft Draft(string? lines, string version = "v2")
+    {
+        var more = lines is null ? "" : $",\"lines\":{lines}";
+        return KiffDrafts.Read(JsonDocument.Parse($$$"""
+            {"id":"drf_1","agent_id":"a","status":"draft","version":"{{{version}}}","cards":[{"id":"crd_1","lines":["Refund a payment: up to €5 each"],"grants":[
+              {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
+              {"action":"refund","title":"Refund a payment","tool_class":"money"}]}]{{{more}}}}
+            """).RootElement.Clone())!;
+    }
+
+    [Fact]
+    public void The_card_says_what_it_may_do_by_category_in_kiffs_words()
+    {
+        var d = Draft(Lines);
+        Assert.Equal(["Refund a payment: up to €5 each"], d.CardLines(En).SelectMany(l => l));
+        var m = MayDo.Drawn(En, d, new KindPicks(), next: false)!;
+        Assert.Equal("What this taf may do", m.Heading);
+        Assert.Equal(["Goes ahead", "Asks you first", "Can't"], m.Groups.Select(g => g.Title));
+        var goes = m.Groups[0].Lines;
+        Assert.Equal("Refunds a payment, up to €40 each", goes[0].Words);
+        Assert.Equal("Money", goes[0].CategoryName);
+        Assert.Equal("Read or navigate, results pages included", goes[1].CategoryName);
+        var asks = m.Groups[1].Lines;
+        Assert.Equal("teleport", asks[1].Category);
+        Assert.Null(asks[1].CategoryName);
+        Assert.Single(m.Groups[2].Lines);
+        Assert.Equal(MayDoGroup.Cant, m.Groups[2].Group);
+        Assert.Equal(En.Get("may_do.one_approval"), m.OneApproval);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("[]")]
+    [InlineData("\"Goes ahead\"")]
+    [InlineData("""{"group":"maybe","category":"read","words":"Not a group"}""")]
+    [InlineData("""{"group":"cant","category":"send","words":"  "}""")]
+    [InlineData("""{"group":"cant","category":" ","words":"No category"}""")]
+    [InlineData("""{"group":"cant","words":"No category"}""")]
+    [InlineData("""{"group":"cant","category":"send","words":"\u202e\u2066"}""")]
+    [InlineData("""{"group":"cant","category":"send","words":7}""")]
+    [InlineData("\"Can't send\"")]
+    public void One_line_that_doesnt_read_and_none_is_kept_and_the_draft_still_reads(string? bad)
+    {
+        // A whole value, or one line added to lines that read: never a list with a permission missing.
+        var lines = bad is null || !bad.StartsWith('{') && bad != "\"Can't send\"" ? bad : Lines.TrimEnd().TrimEnd(']') + "," + bad + "]";
+        var d = Draft(lines);
+        Assert.Empty(d.MayDoLines);
+        Assert.Null(MayDo.Drawn(En, d, new KindPicks(), next: false));
+        Assert.Equal(["Refund a payment: up to €5 each"], d.CardLines(En).SelectMany(l => l));
+    }
+
+    [Fact]
+    public void With_picks_the_lines_drawn_are_the_previews_own()
+    {
+        var d = Draft(Lines);
+        var kept = new KindPicks();
+        Assert.True(kept.SayReads(d, "details"));
+        var key = ToolKinds.PickKey(d);
+        // KIFF's preview for these picks, with no lines: drawn from its Cards, never the unpicked draft's lines.
+        kept.TookPreview(key, kept.For(d), kept.Seq, Draft(null), null, "changed");
+        Assert.NotNull(kept.PreviewOf(d));
+        Assert.Null(MayDo.Drawn(En, d, kept, next: false));
+        // A preview with its own lines: those.
+        kept.TookPreview(key, kept.For(d), kept.Seq, Draft("""[{"group":"goes_ahead","category":"read","words":"Reads the API details"}]"""), null, "changed");
+        var m = MayDo.Drawn(En, d, kept, next: false)!;
+        Assert.Equal("Reads the API details", m.Groups.Single().Lines.Single().Words);
+        // The Card approved next is the draft as KIFF sent it.
+        Assert.Equal(3, MayDo.Drawn(En, d, kept, next: true)!.Groups.Count);
+    }
+
+    [Fact]
+    public void Every_shipped_language_has_the_titles_and_the_names()
+    {
+        foreach (var language in WordBook.Shipped(SharedFiles.Strings))
+        {
+            var w = WordBook.Load(SharedFiles.Strings, language);
+            var m = MayDo.Shown(w, Draft(Lines).MayDoLines)!;
+            Assert.All(m.Groups, g => Assert.NotEmpty(g.Title));
+            Assert.NotEmpty(m.Heading);
+            Assert.NotEmpty(m.OneApproval);
+            Assert.All(m.Groups.SelectMany(g => g.Lines).Where(l => l.Category != "teleport"), l => Assert.NotEmpty(l.CategoryName!));
+        }
+    }
+}

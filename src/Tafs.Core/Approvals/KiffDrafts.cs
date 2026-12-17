@@ -139,6 +139,12 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// </summary>
     public IReadOnlyList<System.Text.Json.JsonElement>? RawCards { get; init; }
 
+    /// <summary>
+    /// What its owner reads, by category (KIFF's draft-level <c>lines</c>, design/card-lines.md), read whole or not at all
+    /// (<see cref="MayDo.Read"/>): the approval draws these in place of its Cards' lines when it has them.
+    /// </summary>
+    public IReadOnlyList<MayDoLine> MayDoLines { get; init; } = [];
+
     public bool Confirmed => Status == "confirmed";
     /// <summary>KIFF took the signature for it: confirmed, or confirmed and its key claimed since.</summary>
     public bool Signed => Status is "confirmed" or "claimed";
@@ -322,6 +328,7 @@ public static class KiffDrafts
             T("from_hold"))
         {
             RawCards = Lenient.Field(d, "cards") is { ValueKind: JsonValueKind.Array } raw ? raw.EnumerateArray().Select(c => c.Clone()).ToList() : null,
+            MayDoLines = MayDo.Read(d),
         };
     }
 
