@@ -22,7 +22,6 @@ public class AsksTests
     [InlineData("POST", "/v1/me/mandates", "https://api.kiff.dev/v1/me/mandates")]
     [InlineData("POST", "/v1/me/mandates/m-2/extra-room", "https://api.kiff.dev/v1/me/mandates/m-2/extra-room")]
     [InlineData("POST", "/v1/tafs/notes/versions/3/switch", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/3/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/12/go-back", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/12/go-back")]
     [InlineData("POST", "/v1/tafs/notes/versions/1/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/1/live")]
     [InlineData("POST", "/v1/tafs/notes/versions/2147483647/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/2147483647/live")]
     [InlineData("POST", "/v1/tafs/notes/trial/install", "https://cloud.tafs.kiff.dev/v1/tafs/notes/trial/install")]
@@ -59,6 +58,14 @@ public class AsksTests
     {
         // Any byte would be this PC's words signed as the person's: KIFF refuses it, so it's never sent.
         Assert.Null(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Encoding.UTF8.GetBytes(body)));
+    }
+
+    [Fact]
+    public void Going_back_from_a_version_is_never_asked()
+    {
+        // No phone draws it, so this PC never asks it.
+        Assert.Null(Asks.ServiceOf("POST", "/v1/tafs/notes/versions/12/go-back"));
+        Assert.Null(Ask.Of("POST", "/v1/tafs/notes/versions/12/go-back", Empty));
     }
 
     [Theory]
