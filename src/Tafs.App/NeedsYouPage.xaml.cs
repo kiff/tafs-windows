@@ -476,7 +476,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with no held call and no call to say about, as the iPad's.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && handsShown == 0 && refusalsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
+        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && handsShown == 0 && refusalsShown == 0 && questionsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -731,6 +731,40 @@ public sealed partial class NeedsYouPage : Page
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.refusal." + refusal.Id);
             RefusalCards.Children.Add(card);
+        }
+        ShowEmpty();
+    }
+
+    /// <summary>Open on a waiting question: the taf on Chat, where the question is.</summary>
+    public static event Action<Tafs.Core.NeedsYou.ReplyWaiting>? ReplyWaitingChosen;
+
+    int questionsShown;
+
+    /// <summary>
+    /// A run waiting on its taf's question, as Android's <c>ReplyWaitingPanel</c>, every word but the eyebrow tafs cloud's: Needs
+    /// you in amber, tafs cloud's line, and its Open, on the panel with an amber edge. A question still waits on the person, so
+    /// Needs you never says nothing does while one is here.
+    /// </summary>
+    internal void ShowRepliesWaiting(IReadOnlyList<Tafs.Core.NeedsYou.ReplyWaiting> replies)
+    {
+        questionsShown = replies.Count;
+        QuestionCards.Children.Clear();
+        foreach (var reply in replies)
+        {
+            var lines = new StackPanel { Spacing = 10 };
+            lines.Children.Add(Words(NeedsYouScreen.Title(App.Words).ToUpper(Tafs.Core.Words.Locale.Culture(App.Words.Language)), 12, "TafsAmberText", semibold: true));
+            lines.Children.Add(Words(reply.Words.Line, 15, "TafsInk", semibold: true));
+            var open = Button(reply.Words.Open, "TafsPrimary", sending: false);
+            open.Click += (_, _) => ReplyWaitingChosen?.Invoke(reply);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(open, "needs-you.question.open");
+            lines.Children.Add(open);
+            var card = new Border
+            {
+                Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.question." + reply.Run);
+            QuestionCards.Children.Add(card);
         }
         ShowEmpty();
     }

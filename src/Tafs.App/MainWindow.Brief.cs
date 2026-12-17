@@ -58,6 +58,7 @@ public sealed partial class MainWindow
         ShowSignInNeeds();
         ShowHands();
         ShowRefusals();
+        ShowRepliesWaiting();
         ShowCardUnits();
         ShowKnocked();
         ShowAlertsCard();
