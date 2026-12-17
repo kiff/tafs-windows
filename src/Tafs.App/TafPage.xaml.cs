@@ -858,6 +858,8 @@ public sealed partial class TafPage : Page
         var asks = new Queue<(DateTimeOffset At, Func<UIElement> View, bool Dated)>(opening?.InTrial is null
             ? (chat?.AskCoach ?? []).Select(a => (a.At, (Func<UIElement>)(() => AskCoachCardView(a)), false))
                 .Concat((chat?.LoopCards ?? []).Select(l => (l.At, (Func<UIElement>)(() => LoopCardView(l)), false)))
+                // The taf's own question for the person (ask_owner), where it was asked.
+                .Concat((chat is { } asked ? Tafs.Core.Taf.TafQuestion.Of(asked) : []).Select(q => (q.FirstAt, (Func<UIElement>)(() => QuestionView(q)), false)))
                 // What a run no person's chat started found: its result card, at the run's start, in place by its id. A
                 // timetable's runs often fall on days with no message, so a card starts its day as a message does.
                 .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush)), true))).OrderBy(c => c.Item1)
@@ -1005,6 +1007,9 @@ public sealed partial class TafPage : Page
 
     /// <summary>Loop cards answered here, by id: they show as answered at once, until the thread's words for it come.</summary>
     readonly HashSet<string> loopTaken = [];
+
+    /// <summary>The taf's questions a choice was sent for here, by their ref, until the thread says how they were answered.</summary>
+    readonly HashSet<string> questionTaken = [];
 
     /// <summary>
     /// A run's result card (work#337's card): where it came from and when, its kind and title, then its body by kind. Every
@@ -1223,6 +1228,79 @@ public sealed partial class TafPage : Page
         {
             loopTaken.Remove(card.Id);
             if (answer.Status != 409) chatError = App.Words.Get("common.didnt_go_through", ("what", card.Title.Length > 0 ? card.Title : card.Text),
+                ("why", answer.Why ?? App.Words.Get("error.ours")));
+        }
+        await LoadChatAsync();
+    }
+
+    /// <summary>
+    /// The taf's own question (<c>ask_owner</c>), as Android's <c>AskOwnerCard</c>: on the panel with an amber edge, its title, its
+    /// words, and one outlined button per choice in the taf's own labels. With no choices it's the question alone: a message
+    /// typed in this chat answers it. Answered, it says how and offers nothing more. It's words, never an approval.
+    /// </summary>
+    UIElement QuestionView(Tafs.Core.Coach.ShownCard q)
+    {
+        var parts = new List<UIElement>();
+        if (q.Card.Title?.Trim() is { Length: > 0 } t)
+        {
+            var title = Words(t, 15, "TafsInkText");
+            title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            parts.Add(title);
+        }
+        if (q.Card.Text?.Trim() is { Length: > 0 } text)
+        {
+            var words = Words(text, 14, "TafsInkText");
+            words.IsTextSelectionEnabled = true;
+            parts.Add(words);
+        }
+        if (Tafs.Core.Taf.TafQuestion.Answered(q) is { } answered)
+        {
+            if (answered.Length > 0) parts.Add(Words(answered, 13, "TafsDimText"));
+        }
+        else
+            foreach (var (choice, i) in Tafs.Core.Taf.TafQuestion.Choices(q).Select((c, i) => (c, i)))
+            {
+                var b = new Button
+                {
+                    Content = choice.Label, Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Stretch,
+                    IsEnabled = !questionTaken.Contains(q.Ref) && opening?.Send is not null,
+                };
+                AutomationProperties.SetAutomationId(b, $"chat.question.{q.Card.Id}.{i}");
+                var value = choice.Value;
+                b.Click += (_, _) => _ = AnswerQuestionAsync(q, value);
+                parts.Add(b);
+            }
+        // As Android's: the panel with the amber edge, since the run waits on the person.
+        var panel = Panel([.. parts]);
+        panel.BorderBrush = ChatViews.Themed("TafsAmberEdge");
+        AutomationProperties.SetAutomationId(panel, "chat.question." + q.Card.Id);
+        return panel;
+    }
+
+    /// <summary>
+    /// A choice on the taf's question, as Android's <c>answerCard</c>: its value to the taf's own route with the question's own
+    /// chat; the run that waited goes on, and the thread is read again, so it's followed to its end. A question that no longer
+    /// waits (409) is read again; any other failure says why under the chat, and it can be answered again.
+    /// </summary>
+    async Task AnswerQuestionAsync(Tafs.Core.Coach.ShownCard q, string value)
+    {
+        if (opening is not { CloudId: { } id, Send: { } send } mine || questionTaken.Contains(q.Ref)
+            || Tafs.Core.Taf.TafQuestion.Answer(id, q, value) is not { } request) return;
+        questionTaken.Add(q.Ref);
+        chatError = null;
+        ShowChat();
+        var answer = await send(request.Path, request.Body);
+        if (opening != mine) return;
+        if (answer.Answer is { } taken)
+        {
+            if (taken.ValueKind == System.Text.Json.JsonValueKind.Object && taken.TryGetProperty("run", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.String) resumed.Remove(r.GetString()!);
+            else resumed.Clear();
+            chatFollow.Reset();
+        }
+        else
+        {
+            questionTaken.Remove(q.Ref);
+            if (answer.Status != 409) chatError = App.Words.Get("common.didnt_go_through", ("what", q.Card.Text ?? ""),
                 ("why", answer.Why ?? App.Words.Get("error.ours")));
         }
         await LoadChatAsync();
