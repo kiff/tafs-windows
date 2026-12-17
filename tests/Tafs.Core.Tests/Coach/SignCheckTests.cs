@@ -75,4 +75,28 @@ public class SignCheckTests
         Assert.Equal("""{"connections":[{"name":"coach","url":"https://tafs.test/v1/mcp"}],"draft":""" + Body + "}", Encoding.UTF8.GetString(body));
         Assert.Null(SignCheck.PreviewCall(draft, connect with { Body = Bytes("""{"tools":[]}""") }));
     }
+
+    [Fact]
+    public async Task The_step_draws_KIFF_s_words_for_its_own_canonical_bytes_only()
+    {
+        var step = FirstStart.Read(Tafs.Core.Contracts.ContractFile.Answer(Tafs.Core.Tests.Strings.SharedFiles.Contract("setup-start-draft-alone.json")))!;
+        byte[]? asked = null;
+        var worded = await SignCheck.StepAsync(step, (d, c) =>
+        {
+            asked = d.Body;
+            var ids = JsonDocument.Parse(d.Body).RootElement.GetProperty("cards").EnumerateArray().Select(x => x.GetProperty("id").GetString());
+            var cards = string.Join(",", ids.Select(id => $$"""{"id":"{{id}}","title":"T","lines":["KIFF's line"]}"""));
+            return Task.FromResult(Tafs.Core.Taf.CloudRead.Of(Preview($$"""{"agent_id":"setup","cards":[{{cards}}]}""")));
+        });
+        Assert.NotNull(worded);
+        Assert.Equal(SignCheck.Canonical(step.Draft!.Body), asked);
+        Assert.True(SignCheck.For(worded!, step));
+        Assert.All(worded!.Cards, c => Assert.Equal(["KIFF's line"], c.Lines));
+        // Another start's draft isn't what these words hold.
+        var other = FirstStart.Read(Tafs.Core.Contracts.ContractFile.Answer(Tafs.Core.Tests.Strings.SharedFiles.Contract("setup-start.json")))!;
+        Assert.False(SignCheck.For(worded, other));
+        // A preview not answered, or one that words another Card: no words, so no signature is offered.
+        Assert.Null(await SignCheck.StepAsync(step, (_, _) => Task.FromResult(new Tafs.Core.Taf.CloudRead(null, "offline"))));
+        Assert.Null(await SignCheck.StepAsync(step, (_, _) => Task.FromResult(Tafs.Core.Taf.CloudRead.Of(Preview("""{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}]}""")))));
+    }
 }

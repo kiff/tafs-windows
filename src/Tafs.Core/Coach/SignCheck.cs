@@ -47,6 +47,23 @@ public static class SignCheck
         catch (JsonException) { return null; }
     }
 
+    /// <summary>
+    /// A first start's Card words as this PC reads them from KIFF, for the step to draw: <paramref name="step"/>'s draft as its
+    /// canonical bytes, previewed by <paramref name="preview"/> (with the tools batch signed with it), and held by
+    /// <see cref="Draft"/>. None when the step has no draft, the preview isn't answered, or it words anything else: the step
+    /// then draws no Card words and offers no signature.
+    /// </summary>
+    public static async Task<Checked?> StepAsync(FirstStart step, Func<StartRequest, StartRequest?, Task<CloudRead>> preview)
+    {
+        if (step.Draft is not { } served || Canonical(served.Body) is not { } canonical) return null;
+        var read = await preview(served with { Body = canonical }, step.Connect);
+        return read.Answer is { } answer ? Draft(canonical, answer, step.AgentId) : null;
+    }
+
+    /// <summary>Whether <paramref name="worded"/> is what <paramref name="step"/> signs: its draft's canonical bytes, the same.</summary>
+    public static bool For(Checked worded, FirstStart step) =>
+        step.Draft is { } d && Canonical(d.Body) is { } canonical && canonical.AsSpan().SequenceEqual(worded.Body);
+
     /// <summary>What a draft that passed signs and shows: its exact bytes, and KIFF's own words for them, Card by Card.</summary>
     public sealed record Checked(byte[] Body, string? CardTitle, IReadOnlyList<CardWords> Cards);
 
