@@ -85,11 +85,13 @@ public class CoachStartTests
             // What Start's screen showed: by default the start tafs cloud reads, as the person saw it.
             Shown = Unshown ? null : Shown ?? (Setup.Answer is { } a ? FirstStart.Read(a) : null),
             Mcp = "https://tafs.test/v1/mcp",
-            Preview = Previewing is { } p ? (d, c) => { Did("preview"); (Previewed, PreviewedBatch) = (d.Body, c?.Body); return Task.FromResult(p(d)); } : null,
+            Preview = NoPreview ? null : (d, c) => { Did("preview"); (Previewed, PreviewedBatch) = (d.Body, c?.Body); return Task.FromResult((Previewing ?? (x => Worded(x)))(d)); },
         };
 
         /// <summary>KIFF's answer to this PC's preview of the draft it's sent, when Start previews; and what it was sent.</summary>
         public Func<StartRequest, CloudRead>? Previewing;
+        /// <summary>No way to ask KIFF's preview was wired: by default KIFF words exactly the draft's Cards.</summary>
+        public bool NoPreview;
         public byte[]? Previewed, PreviewedBatch;
 
         /// <summary>The start Start's screen showed, when it differs from what tafs cloud reads at the tap.</summary>
@@ -319,23 +321,24 @@ public class CoachStartTests
         var stubs = new Stubs { Setup = CloudRead.Of(answer) };
         Assert.Equal(new StartResult(StartOutcome.Started, Coach: "taf_coach"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
 
-        Assert.Equal(["read", "sign together connect draft", "enrol", "batch", "draft", "claim"], stubs.Calls);
+        Assert.Equal(["read", "preview", "sign together connect draft", "enrol", "batch", "draft", "claim"], stubs.Calls);
         Assert.Equal(first.Connect!.Body, stubs.BatchSent);
         Assert.Equal(("KIFF-Passkey-Assertion", "batch at 2026-11-15T18:00:00.123Z"), stubs.BatchSignature);
-        Assert.Equal(first.Draft!.Body, stubs.DraftSent);
+        // The draft as this PC previewed it: its canonical bytes, which KIFF worded.
+        Assert.Equal(SignCheck.Canonical(first.Draft!.Body), stubs.DraftSent);
         Assert.Equal(("KIFF-Passkey-Assertion", "draft at 2026-11-15T18:00:00.123Z"), stubs.Signature);
 
         // The batch refused, as KIFF's send reads it: the draft isn't sent.
         stubs = new Stubs { Setup = CloudRead.Of(answer), Batch = (409, """{"error": "a tool named tafs_state exists", "words": "not KIFF's"}""") };
         Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. a tool named tafs_state exists"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
-        Assert.Equal(["read", "sign together connect draft", "enrol", "batch"], stubs.Calls);
+        Assert.Equal(["read", "preview", "sign together connect draft", "enrol", "batch"], stubs.Calls);
         stubs = new Stubs { Setup = CloudRead.Of(answer), Batch = (502, "") };
         Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. KIFF answered 502"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
 
         // A sign-out after the pair's signature, the enrolment, the batch or the draft: nothing more is sent.
-        foreach (var (after, sent) in new[] { ("sign together connect draft", new[] { "read", "sign together connect draft" }),
-            ("enrol", ["read", "sign together connect draft", "enrol"]), ("batch", ["read", "sign together connect draft", "enrol", "batch"]),
-            ("draft", ["read", "sign together connect draft", "enrol", "batch", "draft"]) })
+        foreach (var (after, sent) in new[] { ("sign together connect draft", new[] { "read", "preview", "sign together connect draft" }),
+            ("enrol", ["read", "preview", "sign together connect draft", "enrol"]), ("batch", ["read", "preview", "sign together connect draft", "enrol", "batch"]),
+            ("draft", ["read", "preview", "sign together connect draft", "enrol", "batch", "draft"]) })
         {
             stubs = new Stubs { Setup = CloudRead.Of(answer), SignOutAfter = after };
             Assert.Equal(new StartResult(StartOutcome.Cancelled), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
@@ -358,8 +361,8 @@ public class CoachStartTests
         var answer = Contract("setup-start-draft-alone.json");
         var stubs = new Stubs { Setup = CloudRead.Of(answer) };
         Assert.True((await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Started);
-        Assert.Equal(["read", "sign draft", "enrol", "draft", "claim"], stubs.Calls);
-        Assert.Equal(FirstStart.Read(answer)!.Draft!.Body, stubs.DraftSent);
+        Assert.Equal(["read", "preview", "sign draft", "enrol", "draft", "claim"], stubs.Calls);
+        Assert.Equal(SignCheck.Canonical(FirstStart.Read(answer)!.Draft!.Body), stubs.DraftSent);
 
         stubs = new Stubs { Setup = CloudRead.Of(answer), Draft = (201, """{"id": "drf_1", "status": "draft"}""") };
         Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. KIFF didn't answer as expected. Try again."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
@@ -374,7 +377,7 @@ public class CoachStartTests
     {
         var stubs = new Stubs { Setup = CloudRead.Of(Contract("setup-start.json")), Hello = () => throw new OperationCanceledException() };
         Assert.Equal(new StartResult(StartOutcome.Cancelled, "Cancelled. Nothing changed."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
-        Assert.Equal(["read"], stubs.Calls);
+        Assert.Equal(["read", "preview"], stubs.Calls);
 
         var json = Node(Contract("setup-start.json"));
         json["start"]!.AsObject().Remove("words");
@@ -539,5 +542,10 @@ public class CoachStartTests
         stubs = new Stubs { Setup = CloudRead.Of(answer), Previewing = _ => CloudRead.Unreached(En) };
         Assert.Equal(StartOutcome.Failed, (await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Outcome);
         Assert.Equal(["read", "preview"], stubs.Calls);
+        // No way to ask KIFF's preview wired: nothing is signed or sent, never the draft as tafs cloud served it.
+        stubs = new Stubs { Setup = CloudRead.Of(answer), NoPreview = true };
+        Assert.Equal(StartOutcome.Failed, (await stubs.Run(Session(ApprovalMode.Passkey, "AQI"))).Outcome);
+        Assert.Equal(["read"], stubs.Calls);
+        Assert.Null(stubs.DraftSent);
     }
 }

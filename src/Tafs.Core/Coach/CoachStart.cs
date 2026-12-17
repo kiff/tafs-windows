@@ -193,6 +193,8 @@ public static class CoachStart
         // sent only if KIFF words them, every Card and nothing else, for Coach. A preview that doesn't answer starts nothing;
         // one that words something else is a changed start, read and drawn again.
         StartRequest? worded = null;
+        // No way to ask KIFF's preview is no start: a draft is never signed as tafs cloud served it, unread.
+        if (coach is null && first is { Draft: not null } && calls.Preview is null) return Failed(w, null);
         if (coach is null && first is { Draft: { } served } && calls.Preview is { } preview)
         {
             if (SignCheck.Canonical(served.Body) is not { } canonical) return new(StartOutcome.Changed, w.Get("version.out_of_date_card"));
