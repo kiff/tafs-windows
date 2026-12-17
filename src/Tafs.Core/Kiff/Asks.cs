@@ -46,7 +46,7 @@ public enum AskRefused
 /// in the list, and those KIFF refuses whatever this PC sends (<see cref="NeverAskable"/> is checked too). An ask is also only one
 /// the phone draws (tafs <c>vectors/asks-act.json</c>): each id 1 to 128 URL-safe characters, each version a positive whole number
 /// written plainly, at most <see cref="MaxVersion"/>.
-/// Going back from a version is no ask: KIFF doesn't list it, so a phone never signs it for this PC.
+/// Going back from a version is no ask: no phone draws it, so this PC never asks it.
 /// </para>
 /// </summary>
 public static class Asks

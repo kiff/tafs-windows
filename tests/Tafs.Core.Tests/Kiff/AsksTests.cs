@@ -63,7 +63,7 @@ public class AsksTests
     [Fact]
     public void Going_back_from_a_version_is_never_asked()
     {
-        // KIFF no longer takes it as an ask, so a phone would never be shown it.
+        // No phone draws it, so this PC never asks it.
         Assert.Null(Asks.ServiceOf("POST", "/v1/tafs/notes/versions/12/go-back"));
         Assert.Null(Ask.Of("POST", "/v1/tafs/notes/versions/12/go-back", Empty));
     }
