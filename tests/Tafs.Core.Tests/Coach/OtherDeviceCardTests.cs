@@ -56,6 +56,20 @@ public class OtherDeviceCardTests
     }
 
     [Fact]
+    public void A_sent_reply_never_answers_it_only_the_recorded_answer_does()
+    {
+        // This app reads a sent "[<kind> <id>] …" only for the kinds it knows, so only the answer tafs cloud records on the card
+        // (the phone's, say) leaves it out, as on Android.
+        const string sent = """, {"at": "2026-12-05T16:00:30Z", "from": "owner", "text": "[install_from_mars x1] Approved", "session": "s1"}""";
+        var waiting = Thread(Unknown, messages: sent);
+        Assert.NotNull(OtherDeviceCard.Of(En, waiting, waiting.Shown[0], TimeZoneInfo.Utc));
+        Assert.Contains(waiting.Drawn("questions"), i => i.Card == waiting.Shown[0]);
+
+        var recorded = Thread(Unknown, """, "answer": {"state": "answered", "words": "Approved"}""", sent);
+        Assert.Null(OtherDeviceCard.Of(En, recorded, recorded.Shown[0], TimeZoneInfo.Utc));
+    }
+
+    [Fact]
     public void An_empty_type_or_no_id_does_not_read_and_the_thread_still_does()
     {
         Assert.Empty(Thread("""{"type": "", "id": "x1"}""").Shown);
