@@ -161,7 +161,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
+          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-card-lines coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
             case $screen in
               sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
@@ -198,6 +198,9 @@ jobs:
               coach) opts=(--page coach --sample) ;;
               # "Taking shape" beside the conversation: the contracts, with planque's grants and KIFF's draft beside them.
               coach-wide) python ci/coach-shape.py "$RUNNER_TEMP/coach-shape"; opts=(--home "$RUNNER_TEMP/coach-shape/home.json" --page coach-wide) ;;
+              # The Card being approved, in KIFF's lines by category (design/card-lines-apple-mockup, frame 5): two columns,
+              # the one approval above Approve (ci/coach-shape.py --lines, synthetic words).
+              coach-card-lines) python ci/coach-shape.py "$RUNNER_TEMP/coach-card-lines" --lines; opts=(--home "$RUNNER_TEMP/coach-card-lines/home.json" --page coach-wide) ;;
               # The same with a no-app taf's approval: Cards alone, no grant, so it's approved on another device.
               coach-no-app) python ci/coach-shape.py "$RUNNER_TEMP/coach-no-app" --no-app; opts=(--home "$RUNNER_TEMP/coach-no-app/home.json" --page coach-wide) ;;
               # With tafs cloud's words for it and KIFF's draft of the two item Cards: its title and text, and Approve.

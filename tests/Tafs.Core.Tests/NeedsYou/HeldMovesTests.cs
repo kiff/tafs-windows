@@ -19,13 +19,17 @@ public class HeldMovesTests
 
     const string KiffRead = """{"read":true,"minor":2000,"currency":"EUR","scale":2,"text":"€20.00"}""";
 
-    /// <summary>A held refund of €9,999.00 by its parameters, with KIFF's <c>moves</c> as given (none when null).</summary>
-    static KiffHold Held(string? moves)
+    /// <summary>
+    /// A held refund of €9,999.00 by its parameters, with KIFF's <c>moves</c> as given (none when null), over a €40.00 limit for
+    /// one call; with <paramref name="unit"/>, the limit's unit is declared, so the reason line could be worked out in money.
+    /// </summary>
+    static KiffHold Held(string? moves, bool unit = false)
     {
         var extra = moves is null ? "" : $",\"moves\":{moves}";
+        var declared = unit ? ",\"unit\":\"EUR\",\"scale\":2" : "";
         var json = $$$"""
             {"id":"ce_7","proposal_id":"p7","subject":"refunds","action":"stripe.refund","entity_id":"call_7","title":"Refund a payment",
-              "status":"held","breaches":[{"outcome":"per_action_exceeded","quantity":"amount","limit":4000}],
+              "status":"held","breaches":[{"outcome":"per_action_exceeded","quantity":"amount","limit":4000{{{declared}}}}],
               "parameters":{"amount":999900},"parameter_units":{"amount":{"unit":"EUR","scale":2}},
               "created_at":"2026-12-16T18:00:00Z","expires_at":"2099-12-16T18:10:00Z","accounting_version":1{{{extra}}}}
             """;
@@ -95,6 +99,28 @@ public class HeldMovesTests
         Assert.Contains("9,999", card.Amount);
         Assert.Null(card.AmountUnread);
         Assert.Equal(card.Amount, card.AmountSpoken);
+    }
+
+    [Fact]
+    public void The_reason_line_and_the_notification_build_no_figure_once_KIFF_sends_its_moves()
+    {
+        var zone = TimeZoneInfo.Utc;
+        // With no moves, a breach whose unit KIFF declares is worded in money from the parameters, as before.
+        var before = KiffHeld.Reason(En, Held(null, unit: true));
+        Assert.Contains("9,999", before);
+        Assert.Contains("40", before);
+        Assert.Equal(before, KiffHeld.Reason(En, Held("null", unit: true)));
+        // Once KIFF sends moves, read, unread or a shape that doesn't read, neither the reason line nor the notification
+        // carries the parameters' figure.
+        foreach (var moves in new[] { KiffRead, """{"read":false}""", "\"€20\"" })
+        {
+            var hold = Held(moves, unit: true);
+            Assert.DoesNotContain("9,999", KiffHeld.Reason(En, hold));
+            var call = KiffHeld.ToHeldCall(En, hold, "Refunds", 0);
+            var toast = HoldToast.Lines(En, call, zone)!;
+            Assert.DoesNotContain("9,999", toast.Body);
+            Assert.Contains(moves == KiffRead ? "€20.00" : "KIFF couldn't read the amount.", toast.Body);
+        }
     }
 
     [Fact]
