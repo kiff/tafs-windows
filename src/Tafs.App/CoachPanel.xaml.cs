@@ -1106,8 +1106,10 @@ public sealed partial class CoachPanel : UserControl
                     if (line.CategoryName is { } name)
                         inside.Children.Add(new Border
                         {
-                            Child = Words(name, 11, "TafsSoftText"), Background = Brush("TafsRaised"), CornerRadius = new CornerRadius(999),
-                            Padding = new Thickness(7, 2, 7, 2), HorizontalAlignment = HorizontalAlignment.Left,
+                            // A pill as Connect apps' chips draw it: WinUI doesn't clamp a radius past half the height, so a larger
+                            // one draws an ellipse that cuts the name's ends.
+                            Child = Words(name, 11, "TafsSoftText"), Background = Brush("TafsRaised"), CornerRadius = new CornerRadius(10),
+                            Padding = new Thickness(8, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left,
                         });
                     var row = new Border { Child = inside, Background = Brush("TafsPanel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9) };
                     AutomationProperties.SetAutomationId(row, $"may-do.{MayDo.Id(g.Group)}.{line.Category}");
