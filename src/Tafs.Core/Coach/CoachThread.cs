@@ -338,10 +338,11 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
     /// <summary>
     /// The thread as drawn, as the iPad's <c>textBeforeCards</c> with nothing streaming, with the kinds of card this app draws
     /// so far: an answer to a card it draws reads once, folded into its card, so no bubble repeats it; one that didn't go
-    /// through keeps its bubble, which says so. A card of another kind is left out, and its answer keeps its bubble.
+    /// through keeps its bubble, which says so. A card of another kind is left out, and its answer keeps its bubble; one of a
+    /// kind this app doesn't know is kept while it waits, so the thread says it's there (<see cref="OtherDeviceCard"/>).
     /// </summary>
     public IReadOnlyList<ThreadItem> Drawn(params string[] kinds) =>
-        Items.Where(x => x.Card is { } card ? kinds.Contains(card.Card.Kind) : x.Message is not { From: ChatFrom.Owner } m
+        Items.Where(x => x.Card is { } card ? kinds.Contains(card.Card.Kind) || OtherDeviceCard.Waits(this, card) : x.Message is not { From: ChatFrom.Owner } m
             || CardReply.Parse(m.Text) is not { Failed: false } a || !Shown.Any(c => c.Card.Id == a.Id && kinds.Contains(c.Card.Kind))).ToList();
 
     /// <summary>

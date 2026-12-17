@@ -48,15 +48,20 @@ public class CoachCardsTests
         Assert.Equal("Pick any", card.Questions[1].Note);
     }
 
-    /// <summary>As the iPad's decoder: a card it can't read is left out, never the thread with it.</summary>
+    /// <summary>
+    /// As the iPad's decoder: a card it can't read is left out, never the thread with it. A kind this app doesn't know reads, so
+    /// it's said while it waits (OtherDeviceCardTests); an empty type doesn't.
+    /// </summary>
     [Fact]
     public void A_card_it_can_t_read_is_left_out()
     {
-        var thread = Thread(string.Join(",", Shown("""{"type": "poll", "id": "x"}"""), Shown("""{"type": "notice"}"""),
+        var thread = Thread(string.Join(",", Shown("""{"type": "", "id": "x"}"""), Shown("""{"type": "notice"}"""),
             Shown("""{"type": "questions", "id": "q", "questions": [{"id": "a", "text": "?", "options": [{"value": "v"}]}]}"""),
             """{"session": "s1", "run": "r1", "component": {"type": "notice", "id": "n"}}""", Shown("""{"type": "notice", "id": "n2"}""")));
 
         Assert.Equal("n2", Assert.Single(thread.Shown).Card.Id);
+        var poll = Thread(Shown("""{"type": "poll", "id": "x"}"""));
+        Assert.False(Assert.Single(poll.Shown).Card.Known);
     }
 
     /// <summary>As the iPad's fold: a card shown again replaces its earlier version in place, and waits anew.</summary>
