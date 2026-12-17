@@ -55,6 +55,9 @@ public class ChatTimeTests
         Assert.Equal("Sat, Jan 2, 2027 14:05", ChatTime.Deadline(new DateTimeOffset(2027, 1, 2, 13, 5, 0, TimeSpan.Zero), Now, Paris, En));
         // The day is the account's: 23:30 UTC on the 18th is already the 19th in Paris.
         Assert.StartsWith("Thu, Nov 19", ChatTime.Deadline(new DateTimeOffset(2026, 11, 18, 23, 30, 0, TimeSpan.Zero), Now, Paris, En));
+        // And so is today: at 23:30 UTC on the 18th it's the 19th in Paris, so a deadline at 14:05 on the 19th is today's.
+        var lateNow = new DateTimeOffset(2026, 11, 18, 23, 30, 0, TimeSpan.Zero);
+        Assert.Equal("14:05", ChatTime.Deadline(at.AddDays(1), lateNow, Paris, En));
     }
 
     [Fact]
