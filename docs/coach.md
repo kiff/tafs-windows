@@ -331,6 +331,14 @@ work, where the iPad's decoder fails the thread.
   card stays as chosen and the consent's screen says why (Account's `ConsentDialog`); anything else says "Your answer didn't reach Setup. Tap it again." under the card.
 - `--home` with `--page coach` reads tafs cloud's contracts beside the Home file: `setup-coach.json`, `coach-chats.json`
   and `coach-conversation.json`. CI saves Coach's thread that way (`coach-home`), and `CoachContractTests` read them.
+- **A card this app can't draw** (`OtherDeviceCard`, `CoachPanel.OtherDevice`), as Android's `UnknownCard` (tafs#3607) and the
+  Mac's: a card of a kind outside `CoachCard.Kinds` (`CoachCard.Known` is false; `ask_owner` and `phone_line`, say) is read
+  and kept, never left out, since it may wait on the person. While unanswered (no answer recorded on it, none sent since it
+  showed), the thread draws it as an amber frame: "This needs a newer tafs. Open it on another device, or update the app."
+  (`coach.card_other_device`), and, when it carries `expires`, "answer by" its time in the account's zone
+  (`needs_you.answer_by`, as Needs you words a held call). A time that doesn't read is none, and the card still reads. Once
+  answered, it's left out, and an answer sent as a message keeps its bubble. A card whose `type` is empty, or with no id,
+  doesn't read. It never drives the needs-you bar or Taking shape: only the kinds that ask do.
 
 ## Taking shape (`CoachShape`, `CoachPanel.Shape.cs`)
 

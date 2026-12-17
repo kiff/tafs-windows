@@ -656,6 +656,7 @@ public sealed partial class CoachPanel : UserControl
                 else if (shown.Card.Kind == "door") ThreadItems.Children.Add(DoorCard(shown.Card));
                 else if (shown.Card.Kind == "knob") ThreadItems.Children.Add(KnobCard(shown.Card));
                 else if (shown.Card.Kind == "app_event") ThreadItems.Children.Add(AppEvent(thread, shown.Card));
+                else if (OtherDeviceCard.Of(w, thread, shown, ChatViews.Zone) is { } other) ThreadItems.Children.Add(OtherDevice(other));
                 if (shown == waitingCard && ThreadItems.Children.Count > before) waitingElement = ThreadItems.Children[^1] as FrameworkElement;
                 continue;
             }
@@ -1419,6 +1420,26 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>An approval's frame: the panel's colour, amber while it needs the person, red once it didn't go through.</summary>
+    /// <summary>
+    /// A card of a kind this app can't draw (<see cref="OtherDeviceCard"/>), as Android's <c>UnknownCard</c>: that it's there, in an
+    /// amber frame, and when it stops waiting.
+    /// </summary>
+    Border OtherDevice(OtherDeviceLines other)
+    {
+        var lines = new StackPanel { Spacing = 6 };
+        lines.Children.Add(Words(other.Text, 14, "TafsSoftText"));
+        if (other.By is { } by)
+        {
+            var line = Words(by, 14, "TafsSoftText");
+            line.Foreground = Brush("TafsAmberText");
+            line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            lines.Children.Add(line);
+        }
+        var framed = Framed(lines, false);
+        AutomationProperties.SetAutomationId(framed, "CoachOtherDeviceCard");
+        return framed;
+    }
+
     Border Framed(UIElement box, bool failed) => new()
     {
         Child = box, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Background = Brush("TafsPanel"),

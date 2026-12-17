@@ -23,6 +23,15 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
 {
     public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "app_event", "drive", "door"];
 
+    /// <summary>
+    /// Whether this app knows the card's kind. One it doesn't is kept, never left out, since it may wait on the person, and said
+    /// while unanswered (<see cref="OtherDeviceCard"/>, Android's <c>UnknownCard</c>, tafs#3607).
+    /// </summary>
+    public bool Known => Kinds.Contains(Kind);
+
+    /// <summary>When the card stops waiting, as tafs cloud sends it (<c>expires</c>), read leniently: a time it can't read is none.</summary>
+    public DateTimeOffset? Expires { get; init; }
+
     /// <summary>An approval's planque grant id, KIFF's draft id (the taf's Cards), and the vendor's host.</summary>
     public string? Grant { get; init; }
     public string? Draft { get; init; }
@@ -251,13 +260,14 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
     }
 
     /// <summary>
-    /// A card as the iPad's synthesized <c>SetupComponent</c> decoder reads it: its kind (one this app knows) and id are
+    /// A card as the iPad's synthesized <c>SetupComponent</c> decoder reads it: its kind (any, said when this app doesn't know it) and id are
     /// required; every other field it declares is absent, null, or of its own shape, and one of another shape fails the card,
     /// whether this app keeps it yet or not.
     /// </summary>
     static CoachCard? ReadCard(JsonElement c)
     {
-        if (c.ValueKind != JsonValueKind.Object || !Shape.Required(c, "type", Shape.Text) || !CoachCard.Kinds.Contains(c.GetProperty("type").GetString())
+        // A kind this app doesn't know is read too (CoachCard.Known), so the thread says it's there; an empty type doesn't read.
+        if (c.ValueKind != JsonValueKind.Object || !Shape.Required(c, "type", Shape.Text) || string.IsNullOrWhiteSpace(c.GetProperty("type").GetString())
             || !Shape.Required(c, "id", Shape.Text)) return null;
         foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "trigger", "agrees"])
             if (!Shape.Optional(c, text, Shape.Text)) return null;
@@ -284,6 +294,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             DraftVersion = Lenient.Text(c, "draft_version"),
             Agrees = Lenient.Text(c, "agrees"),
+            Expires = Lenient.At(c, "expires"),
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
