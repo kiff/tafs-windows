@@ -299,11 +299,12 @@ static class KiffHttp
 
     /// <summary>
     /// Coach's tools batch to KIFF's gateway as the session, as the iPad's <c>connectBatch</c>: its bytes as tafs cloud wrote
-    /// them, signed with <paramref name="signature"/>. Only the gateway's exact host gets the token this way.
+    /// them, signed with <paramref name="signature"/>; or, with none, the gateway's preview of the batch and its draft, which
+    /// signs nothing. Only the gateway's exact host gets the token this way.
     /// </summary>
     /// <exception cref="HttpRequestException">It wasn't reached, or isn't the gateway.</exception>
     public static async Task<(int Status, string Body)> GatewayPostAsync(Uri url, byte[] body, string bearer, string language,
-        (string Header, string Value) signature, CancellationToken cancel = default)
+        (string Header, string Value)? signature, CancellationToken cancel = default)
     {
         if (!Tafs.Core.Coach.CoachStart.IsGateway(url)) throw new HttpRequestException("not KIFF's gateway");
         using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(body) };
@@ -311,7 +312,7 @@ static class KiffHttp
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(language));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.Add(signature.Header, signature.Value);
+        if (signature is { } signed) request.Headers.Add(signed.Header, signed.Value);
         return await SendAsync(request, cancel, Patient);
     }
 

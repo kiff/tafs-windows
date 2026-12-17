@@ -104,8 +104,9 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
   and `start`):
   - "Coach mode";
   - tafs cloud's line;
-  - what's signed, as `CoachToolsGiven(start: true)`: Coach's Cards in KIFF's words (the card title, then each Card's
-    title and lines), then every group and tool under the step's details, folded at first, or the batch's lines;
+  - what's signed, as `CoachToolsGiven(start: true)`: Coach's Cards in KIFF's words from this PC's own preview
+    (`SignCheck`, below: the card title, then each Card's title and lines), then every group and tool under the step's
+    details, folded at first, or the batch's lines;
   - Start in tafs cloud's word;
   - `does` under it.
 - **The Card step** (as the iPhone's `cardStepScreen`, kiff/tafs#2112, and Android's, #2115), in place of Start's own screen
@@ -113,7 +114,7 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
   - the title, then four lines: what the approval allows, what always waits for the person, how this PC signs
     (`sign_passkey`: with its passkey, never the phone's line) and how to stop it;
   - the plain list: each group of Coach's tools, each tool with what it does and its limit a day;
-  - folded under "Exactly what you sign", Coach's Cards in KIFF's own words, as signed;
+  - folded under "Exactly what you sign", Coach's Cards in KIFF's own words from this PC's preview (`SignCheck`), as signed;
   - the box isn't drawn: tafs cloud's `locked` line stands in its place, else the app's own
     (`coach.tools.write_after`), so it never opens for want of words;
   - one button with the whole sentence for this PC: `buttons.passkey` ("Approve with your passkey").
@@ -132,6 +133,19 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
     byte for byte the ones shown (`FirstStart.SignsAsShown`), or its list no longer matches, nothing is signed or sent,
     and the step is drawn again from that read (`StartOutcome.Changed`). A Card step the person never saw is never signed.
   - Without every line, Start's own screen is as before.
+- **Shown = signed, from this PC's own read of KIFF** (`SignCheck`, `Tafs.Core/Coach/SignCheck.cs`, as Android's
+  `SignCheck`, kiff/tafs#3663):
+  - The PC makes the draft's canonical bytes (RFC 8785 JCS) and asks KIFF's preview of exactly those, as its own session:
+    the draft alone at `POST /v1/me/agent-drafts/preview`, or `{connections, draft}` at the gateway's
+    `POST /v1/connections/batch/preview` when the batch is signed with it. It signs nothing.
+  - `SignCheck.Draft` holds the bytes to KIFF's answer and answers nothing for: a body that isn't its own JCS, a key a
+    draft doesn't carry, another agent (in the body or the preview), a Card the preview doesn't word or one it words that
+    the draft doesn't hold, a blank line, or a digest (`openings_digest`, `contract_digest`) other than the preview's.
+  - Start's screen and the Card step draw Coach's Cards only from that answer. Start stays off while the preview runs,
+    and the out-of-date line (`version.out_of_date_card`) stands in its place when it didn't hold.
+  - At the tap, `CoachStart.StartAsync` previews again (`StartCalls.Preview`) and signs and sends those canonical bytes only
+    if the check holds. A preview that words anything else is a changed start, read and drawn again; one that doesn't
+    answer is "Couldn't start".
 - **Startable, as the iPad's `startable`:**
   - it's `to_give`;
   - the draft is a `POST` to `/v1/me/agent-drafts`, not for the gateway;
@@ -146,7 +160,8 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
   form, its challenge base64url(sha256) of the same `kiff.requests.v1`, which KIFF's API and gateway both take. `PasskeyPairContractTests` checks each header the way
   KIFF does. How it goes:
   - Both requests are built in full, with one `signed_at` (`SigningTime.Next`'s, milliseconds kept as written), before
-    anything is sent. Each body is exactly the bytes tafs cloud wrote (`GetRawText`).
+    anything is sent. The batch is exactly the bytes tafs cloud wrote (`GetRawText`); the draft is its canonical form,
+    the bytes KIFF previewed (`SignCheck`).
   - One Windows Hello assertion signs once, its challenge base64url(sha256) of the scheme, the account, `signed_at` and
     the two `kiff.request.v1` messages' hashes, sorted. Each request carries it with the other's hash. Anything but a
     passkey session that knows its passkey fails closed.

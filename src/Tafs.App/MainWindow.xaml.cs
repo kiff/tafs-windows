@@ -541,6 +541,10 @@ public sealed partial class MainWindow : Window
                 ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(Path.Combine(beside, "kiff-draft.json"))) : CloudRead.Unreached(w)));
             // The contracts' tafs cloud is tafs.test: its Coach server is the one their batch connects. Given before the read, which draws at once.
             CoachMode.Mcp = Tafs.Core.Coach.CoachStart.Mcp(new Uri("https://tafs.test/"));
+            // No KIFF here: the contract's own words for Coach's Cards stand in for this PC's preview of its draft, as its other
+            // KIFF reads stand in.
+            CoachMode.CheckStep = step => Task.FromResult(step.Draft is { } d && Tafs.Core.Coach.SignCheck.Canonical(d.Body) is { } c
+                ? new Tafs.Core.Coach.SignCheck.Checked(c, d.CardTitle, d.Cards) : null);
             // Coach talking first (coach-talks-first): the box before Coach is there, as for a session that approves. Its Send
             // signs nothing here: the start reads as changed, and the panel reads the files again.
             // Its box shows only with a way to answer, as a session has: here a send reaches nothing.
@@ -1443,6 +1447,8 @@ public sealed partial class MainWindow : Window
         // Given with the answers, once this person may use Coach (AllowCoachAsync).
         CoachMode.Approves = Tafs.Core.Coach.CoachStart.MayStart(session);
         CoachMode.Drafts = async id => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, Tafs.Core.Approvals.KiffDrafts.Path(id)));
+        // Start's screen draws Coach's Cards as this PC's own preview words them, and offers only that start to sign.
+        CoachMode.CheckStep = step => Tafs.Core.Coach.SignCheck.StepAsync(step, (draft, connect) => PreviewAsync(bearer, draft, connect));
         CoachMode.DraftAt = async path => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, path));
         CoachMode.KiffAt = path => KiffReadAsync(bearer, path);
         // Coach's conversation carries this PC's planque proof, read-only and signed with no prompt, so tafs cloud marks its
@@ -1779,6 +1785,9 @@ public sealed partial class MainWindow : Window
             Mcp = Tafs.Core.Coach.CoachStart.Mcp(HomeList.Api),
             SignDevice = async (body, at) => ("KIFF-Device-Signature", KiffSigning.SignatureHeaderV1(at,
                 await key.SignDerAsync(KiffSigning.RequestV1(session.Tenant, "POST", Tafs.Core.Coach.CoachStart.DraftPath, body, at)))),
+            // Shown = signed from this PC's own read of KIFF (SignCheck): the draft's canonical bytes previewed as this session,
+            // by KIFF alone or, with the tools batch, by the gateway. A preview not reached or refused starts nothing.
+            Preview = (draft, connect) => PreviewAsync(bearer, draft, connect),
         };
         return await act(calls);
     }
@@ -2036,6 +2045,24 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>A read from KIFF as the session, answered as tafs cloud's are.</summary>
+    /// <summary>
+    /// KIFF's preview of Coach's draft as this session (<see cref="Tafs.Core.Coach.SignCheck.PreviewCall"/>): by KIFF alone, or
+    /// with the tools batch by the gateway. Not reached, or a batch with no connections, is unreached: nothing is signed.
+    /// </summary>
+    static async Task<CloudRead> PreviewAsync(string bearer, Tafs.Core.Coach.StartRequest draft, Tafs.Core.Coach.StartRequest? connect)
+    {
+        var w = App.Words;
+        if (Tafs.Core.Coach.SignCheck.PreviewCall(draft, connect) is not { } ask) return CloudRead.Unreached(w);
+        try
+        {
+            var (status, body) = ask.Gateway
+                ? await KiffHttp.GatewayPostAsync(new Uri(Tafs.Core.Coach.CoachStart.Gateway, ask.Path), ask.Body, bearer, w.Language, null)
+                : await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, ask.Path), ask.Body, bearer, w.Language);
+            return Answered(w, status, body);
+        }
+        catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
+    }
+
     static async Task<CloudRead> KiffReadAsync(string bearer, string path)
     {
         var w = App.Words;

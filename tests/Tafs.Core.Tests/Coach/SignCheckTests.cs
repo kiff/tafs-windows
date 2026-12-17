@@ -1,0 +1,105 @@
+using System.Text;
+using System.Text.Json;
+using Tafs.Core.Coach;
+
+namespace Tafs.Core.Tests.Coach;
+
+/// <summary>
+/// Shown = signed from this PC's own preview (<see cref="SignCheck"/>): a draft is signed only as KIFF words those exact bytes
+/// for this PC, and every way tafs cloud could send more than KIFF worded signs nothing.
+/// </summary>
+[Part("coach")]
+public class SignCheckTests
+{
+    const string Body = """{"agent_id":"setup","cards":[{"aggregates":[{"limit":20,"quantity":"count","window":"calendar_day"}],"domain":"gateway","grants":[{"action":"gmail_search"}],"id":"coach-reads","subject":"setup"}],"label":"Coach","openings_digest":"sha256:aa"}""";
+
+    static byte[] Bytes(string s) => Encoding.UTF8.GetBytes(s);
+
+    static JsonElement Preview(string json = """{"agent_id":"setup","card_title":"Coach","cards":[{"id":"coach-reads","title":"Coach's reads","lines":["Search your mail","20 calls a day"]}],"openings_digest":"sha256:aa"}""") =>
+        JsonDocument.Parse(json).RootElement.Clone();
+
+    [Fact]
+    public void A_draft_KIFF_words_for_this_PC_is_signed_with_KIFF_s_lines()
+    {
+        var c = SignCheck.Draft(Bytes(Body), Preview(), "setup");
+        Assert.NotNull(c);
+        Assert.Equal(Bytes(Body), c!.Body);
+        Assert.Equal("Coach", c.CardTitle);
+        Assert.Equal(["Search your mail", "20 calls a day"], c.Cards.Single().Lines);
+    }
+
+    [Fact]
+    public void Coach_with_no_tools_is_signed_with_no_Card()
+    {
+        Assert.NotNull(SignCheck.Draft(Bytes("""{"agent_id":"setup","no_tools":true}"""), Preview("""{"agent_id":"setup","cards":[]}"""), "setup"));
+        Assert.Null(SignCheck.Draft(Bytes("""{"agent_id":"setup"}"""), Preview("""{"agent_id":"setup","cards":[]}"""), "setup"));
+    }
+
+    // Each way a body holds more than KIFF worded for it, or other bytes: each signs nothing.
+    [Theory]
+    [InlineData("a digest tafs cloud put in that differs", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:bb"}""")]
+    [InlineData("a digest the preview didn't give", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}]}""")]
+    [InlineData("a digest the preview gave and the body lacks", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"label":"Coach"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"contract_digest":"sha256:cc"}""")]
+    [InlineData("an extra Card the preview didn't word", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"},{"id":"coach-sends","subject":"setup"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card the draft doesn't hold", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]},{"id":"coach-sends","lines":["y"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("another Card worded in its place", Body, """{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded with no lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded with a blank line", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"," "]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a key a draft doesn't carry", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"notice":"n","openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("lines tafs cloud put in", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"lines":["x"],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("another agent", """{"agent_id":"nora","cards":[{"id":"coach-reads","subject":"nora"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"nora","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card for another subject", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"nora"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card with no subject", """{"agent_id":"setup","cards":[{"id":"coach-reads"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card whose subject isn't words", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":7}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a preview for another agent", Body, """{"agent_id":"nora","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a body that isn't its own canonical JSON", """{"label":"Coach","agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a body with spaces", """{"agent_id": "setup","cards":[{"id":"coach-reads","subject":"setup"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card id twice", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"},{"id":"coach-reads","subject":"setup"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]},{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a preview that isn't an answer", Body, "[]")]
+    [InlineData("a body that isn't JSON", "{", """{"agent_id":"setup","cards":[]}""")]
+    public void What_KIFF_didn_t_word_for_these_bytes_signs_nothing(string what, string body, string preview)
+    {
+        Assert.True(SignCheck.Draft(Bytes(body), Preview(preview), "setup") is null, what);
+    }
+
+    [Fact]
+    public void A_step_with_no_agent_signs_nothing() => Assert.Null(SignCheck.Draft(Bytes(Body), Preview(), ""));
+
+    [Fact]
+    public void A_draft_alone_is_previewed_by_KIFF_and_with_its_batch_by_the_gateway()
+    {
+        var draft = new StartRequest("draft", "POST", "/v1/me/agent-drafts", false, Bytes(Body), [], null, []);
+        var alone = SignCheck.PreviewCall(draft, null)!.Value;
+        Assert.Equal((false, SignCheck.DraftPreviewPath, Body), (alone.Gateway, alone.Path, Encoding.UTF8.GetString(alone.Body)));
+        var connect = new StartRequest("connect", "POST", "/v1/connections/batch", true, Bytes("""{"connections":[{"name":"coach","url":"https://tafs.test/v1/mcp"}]}"""), [], null, []);
+        var (gateway, path, body) = SignCheck.PreviewCall(draft, connect)!.Value;
+        Assert.True(gateway);
+        Assert.Equal(SignCheck.BatchPreviewPath, path);
+        Assert.Equal("""{"connections":[{"name":"coach","url":"https://tafs.test/v1/mcp"}],"draft":""" + Body + "}", Encoding.UTF8.GetString(body));
+        Assert.Null(SignCheck.PreviewCall(draft, connect with { Body = Bytes("""{"tools":[]}""") }));
+    }
+
+    [Fact]
+    public async Task The_step_draws_KIFF_s_words_for_its_own_canonical_bytes_only()
+    {
+        var step = FirstStart.Read(Tafs.Core.Contracts.ContractFile.Answer(Tafs.Core.Tests.Strings.SharedFiles.Contract("setup-start-draft-alone.json")))!;
+        byte[]? asked = null;
+        var worded = await SignCheck.StepAsync(step, (d, c) =>
+        {
+            asked = d.Body;
+            var ids = JsonDocument.Parse(d.Body).RootElement.GetProperty("cards").EnumerateArray().Select(x => x.GetProperty("id").GetString());
+            var cards = string.Join(",", ids.Select(id => $$"""{"id":"{{id}}","title":"T","lines":["KIFF's line"]}"""));
+            return Task.FromResult(Tafs.Core.Taf.CloudRead.Of(Preview($$"""{"agent_id":"setup","cards":[{{cards}}]}""")));
+        });
+        Assert.NotNull(worded);
+        Assert.Equal(SignCheck.Canonical(step.Draft!.Body), asked);
+        Assert.True(SignCheck.For(worded!, step));
+        Assert.All(worded!.Cards, c => Assert.Equal(["KIFF's line"], c.Lines));
+        // Another start's draft isn't what these words hold.
+        var other = FirstStart.Read(Tafs.Core.Contracts.ContractFile.Answer(Tafs.Core.Tests.Strings.SharedFiles.Contract("setup-start.json")))!;
+        Assert.False(SignCheck.For(worded, other));
+        // A preview not answered, or one that words another Card: no words, so no signature is offered.
+        Assert.Null(await SignCheck.StepAsync(step, (_, _) => Task.FromResult(new Tafs.Core.Taf.CloudRead(null, "offline"))));
+        Assert.Null(await SignCheck.StepAsync(step, (_, _) => Task.FromResult(Tafs.Core.Taf.CloudRead.Of(Preview("""{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}]}""")))));
+    }
+}
