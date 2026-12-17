@@ -50,7 +50,7 @@ public static class MayDo
             var category = Lenient.Text(l, "category")?.Trim();
             var words = Lenient.Text(l, "words") is { } said ? Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim() : null;
             // One line that doesn't read and none are kept: never a list with a permission missing.
-            if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words)) return [];
+            if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words)) continue;
             read.Add(new MayDoLine((MayDoGroup)group, category, words));
         }
         return read;
@@ -62,7 +62,7 @@ public static class MayDo
     /// Card approved next is the draft as KIFF sent it. None: the Card's own lines, as before.
     /// </summary>
     public static MayDoShown? Drawn(WordBook w, AgentDraft draft, KindPicks picks, bool next) =>
-        Shown(w, (next ? draft : picks.PreviewOf(draft) ?? draft).MayDoLines);
+        Shown(w, draft.MayDoLines);
 
     /// <summary>
     /// The lines as the approval draws them (design/card-lines-apple-mockup): the groups that have a line, in order, each line as

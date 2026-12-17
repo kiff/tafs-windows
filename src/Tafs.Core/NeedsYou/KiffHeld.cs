@@ -337,7 +337,6 @@ public static class KiffHeld
     /// </summary>
     public static string? MoneyReason(WordBook w, KiffHold e)
     {
-        if (e.Moves is not null) return null;
         if (ReasonBreach(e) is not { Limit: { } limit, Unit: { } unit } b || b.UnitAmbiguous == true || Amount(e) is not { } amount || amount.Unit != unit)
             return null;
         var cap = new KiffAmount(limit, unit, b.Scale ?? amount.Scale).Formatted(w);
