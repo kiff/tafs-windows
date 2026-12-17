@@ -59,6 +59,9 @@ public sealed record HeldCall(
     /// </summary>
     public bool PartlyRead { get; init; }
 
+    /// <summary>What a money call moves, as KIFF read it (<see cref="HeldMoves"/>): its amount is then KIFF's own, or that KIFF couldn't read it.</summary>
+    public HeldMoves? Moves { get; init; }
+
     /// <summary>KIFF's action for the call (the iPad's <c>proposed.action</c>), when it came from KIFF.</summary>
     public string? Action { get; init; }
 
@@ -109,7 +112,20 @@ public sealed record BrowserStep(string Site, string? Origin, string ActionWords
 
 public sealed record HeldCallLines(
     string Holder, string Initial, string Left, string? Amount, string Summary, string? Context, string Reason,
-    string? TafSays, string? TafAbout, string? TafReason, string Footer, bool Answerable);
+    string? TafSays, string? TafAbout, string? TafReason, string Footer, bool Answerable)
+{
+    /// <summary>
+    /// "KIFF couldn't read the amount." in the amount's place, for a money call KIFF couldn't read in a currency
+    /// (<c>moves.read</c> false): no figure is drawn then.
+    /// </summary>
+    public string? AmountUnread { get; init; }
+
+    /// <summary>
+    /// What Narrator says for the amount: "Amount: €20.00" when it is KIFF's own (as Linux's, Android's and the iPhone's
+    /// screen readers say it); else the amount as drawn ("" with none, so Narrator reads the line itself).
+    /// </summary>
+    public string AmountSpoken { get; init; } = "";
+}
 
 /// <summary>Needs you (the iPad's NeedsYouView): the held calls, each on its card, or that nothing waits.</summary>
 public static class NeedsYouScreen
@@ -157,7 +173,11 @@ public static class NeedsYouScreen
             call.Taf, Initial(call.Taf), Left(w, call, now), call.Amount, call.Summary,
             string.IsNullOrEmpty(call.Context) ? null : call.Context, call.Reason,
             tafSpoke ? w.Get("needs_you.taf_says") : null, call.TafAbout, call.TafReason,
-            w.Get(expired ? "needs_you.expired_line" : "needs_you.nothing_sent"), !expired);
+            w.Get(expired ? "needs_you.expired_line" : "needs_you.nothing_sent"), !expired)
+        {
+            AmountUnread = call.Moves is { Read: false } ? w.Get("needs_you.moves_unread") : null,
+            AmountSpoken = call.Moves is { Read: true, Text: { } said } ? w.Get("needs_you.moves", ("amount", said)) : call.Amount ?? "",
+        };
     }
 
     /// <summary>"answer by 00:27": when the call lapses, in this PC's time, 24-hour, as the iPad shows it.</summary>

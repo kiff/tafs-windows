@@ -185,6 +185,9 @@ public sealed partial class BriefPage : Page
         if (side is not null) { Grid.SetColumn(side, 1); side.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(side); }
         if (head.Children.Count > 0) lines.Children.Add(head);
         lines.Children.Add(Line(d.Question, 17, "TafsInkText", semibold: true));
+        // A held money call's amount is KIFF's own (moves): "Amount: …", or in amber that KIFF couldn't read it.
+        if (d.AmountLine(App.Words) is { } amount)
+            lines.Children.Add(Line(amount.Line, 15, amount.Unread ? "TafsAmberWords" : "TafsInkText", semibold: true));
 
         if (d.Recommended is { } pick && d.Why is { } why)
         {

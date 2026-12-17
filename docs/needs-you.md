@@ -34,7 +34,16 @@ Top to bottom, as on the iPad:
 - **The taf**, with its avatar (its initial on its colour, the iPad's six) and the time left,
   counted down every second: "9:37 left", "1:02:03 left" past an hour, then "expired".
 - **The amount**, when the call has one, at 44 bold, in the person's language ("€8,400",
-  "8 400 €").
+  "8 400 €"). A money call's amount is KIFF's own when KIFF sends what it moves (`moves`, as Android's and the
+  iPhone's): its text as KIFF wrote it ("€20.00"), never a figure worked out here; when KIFF couldn't read it in a
+  currency (`"read": false`), "KIFF couldn't read the amount." in amber, 16 semibold, in its place, and no figure.
+  Narrator says KIFF's amount as "Amount: €20.00", as Linux's, Android's and the iPhone's screen readers do.
+  `moves` reads only in KIFF's shape (`minor` and `scale` whole numbers from 0, `currency` three capital letters,
+  `text` not blank once its direction marks are gone). It fails closed: a `moves` in any other shape is unread too, so the
+  figure from the parameters never comes back that way. Only no `moves`, or a null one (an older KIFF), leaves the card as
+  before. Your brief draws
+  the same under a held money call's question: "Amount: €20.00", 15 semibold, or the unread line in amber. Both lines
+  are in every shipped language (`needs_you.moves`, `needs_you.moves_unread`).
 - **What it asks**, and the taf's context under it.
 - **Why it was held**, in the amber pill: KIFF's rule, such as "Over €5,000 each" or "Schema
   migrations: always asks you".
@@ -307,8 +316,9 @@ at sign-in, when Coach asks for Home, and with **F5** on Needs you, the Windows 
   sidebar's NEEDS YOU (the iPad's `HomeSplitView`); all are on Needs you and in its count.
 - **What it asks:** its title, with its action in words unless the title names the action's last word (`Says`).
   planque's four letters ending a tool's name never show. With no arguments kept, the entity follows.
-- **The amount:** a parameter KIFF declares a unit for, written as money; else the parameter a breach sums, as a bare
-  number; else none.
+- **The amount:** KIFF's `moves` text, when KIFF sends it (none when KIFF couldn't read it, or sent it in a shape that
+  doesn't read: the card says so); else a
+  parameter KIFF declares a unit for, written as money; else the parameter a breach sums, as a bare number; else none.
 - **Why:** KIFF's own words for people when it sends them; else the Card's in money ("€150.00 is over the €100.00 limit
   for one call"); else in a count ("1 call a day for each invoice id: this would be the 2nd for in_42"); else the
   breach's or the hold's reason; else what the outcome means. A call over both a one-call limit and a total, and not
