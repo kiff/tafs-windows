@@ -3,7 +3,9 @@ draft beside them (tests/fixtures/coach-shape), and the conversation's approval 
 has drafted the Card (the contract's names none). With --no-app, the approval names no grant either, as a no-app taf's
 does (its Cards alone), and is drawn as approved on another device. With --no-app-words, it also carries tafs cloud's words
 for it at KIFF's draft version, and KIFF's draft is tafs cloud's two item Cards (tests/fixtures/no-app), so this PC offers
-Approve. Usage: python ci/coach-shape.py <folder> [--no-app | --no-app-words]."""
+Approve. With --lines, KIFF's draft also carries its lines by category (design/card-lines-apple-mockup, frame 5: synthetic
+words in all four groups), and the approval is drawn open, so the card shows them above Approve.
+Usage: python ci/coach-shape.py <folder> [--no-app | --no-app-words | --lines]."""
 import json
 import pathlib
 import shutil
@@ -12,6 +14,7 @@ import sys
 out = pathlib.Path(sys.argv[1])
 no_app_words = "--no-app-words" in sys.argv[2:]
 no_app = no_app_words or "--no-app" in sys.argv[2:]
+lines = "--lines" in sys.argv[2:]
 out.mkdir(parents=True, exist_ok=True)
 for source in ("shared/contracts", "tests/fixtures/coach-shape"):
     for f in pathlib.Path(source).glob("*.json"):
@@ -56,8 +59,21 @@ def open_approval(node):
 
 
 name_draft(answer)
-if no_app:
+if no_app or lines:
     open_approval(answer)
+if lines:
+    draft_file = out / "kiff-draft.json"
+    draft = json.loads(draft_file.read_text(encoding="utf-8"))
+    draft["answer"]["lines"] = [
+        {"group": "goes_ahead", "category": "read", "words": "Looks up the payments the job needs"},
+        {"group": "goes_ahead", "category": "search", "words": "Searches your payments by customer or order"},
+        {"group": "asks_first", "category": "money",
+         "words": "Refunds a payment, up to €50 each and €500 a day; any refund asks you first"},
+        {"group": "asks_first", "category": "unclear", "words": "Anything it can't read clearly asks you first"},
+        {"group": "hands_to_you", "category": "send", "words": "Writing to the customer is yours: it drafts the reply for you"},
+        {"group": "cant", "category": "data_out", "words": "Can't send your payments' data anywhere else"},
+    ]
+    draft_file.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
 if no_app_words:
     kettle = json.loads(pathlib.Path("tests/fixtures/no-app/kiff-item-draft-view.json").read_text(encoding="utf-8"))
     (out / "kiff-draft.json").write_text(json.dumps({"about": "KIFF's draft for a no-app taf: tafs cloud's two item Cards.",
