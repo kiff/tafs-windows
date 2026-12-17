@@ -1775,6 +1775,20 @@ public sealed partial class MainWindow : Window
             Mcp = Tafs.Core.Coach.CoachStart.Mcp(HomeList.Api),
             SignDevice = async (body, at) => ("KIFF-Device-Signature", KiffSigning.SignatureHeaderV1(at,
                 await key.SignDerAsync(KiffSigning.RequestV1(session.Tenant, "POST", Tafs.Core.Coach.CoachStart.DraftPath, body, at)))),
+            // Shown = signed from this PC's own read of KIFF (SignCheck): the draft's canonical bytes previewed as this session,
+            // by KIFF alone or, with the tools batch, by the gateway. A preview not reached or refused starts nothing.
+            Preview = async (draft, connect) =>
+            {
+                if (Tafs.Core.Coach.SignCheck.PreviewCall(draft, connect) is not { } ask) return CloudRead.Unreached(w);
+                try
+                {
+                    var (status, body) = ask.Gateway
+                        ? await KiffHttp.GatewayPostAsync(new Uri(Tafs.Core.Coach.CoachStart.Gateway, ask.Path), ask.Body, bearer, w.Language, null)
+                        : await KiffHttp.PostAsync(new Uri(kiff, ask.Path), ask.Body, bearer, w.Language);
+                    return Answered(w, status, body);
+                }
+                catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
+            },
         };
         return await act(calls);
     }

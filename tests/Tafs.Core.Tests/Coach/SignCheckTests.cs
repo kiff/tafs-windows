@@ -61,4 +61,18 @@ public class SignCheckTests
 
     [Fact]
     public void A_step_with_no_agent_signs_nothing() => Assert.Null(SignCheck.Draft(Bytes(Body), Preview(), ""));
+
+    [Fact]
+    public void A_draft_alone_is_previewed_by_KIFF_and_with_its_batch_by_the_gateway()
+    {
+        var draft = new StartRequest("draft", "POST", "/v1/me/agent-drafts", false, Bytes(Body), [], null, []);
+        var alone = SignCheck.PreviewCall(draft, null)!.Value;
+        Assert.Equal((false, SignCheck.DraftPreviewPath, Body), (alone.Gateway, alone.Path, Encoding.UTF8.GetString(alone.Body)));
+        var connect = new StartRequest("connect", "POST", "/v1/connections/batch", true, Bytes("""{"connections":[{"name":"coach","url":"https://tafs.test/v1/mcp"}]}"""), [], null, []);
+        var (gateway, path, body) = SignCheck.PreviewCall(draft, connect)!.Value;
+        Assert.True(gateway);
+        Assert.Equal(SignCheck.BatchPreviewPath, path);
+        Assert.Equal("""{"connections":[{"name":"coach","url":"https://tafs.test/v1/mcp"}],"draft":""" + Body + "}", Encoding.UTF8.GetString(body));
+        Assert.Null(SignCheck.PreviewCall(draft, connect with { Body = Bytes("""{"tools":[]}""") }));
+    }
 }

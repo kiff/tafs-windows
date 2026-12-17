@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
 
@@ -19,6 +21,31 @@ public static class SignCheck
 {
     /// <summary>The top-level keys a draft carries (kiff/cloud <c>agentDraftBody</c>, as tafs cloud builds it): nothing else is signed.</summary>
     static readonly HashSet<string> DraftKeys = ["agent_id", "label", "cards", "no_tools", "openings_digest", "contract_digest"];
+
+    /// <summary>KIFF's preview of a draft alone, as this PC's session (kiff/cloud <c>previewDraft</c>).</summary>
+    public const string DraftPreviewPath = "/v1/me/agent-drafts/preview";
+
+    /// <summary>The gateway's preview of a draft with the tools batch signed with it (kiff/cloud <c>previewBatch</c>).</summary>
+    public const string BatchPreviewPath = "/v1/connections/batch/preview";
+
+    /// <summary>
+    /// The preview this PC asks for <paramref name="draft"/>: its bytes alone to KIFF's API, or, with the tools batch
+    /// <paramref name="connect"/>, <c>{connections, draft}</c> to the gateway, so the Cards are worded over the tools the same
+    /// signature connects. None for a batch that holds no connections.
+    /// </summary>
+    public static (bool Gateway, string Path, byte[] Body)? PreviewCall(StartRequest draft, StartRequest? connect)
+    {
+        if (connect is null) return (false, DraftPreviewPath, draft.Body);
+        try
+        {
+            var connections = JsonNode.Parse(connect.Body)?["connections"] as JsonArray;
+            var drafted = JsonNode.Parse(draft.Body) as JsonObject;
+            if (connections is null || drafted is null) return null;
+            var body = new JsonObject { ["connections"] = connections.DeepClone(), ["draft"] = drafted.DeepClone() };
+            return Canonical(Encoding.UTF8.GetBytes(body.ToJsonString())) is { } bytes ? (true, BatchPreviewPath, bytes) : null;
+        }
+        catch (JsonException) { return null; }
+    }
 
     /// <summary>What a draft that passed signs and shows: its exact bytes, and KIFF's own words for them, Card by Card.</summary>
     public sealed record Checked(byte[] Body, string? CardTitle, IReadOnlyList<CardWords> Cards);
