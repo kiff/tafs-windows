@@ -4,8 +4,8 @@ namespace Tafs.Core.NeedsYou;
 
 /// <summary>
 /// What a held money call moves, as KIFF read it (<c>moves</c>, cloud#736), as Android's <c>HeldMoves</c> and the iPhone's:
-/// read, with KIFF's own text ("€20.00"), or not read, when KIFF couldn't read an amount in a currency. Fails closed (the
-/// Money ruling 7789898845): a <c>moves</c> KIFF sent that doesn't read in its shape is not read too, so the parameters'
+/// read, with KIFF's own text ("€20.00"), or not read, when KIFF couldn't read an amount in a currency. Fails closed: a
+/// <c>moves</c> KIFF sent that doesn't read in its shape is not read too, so the parameters'
 /// figure never comes back by way of a shape the app can't read. Only no <c>moves</c>, or a JSON null, is none, for an older
 /// KIFF, and the card is then as before. A held call's amount is otherwise KIFF's own, never a figure worked out here.
 /// </summary>

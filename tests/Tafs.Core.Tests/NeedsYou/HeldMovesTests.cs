@@ -9,7 +9,7 @@ namespace Tafs.Core.Tests.NeedsYou;
 /// <summary>
 /// A held money call's amount is KIFF's own (<c>moves</c>, cloud#736), as Android's HeldMovesTest and the iPhone's
 /// HeldMovesTests: drawn in KIFF's words when KIFF read it in a currency, "couldn't read" in its place when it couldn't or
-/// when the <c>moves</c> KIFF sent doesn't read (fail closed, the Money ruling 7789898845), and as before only with no
+/// when the <c>moves</c> KIFF sent doesn't read (it fails closed), and as before only with no
 /// <c>moves</c> or a JSON null, for an older KIFF. Never a figure worked out here over KIFF's.
 /// </summary>
 [Part("approvals")]
