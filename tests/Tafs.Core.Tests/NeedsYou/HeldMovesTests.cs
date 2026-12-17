@@ -8,8 +8,9 @@ namespace Tafs.Core.Tests.NeedsYou;
 
 /// <summary>
 /// A held money call's amount is KIFF's own (<c>moves</c>, cloud#736), as Android's HeldMovesTest and the iPhone's
-/// HeldMovesTests: drawn in KIFF's words when KIFF read it in a currency, "couldn't read" in its place when it couldn't, and as
-/// before when there's no <c>moves</c> or it doesn't read. Never a figure worked out here over KIFF's.
+/// HeldMovesTests: drawn in KIFF's words when KIFF read it in a currency, "couldn't read" in its place when it couldn't or
+/// when the <c>moves</c> KIFF sent doesn't read (fail closed, the Money ruling 7789898845), and as before only with no
+/// <c>moves</c> or a JSON null, for an older KIFF. Never a figure worked out here over KIFF's.
 /// </summary>
 [Part("approvals")]
 public class HeldMovesTests
@@ -45,6 +46,8 @@ public class HeldMovesTests
         Assert.Equal("€20.00", card.Amount);
         Assert.Null(card.AmountUnread);
         Assert.NotEqual(worked, card.Amount);
+        // Narrator says it as Linux's, Android's and the iPhone's screen readers do.
+        Assert.Equal("Amount: €20.00", card.AmountSpoken);
     }
 
     [Fact]
@@ -65,11 +68,21 @@ public class HeldMovesTests
     [InlineData("""{"read":true,"minor":2000,"currency":"EUR","scale":2,"text":"  "}""")]
     [InlineData("""{"read":true,"minor":2000,"currency":"EUR","text":"€20.00"}""")]
     [InlineData("""{"read":true,"minor":2000,"currency":"EURO","scale":2,"text":"€20.00"}""")]
-    public void Moves_of_another_shape_is_none_and_the_hold_still_reads(string bad)
+    public void Moves_present_that_doesnt_read_is_unread_and_shows_no_figure(string bad)
     {
-        var hold = Held(bad);
-        Assert.Null(hold.Moves);
+        // Once KIFF sends moves, the parameters' figure never comes back by way of a shape the app can't read.
+        Assert.Equal(new HeldMoves(false, null), Held(bad).Moves);
         var card = Card(bad);
+        Assert.Null(card.Amount);
+        Assert.Equal("KIFF couldn't read the amount.", card.AmountUnread);
+        Assert.DoesNotContain("9,999", card.AmountSpoken);
+    }
+
+    [Fact]
+    public void Moves_null_is_none_and_the_card_is_as_before()
+    {
+        Assert.Null(Held("null").Moves);
+        var card = Card("null");
         Assert.Equal(Card(null).Amount, card.Amount);
         Assert.Null(card.AmountUnread);
     }
@@ -81,6 +94,7 @@ public class HeldMovesTests
         Assert.Null(Held(null).Moves);
         Assert.Contains("9,999", card.Amount);
         Assert.Null(card.AmountUnread);
+        Assert.Equal(card.Amount, card.AmountSpoken);
     }
 
     [Fact]
@@ -101,9 +115,9 @@ public class HeldMovesTests
     {
         Assert.Equal(("Amount: €20.00", false), Decision(KiffRead).AmountLine(En));
         Assert.Equal(("KIFF couldn't read the amount.", true), Decision("""{"read":false}""").AmountLine(En));
-        var none = Decision("\"€20\"");
-        Assert.Null(none.AmountLine(En));
-        Assert.Equal("Refund €20?", none.Question);
+        var bad = Decision("\"€20\"");
+        Assert.Equal(("KIFF couldn't read the amount.", true), bad.AmountLine(En));
+        Assert.Equal("Refund €20?", bad.Question);
         Assert.Null(Decision("null").AmountLine(En));
     }
 

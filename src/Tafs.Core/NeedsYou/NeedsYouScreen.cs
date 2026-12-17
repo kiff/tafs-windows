@@ -119,6 +119,12 @@ public sealed record HeldCallLines(
     /// (<c>moves.read</c> false): no figure is drawn then.
     /// </summary>
     public string? AmountUnread { get; init; }
+
+    /// <summary>
+    /// What Narrator says for the amount: "Amount: €20.00" when it is KIFF's own (as Linux's, Android's and the iPhone's
+    /// screen readers say it); else the amount as drawn ("" with none, so Narrator reads the line itself).
+    /// </summary>
+    public string AmountSpoken { get; init; } = "";
 }
 
 /// <summary>Needs you (the iPad's NeedsYouView): the held calls, each on its card, or that nothing waits.</summary>
@@ -170,6 +176,7 @@ public static class NeedsYouScreen
             w.Get(expired ? "needs_you.expired_line" : "needs_you.nothing_sent"), !expired)
         {
             AmountUnread = call.Moves is { Read: false } ? w.Get("needs_you.moves_unread") : null,
+            AmountSpoken = call.Moves is { Read: true, Text: { } said } ? w.Get("needs_you.moves", ("amount", said)) : call.Amount ?? "",
         };
     }
 

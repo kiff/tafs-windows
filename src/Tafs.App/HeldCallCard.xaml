@@ -25,6 +25,7 @@
                      VerticalAlignment="Center" Foreground="{ThemeResource TafsAmberText}" />
         </Grid>
         <TextBlock Text="{x:Bind Lines.Amount}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Amount)}"
+                   AutomationProperties.Name="{x:Bind Lines.AmountSpoken}"
                    FontSize="44" FontWeight="Bold" Foreground="{ThemeResource TafsInk}" />
         <!-- A money call KIFF couldn't read in a currency says so in the amount's place (moves.read false): no figure. -->
         <TextBlock Text="{x:Bind Lines.AmountUnread}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.AmountUnread)}"
