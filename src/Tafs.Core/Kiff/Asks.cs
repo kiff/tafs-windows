@@ -42,10 +42,11 @@ public enum AskRefused
 /// nothing, so this PC's device key signs it with nothing asked of the person.
 /// <para>
 /// Only an act KIFF lists as askable is ever asked (<see cref="Askable"/>): confirming a draft, issuing or widening a Card,
-/// approving a held call once (with no body, <see cref="NoBody"/>), and tafs cloud's switch, go-back, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
+/// approving a held call once (with no body, <see cref="NoBody"/>), and tafs cloud's switch, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
 /// in the list, and those KIFF refuses whatever this PC sends (<see cref="NeverAskable"/> is checked too). An ask is also only one
 /// the phone draws (tafs <c>vectors/asks-act.json</c>): each id 1 to 128 URL-safe characters, each version a positive whole number
 /// written plainly, at most <see cref="MaxVersion"/>.
+/// Going back from a version is no ask: KIFF doesn't list it, so a phone never signs it for this PC.
 /// </para>
 /// </summary>
 public static class Asks
@@ -70,7 +71,6 @@ public static class Asks
         new(AskService.Kiff, "POST", "/v1/me/mandates/{id}/extra-room"),
         new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/approve-once"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/switch"),
-        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/go-back"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/live"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/trial/install"),
     ];
