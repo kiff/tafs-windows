@@ -13,7 +13,7 @@ namespace Tafs.Core.Coach;
 /// it), and the step draws only the lines that preview answers. Never tafs cloud's relayed words.
 ///
 /// <see cref="Draft"/> fails closed. It answers nothing for a body that isn't its own canonical JSON, a top-level key a draft
-/// doesn't carry, another agent, a Card the preview doesn't word, a preview with a Card the draft doesn't hold, or a digest in
+/// doesn't carry, another agent (on the draft or as a Card's subject), a Card the preview doesn't word, a preview with a Card the draft doesn't hold, or a digest in
 /// the body other than the one the preview gave for those bytes. A body with no digest where the preview gives one is also refused:
 /// KIFF takes such a submit only while what it filled holds, and the person would sign words it didn't bind.
 /// </summary>
@@ -95,9 +95,10 @@ public static class SignCheck
         var cards = new List<CardWords>();
         for (var i = 0; i < drafted.Count; i++)
         {
-            // Card by Card in the draft's order, each worded: an id, its title, and its lines, every one words.
+            // Card by Card in the draft's order, each the step's own agent's and worded: an id, its title, and its lines, every
+            // one words. A Card for another subject, or none, gives that authority to someone the step doesn't name.
             if (drafted[i].ValueKind != JsonValueKind.Object || Lenient.Text(drafted[i], "id") is not { Length: > 0 } id
-                || !ids.Add(id) || worded[i].ValueKind != JsonValueKind.Object || Lenient.Text(worded[i], "id") != id
+                || Lenient.Text(drafted[i], "subject") != agent || !ids.Add(id) || worded[i].ValueKind != JsonValueKind.Object || Lenient.Text(worded[i], "id") != id
                 || Lenient.Field(worded[i], "lines") is not { ValueKind: JsonValueKind.Array } lines || lines.GetArrayLength() == 0
                 || !lines.EnumerateArray().All(l => l.ValueKind == JsonValueKind.String && l.GetString()!.Trim().Length > 0)) return null;
             cards.Add(new(Lenient.Text(worded[i], "title") ?? "", lines.EnumerateArray().Select(l => l.GetString()!).ToList()));
