@@ -224,7 +224,7 @@ work, where the iPad's decoder fails the thread.
     approved next, under its words and dimmed. Until it's read, Approve waits and the card says "Reading KIFF's words for
     this connection…"; when KIFF refuses the read, or answers what can't be read, it says why
     (`coach.card_draft_not_read`) with **Try again**, as the iPad's `setupDraftErrors`. A draft read before stays drawn.
-  - What the taf may do for this job, by category, when the draft as shown carries KIFF's `lines` (`MayDo`,
+  - What the taf may do for this job, by category, when the draft as shown carries KIFF's `category_lines` (a top-level `lines` is no longer read; `MayDo`,
     design/card-lines.md), in place of the Cards' lines, as the Apple frames draw it (frame 5): "What this taf may do",
     then two columns, Goes ahead and Asks you first, then Hands to you and Can't (one column, in the same order, in a panel
     under 520 wide). Each group is drawn only when it has a line, with its dot and title in its tone. Each line is in
