@@ -127,6 +127,8 @@ public static class KiffHeld
     /// text, every argument written out (<c>details</c>, where a send's recipient is), the mail, and whether KIFF could read
     /// the arguments at all. A field that's absent or null is no field. <c>arguments</c> that aren't an object, or KIFF's lines
     /// for them with none to match, count too. The taf's own words (<c>taf_about</c>, <c>taf_reason</c>) count neither way.
+    /// KIFF's words for why it's held (<c>reason_text</c>) must be there too: a hold without them, or with only blank ones, is
+    /// Refuse only, as on the iPhone (<c>partlyRead</c>'s <c>kiffReason == nil</c>), since the owner can't read why.
     /// </summary>
     public static bool PartlyRead(JsonElement e)
     {
@@ -137,7 +139,8 @@ public static class KiffHeld
             || Unread("details", v => Shape.List(v, Shape.Text)) || Unread("mail", MailReads)
             || Unread("arguments_unavailable", Shape.Bool) || Sent("arguments_unavailable", out var u) && u.ValueKind == JsonValueKind.True
             || argumentsSent && arguments.ValueKind != JsonValueKind.Object
-            || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent;
+            || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent
+            || !(Sent("reason_text", out var why) && why.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(why.GetString()));
     }
 
     /// <summary>KIFF's amount as it sends it, as the iPad's <c>HeldAmount</c>: the minor units, their unit (none or text), and decimal places.</summary>

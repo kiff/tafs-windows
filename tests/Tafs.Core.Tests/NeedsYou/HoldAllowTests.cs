@@ -110,7 +110,7 @@ public class HoldAllowTests
     public void A_held_call_keeps_its_agent_and_its_breaches()
     {
         var e = KiffHeld.Hold(Json("""
-            {"id":"ce_9","subject":"refunds-1","action":"create_refund","entity_id":"ch_1","status":"held","breaches":[{"mandate_id":"c1","outcome":"per_action_exceeded","quantity":"amount","limit":15000}],"parameters":{"amount":32000},"created_at":"2026-11-12T09:00:00Z","expires_at":"2099-01-01T00:00:00Z","accounting_version":3}
+            {"id":"ce_9","subject":"refunds-1","action":"create_refund","entity_id":"ch_1","status":"held","breaches":[{"mandate_id":"c1","outcome":"per_action_exceeded","quantity":"amount","limit":15000}],"parameters":{"amount":32000},"created_at":"2026-11-12T09:00:00Z","expires_at":"2099-01-01T00:00:00Z","accounting_version":3,"reason_text":"€320 is over the €150 limit for one call"}
             """));
         Assert.NotNull(e);
         var call = KiffHeld.ToHeldCall(En, e, "Refunds", 0);
