@@ -47,23 +47,17 @@ public class KiffDraftsTests
     public void A_draft_it_can_t_read_isn_t_shown(string json) => Assert.Null(Read(json));
 
     /// <summary>
-    /// As the iPad's DraftCard.lines: each action by its title, with its cap on each call in KIFF's unit; the totals in KIFF's
-    /// window; on a Card that asks past its limits, what asks you; KIFF's own lines win when sent.
+    /// A Card reads as KIFF's own lines, in the reader's language: this PC words none of a Card's terms itself, so a Card with
+    /// terms and no lines has none to draw (and <see cref="KiffDrafts.Read(Tafs.Core.Words.WordBook, CloudRead)"/> refuses it).
     /// </summary>
     [Fact]
-    public void A_Card_reads_as_its_lines()
+    public void A_Card_reads_as_KIFF_s_lines_only()
     {
-        var asks = Draft("""{"on_exceed": "owner", "grants": [{"action": "stripe__create_refund", "title": "Refund a payment", "per_action_max": [{"quantity": "sum(amount)", "max": 10000, "unit": "EUR", "scale": 2}]}, {"action": "stripe__list_charges"}, {"action": "send", "per_action_max": [{"quantity": "count", "max": 3}]}], "aggregates": [{"quantity": "sum(amount)", "limit": 100000, "window": "calendar_day", "unit": "EUR", "scale": 2}, {"quantity": "count", "limit": 20, "window": "calendar_day"}, {"quantity": "count", "limit": 0, "window": "calendar_day"}, {"quantity": "sum(amount)", "limit": 30000, "window": "calendar_day"}]}""");
-
-        Assert.Equal(["Refund a payment: up to €100 each; more asks you first", "list charges", "send: up to 3 each; more asks you first",
-            "€1,000 in total a day, then it asks you", "20 calls a day, then it asks you", "Each call asks you first",
-            "30,000 (no currency) in total a day, then it asks you"], asks.CardLines(En)[0]);
-
-        var refuses = Draft("""{"on_exceed": "refuse", "aggregates": [{"quantity": "count", "limit": 1, "window": "calendar_day"}, {"quantity": "count", "limit": 0, "window": "calendar_day"}]}""");
-        Assert.Equal(["1 call a day", "0 calls a day"], refuses.CardLines(En)[0]);
-
-        var kiff = Draft("""{"lines": ["KIFF's own line"], "grants": [{"action": "a"}]}""");
-        Assert.Equal(["KIFF's own line"], kiff.CardLines(En)[0]);
+        var kiff = Draft("""{"lines": ["KIFF's own line"], "on_exceed": "owner", "grants": [{"action": "a", "per_action_max": [{"quantity": "count", "max": 3}]}], "aggregates": [{"quantity": "count", "limit": 20, "window": "calendar_day"}]}""");
+        Assert.Equal(["KIFF's own line"], kiff.CardLines[0]);
+        var bare = Draft("""{"on_exceed": "owner", "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}], "aggregates": [{"quantity": "count", "limit": 20, "window": "calendar_day"}]}""");
+        Assert.Empty(bare.CardLines[0]);
+        Assert.True(bare.Unworded);
     }
 
     /// <summary>
@@ -79,21 +73,21 @@ public class KiffDraftsTests
             {"lines": ["Keep notes"], "revises": "crd_2", "unchanged": true, "current": {"lines": ["Keep notes"]}},
             {"lines": ["Post to Slack", "20 calls a day"]}
             """, """, "retires": [{"id": "crd_3", "current": {"lines": ["Refund a payment: up to €100 each"]}}, {"id": "crd_4"}]""");
-        var shown = d.Shown(En);
+        var shown = d.Shown();
         Assert.Equal(3, shown.Count);
         Assert.Equal(new DraftShown(DraftShownKind.Changes, ["Read charges"], ["Read charges", "€50 in total a day"]), shown[0], Same);
         // The new Cards at the first one's place, each Card's lines whole: the second Card's bare "20 calls a day" is its own
         // limit, never folded into the first's.
         Assert.Equal(new DraftShown(DraftShownKind.New, ["Send an email", "20 calls a day", "Post to Slack", "20 calls a day"], []), shown[1], Same);
         Assert.Equal(new DraftShown(DraftShownKind.Unchanged, ["Keep notes"], []), shown[2], Same);
-        Assert.Equal([["Refund a payment: up to €100 each"], []], d.RetiredLines(En));
+        Assert.Equal([["Refund a payment: up to €100 each"], []], d.RetiredLines);
         // Only a whole Card that reads exactly as one already shown is left out.
         var twice = Draft("""{"lines": ["Send an email", "20 calls a day"]}, {"lines": ["Send an email", "20 calls a day"]}, {"lines": ["Send an email"]}""");
-        Assert.Equal(["Send an email", "20 calls a day", "Send an email"], Assert.Single(twice.Shown(En)).Lines);
+        Assert.Equal(["Send an email", "20 calls a day", "Send an email"], Assert.Single(twice.Shown()).Lines);
         // A draft of new Cards only: one "A new Card"; no Cards: nothing.
-        Assert.Equal(DraftShownKind.New, Assert.Single(Draft("""{"lines": ["a"]}, {"lines": ["b"]}""").Shown(En)).Kind);
-        Assert.Empty(Read("""{"id": "d", "agent_id": "a", "status": "draft", "version": "v"}""")!.Shown(En));
-        Assert.Empty(Read("""{"id": "d", "agent_id": "a", "status": "draft", "version": "v"}""")!.RetiredLines(En));
+        Assert.Equal(DraftShownKind.New, Assert.Single(Draft("""{"lines": ["a"]}, {"lines": ["b"]}""").Shown()).Kind);
+        Assert.Empty(Read("""{"id": "d", "agent_id": "a", "status": "draft", "version": "v"}""")!.Shown());
+        Assert.Empty(Read("""{"id": "d", "agent_id": "a", "status": "draft", "version": "v"}""")!.RetiredLines);
     }
 
     static readonly DraftShownComparer Same = new();
@@ -103,15 +97,6 @@ public class KiffDraftsTests
         public bool Equals(DraftShown? x, DraftShown? y) =>
             x is not null && y is not null && x.Kind == y.Kind && x.Lines.SequenceEqual(y.Lines) && x.Now.SequenceEqual(y.Now);
         public int GetHashCode(DraftShown d) => d.Kind.GetHashCode();
-    }
-
-    /// <summary>Two grants that read alike, on one Card or two, each add their action in words; one alone stays as it is.</summary>
-    [Fact]
-    public void Grants_that_read_alike_add_their_action()
-    {
-        var d = Draft("""{"grants": [{"action": "stripe__create_refund_repg", "title": "Write Stripe API data"}, {"action": "stripe__list"}]}, {"grants": [{"action": "stripe__update_customer", "title": "write stripe api data"}]}""");
-
-        Assert.Equal([["Write Stripe API data · create refund repg", "list"], ["write stripe api data · update customer"]], d.CardLines(En));
     }
 
     /// <summary>
@@ -128,7 +113,7 @@ public class KiffDraftsTests
         string Total(int s) => $$"""{"aggregates": [{"quantity": "sum(amount)", "limit": 5, "window": "calendar_day", "unit": "EUR", "scale": {{s}}}]}""";
         Assert.Null(Read($$"""{"id": "d", "agent_id": "a", "status": "draft", "version": "v", "cards": [{{Cap(scale)}}]}"""));
         Assert.Null(Read($$"""{"id": "d", "agent_id": "a", "status": "draft", "version": "v", "cards": [{{Total(scale)}}]}"""));
-        Assert.Equal(["a: up to €0.000000000000000005 each"], Draft(Cap(18)).CardLines(En)[0]);
+        Assert.NotNull(Read($$"""{"id": "d", "agent_id": "a", "status": "draft", "version": "v", "cards": [{{Cap(18)}}]}"""));
         Assert.Equal("–", new Tafs.Core.Taf.KiffAmount(5, "EUR", scale).Figure(En));
     }
 
@@ -142,12 +127,12 @@ public class KiffDraftsTests
     }
 
     /// <summary>
-    /// As the iPad's <c>cardsUnworded</c> and Android's <c>opensUnworded</c>: a Card that opens a category, is scoped to named
-    /// values or carries a purchase rule, sent without KIFF's lines, is refused before anything is drawn or signed. Windows' own
-    /// lines can't word an opening, so it would read as a Card that opens nothing.
+    /// A Card with terms sent without KIFF's lines is refused before anything is drawn or signed: this PC words no Card's terms
+    /// itself. Openings, scopes, purchase rules and plain actions alike; the terms in force a Card revises and a Card it retires
+    /// count too.
     /// </summary>
     [Fact]
-    public void A_card_KIFF_sent_no_words_for_its_opening_is_refused()
+    public void A_card_KIFF_sent_no_words_for_is_refused()
     {
         static (AgentDraft? Draft, string? Why) ReadAs(string json) => KiffDrafts.Read(En, CloudRead.Of(JsonDocument.Parse(json).RootElement));
         static string D(string cards, string status = "draft", string more = "") =>
@@ -155,13 +140,15 @@ public class KiffDraftsTests
         const string opens = """{"action": "SEND", "opens": [{"class": "irreversible"}]}""";
         var missing = En.Get("approval.card_words_missing");
 
-        // Opens, a scope to named values, or a purchase rule, with no lines (or only blank or direction-only lines): refused.
+        // Any terms with no lines (or only blank or direction-only lines): refused.
         foreach (var json in new[]
         {
             D($$"""{"grants": [{{opens}}]}"""),
             D($$"""{"grants": [{{opens}}], "lines": ["  ", "\u200E"]}"""),
             D("""{"grants": [{"action": "SEND", "resources": {"parameter": "to", "values": ["ana@shop.example"]}}]}"""),
             D("""{"grants": [{"action": "BUY", "purchase": {"max": 5000}}]}"""),
+            D("""{"grants": [{"action": "READ"}]}"""),
+            D("""{"aggregates": [{"quantity": "count", "limit": 20, "window": "calendar_day"}]}"""),
             // The terms in force it revises, and a Card it retires, count too.
             D($$$"""{"grants": [{"action": "READ"}], "lines": ["Read"], "current": {"grants": [{{{opens}}}]}}"""),
             D("""{"grants": [{"action": "READ"}], "lines": ["Read"]}""", more: $$$""", "retires": [{"id": "c_9", "current": {"grants": [{{{opens}}}]}}]"""),
@@ -175,11 +162,10 @@ public class KiffDraftsTests
         // With KIFF's lines it reads, and they're what's drawn.
         var worded = ReadAs(D($$"""{"grants": [{{opens}}], "lines": ["Send email", "May do what can't be undone"]}"""));
         Assert.Null(worded.Why);
-        Assert.Equal(["Send email", "May do what can't be undone"], worded.Draft!.CardLines(En)[0]);
-        // A plain Card needs none of KIFF's lines; a draft signed already is never refused after the fact; a null purchase is none.
-        Assert.NotNull(ReadAs(D("""{"grants": [{"action": "READ"}]}""")).Draft);
+        Assert.Equal(["Send email", "May do what can't be undone"], worded.Draft!.CardLines[0]);
+        // A Card with no terms needs no lines; a draft signed already is never refused after the fact.
+        Assert.NotNull(ReadAs(D("""{"id": "crd_1"}""")).Draft);
         Assert.NotNull(ReadAs(D($$"""{"grants": [{{opens}}]}""", status: "confirmed")).Draft);
-        Assert.NotNull(ReadAs(D("""{"grants": [{"action": "READ", "purchase": null}]}""")).Draft);
     }
 
     /// <summary>As the iPad's <c>setupDraftErrors</c>: a draft that isn't read says why, KIFF's reason or that it answered otherwise.</summary>

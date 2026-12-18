@@ -233,7 +233,7 @@ public class HeldAnswerTests
     [InlineData("", false)]
     public void A_hold_that_fills_needs_the_phone_s_release(string browser, bool needs)
     {
-        var json = "{\"id\":\"ce_1\",\"subject\":\"a-1\",\"action\":\"browser_act\",\"entity_id\":\"op_1\",\"status\":\"held\",\"breaches\":[],\"created_at\":\"2026-11-23T06:00:00Z\",\"accounting_version\":1" + browser + "}";
+        var json = "{\"id\":\"ce_1\",\"subject\":\"a-1\",\"action\":\"browser_act\",\"entity_id\":\"op_1\",\"status\":\"held\",\"breaches\":[],\"created_at\":\"2026-11-23T06:00:00Z\",\"accounting_version\":1,\"reason_text\":\"Held for you\"" + browser + "}";
         var hold = KiffHeld.Hold(JsonDocument.Parse(json).RootElement)!;
         Assert.Equal(needs, hold.NeedsRelease);
         Assert.Equal(needs, KiffHeld.ToHeldCall(En, hold, "Shop", 0).NeedsRelease);

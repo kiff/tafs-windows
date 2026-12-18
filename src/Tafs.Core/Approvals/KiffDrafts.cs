@@ -20,7 +20,7 @@ public sealed record DraftResources(string Parameter, IReadOnlyList<string>? Val
 /// </summary>
 public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyList<DraftCap>? PerActionMax = null,
     DraftResources? Resources = null, IReadOnlyList<string>? EntityStates = null, IReadOnlyList<string>? NextSteps = null,
-    IReadOnlyList<DraftOpening>? Opens = null, bool HasPurchase = false,
+    IReadOnlyList<DraftOpening>? Opens = null,
     string? ToolClass = null, string? Kind = null, string? KindFloor = null, bool KindKnown = false, bool KindUnknown = false)
 {
     /// <summary>
@@ -46,12 +46,6 @@ public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyLi
     // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
     // (ToolKinds). Read leniently and never checked by IsGrant: a field of another shape is none, and never stops the draft from
     // showing.
-    /// <summary>
-    /// What only KIFF's own lines can word: an opening (K4: "May do what can't be undone"), a scope to named values ("only to:
-    /// …"), or a purchase rule. Windows' own lines name none of them, so a Card with one of these and no KIFF lines would read as
-    /// a Card that opens nothing, or may act on anything.
-    /// </summary>
-    public bool NeedsKiffWords => Opens is { Count: > 0 } || Resources is not null || HasPurchase;
 }
 
 /// <summary>
@@ -91,36 +85,13 @@ public sealed record DraftCard(IReadOnlyList<DraftGrant>? Grants, IReadOnlyList<
     public bool IsUnchanged => Unchanged == true && Current is not null;
 
     /// <summary>
-    /// The lines the person approves, as the iPad's <c>DraftCard.lines</c>: KIFF's own when sent; else each action by its
-    /// title ("Refund a payment: up to €100 each"), with its action in words where two read alike, then the totals ("€1,000 in
-    /// total a day", "20 calls a day"); on a Card that asks past its limits, "; more asks you first", ", then it asks you",
-    /// and a count of 0 is "Each call asks you first". An amount's unit is KIFF's, or the number stays bare.
+    /// The lines the person approves: KIFF's own, in the reader's language (cloud's <c>cardwords</c>). This PC words none of a
+    /// Card's terms itself; a Card with terms KIFF sent no lines for is refused before it's drawn (<see cref="AgentDraft.Unworded"/>).
     /// </summary>
-    public IReadOnlyList<string> Lines(WordBook w, IReadOnlySet<string>? alike = null)
-    {
-        if (KiffLines is { Count: > 0 } kiff) return kiff;
-        alike ??= KiffDrafts.Alike(Grants ?? []);
-        var lines = new List<string>();
-        var more = AsksPastLimits ? w.Get("card.line.more_asks") : "";
-        foreach (var g in Grants ?? [])
-        {
-            var name = KiffActivity.Name(g.Action, g.Title);
-            var caps = (g.PerActionMax ?? []).Select(cap => w.Get("card.line.up_to_each", ("amount",
-                KiffDrafts.IsSum(cap.Quantity) ? KiffDrafts.Money(cap.Max, cap.Unit, cap.Scale).Formatted(w) : cap.Max.ToString(CultureInfo.InvariantCulture)))).ToList();
-            var action = alike.Contains(name.ToLowerInvariant()) ? $"{name} · {CoachChat.ToolWords(g.Action)}" : name;
-            lines.Add(caps.Count == 0 ? action : $"{action}: {string.Join(", ", caps)}{more}");
-        }
-        var then = AsksPastLimits ? w.Get("card.line.then_asks") : "";
-        foreach (var t in Totals ?? [])
-        {
-            // KIFF's own window, exactly: never a lifetime or hourly total read as a day's.
-            var window = CardWindow.Of(w, t.Window);
-            if (KiffDrafts.IsSum(t.Quantity)) lines.Add($"{KiffDrafts.Money(t.Limit, t.Unit, t.Scale).Formatted(w)} {window.SumLabel(w)}{then}");
-            else if (AsksPastLimits && t.Limit == 0) lines.Add(w.Get("card.held.each_call_asks"));
-            else lines.Add(w.Count("card.line.calls_in_window", t.Limit, ("window", window.Label), ("then", then)));
-        }
-        return lines;
-    }
+    public IReadOnlyList<string> Lines => KiffLines ?? [];
+
+    /// <summary>Whether it has terms to read: an action or a total.</summary>
+    public bool HasTerms => Grants is { Count: > 0 } || Totals is { Count: > 0 };
 }
 
 /// <summary>
@@ -150,30 +121,23 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     public bool Signed => Status is "confirmed" or "claimed";
 
     /// <summary>
-    /// A Card that opens a category, is scoped to named values, or carries a purchase rule (<see cref="DraftGrant.NeedsKiffWords"/>)
-    /// and comes without KIFF's own lines: a new Card's terms, the terms in force it revises, or a Card it retires. KIFF leaves a
-    /// Card's <c>lines</c> out when it can't word it, so this happens. <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>
-    /// refuses such a draft before anything is drawn or signed, as the iPad's <c>cardsUnworded</c> and Android's
-    /// <c>opensUnworded</c>. Blank or direction-only lines are no words.
+    /// A Card with terms (an action or a total) that comes without KIFF's own lines: a new Card's terms, the terms in force it
+    /// revises, or a Card it retires. This PC words no Card's terms itself, so <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>
+    /// refuses such a draft before anything is drawn or signed ("KIFF's words for this Card are missing"). KIFF leaves a Card's
+    /// <c>lines</c> out when it can't word it, so this happens. Blank or direction-only lines are no words.
     /// </summary>
-    public bool OpensUnworded
+    public bool Unworded
     {
         get
         {
-            static bool Unworded(DraftCard? c) => c is not null
-                && !(c.KiffLines ?? []).Any(l => !string.IsNullOrWhiteSpace(Tafs.Core.NeedsYou.KiffHeld.Visible(l)))
-                && (c.Grants ?? []).Any(g => g.NeedsKiffWords);
-            return (Cards ?? []).Any(c => Unworded(c) || Unworded(c.Current)) || (Retires ?? []).Any(r => Unworded(r.Current));
+            static bool Bare(DraftCard? c) => c is { HasTerms: true }
+                && !(c.KiffLines ?? []).Any(l => !string.IsNullOrWhiteSpace(Tafs.Core.NeedsYou.KiffHeld.Visible(l)));
+            return (Cards ?? []).Any(c => Bare(c) || Bare(c.Current)) || (Retires ?? []).Any(r => Bare(r.Current));
         }
     }
 
-    /// <summary>Each Card's lines, read together: two grants that read alike, on one Card or two, each add their action.</summary>
-    public IReadOnlyList<IReadOnlyList<string>> CardLines(WordBook w)
-    {
-        var all = Cards ?? [];
-        var alike = KiffDrafts.Alike(all.SelectMany(c => c.Grants ?? []));
-        return all.Select(c => c.Lines(w, alike)).ToList();
-    }
+    /// <summary>Each Card's lines, KIFF's own (<see cref="DraftCard.Lines"/>).</summary>
+    public IReadOnlyList<IReadOnlyList<string>> CardLines => (Cards ?? []).Select(c => c.Lines).ToList();
 
     /// <summary>
     /// How its Cards show before Windows Hello, as the iPad's <c>DraftCardsView.shown</c>: its new Cards as one, "A new Card"
@@ -183,10 +147,10 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// Only a whole new Card that reads exactly as one already shown is left out, never a line: a Card's totals can be bare
     /// ("20 calls a day"), and the owner never sees less than they sign.
     /// </summary>
-    public IReadOnlyList<DraftShown> Shown(WordBook w)
+    public IReadOnlyList<DraftShown> Shown()
     {
         var cards = Cards ?? [];
-        var lines = CardLines(w);
+        var lines = CardLines;
         var fresh = Enumerable.Range(0, cards.Count).Where(i => cards[i].Current is null).ToList();
         var shown = new List<DraftShown>();
         for (var i = 0; i < cards.Count; i++)
@@ -194,7 +158,7 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
             if (cards[i].Current is { } current)
             {
                 shown.Add(cards[i].IsUnchanged ? new DraftShown(DraftShownKind.Unchanged, lines[i], [])
-                    : new DraftShown(DraftShownKind.Changes, lines[i], current.Lines(w)));
+                    : new DraftShown(DraftShownKind.Changes, lines[i], current.Lines));
                 continue;
             }
             if (i != fresh[0]) continue;
@@ -207,8 +171,8 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     }
 
     /// <summary>Each Card it removes, by what it allows now (struck through on the sheet); a Card KIFF sent no terms for has none.</summary>
-    public IReadOnlyList<IReadOnlyList<string>> RetiredLines(WordBook w) =>
-        (Retires ?? []).Select(r => r.Current?.Lines(w) ?? (IReadOnlyList<string>)[]).ToList();
+    public IReadOnlyList<IReadOnlyList<string>> RetiredLines =>
+        (Retires ?? []).Select(r => r.Current?.Lines ?? (IReadOnlyList<string>)[]).ToList();
 
     /// <summary>"Refunds assistant's Card": the name it was submitted with, never its agent id; else "The taf's Card".</summary>
     public string CardTitle(WordBook w) =>
@@ -284,11 +248,11 @@ public static class KiffDrafts
     /// <c>setupDraftErrors</c>: KIFF's own reason when it refused or wasn't reached, "KIFF didn't answer as expected" for an
     /// answer it can't read.
     /// </summary>
-    /// A draft whose opening, scope or purchase rule KIFF sent no words for is refused with "KIFF's words for this Card are
-    /// missing", unless it's signed already (<see cref="AgentDraft.OpensUnworded"/>).
+    /// A draft with a Card KIFF sent no words for is refused with "KIFF's words for this Card are missing", unless it's signed
+    /// already (<see cref="AgentDraft.Unworded"/>).
     public static (AgentDraft? Draft, string? Why) Read(WordBook w, CloudRead read) =>
         read.Answer is { } d && Read(d) is { } draft
-            ? (!draft.Signed && draft.OpensUnworded ? (null, w.Get("approval.card_words_missing")) : (draft, null))
+            ? (!draft.Signed && draft.Unworded ? (null, w.Get("approval.card_words_missing")) : (draft, null))
             : (null, read.Answer is null && read.Why is { } why ? why : w.Get("kiff.kiff_did_not_answer_expected"));
 
     /// <summary>A quantity that adds an amount up (<c>sum(amount_cents)</c>), not a count.</summary>
@@ -297,10 +261,6 @@ public static class KiffDrafts
     /// <summary>An amount in KIFF's unit and scale, or bare with none, as the iPad's <c>KIFFMapping.money</c>.</summary>
     public static KiffAmount Money(long minor, string? unit, int? scale) =>
         string.IsNullOrEmpty(unit) ? new KiffAmount(minor, null, 0) : new KiffAmount(minor, unit, scale ?? 0);
-
-    /// <summary>The names, ignoring case, that more than one of these grants would read as.</summary>
-    public static IReadOnlySet<string> Alike(IEnumerable<DraftGrant> grants) =>
-        grants.GroupBy(g => KiffActivity.Name(g.Action, g.Title).ToLowerInvariant()).Where(n => n.Count() > 1).Select(n => n.Key).ToHashSet();
 
     /// <summary>
     /// A draft, read as strictly as the iPad's decoder: its id, agent, status and version are required; each Card, grant, cap
@@ -378,7 +338,6 @@ public static class KiffDrafts
                 Lenient.Field(g, "resources") is { ValueKind: JsonValueKind.Object } r ? new DraftResources(Lenient.Text(r, "parameter")!, Texts(r, "values")) : null,
                 Texts(g, "entity_states"), Texts(g, "next_steps"),
                 List(g, "opens", o => new DraftOpening(Lenient.Text(o, "class")!, Lenient.Text(o, "argument"), Lenient.Text(o, "value"))),
-                Lenient.Field(g, "purchase") is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) },
                 Kinded(g, "tool_class"), Kinded(g, "kind"), Kinded(g, "kind_floor"), Lenient.Bool(g, "kind_known"), Lenient.Bool(g, "kind_unknown"))
                 {
                     // The gate KIFF serves on the grant, read leniently as the kind fields are: another shape is none.

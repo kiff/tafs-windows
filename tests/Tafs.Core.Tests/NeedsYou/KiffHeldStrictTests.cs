@@ -14,7 +14,7 @@ public class KiffHeldStrictTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
 
-    const string Base = """ "id":"a","subject":"r","action":"refund","entity_id":"e","status":"held","created_at":"2026-10-19T19:00:00Z" """;
+    const string Base = """ "id":"a","subject":"r","action":"refund","entity_id":"e","status":"held","created_at":"2026-10-19T19:00:00Z","reason_text":"Held for you" """;
 
     static KiffHold? Hold(string rest) => KiffHeld.Hold(JsonDocument.Parse("{" + Base + rest + "}").RootElement);
 
