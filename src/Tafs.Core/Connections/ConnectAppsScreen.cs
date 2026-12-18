@@ -10,7 +10,7 @@ namespace Tafs.Core.Connections;
 /// needs_setup; Whose and UsedBy are tafs cloud's words and names, null when it sends none.
 /// </summary>
 /// <summary>What Connect does: nothing (no taf to connect for), ask which taf, or Ask Coach (no taf needs the app).</summary>
-public enum ConnectRoute { NoTaf, Ask, AskCoach, Direct }
+public enum ConnectRoute { NoTaf, Ask, AskCoach }
 
 public sealed record ConnectApp(string Entry)
 {
@@ -36,12 +36,6 @@ public sealed record ConnectApp(string Entry)
     /// cloud before it: every taf the person manages.
     /// </summary>
     public IReadOnlyList<(string Taf, string Name)>? NeededBy { get; init; }
-
-    /// <summary>
-    /// tafs cloud offers it with no taf (<c>direct</c>, a JSON true only): Connect signs in as the account's Coach with no tools,
-    /// and no taf may use it until a Card lets it. Absent, or anything else, it isn't offered so.
-    /// </summary>
-    public bool Direct { get; init; }
     /// <summary>
     /// Its live connections made under a taf that doesn't need it (tafs cloud's <c>misplaced</c>, sent only with this PC's
     /// signed grants read): said on the connection, so it can be removed.
@@ -143,7 +137,6 @@ public static class ConnectAppsScreen
                         Method = Text(a, "method"),
                         State = Text(a, "state") ?? "available",
                         ConnectedFlag = a.TryGetProperty("connected", out var c) && c.ValueKind == JsonValueKind.True,
-                        Direct = a.TryGetProperty("direct", out var d) && d.ValueKind == JsonValueKind.True,
                         SetupWords = Text(a, "words"),
                         Whose = Text(a, "whose"),
                         Line = Text(a, "line"),
@@ -297,11 +290,10 @@ public static class ConnectAppsScreen
     }
 
     /// <summary>
-    /// "Apps connect for a taf. Make one first", over Discover only: there are apps to connect, the list wasn't opened from a taf,
-    /// no taf can have them, and none of them connects directly (<see cref="ConnectApp.Direct"/>), where it wouldn't be true.
+    /// "Apps connect for a taf. Make one first", over Discover only, as the iPad says it: there are apps to connect, the list
+    /// wasn't opened from a taf, and no taf can have them. This PC reads no tafs yet, so none can.
     /// </summary>
-    public static bool SaysMakeATaf(int discover, bool forTaf = false, int connectableTafs = 0, bool anyDirect = false) =>
-        discover > 0 && !forTaf && connectableTafs == 0 && !anyDirect;
+    public static bool SaysMakeATaf(int discover, bool forTaf = false, int connectableTafs = 0) => discover > 0 && !forTaf && connectableTafs == 0;
 
     /// <summary>
     /// The tafs an app can be connected for, as the iPad's <c>connectableTafs(for:)</c>: of those on tafs cloud that the person
@@ -315,16 +307,13 @@ public static class ConnectAppsScreen
     /// the tafs that need it, or, when none does, Ask Coach (Coach sets one up, never a guess); without it, ask among every taf
     /// the person manages, or nothing when there's none.
     /// </summary>
-    /// With no taf to ask among, an app tafs cloud offers directly connects with no taf (<see cref="ConnectRoute.Direct"/>).
     public static ConnectRoute Route(ConnectApp app, IReadOnlyList<(string Id, string Name)> connectable) =>
-        connectable.Count > 0 ? ConnectRoute.Ask : app.Direct ? ConnectRoute.Direct : app.NeededBy is null ? ConnectRoute.NoTaf : ConnectRoute.AskCoach;
+        connectable.Count > 0 ? ConnectRoute.Ask : app.NeededBy is null ? ConnectRoute.NoTaf : ConnectRoute.AskCoach;
 
     /// <summary>Starting a connection for a taf: <c>POST /v1/connect/apps/{entry}</c> with <c>{"taf"}</c>, this PC's grants read proof beside it.</summary>
     public static string StartPath(string entry) => "/v1/connect/apps/" + Tafs.Core.Taf.CloudRead.PathPart(entry);
 
-    /// <summary>The start's body: <c>{"taf"}</c> for a taf, or <c>{}</c> for a direct Connect, with no taf.</summary>
-    public static byte[] StartBody(string? taf) => System.Text.Encoding.UTF8.GetBytes(
-        (taf is null ? new System.Text.Json.Nodes.JsonObject() : new System.Text.Json.Nodes.JsonObject { ["taf"] = taf }).ToJsonString());
+    public static byte[] StartBody(string taf) => System.Text.Encoding.UTF8.GetBytes(new System.Text.Json.Nodes.JsonObject { ["taf"] = taf }.ToJsonString());
 
     /// <summary>tafs cloud's answer: the grant to approve (its id, or planque's grant with it), and whether it takes a key.</summary>
     public static (string Grant, bool NeedsKey)? Started(JsonElement a)

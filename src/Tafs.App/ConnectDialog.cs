@@ -10,7 +10,7 @@ namespace Tafs.App;
 /// app, starting the connection for one (tafs cloud asks planque for the grant), the grant read as it is with KIFF's words for
 /// its profile, and approving it (<see cref="ConnectFlow.ApproveAsync"/>).
 /// </summary>
-public sealed record ConnectAppsConnecting(IReadOnlyList<(string Id, string Name)> Tafs, Func<ConnectApp, string?, Task<((string Grant, bool NeedsKey)? Started, string? Why)>> Start,
+public sealed record ConnectAppsConnecting(IReadOnlyList<(string Id, string Name)> Tafs, Func<ConnectApp, string, Task<((string Grant, bool NeedsKey)? Started, string? Why)>> Start,
     Func<string, Task<(PlanqueGrant? Grant, ProfileWords? Words, string? Why)>> Read, Func<string, string, ProfileWords?, bool, bool, Task<ConnectResult>> Approve,
     Func<string, Task<KeySheet?>>? Sheet = null, Func<string, string, ProfileWords?, string, Task<ConnectResult>>? GiveKey = null,
     Func<string, Func<Uri, Task<bool>>, Task<string?>>? ChangePicked = null);

@@ -252,16 +252,14 @@ public sealed partial class ConnectAppsPage : Page
         if ((sender as FrameworkElement)?.DataContext is not ConnectRowView { App: { } app } || opening?.Connecting is not { } connecting) return;
         var w = App.Words;
         var tafs = ConnectAppsScreen.ConnectableTafs(connecting.Tafs, app);
-        var route = ConnectAppsScreen.Route(app, tafs);
-        if (route == ConnectRoute.AskCoach)
+        if (ConnectAppsScreen.Route(app, tafs) == ConnectRoute.AskCoach)
         {
             AskCoachAnew?.Invoke();
             return;
         }
-        // Offered with no taf: signed in as the account's Coach, with no tools, and no taf picked.
-        if (route != ConnectRoute.Direct && tafs.Count == 0) return;
-        string? taf = route == ConnectRoute.Direct ? null : tafs[0].Id;
-        if (route != ConnectRoute.Direct && tafs.Count > 1)
+        if (tafs.Count == 0) return;
+        var taf = tafs[0].Id;
+        if (tafs.Count > 1)
         {
             var choices = new RadioButtons { SelectedIndex = 0 };
             foreach (var (_, name) in tafs) choices.Items.Add(name);
@@ -340,8 +338,7 @@ public sealed partial class ConnectAppsPage : Page
         YoursTitle.Visibility = YoursPanel.Visibility = Seen(yours.Count > 0);
         DiscoverTitle.Visibility = DiscoverPanel.Visibility = Seen(discover.Count > 0);
         MakeOneText.Text = w.Get("connect.apps_connect_taf_make_one");
-        MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0,
-            anyDirect: discover.Any(a => a.Direct)));
+        MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0));
         AskCoachPanel.Visibility = Seen(list?.ByKey == true);
         MorePanel.Visibility = Seen(list?.NextCursor is not null);
         ShowBrowsers();
@@ -573,8 +570,7 @@ public sealed partial class ConnectAppsPage : Page
                 ButtonBeside = Seen(button is not null && !ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
                 ButtonUnder = Seen(ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
                 // Connecting by a key comes with its own change; by a sign-in, for a taf that needs the app.
-                CanConnect = route == ConnectRoute.AskCoach ||
-                    (route is ConnectRoute.Ask or ConnectRoute.Direct && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
+                CanConnect = route == ConnectRoute.AskCoach || (route == ConnectRoute.Ask && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
                 ConnectName = (button ?? "") + ", " + app.DisplayName,
                 Logo = ConnectAppsScreen.LogoUrl(app.Logo) is { } logo ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(logo) : null,
                 HasLogo = Seen(ConnectAppsScreen.LogoUrl(app.Logo) is not null),
