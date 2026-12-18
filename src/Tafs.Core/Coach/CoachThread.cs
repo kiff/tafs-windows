@@ -352,6 +352,19 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
     public ShownCard? CardFor(string id) =>
         Shown.LastOrDefault(c => c.Card.Id == id && c.Answer is null) ?? Shown.LastOrDefault(c => c.Card.Id == id);
 
+    /// <summary>
+    /// The digest of the rows an Agree on <paramref name="confirm"/> goes over (<c>rows_digest</c>): its notice's, where tafs cloud
+    /// serves that notice with KIFF's rows (kiff/tafs docs/coach.md, "The notice's rows"). The notice is the newest card with the
+    /// confirm's <c>agrees</c> id in the same conversation, shown at or before it, as Android's <c>agreedNotice</c>. None for a
+    /// confirm that agrees to nothing, a notice served without rows, or one with no rows to agree to.
+    /// </summary>
+    public string? RowsDigestFor(ShownCard confirm)
+    {
+        if (confirm.Card.Kind != "confirm" || confirm.Card.Agrees is not { } id) return null;
+        var notice = Shown.Where(c => c.Session == confirm.Session && c.Card.Id == id && c.FirstAt <= confirm.FirstAt).LastOrDefault();
+        return notice?.Card is { Kind: "notice", ServesRows: true, LinesError: null, RowsDigest: { Length: > 0 } digest } ? digest : null;
+    }
+
     /// <summary>The ref an answer for <paramref name="id"/> is kept under, as the iPad's <c>cardRef</c>.</summary>
     public string CardRef(string id) => CardFor(id)?.Ref ?? "#" + id;
 
@@ -525,7 +538,9 @@ public static class CoachChat
     /// <c>answerCard</c> with <c>answerValue</c>: <c>{"answer": …, "session": …}</c>. For a questions card, its answers as
     /// chosen; for an approval or an app event, its outcome; none for an answer the card doesn't take.
     /// </summary>
-    public static (string Path, byte[] Body)? AnswerRequest(string coach, ShownCard card, string text)
+    /// <param name="rowsDigest">An Agree's rows (<see cref="CoachThread.RowsDigestFor"/>): sent as <c>rows_digest</c>, so tafs cloud
+    /// takes the Agree over exactly the rows drawn. Only with a confirm's Agree.</param>
+    public static (string Path, byte[] Body)? AnswerRequest(string coach, ShownCard card, string text, string? rowsDigest = null)
     {
         JsonNode? value = card.Card.Kind switch
         {
@@ -539,6 +554,7 @@ public static class CoachChat
         };
         if (value is null) return null;
         var body = new JsonObject { ["answer"] = value, ["session"] = card.Session };
+        if (rowsDigest is not null && card.Card.Kind == "confirm" && text == CoachCard.Agree) body["rows_digest"] = rowsDigest;
         return ($"/v1/tafs/{CloudRead.PathPart(coach)}/components/{CloudRead.PathPart(card.Card.Id)}/answer",
             System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()));
     }

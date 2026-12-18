@@ -61,6 +61,41 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>A confirm's notice (<c>agrees</c>): the id of the rules notice its Agree agrees to.</summary>
     public string? Agrees { get; init; }
 
+    /// <summary>
+    /// A rules notice's rows, where tafs cloud serves them (kiff/tafs docs/coach.md, "The notice's rows"): KIFF's preview of the
+    /// Cards its rules build, each with KIFF's lines and the rule it sits under. Its <see cref="CoachCard.Text"/> is then only
+    /// the lead-in, and an Agree goes over these rows alone, with their <see cref="RowsDigest"/>. None when not served.
+    /// </summary>
+    public IReadOnlyList<NoticeRow>? Rows { get; init; }
+    /// <summary>KIFF's title for the rows' Cards (<c>card_title</c>).</summary>
+    public string? CardTitle { get; init; }
+    /// <summary>The digest of the rows drawn (<c>rows_digest</c>): an Agree carries it, and tafs cloud refuses one over other rows.</summary>
+    public string? RowsDigest { get; init; }
+    /// <summary>Why a notice served with rows has none (<c>lines_error</c>): no rows are drawn, and its Agree isn't taken.</summary>
+    public string? LinesError { get; init; }
+
+    /// <summary>Whether tafs cloud serves this notice with KIFF's rows, or says why it has none.</summary>
+    public bool ServesRows => Kind == "notice" && (Rows is not null || LinesError is not null);
+
+    /// <summary>
+    /// The rows as drawn: each rule in the notice's order with the Cards under it (its title, as the rule says it), then the
+    /// Cards under no rule, or under one the notice doesn't carry, with no title. Every Card served is drawn once, in KIFF's
+    /// order within each group, and a rule with no Card under it draws nothing. As Android's <c>rowsByRule</c>.
+    /// </summary>
+    public IReadOnlyList<(string? Rule, IReadOnlyList<NoticeRow> Cards)> RowsByRule()
+    {
+        var all = Rows ?? [];
+        var titles = RuleTitles ?? [];
+        var groups = new List<(string?, IReadOnlyList<NoticeRow>)>();
+        for (var i = 0; i < titles.Count; i++)
+            if (all.Where(r => r.Rule == i).ToList() is { Count: > 0 } under) groups.Add((titles[i], under));
+        if (all.Where(r => r.Rule is not { } i || i < 0 || i >= titles.Count).ToList() is { Count: > 0 } loose) groups.Add((null, loose));
+        return groups;
+    }
+
+    /// <summary>A rules notice's rules' titles, in order (<c>rules[].title</c>): the headings its rows sit under. None when unsent.</summary>
+    public IReadOnlyList<string?>? RuleTitles { get; init; }
+
     /// <summary>The option by which the owner agrees to a rules notice, as tafs cloud sends it.</summary>
     public const string Agree = "agree";
 
@@ -134,6 +169,9 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// </summary>
     public static bool AgreeTaken(CoachCard confirm) => !confirm.OffersAgree || confirm.Agreeable == true;
 }
+
+/// <summary>One of KIFF's preview Cards on a rules notice: its id, KIFF's lines for it, and the rule it sits under (none: under no rule).</summary>
+public sealed record NoticeRow(string Id, IReadOnlyList<string> Lines, int? Rule);
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
 public sealed record NoAppWords(string Title, string Text, string DraftVersion);
@@ -278,6 +316,19 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             DraftVersion = Lenient.Text(c, "draft_version"),
             Agrees = Lenient.Text(c, "agrees"),
+            // A notice's rows, read leniently: a row of another shape is left out, never the card; one with no line is kept, and
+            // draws nothing. Each line is KIFF's.
+            Rows = Lenient.Field(c, "cards") is { ValueKind: JsonValueKind.Array } rows
+                ? rows.EnumerateArray().Where(r => r.ValueKind == JsonValueKind.Object).Select(r => new NoticeRow(Lenient.Text(r, "id") ?? "",
+                    Lenient.Field(r, "lines") is { ValueKind: JsonValueKind.Array } ls ? ls.EnumerateArray().Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetString()!).ToList() : [],
+                    Lenient.Field(r, "rule") is { } rule && Shape.Int(rule) ? (int)rule.GetDouble() : null)).ToList()
+                : null,
+            CardTitle = Lenient.Text(c, "card_title"),
+            RowsDigest = Lenient.Text(c, "rows_digest"),
+            LinesError = Lenient.Text(c, "lines_error"),
+            RuleTitles = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules
+                ? rules.EnumerateArray().Select(r => r.ValueKind == JsonValueKind.Object ? Lenient.Text(r, "title") : null).ToList()
+                : null,
             Agreeable = Lenient.Field(c, "agreeable") is { ValueKind: JsonValueKind.True or JsonValueKind.False } agreeable ? agreeable.GetBoolean() : null,
             Expires = Lenient.At(c, "expires"),
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,

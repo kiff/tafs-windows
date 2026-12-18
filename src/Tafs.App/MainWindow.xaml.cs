@@ -1616,6 +1616,7 @@ public sealed partial class MainWindow : Window
         ShowHome(new HomeAnswer([], null));
         CoachMode.Read = null;
         CoachMode.Answer = null;
+        CoachMode.ProvedAnswer = null;
         CoachMode.Delete = null;
         ShowNewTaf();
         (manage, capabilities, accountHalt, haltSend, cloudSend, cloudStream, cloudChange) = (null, null, Halt.Running, null, null, null, null);
@@ -1819,6 +1820,9 @@ public sealed partial class MainWindow : Window
         mayUseCoach = Tafs.Core.Coach.CoachAccess.MayUseCoach(setup, setup is null ? capabilities : null);
         if (!mayUseCoach) return;
         CoachMode.Answer = (path, body) => CloudSendAsync(bearer, path, body);
+        // An Agree over a notice's rows, with a fresh planque read proof: tafs cloud builds the rows again from it.
+        var proved = setupProof;
+        CoachMode.ProvedAnswer = (path, body) => CloudSendProvedAsync(bearer, path, body, proved);
         // Delete a conversation for good, as the session: with the answers, for someone who may use Coach.
         CoachMode.Delete = path => CloudChangeAsync(bearer, HttpMethod.Delete, path, null);
         // Someone who may use Coach starts tafs: Start a new taf, above Coach.
@@ -2148,6 +2152,29 @@ public sealed partial class MainWindow : Window
         int status;
         string body;
         try { (status, body) = await KiffHttp.PostAsync(new Uri(HomeList.Api, path), sent, bearer, w.Language); }
+        catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
+        return Answered(w, status, body);
+    }
+
+    /// <summary>
+    /// A card's answer sent with a planque read proof made now (<c>Planque-Device-Signature</c>, signed by this session's TPM key
+    /// with no prompt), as an Agree over a notice's rows goes (kiff/tafs docs/coach.md): tafs cloud builds the rows again from the
+    /// grants it reads, and planque takes each proof once, so it's never the thread read's. With none made, it goes without, and
+    /// tafs cloud answers that there are no rows to agree to: the thread is read again.
+    /// </summary>
+    static async Task<CloudRead> CloudSendProvedAsync(string bearer, string path, byte[] sent, Func<Task<string?>>? proof)
+    {
+        var w = App.Words;
+        string? made = null;
+        try { made = proof is null ? null : await proof(); }
+        catch (System.Security.Cryptography.CryptographicException) { }
+        int status;
+        string body;
+        try
+        {
+            (status, body) = await KiffHttp.PostAsync(new Uri(HomeList.Api, path), sent, bearer, w.Language,
+                extra: made is null ? null : ("Planque-Device-Signature", made));
+        }
         catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
         return Answered(w, status, body);
     }

@@ -200,14 +200,21 @@ work, where the iPad's decoder fails the thread.
 - **A confirm's Agree** shows only where tafs cloud says it takes it: `agreeable: true` on the confirm, served from the
   check its answer meets (the notice it names drawn at or before it, a row for each rule). Where it's `false`, or not said
   yet (a stream that couldn't read the chat), the card says the rules didn't come through and offers Try again and its other
-  answers (`CoachCard.AgreeTaken`, `coach.rules_not_shown`). This PC keeps no copy of the check.
+  answers (`CoachCard.AgreeTaken`, `coach.rules_not_shown`). This PC keeps no copy of the check. An Agree whose notice is
+  served with KIFF's rows goes with their `rows_digest` (`CoachThread.RowsDigestFor`: the newest card with the confirm's
+  `agrees` id in its conversation, shown at or before it) and a planque read proof made for it, signed by the TPM key with no
+  prompt (`CoachPanel.ProvedAnswer`): tafs cloud builds the rows again from it, and takes each proof once. A 409 reads the
+  thread again.
 - **A questions card** (`QuestionsCardView`, as `QuestionsCard`): Coach's words, its title as an eyebrow ("Setup needs"
   without one), "0 of 2 answered", each question numbered with its choices in a wrapping row (`WrapRow`, as `FlowRow`), then
   "Something else…", which opens a field for the person's own words; a multi question takes several. Send answers (the brand
   button) once every question is answered; Chat about this puts the card away ("You're talking these questions through…",
   Show them again). Answered, it's one line, "Your answers · Test mode · Weekdays", and the answer's bubble is folded in.
 - **A notice** (as `SetupComponentView.notice`): its title at 14 in its tone's colour (error the red, warning the amber,
-  success the green, else soft), its words in the ink, on that colour at 10%.
+  success the green, else soft), its words in the ink, on that colour at 10%. A rules notice served with KIFF's rows
+  (kiff/tafs docs/coach.md, "The notice's rows": `cards`, `card_title`, `rows_digest`, or `lines_error`) draws its words as
+  the lead-in, then KIFF's `card_title`, then each rule's `title` with KIFF's `lines` for the Cards whose `rule` names it, and
+  the Cards under no rule after them (`CoachCard.RowsByRule`; every Card served is drawn once). With a `lines_error`, no rows.
 - **An approval** (as `SetupApproval`):
   - "NEEDS YOU · APPROVE", and planque's own words for the connection, read from planque as this device with its digest
     checked (`PlanqueGrants`); its exact terms under Details; "This request doesn't match what it shows" when the digest

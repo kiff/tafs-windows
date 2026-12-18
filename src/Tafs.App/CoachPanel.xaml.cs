@@ -61,6 +61,12 @@ public sealed partial class CoachPanel : UserControl
     Func<string, byte[], Task<CloudRead>>? answer;
 
     /// <summary>
+    /// How the panel sends an Agree over a rules notice's rows: as <see cref="Answer"/>, with a planque read proof made for it
+    /// (kiff/tafs docs/coach.md, "The notice's rows"). None: the Agree goes as any answer, and tafs cloud says there are no rows.
+    /// </summary>
+    public Func<string, byte[], Task<CloudRead>>? ProvedAnswer { get; set; }
+
+    /// <summary>
     /// Start, as the iPad's <c>startSetup</c>, for a session that can approve; none otherwise, and Start stays off, as the
     /// iPad's behind its approval gate.
     /// </summary>
@@ -778,6 +784,30 @@ public sealed partial class CoachPanel : UserControl
             words.Children.Add(head);
         }
         words.Children.Add(Words(c.Text ?? "", 14, "TafsInkText"));
+        // Served with KIFF's rows, the text is the lead-in and the rows are what's agreed to: KIFF's title, then each rule with
+        // KIFF's lines for the Cards under it, then the Cards under no rule. Every word is KIFF's or the rule's.
+        if (c.ServesRows)
+        {
+            if (c.LinesError is null && c.CardTitle is { } cardTitle && cardTitle.Trim().Length > 0)
+            {
+                var head = Words(cardTitle, 14, "TafsInkText");
+                head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                head.Margin = new Thickness(0, 6, 0, 0);
+                words.Children.Add(head);
+            }
+            foreach (var (rule, under) in c.RowsByRule())
+            {
+                if (rule is { } named && named.Trim().Length > 0)
+                {
+                    var heading = Words(named, 14, "TafsInkText");
+                    heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    heading.Margin = new Thickness(0, 6, 0, 0);
+                    words.Children.Add(heading);
+                }
+                foreach (var line in under.SelectMany(r => r.Lines).Where(l => l.Trim().Length > 0))
+                    words.Children.Add(Words(line, 14, "TafsSoftText"));
+            }
+        }
         return new Border { Child = words, Padding = new Thickness(12), CornerRadius = new CornerRadius(14), Background = Faint(tone, 0.10) };
     }
 
@@ -1498,8 +1528,11 @@ public sealed partial class CoachPanel : UserControl
     async Task AnswerAsync(CoachThread thread, string id, string text)
     {
         // The card it's for, as the iPad's cardRef: the one waiting under that id, else the latest; its conversation goes with it.
-        if (answer is not { } post || coach is null || thread.CardFor(id) is not { } shown
-            || CoachChat.AnswerRequest(coach, shown, text) is not { } request) return;
+        if (answer is not { } post || coach is null || thread.CardFor(id) is not { } shown) return;
+        // An Agree over a notice's rows goes with their digest and a fresh planque proof; any other answer as it comes.
+        var rows = text == CoachCard.Agree ? thread.RowsDigestFor(shown) : null;
+        if (CoachChat.AnswerRequest(coach, shown, text, rows) is not { } request) return;
+        if (rows is not null && ProvedAnswer is { } proved) post = proved;
         var gen = generation;
         answered.Add(shown.Ref);
         notes.Remove(id);
