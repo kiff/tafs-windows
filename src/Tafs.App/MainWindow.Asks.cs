@@ -168,6 +168,27 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// planque's approve of a connection's grant asked of the phone (3.1), its body the digest this PC shows (and the profile's hash
+    /// for a grant with one), signed by this session's TPM key with nothing asked of the person. AskFlow holds it to the session's own
+    /// account and to the body KIFF takes (<see cref="Asks.GrantApproveAskable"/>).
+    /// </summary>
+    async Task<Sent> AskPhoneForGrantAsync(KeptSession session, string path, byte[] body)
+    {
+        try
+        {
+            using var key = TpmKey.Open(session.KeyName);
+            var sent = await AskFlow.AskAsync(session, "POST", path, body, key, SigningTime.Next(DateTimeOffset.UtcNow),
+                new KiffAskCalls(session.AccessToken, App.Words.Language));
+            if (sent.Kind == SentKind.SignedOut) await SessionRefusedAsync();
+            return sent;
+        }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or InvalidOperationException)
+        {
+            return new Sent(SentKind.Failed);
+        }
+    }
+
     /// <summary>An ask read again at KIFF, as the session.</summary>
     static Task<Checked> ReadToolsAskAsync(KeptSession session, Asked asked) =>
         AskFlow.CheckAsync(asked, new KiffAskCalls(session.AccessToken, App.Words.Language));

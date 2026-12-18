@@ -421,6 +421,7 @@ public sealed partial class CoachPanel : UserControl
         draftErrors.Clear();
         kindPicks.Clear();
         setupReads.Clear();
+        grantAsks.Clear();
         approving = null;
         // The last account's files picked for a message go with it.
         coachTray?.Clear();
@@ -1440,7 +1441,8 @@ public sealed partial class CoachPanel : UserControl
         {
             // The iPad's ApprovalGate: this PC doesn't approve, and says so where Approve would be. A re-ask's card sends no one
             // to another device, since none people have approves it yet (ApprovalCard.GateLine).
-            var gate = Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
+            // A session that may ask its phone asks it for a connection's card in the gate line's place (3.1, PhoneGrantAsk).
+            var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
             Grid.SetColumn(gate, 1);
             buttons.Children.Add(gate);
         }

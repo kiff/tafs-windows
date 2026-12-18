@@ -1490,6 +1490,11 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhoneTools = mayAsk ? batch => AskPhoneForToolsAsync(session, batch) : null;
         CoachMode.ReadToolsAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
         CoachMode.CancelToolsAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        // A connection's approval card this PC doesn't approve: the same session asks its phone for planque's approve of the grant.
+        CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;
+        CoachMode.ReadGrantAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
+        CoachMode.CancelGrantAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1641,6 +1646,10 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhoneTools = null;
         CoachMode.ReadToolsAsk = null;
         CoachMode.CancelToolsAsk = null;
+        CoachMode.AskPhoneGrant = null;
+        CoachMode.ReadGrantAsk = null;
+        CoachMode.CancelGrantAsk = null;
+        CoachMode.AskTenant = "";
         CoachMode.StartGate = false;
         planqueReady = false;
         PlanqueKept.Forget();
@@ -2326,7 +2335,7 @@ public sealed partial class MainWindow : Window
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
         try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds,
-            grantReasked: grant?.Reasked == true, offerBuilt: grant is { Chrome: null }); }
+            grantReasked: grant?.Reasked == true, offerBuilt: grant is { Browser: Tafs.Core.Kiff.GrantBrowser.None or Tafs.Core.Kiff.GrantBrowser.Hosted }); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {

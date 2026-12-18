@@ -207,6 +207,29 @@ public class ApprovalCardTests
         Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
     }
 
+    /// <summary>
+    /// A connection's browser is read from <c>request.browser</c> alone: none sent, or null, is none; an object with no driver (or
+    /// a null one) is KIFF's hosted browser; <c>driver: extension</c> is the owner's own Chrome with or without a paired Chrome's
+    /// id; any other driver, or a browser that isn't an object, can't be read.
+    /// </summary>
+    [Theory]
+    [InlineData("", GrantBrowser.None)]
+    [InlineData(", \"browser\": null", GrantBrowser.None)]
+    [InlineData(", \"browser\": {}", GrantBrowser.Hosted)]
+    [InlineData(", \"browser\": {\"sites\": [\"a.example\"]}", GrantBrowser.Hosted)]
+    [InlineData(", \"browser\": {\"driver\": null}", GrantBrowser.Hosted)]
+    [InlineData(", \"browser\": {\"driver\": \"extension\"}", GrantBrowser.OwnChrome)]
+    [InlineData(", \"browser\": {\"driver\": \"extension\", \"chrome\": \"chr_1\", \"sites\": []}", GrantBrowser.OwnChrome)]
+    [InlineData(", \"browser\": {\"driver\": \"chrome\"}", GrantBrowser.Unread)]
+    [InlineData(", \"browser\": {\"driver\": 7}", GrantBrowser.Unread)]
+    [InlineData(", \"browser\": \"extension\"", GrantBrowser.Unread)]
+    [InlineData(", \"browser\": []", GrantBrowser.Unread)]
+    public void A_grants_browser_is_read_from_its_driver_alone(string browser, GrantBrowser expected)
+    {
+        var g = PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "g_01", "status": "pending", "text": "t", "digest": "d", "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": []{{browser}}}, "events": []}]}"""));
+        Assert.Equal(expected, Assert.Single(g!).Browser);
+    }
+
     const string AskGrant = "grt_AbCd-_0123456789";
     const string AskDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -218,7 +241,7 @@ public class ApprovalCardTests
     /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
     /// in its JCS bytes, at planque's approve path on this account. Only for a card still waiting and not replaced, a grant whose
-    /// digest this PC rebuilt, not connected, not re-asked, with no profile, and no taf's Card on the card.
+    /// digest this PC rebuilt, not connected, not re-asked, and no taf's Card on the card; a profile by its own hash.
     /// </summary>
     [Fact]
     public void A_connections_card_asks_the_phone_only_for_the_grant_this_PC_shows()
@@ -234,7 +257,21 @@ public class ApprovalCardTests
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = "connected" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Reasked = true }, "t1"));
-        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = Jcs.Parse(Encoding.UTF8.GetBytes("{\"v\":1}")) }, "t1"));
+        // Only while the grant waits on its approve: any other status, or a pending one that already holds a sign-in, isn't asked.
+        foreach (var status in new[] { "approved", "listed", "needs_reconnect", "signed_in", "revoked", "cancelled", "failed" })
+            Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = status }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = true }, "t1"));
+        Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = false }, "t1"));
+        // KIFF's hosted browser is asked; the owner's own Chrome (its pairing is this PC's) and a browser this PC can't read aren't.
+        Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.Hosted }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.OwnChrome }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.Unread }, "t1"));
+        // A grant with a profile is asked by the profile's own hash alone: its words are the phone's to read, show and sign.
+        var profile = Jcs.Parse(Encoding.UTF8.GetBytes("{\"v\":1}"));
+        var profiled = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = profile }, "t1")!.Value;
+        Assert.Equal("{\"digest\":\"" + AskDigest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + ProfileWords.Digest(profile) + "\"}}",
+            Encoding.UTF8.GetString(profiled.Body));
+        Assert.NotNull(Ask.Of("POST", profiled.Path, profiled.Body));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Id = "grt_ZZZZ-_0123456789" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Digest = AskDigest.ToUpperInvariant() }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, null, "t1"));
@@ -253,5 +290,29 @@ public class ApprovalCardTests
         Assert.NotNull(ApprovalCard.PhoneGrantAsk(replaced, replaced.Shown[1].Card, AskableGrant(), "t1"));
         var service = Thread(WaitingConnect().Replace("\"waits\": \"owner\"", "\"waits\": \"service\""));
         Assert.Null(ApprovalCard.PhoneGrantAsk(service, service.Shown[0].Card, AskableGrant(), "t1"));
+    }
+
+    [Fact]
+    public void The_card_asks_the_phone_only_where_this_pc_cant_approve_and_reads_the_thread_on_done()
+    {
+        string Read(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        var page = Read("CoachPanel.xaml.cs");
+        var ask = Read("CoachPanel.GrantAsk.cs");
+        var window = Read("MainWindow.xaml.cs");
+        // The ask's area takes the gate line's place only on the branch where this PC doesn't approve; Approve itself is unchanged.
+        var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
+        Assert.True(gate > page.IndexOf("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
+        // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
+        Assert.Contains("var ask = AskPhoneGrant is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
+        Assert.Contains("CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;", window);
+        Assert.Contains("CoachMode.AskTenant = mayAsk ? session.Tenant : \"\";", window);
+        // Sign-out drops the ask and its funcs; an ask that reached the phone after a sign-out is cancelled at once.
+        Assert.Contains("CoachMode.AskPhoneGrant = null;", window);
+        var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
+        Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
+        Assert.Contains("if (sent is { Kind: SentKind.Asked, Asked: { } late } && CancelGrantAsk is { } cancelLate) _ = cancelLate(late);", ask);
+        // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
+        var done = ask[ask.IndexOf("if (asked.Status == AskStatus.Done)", StringComparison.Ordinal)..];
+        Assert.Contains("await LoadThreadAsync();", done[..done.IndexOf("return;", StringComparison.Ordinal)]);
     }
 }
