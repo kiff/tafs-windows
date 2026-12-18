@@ -135,8 +135,8 @@ public sealed partial class CoachPanel
             var now = Now();
             dialog.Title = shown.Step?.Title is { Length: > 0 } t0 ? t0 : w.Get("coach.tools.title");
             var body = StepBody(shown, why);
-            body.Children.Insert(1, line);
-            body.Children.Insert(2, wait);
+            PlaceAt(body, 1, line);
+            PlaceAt(body, 2, wait);
             scroll.Content = body;
             (line.Text, line.Visibility) = (now.Line ?? "", now.Line is null ? Visibility.Collapsed : Visibility.Visible);
             (wait.Text, wait.Visibility) = (now.Wait ?? "", now.Wait is null ? Visibility.Collapsed : Visibility.Visible);
@@ -209,6 +209,16 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>The step as tafs cloud words it: intro, groups, and under Details each tool and Coach's Cards in KIFF's words.</summary>
+    /// <summary>
+    /// Puts <paramref name="e"/> at <paramref name="index"/> in a freshly built body, taken out of the body it was in first: a
+    /// XAML element has one parent, and inserting one that still has its last draw's body throws.
+    /// </summary>
+    static void PlaceAt(Panel body, int index, FrameworkElement e)
+    {
+        if (e.Parent is Panel before) before.Children.Remove(e);
+        body.Children.Insert(index, e);
+    }
+
     static StackPanel StepBody(CoachTools shown, TextBlock why)
     {
         var w = App.Words;
