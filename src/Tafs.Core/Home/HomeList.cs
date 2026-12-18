@@ -197,10 +197,12 @@ public static class HomeList
 
     /// <summary>
     /// tafs cloud's work line, when it flags it (<c>work.attention</c>) or an idle taf isn't healthy: what went wrong last,
-    /// said where its next run would be.
+    /// said where its next run would be. Only on a taf that would otherwise read Working or Ready, as <see cref="Flagged"/>:
+    /// a waiting, paused, halted or stopped taf keeps its own words everywhere, the sidebar's row included.
     /// </summary>
     static string? Attention(JsonElement t, bool unhealthy)
     {
+        if (Lenient.Text(t, "state") is not ("working" or "idle")) return null;
         var work = Lenient.Field(t, "work") ?? default;
         var line = Lenient.Text(work, "line")?.Trim();
         var flagged = Lenient.Bool(work, "attention") || (Lenient.Text(work, "status") == "idle" && unhealthy);

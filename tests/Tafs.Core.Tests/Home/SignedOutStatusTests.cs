@@ -64,6 +64,7 @@ public class SignedOutStatusTests
     [InlineData("waiting", "taf.now.waiting_on_you")]
     [InlineData("paused", "taf.state.paused")]
     [InlineData("halted", "taf.now.halted")]
+    [InlineData("revoked", "taf.now.card_not_active")]
     public void A_taf_that_is_not_working_or_ready_keeps_its_own_words(string state, string own)
     {
         var home = HomeList.Read(En, JsonDocument.Parse($$$"""
@@ -76,6 +77,10 @@ public class SignedOutStatusTests
         Assert.Equal(En.Get(own), row.Now);
         Assert.NotEqual("Outlook needs you to sign in again", row.Now);
         Assert.Equal(state, row.State);
+        // The sidebar's row too: the line is never its status, whatever reads it.
+        Assert.Null(taf.Attention);
+        var side = Assert.Single(HomeList.YourTafs(En, home, DateTimeOffset.UtcNow));
+        Assert.Equal(En.Get(own), side.Now);
         Assert.Null(TafScreen.Head(En, taf.Name, taf.Colour, taf.StateKey, taf.WorkAttention ? taf.Attention : null).Attention);
     }
 
