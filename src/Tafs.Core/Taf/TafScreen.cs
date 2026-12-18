@@ -9,7 +9,9 @@ public enum TafTab { Chat, Activity, Card, Setup }
 /// <summary>A taf's page's head: its avatar's letter and colour, its name, and its state ("Working").</summary>
 /// <param name="State">The state's words, as the chip says them.</param>
 /// <param name="StateKey">The state as tafs cloud names it (working, waiting, paused…): what Talk's face follows.</param>
-public sealed record TafHead(string Name, string Initial, int Colour, string State, bool Waiting = false, string? StateKey = null);
+/// <param name="Attention">tafs cloud's flagged work line (<c>work.attention</c>): said in place of the state's chip and the next run.</param>
+public sealed record TafHead(string Name, string Initial, int Colour, string State, bool Waiting = false, string? StateKey = null,
+    string? Attention = null);
 
 /// <summary>The Card bar above the Activity: what's left of its main limit ("€1,960 left today of €2,000") and the Card's name.</summary>
 public sealed record CardBarLine(string Hero, string Under);
@@ -32,8 +34,9 @@ public static class TafScreen
     public static string Initial(string name) =>
         string.IsNullOrWhiteSpace(name) ? "" : StringInfo.GetNextTextElement(name.Trim()).ToUpper(CultureInfo.CurrentCulture);
 
-    public static TafHead Head(WordBook w, string name, int colour, string stateKey) =>
-        new(name, Initial(name), colour, w.Get("taf.state." + stateKey), stateKey == "waiting", stateKey);
+    public static TafHead Head(WordBook w, string name, int colour, string stateKey, string? attention = null) =>
+        new(name, Initial(name), colour, w.Get("taf.state." + stateKey), stateKey == "waiting", stateKey,
+            attention?.Trim() is { Length: > 0 } line ? line : null);
 
     /// <summary>The sample's taf the reference set opens (taf.png): Support replies, the fifth colour, working.</summary>
     public static TafHead SampleHead(WordBook w) => Head(w, SampleTaf(w), 4, "working");

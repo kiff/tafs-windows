@@ -2751,7 +2751,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     TafOpening OpenTaf(Tafs.Core.Words.WordBook w, string key, TafTab opensOn = TafTab.Chat) =>
         home?.Tafs.FirstOrDefault(t => t.Id == key) is { } taf
-            ? new(TafScreen.Head(w, taf.Name, taf.Colour, taf.StateKey), taf.Cards.FirstOrDefault()?.Bar(w, taf.Cards.Count),
+            ? new(TafScreen.Head(w, taf.Name, taf.Colour, taf.StateKey, taf.WorkAttention ? taf.Attention : null), taf.Cards.FirstOrDefault()?.Bar(w, taf.Cards.Count),
                 filter => new ActivityPage([], [], filter, null, null), new SetupOpening(taf.Job, []), opensOn,
                 // Its Cards, as Home read them from KIFF: the Card tab opens on every taf, as the iPad's. Who manages each taf
                 // isn't read on this PC yet, so its issuer is the iPad's for anyone else: "The account".

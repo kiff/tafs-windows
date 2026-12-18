@@ -269,7 +269,9 @@ public sealed partial class TafPage
             inside.Children.Add(Words(w.Get("taf.works_from_chat"), 15, "TafsInkText"));
             return Panel(inside);
         }
-        inside.Children.Add(Words(paused ? w.Get("taf.state.paused")
+        // tafs cloud's flagged work line (an app it uses signed out) in place of the next run, which would read as all's well.
+        if (!paused && opening?.Head.Attention is { } attention) inside.Children.Add(Words(attention, 15, "TafsAmberWords"));
+        else inside.Children.Add(Words(paused ? w.Get("taf.state.paused")
             : starts?.NextRunWords ?? (starts?.NextRun is { } next ? w.Get("taf.next_run_at", ("time", next.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)))
             : w.Get("taf.on_its_schedule")), 15, "TafsInkText"));
         if (opening?.Manages == true && opening.Change is { } change && opening.CloudId is { } id)
