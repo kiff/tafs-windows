@@ -50,6 +50,8 @@ public class AccountSettingsTests
         Assert.Equal(("Your data and the AI", "Allow", "Not now"), (screen.Words.Title, screen.Words.Allow, screen.Words.NotNow));
         Assert.True(screen is { Given: false, Drawable: true });
         Assert.Equal("""{"version":"5"}""", Encoding.UTF8.GetString(screen.AllowBody()));
+        // Not now on it is said to tafs cloud, for that version, with the same body.
+        Assert.Equal("/v1/me/ai-consent/upgrade-seen", AiConsent.UpgradeSeenPath);
 
         // Nothing to ask: the current version given, a consent not given (its own screen), or nothing new to show.
         Assert.Null(AiConsent.Read(J("{\"consent\":{\"given\":true,\"version\":\"5\"" + words + "}}"))!.UpgradeScreen());
@@ -57,22 +59,6 @@ public class AccountSettingsTests
         Assert.Null(AiConsent.Read(J("{\"consent\":{\"given\":true,\"version\":\"5\"" + words + ",\"upgrade\":{\"whats_new\":\" \",\"lines\":[\"l\"]}}}"))!.UpgradeScreen());
         Assert.Null(AiConsent.Read(J("{\"consent\":{\"given\":true,\"version\":\"5\"" + words + ",\"upgrade\":{\"whats_new\":\"n\",\"lines\":[]}}}"))!.UpgradeScreen());
         Assert.Null(AiConsent.Read(J("{\"consent\":{\"given\":true,\"version\":\"5\",\"words\":{\"given\":\"g\"},\"upgrade\":{\"whats_new\":\"n\",\"lines\":[\"l\"]}}}"))!.UpgradeScreen());
-    }
-
-    /// <summary>Not now on the upgrade keeps the yes as it is, and that version's upgrade isn't shown again; a newer one is.</summary>
-    [Fact]
-    public void Not_now_on_an_upgrade_is_kept_for_its_version()
-    {
-        var file = Path.Combine(Path.GetTempPath(), "tafs-consent-upgrade-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            Assert.False(ConsentUpgradeKept.PutOff(file, "5"));
-            ConsentUpgradeKept.Keep(file, "5");
-            Assert.True(ConsentUpgradeKept.PutOff(file, "5"));
-            Assert.False(ConsentUpgradeKept.PutOff(file, "6"));
-            Assert.False(ConsentUpgradeKept.PutOff(file, ""));
-        }
-        finally { File.Delete(file); }
     }
 
     /// <summary>

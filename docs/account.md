@@ -51,8 +51,9 @@ The sections, in the iPad's order:
     `loadAIConsent` and `aiConsentPutOff`). A tafs cloud without the route asks nothing.
   - **A yes at an earlier version is asked again once:** tafs cloud serves it given, with an `upgrade` (what's new and the
     current version's lines). The screen shows what's new over the current lines, and Allow sends the current version
-    (`AiConsent.UpgradeScreen`). Not now keeps the yes as it was, and that version's upgrade isn't shown again on this PC
-    (`ConsentUpgradeKept`, in the app's local data). A newer version's upgrade is shown.
+    (`AiConsent.UpgradeScreen`). Not now keeps the yes as it was and is said to tafs cloud
+    (`POST /v1/me/ai-consent/upgrade-seen {version}`), which stops serving that version's upgrade for the person on every
+    device. A newer version's upgrade is shown.
   - **On a refused turn:** any route tafs cloud refuses with `ai_consent_required` and a consent it can draw
     (`CloudRead.ConsentRequired`, the iPad's `.aiConsentRequired`) puts the screen up there and then, whatever was put off.
     This covers a message to a taf or to Coach, and a card's answer.
