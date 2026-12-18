@@ -174,7 +174,12 @@ public sealed partial class CoachPanel
             state = new(Sending: true);
             Draw();
             var sent = await ask(batch);
-            if (!open) return;
+            if (!open)
+            {
+                // Closed while it was being sent: an ask that reached the phone is cancelled at once, never left to expire there.
+                if (sent is { Kind: global::Tafs.Core.Kiff.SentKind.Asked, Asked: { } late } && CancelToolsAsk is { } cancelLate) _ = cancelLate(late);
+                return;
+            }
             switch (sent.Kind)
             {
                 case global::Tafs.Core.Kiff.SentKind.Asked when sent.Asked is { } asked:
@@ -208,7 +213,6 @@ public sealed partial class CoachPanel
         await LoadThreadAsync();
     }
 
-    /// <summary>The step as tafs cloud words it: intro, groups, and under Details each tool and Coach's Cards in KIFF's words.</summary>
     /// <summary>
     /// Puts <paramref name="e"/> at <paramref name="index"/> in a freshly built body, taken out of the body it was in first: a
     /// XAML element has one parent, and inserting one that still has its last draw's body throws.
@@ -219,6 +223,7 @@ public sealed partial class CoachPanel
         body.Children.Insert(index, e);
     }
 
+    /// <summary>The step as tafs cloud words it: intro, groups, and under Details each tool and Coach's Cards in KIFF's words.</summary>
     static StackPanel StepBody(CoachTools shown, TextBlock why)
     {
         var w = App.Words;

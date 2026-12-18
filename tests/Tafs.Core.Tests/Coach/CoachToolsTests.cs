@@ -220,6 +220,19 @@ public class CoachToolsTests
         });
         Assert.Null(cards.PhoneBatch);
         Assert.Equal(line, cards.ElsewhereLine(En, mayAsk: true));
+        // A Card served beside a lone batch: the draft is still the phone's alone, so the batch isn't asked from here either.
+        var cardAndConnect = Elsewhere(t =>
+        {
+            var requests = t["requests"]!.AsArray();
+            var draft = requests.Single(r => r!["id"]!.GetValue<string>() == "draft")!.DeepClone();
+            var connect = requests.Single(r => r!["id"]!.GetValue<string>() == "connect")!.DeepClone();
+            t.Remove("requests");
+            t["card"] = draft;
+            t["connect"] = connect;
+        });
+        Assert.NotNull(cardAndConnect.Connect);
+        Assert.Null(cardAndConnect.PhoneBatch);
+        Assert.Equal(line, cardAndConnect.ElsewhereLine(En, mayAsk: true));
         // A batch KIFF wouldn't take as an ask (a connection that isn't the control server's): nothing to ask.
         var vendor = Elsewhere(t =>
         {
