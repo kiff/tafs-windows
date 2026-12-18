@@ -1485,6 +1485,11 @@ public sealed partial class MainWindow : Window
         CoachMode.TalkFirst = () => StartCoachAsync(session, talksFirstOnly: true);
         // Coach's tools still to give, given from its row (P8): only a session that signs with this PC's passkey.
         CoachMode.GiveTools = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => GiveToolsAsync(session, shown) : null;
+        // Coach's tools another device's to give: a session that may ask its phone asks for the batch (3.1), signed by its TPM key.
+        var mayAsk = Tafs.Core.Kiff.Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
+        CoachMode.AskPhoneTools = mayAsk ? batch => AskPhoneForToolsAsync(session, batch) : null;
+        CoachMode.ReadToolsAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
+        CoachMode.CancelToolsAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1634,6 +1639,9 @@ public sealed partial class MainWindow : Window
         CoachMode.StartCoach = null;
         CoachMode.TalkFirst = null;
         CoachMode.GiveTools = null;
+        CoachMode.AskPhoneTools = null;
+        CoachMode.ReadToolsAsk = null;
+        CoachMode.CancelToolsAsk = null;
         CoachMode.StartGate = false;
         planqueReady = false;
         PlanqueKept.Forget();
