@@ -341,7 +341,7 @@ public sealed partial class ConnectAppsPage : Page
         YoursTitle.Visibility = YoursPanel.Visibility = Seen(yours.Count > 0);
         DiscoverTitle.Visibility = DiscoverPanel.Visibility = Seen(discover.Count > 0);
         WhyThroughCoach.Text = w.Get("connect.apps.why_through_coach");
-        WhyThroughCoach.Visibility = Seen(ConnectAppsScreen.SaysWhyThroughCoach(discover.Count));
+        WhyThroughCoach.Visibility = Seen(ConnectAppsScreen.SaysWhyThroughCoach(discover.Count, Search.Text));
         MakeOneText.Text = w.Get("connect.apps_connect_taf_make_one");
         MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0));
         AskCoachPanel.Visibility = Seen(list?.ByKey == true);

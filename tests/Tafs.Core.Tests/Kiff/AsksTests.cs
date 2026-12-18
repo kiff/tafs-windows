@@ -91,6 +91,17 @@ public class AsksTests
         Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == method && n.Path == path);
 
     [Fact]
+    public void A_drafts_submit_is_never_asked_since_this_PC_submits_it_itself()
+    {
+        // With Cards in it, the phone's submit would issue them: this PC would compose Cards the phone issues in one
+        // signature. It submits the draft itself and asks for its confirm.
+        Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == "POST" && n.Path == "/v1/me/agent-drafts");
+        Assert.Null(Asks.ServiceOf("POST", "/v1/me/agent-drafts"));
+        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts", Empty));
+        Assert.Equal(AskService.Kiff, Asks.ServiceOf("POST", "/v1/me/agent-drafts/drf_1/confirm"));
+    }
+
+    [Fact]
     public void Every_never_askable_route_is_never_asked_even_where_another_list_would_match()
     {
         foreach (var route in Asks.NeverAskable)

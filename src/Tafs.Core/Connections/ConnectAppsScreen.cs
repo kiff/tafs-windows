@@ -298,9 +298,10 @@ public static class ConnectAppsScreen
 
     /// <summary>
     /// Why apps connect through Coach (<c>connect.apps.why_through_coach</c>), said once over Discover whenever there are apps to
-    /// connect and the list wasn't opened from a taf.
+    /// connect, the list wasn't opened from a taf, and nothing is searched (the phone shows it only while the search is blank).
     /// </summary>
-    public static bool SaysWhyThroughCoach(int discover, bool forTaf = false) => discover > 0 && !forTaf;
+    public static bool SaysWhyThroughCoach(int discover, string query, bool forTaf = false) =>
+        discover > 0 && !forTaf && string.IsNullOrWhiteSpace(query);
 
     /// <summary>
     /// "Apps connect for a taf. Make one first", over Discover only, as the iPad says it: there are apps to connect, the list

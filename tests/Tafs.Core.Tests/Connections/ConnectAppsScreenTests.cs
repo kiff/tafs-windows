@@ -153,9 +153,12 @@ public class ConnectAppsScreenTests
         var app = ConnectAppsScreen.Read("""{"apps": [{"entry": "stripe", "title": "Stripe"}]}""").Apps[0];
         Assert.Equal("Help me connect Stripe for a taf.", ConnectAppsScreen.AskCoachFirstMessage(En, app));
         Assert.StartsWith("Apps connect through Coach", En.Get("connect.apps.why_through_coach"));
-        Assert.True(ConnectAppsScreen.SaysWhyThroughCoach(3));
-        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(0));
-        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(3, forTaf: true));
+        Assert.True(ConnectAppsScreen.SaysWhyThroughCoach(3, ""));
+        Assert.True(ConnectAppsScreen.SaysWhyThroughCoach(3, "  "));
+        // Only while nothing is searched, as the phone shows it.
+        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(3, "slack"));
+        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(0, ""));
+        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(3, "", forTaf: true));
     }
 
     [Fact]
