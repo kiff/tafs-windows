@@ -326,7 +326,7 @@ public class CoachTalksFirstTests
         Assert.Contains("CoachMode.StartCoach = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => StartCoachAsync(session, shown) : null;", main);
         Assert.Contains("talksFirst = coach is null && TalkFirst is not null && served is { TalksFirstStartable: true };", App("CoachPanel.xaml.cs"));
         var tools = App("CoachPanel.Tools.cs");
-        Assert.Contains("var elsewhere = tools?.ElsewhereLine(App.Words);", tools);
+        Assert.Contains("var elsewhere = tools?.ElsewhereLine(App.Words, mayAsk);", tools);
         Assert.Contains("ToolsRow.IsEnabled = elsewhere is null;", tools);
         Assert.Contains("if (tools is not { ToGive: true, ApprovesHere: true } shown || GiveTools is not { } give) return;", tools);
     }
