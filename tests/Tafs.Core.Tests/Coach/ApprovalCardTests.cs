@@ -207,6 +207,29 @@ public class ApprovalCardTests
         Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
     }
 
+    /// <summary>
+    /// A connection's browser is read from <c>request.browser</c> alone: none sent, or null, is none; an object with no driver (or
+    /// a null one) is KIFF's hosted browser; <c>driver: extension</c> is the owner's own Chrome with or without a paired Chrome's
+    /// id; any other driver, or a browser that isn't an object, can't be read.
+    /// </summary>
+    [Theory]
+    [InlineData("", GrantBrowser.None)]
+    [InlineData(", \"browser\": null", GrantBrowser.None)]
+    [InlineData(", \"browser\": {}", GrantBrowser.Hosted)]
+    [InlineData(", \"browser\": {\"sites\": [\"a.example\"]}", GrantBrowser.Hosted)]
+    [InlineData(", \"browser\": {\"driver\": null}", GrantBrowser.Hosted)]
+    [InlineData(", \"browser\": {\"driver\": \"extension\"}", GrantBrowser.OwnChrome)]
+    [InlineData(", \"browser\": {\"driver\": \"extension\", \"chrome\": \"chr_1\", \"sites\": []}", GrantBrowser.OwnChrome)]
+    [InlineData(", \"browser\": {\"driver\": \"chrome\"}", GrantBrowser.Unread)]
+    [InlineData(", \"browser\": {\"driver\": 7}", GrantBrowser.Unread)]
+    [InlineData(", \"browser\": \"extension\"", GrantBrowser.Unread)]
+    [InlineData(", \"browser\": []", GrantBrowser.Unread)]
+    public void A_grants_browser_is_read_from_its_driver_alone(string browser, GrantBrowser expected)
+    {
+        var g = PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "g_01", "status": "pending", "text": "t", "digest": "d", "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": []{{browser}}}, "events": []}]}"""));
+        Assert.Equal(expected, Assert.Single(g!).Browser);
+    }
+
     const string AskGrant = "grt_AbCd-_0123456789";
     const string AskDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -234,6 +257,15 @@ public class ApprovalCardTests
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = "connected" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Reasked = true }, "t1"));
+        // Only while the grant waits on its approve: any other status, or a pending one that already holds a sign-in, isn't asked.
+        foreach (var status in new[] { "approved", "listed", "needs_reconnect", "signed_in", "revoked", "cancelled", "failed" })
+            Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = status }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = true }, "t1"));
+        Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = false }, "t1"));
+        // KIFF's hosted browser is asked; the owner's own Chrome (its pairing is this PC's) and a browser this PC can't read aren't.
+        Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.Hosted }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.OwnChrome }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.Unread }, "t1"));
         // A grant with a profile is asked by the profile's own hash alone: its words are the phone's to read, show and sign.
         var profile = Jcs.Parse(Encoding.UTF8.GetBytes("{\"v\":1}"));
         var profiled = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = profile }, "t1")!.Value;

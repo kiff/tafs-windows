@@ -284,9 +284,11 @@ work, where the iPad's decoder fails the thread.
       (`POST /v1/me/asks`), signed by the TPM device key with nothing asked of the person, since the ask grants nothing.
       The body is the digest this PC shows, and for a grant with a profile the profile's own hash (`ProfileWords.Digest`),
       in JCS bytes (`Asks.GrantApproveBody`); AskFlow holds it to the session's own account. Only a card still waiting on the
-      person, not replaced, not connected, with no taf's Card and not a re-ask of Setup's reads, whose grant planque lists
-      with the digest this PC rebuilt. While it waits, the card says who it went to and the time left, with Cancel; once
-      it's over, how it ended, with Ask again after a decline or no answer (`HeldAskScreen.Shown`). Approved, the thread is
+      person, not replaced, with no taf's Card and not a re-ask of Setup's reads, whose grant planque lists with the digest
+      this PC rebuilt and which still waits on its approve (`AppConnections.PendingRequest`: pending, holding no sign-in),
+      with no browser or KIFF's hosted one: the owner's own Chrome is paired on this PC, and a browser it can't read is never
+      asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, the card says who it went to and the time left, with Cancel; once
+      it's over, how it ended, with Ask again after a decline, no answer or a change while it waited (`HeldAskScreen.Shown`). Approved, the thread is
       read again (`CoachPanel.GrantAsk.cs`).
     - **Setup's reads asked again** (planque's `setup_reads_ask` on a connected grant: the tools, in KIFF's names, and
       the digest; `ApprovalCard.Reask`), on the card naming no taf's Card, as on the phones (a card approving a taf's Card

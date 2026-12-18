@@ -1,3 +1,4 @@
+using Tafs.Core.Connections;
 using Tafs.Core.Approvals;
 using Tafs.Core.Kiff;
 using Tafs.Core.Words;
@@ -68,8 +69,9 @@ public static class ApprovalCard
     /// <summary>
     /// Where this PC doesn't approve, the ask its phone is sent for a connection's card (3.1): planque's approve of the card's grant,
     /// its body the digest this PC shows, in its JCS bytes (<see cref="Asks.GrantApproveBody"/>). Only for an approval card still
-    /// waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), not
-    /// connected, not a re-ask of Setup's reads, on the session's own account. A grant with a profile is asked by the profile's own
+    /// waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), still
+    /// waiting on its approve (<see cref="AppConnections.PendingRequest"/>: pending, holding no sign-in), not on the owner's own
+    /// Chrome or a browser this PC can't read (<see cref="GrantBrowser"/>: that pairing is this PC's), not a re-ask of Setup's reads, on the session's own account. A grant with a profile is asked by the profile's own
     /// hash (<see cref="ProfileWords.Digest"/>): KIFF's words for it are in the phone's language, so the phone reads them, shows
     /// them and adds their hash when it signs, as on the Mac and Linux. A card with the taf's Card (a draft) isn't asked: the
     /// phone's approve connects the app only, and the Card would stay unsigned. None for anything else, and none KIFF wouldn't
@@ -78,7 +80,8 @@ public static class ApprovalCard
     public static (string Path, byte[] Body)? PhoneGrantAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, string tenant)
     {
         if (c.Kind != "approval" || c.Waits != "owner" || thread.AnswerTo(c.Id) is not null || Replaced(thread, c.Id) || c.Draft is not null
-            || grant is null || grant.Id != c.Grant || grant.Connected || grant.Reasked || !grant.DigestMatches
+            || grant is null || grant.Id != c.Grant || !AppConnections.PendingRequest(grant)
+            || grant.Browser is not (GrantBrowser.None or GrantBrowser.Hosted) || grant.Reasked || !grant.DigestMatches
             || tenant.Length == 0 || Asks.GrantApproveBody(grant.Digest, grant.Profile is { } p ? ProfileWords.Digest(p) : null) is not { } body)
             return null;
         var path = ApprovalWindow.ApprovePath(tenant, grant.Id);
