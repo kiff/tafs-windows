@@ -5,16 +5,17 @@ using Tafs.Core.SignIn;
 namespace Tafs.Core.Kiff;
 
 /// <summary>The service an ask's request goes to, and so the host its url names.</summary>
-public enum AskService { Kiff, Tafs, Gateway }
+public enum AskService { Kiff, Tafs, Gateway, Planque }
 
 /// <summary>One route, as KIFF lists it: <c>{name}</c> stands for one segment.</summary>
 public sealed record AskRoute(AskService Service, string Method, string Path);
 
 /// <summary>
 /// Where an ask is. <see cref="Ended"/>: a device was removed. <see cref="Cancelled"/>: this PC's Cancel.
+/// <see cref="Stale"/>: a Coach connection's ask its phone ended because the grant changed after this PC showed it (no miss).
 /// <see cref="NotKnown"/>: a word this app doesn't know, never shown as done.
 /// </summary>
-public enum AskStatus { Open, Done, Declined, Expired, Ended, Cancelled, NotKnown }
+public enum AskStatus { Open, Done, Declined, Expired, Ended, Cancelled, Stale, NotKnown }
 
 /// <summary>Why KIFF didn't take an ask.</summary>
 public enum AskRefused
@@ -29,6 +30,11 @@ public enum AskRefused
     NotAskable,
     /// <summary><c>403 no_phone_to_ask</c>: no phone paired this PC (another computer did, or its phone is gone).</summary>
     NoPhone,
+    /// <summary>
+    /// <c>429 asks_stale</c>: five of this PC's asks went stale within the hour (what it asked about kept changing). It can ask
+    /// again an hour after the first of them.
+    /// </summary>
+    StaleCapped,
     /// <summary><c>503 ask_unavailable</c>: try again.</summary>
     Unavailable,
     /// <summary>Anything else.</summary>
@@ -76,6 +82,9 @@ public static class Asks
         // Coach's tools step: the batch at KIFF's gateway, only the control server's tools (BatchAskable). The phone sends
         // Coach's draft with it, under the same signature, from its own read of the step.
         new(AskService.Gateway, "POST", "/v1/connections/batch"),
+        // A Coach connection's approval at planque: one of the account's grants, its body the approve this PC showed, hashes only
+        // (GrantApproveAskable). The phone reads the grant itself and signs only the same bytes.
+        new(AskService.Planque, "POST", "/v1/accounts/{tenant}/grants/{id}/approve"),
     ];
 
     /// <summary>KIFF's <c>asks.NeverAskable</c>: routes no ask names, whatever <see cref="Askable"/> says.</summary>
@@ -125,6 +134,7 @@ public static class Asks
     {
         AskService.Kiff => DeviceSignIn.Api,
         AskService.Gateway => Tafs.Core.Coach.CoachStart.Gateway,
+        AskService.Planque => PlanqueProof.Api,
         _ => KeptSessions.TafsCloud,
     };
 
@@ -176,6 +186,68 @@ public static class Asks
             return false;
         }
     }
+
+    /// <summary>Whether <paramref name="method"/> and <paramref name="path"/> are planque's approve of a grant, asked only as <see cref="GrantApproveAskable"/>.</summary>
+    public static bool IsGrantApprove(string method, string path) =>
+        method == "POST" && Matches("/v1/accounts/{tenant}/grants/{id}/approve", path);
+
+    /// <summary>
+    /// KIFF's <c>asks.GrantApproveAskable</c>: a grant's approve asked of the phone names one of <paramref name="tenant"/>'s grants by
+    /// planque's id shape (<c>grt_</c> and 16 base64url characters), and its body is the approve this PC showed and nothing else,
+    /// <c>{digest, kiff_profile?: {profile_sha256}}</c>, in its JCS bytes (<see cref="GrantApproveBody"/>): lowercase hex SHA-256
+    /// values, keys sorted, no white space. Hashes only, so this PC can't show the phone words of its own. Any other form of the same values KIFF refuses as not askable, since the phone rebuilds these bytes and signs only
+    /// when they're the same.
+    /// </summary>
+    public static bool GrantApproveAskable(string path, string tenant, byte[] body)
+    {
+        var parts = path.Split('/');
+        if (parts.Length != 7 || tenant.Length == 0 || parts[3] != tenant || !IsGrantId(parts[5]) || !IsGrantApprove("POST", path) ||
+            !NoRepeatedKeys(body))
+            return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object || r.EnumerateObject().Any(p => p.Name is not ("digest" or "kiff_profile")) ||
+                !r.TryGetProperty("digest", out var d) || d.ValueKind != JsonValueKind.String)
+                return false;
+            string? profile = null;
+            if (r.TryGetProperty("kiff_profile", out var p))
+            {
+                if (p.ValueKind != JsonValueKind.Object || p.EnumerateObject().Any(f => f.Name != "profile_sha256") ||
+                    !p.TryGetProperty("profile_sha256", out var ps) || ps.ValueKind != JsonValueKind.String)
+                    return false;
+                profile = ps.GetString()!;
+            }
+            return GrantApproveBody(d.GetString()!, profile) is { } canonical && canonical.AsSpan().SequenceEqual(body);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The approve this PC asks the phone for, in its JCS bytes: <c>{"digest":…}</c>, with
+    /// <c>"kiff_profile":{"profile_sha256":…}</c> for a grant that carries a profile, no white space. A profile's words are in the
+    /// phone's own language, so their hash is the phone's to add when it signs: this PC never sends one. None when a hash isn't 64
+    /// lowercase hex. Its values are hex, so nothing in it is escaped.
+    /// </summary>
+    public static byte[]? GrantApproveBody(string digest, string? profileSha256)
+    {
+        if (!HexSha256(digest) || profileSha256 is { } p && !HexSha256(p))
+            return null;
+        var text = "{\"digest\":\"" + digest + "\"";
+        if (profileSha256 is { } q)
+            text += ",\"kiff_profile\":{\"profile_sha256\":\"" + q + "\"}";
+        return System.Text.Encoding.UTF8.GetBytes(text + "}");
+    }
+
+    /// <summary>planque's grant id: <c>grt_</c> and 16 base64url characters.</summary>
+    public static bool IsGrantId(string id) =>
+        id.Length == 20 && id.StartsWith("grt_", StringComparison.Ordinal) && id[4..].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    static bool HexSha256(string s) => s.Length == 64 && s.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     /// <summary>The askable route whose body is a batch of connections (<see cref="BatchAskable"/>).</summary>
     public static bool IsBatch(string method, string path) => method == "POST" && path == "/v1/connections/batch";
@@ -257,10 +329,11 @@ public static class Asks
         "expired" => AskStatus.Expired,
         "ended" => AskStatus.Ended,
         "cancelled" => AskStatus.Cancelled,
+        "stale" => AskStatus.Stale,
         _ => AskStatus.NotKnown,
     };
 
-    /// <summary>Whether the ask is over: done, declined, expired or ended. Open, or a word this app doesn't know, waits on until the ask's end.</summary>
+    /// <summary>Whether the ask is over: done, declined, expired, ended, cancelled or stale. Open, or a word this app doesn't know, waits on until the ask's end.</summary>
     public static bool IsOver(this AskStatus status) => status is not (AskStatus.Open or AskStatus.NotKnown);
 
     /// <summary>Why KIFF didn't take an ask, by its status and its <c>error</c> word.</summary>
@@ -284,6 +357,7 @@ public static class Asks
             (403, "view_only") => AskRefused.ViewOnly,
             (403, "no_phone_to_ask") => AskRefused.NoPhone,
             (400, "not_askable") => AskRefused.NotAskable,
+            (429, "asks_stale") => AskRefused.StaleCapped,
             (503, _) => AskRefused.Unavailable,
             _ => AskRefused.Other,
         };
@@ -332,6 +406,8 @@ public sealed class Ask
         if (Asks.ServiceOf(method, path) is not { } service || requestBody.Length > Asks.MaxBody) return null;
         if (requestBody.Length > 0 && Asks.AskedWithNoBody(method, path)) return null;
         if (Asks.IsBatch(method, path) && !Asks.BatchAskable(requestBody)) return null;
+        // A grant's approve names its tenant in the path: AskFlow holds it to the session's own (GrantApproveAskable).
+        if (Asks.IsGrantApprove(method, path) && !Asks.GrantApproveAskable(path, path.Split('/')[3], requestBody)) return null;
         string text;
         try
         {
@@ -481,7 +557,8 @@ public static class AskFlow
     public static async Task<Sent> AskAsync(KeptSession? kept, string method, string path, byte[] body, IKiffSigner key, string signedAt,
         IAskCalls calls, CancellationToken cancel = default)
     {
-        if (!Asks.MayAsk(kept) || Ask.Of(method, path, body) is not { } ask ||
+        if (!Asks.MayAsk(kept) || Asks.IsGrantApprove(method, path) && !Asks.GrantApproveAskable(path, kept!.Tenant, body) ||
+            Ask.Of(method, path, body) is not { } ask ||
             await ask.SignAsync(kept!.Tenant, key, signedAt, cancel) is not { } signed)
             return new(SentKind.NotAsked);
         if (await calls.SendAsync(signed, cancel) is not { } answer) return new(SentKind.Failed);

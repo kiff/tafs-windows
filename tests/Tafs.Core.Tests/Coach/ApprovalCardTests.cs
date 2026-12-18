@@ -206,4 +206,52 @@ public class ApprovalCardTests
         Assert.Contains("ApprovalCard.GateLine(w, c, grant)", card);
         Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
     }
+
+    const string AskGrant = "grt_AbCd-_0123456789";
+    const string AskDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    static string WaitingConnect(string id = "a1", string at = "2026-11-15T09:00:05Z", string more = "", string answer = "") =>
+        $$$"""{"at": "{{{at}}}", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "{{{id}}}", "waits": "owner", "grant": "{{{AskGrant}}}", "service": "mcp.stripe.com"{{{more}}}}{{{answer}}}}""";
+
+    static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, DigestMatches = true };
+
+    /// <summary>
+    /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
+    /// in its JCS bytes, at planque's approve path on this account. Only for a card still waiting and not replaced, a grant whose
+    /// digest this PC rebuilt, not connected, not re-asked, with no profile, and no taf's Card on the card.
+    /// </summary>
+    [Fact]
+    public void A_connections_card_asks_the_phone_only_for_the_grant_this_PC_shows()
+    {
+        var thread = Thread(WaitingConnect());
+        var c = thread.Shown[0].Card;
+        var ask = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant(), "t1")!.Value;
+        Assert.Equal("/v1/accounts/t1/grants/" + AskGrant + "/approve", ask.Path);
+        Assert.Equal("{\"digest\":\"" + AskDigest + "\"}", Encoding.UTF8.GetString(ask.Body));
+        Assert.NotNull(Ask.Of("POST", ask.Path, ask.Body));
+
+        // Nothing is asked for a grant that isn't the one shown, or isn't this PC's to show as it is.
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = "connected" }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Reasked = true }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = Jcs.Parse(Encoding.UTF8.GetBytes("{\"v\":1}")) }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Id = "grt_ZZZZ-_0123456789" }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Digest = AskDigest.ToUpperInvariant() }, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, null, "t1"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant(), ""));
+        // A grant id that isn't planque's shape is never asked.
+        var odd = Thread(WaitingConnect().Replace(AskGrant, "g_01"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(odd, odd.Shown[0].Card, AskableGrant() with { Id = "g_01" }, "t1"));
+        // A card with the taf's Card: the phone's approve connects the app only, so it isn't asked.
+        var withCard = Thread(WaitingConnect(more: ", \"draft\": \"d_01\""));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(withCard, withCard.Shown[0].Card, AskableGrant(), "t1"));
+        // Answered, replaced by a newer card for the same grant, or not waiting on the person: nothing is asked.
+        var answered = Thread(WaitingConnect(answer: Answered("Approved")));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(answered, answered.Shown[0].Card, AskableGrant(), "t1"));
+        var replaced = Thread(WaitingConnect("a1"), WaitingConnect("a2", at: "2026-11-15T09:01:00Z"));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(replaced, replaced.Shown[0].Card, AskableGrant(), "t1"));
+        Assert.NotNull(ApprovalCard.PhoneGrantAsk(replaced, replaced.Shown[1].Card, AskableGrant(), "t1"));
+        var service = Thread(WaitingConnect().Replace("\"waits\": \"owner\"", "\"waits\": \"service\""));
+        Assert.Null(ApprovalCard.PhoneGrantAsk(service, service.Shown[0].Card, AskableGrant(), "t1"));
+    }
 }
