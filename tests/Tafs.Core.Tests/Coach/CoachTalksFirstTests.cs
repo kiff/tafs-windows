@@ -309,6 +309,18 @@ public class CoachTalksFirstTests
         }
     }
 
+    [Fact]
+    public void The_tools_asks_step_is_drawn_again_without_reusing_an_element_its_last_draw_still_holds()
+    {
+        // Each draw builds a new body; the ask's line and wait text move into it, taken out of the last one first, so a second
+        // draw (Give) can't throw before anything is sent.
+        var tools = App("CoachPanel.Tools.cs");
+        Assert.Contains("PlaceAt(body, 1, line);", tools);
+        Assert.Contains("PlaceAt(body, 2, wait);", tools);
+        Assert.DoesNotContain("body.Children.Insert(1, line)", tools);
+        Assert.Contains("if (e.Parent is Panel before) before.Children.Remove(e);", tools);
+    }
+
     static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
 
     /// <summary>
