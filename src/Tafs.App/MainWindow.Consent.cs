@@ -17,13 +17,10 @@ public sealed partial class MainWindow
     /// <summary>The screen is up: one at a time.</summary>
     bool consentShown;
 
-    /// <summary>Not now on an upgrade, kept for its version on this PC (<see cref="ConsentUpgradeKept"/>).</summary>
-    static string ConsentUpgradeFile =>
-        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs", "consent-upgrade");
-
     /// <summary>
     /// Read once a session is used. Not given, its screen; a yes at an earlier version, its upgrade once (what's new over
-    /// the current lines), unless Not now was answered for that version; a tafs cloud without the route asks nothing.
+    /// the current lines), which tafs cloud stops serving once its Not now is said; a tafs cloud without the route asks
+    /// nothing.
     /// </summary>
     async Task ReadConsentAsync(Func<string, Task<CloudRead>> read, int reading)
     {
@@ -31,16 +28,16 @@ public sealed partial class MainWindow
         if (reading != sessions || consentPutOff || answer is not { } json || AiConsent.Read(json) is not { } consent) return;
         if (consent is { Given: false, Drawable: true })
             await AskConsentAsync(consent);
-        else if (consent.UpgradeScreen() is { } upgrade && !ConsentUpgradeKept.PutOff(ConsentUpgradeFile, consent.Version))
-            await AskConsentAsync(upgrade, putOffUpgrade: consent.Version);
+        else if (consent.UpgradeScreen() is { } upgrade)
+            await AskConsentAsync(upgrade, upgradeSeen: true);
     }
 
     /// <summary>
     /// The screen, as the iPad's <c>AIConsentView</c>: Allow sends its version; an older screen's yes is refused with the new
-    /// words, which show in its place; any other refusal says why. Not now puts it off for this session, and an upgrade's
-    /// Not now (<paramref name="putOffUpgrade"/>, its version) for good on this PC, keeping the yes as it was.
+    /// words, which show in its place; any other refusal says why. Not now puts it off for this session; an upgrade's
+    /// Not now (<paramref name="upgradeSeen"/>) is also said to tafs cloud for its version, keeping the yes as it was.
     /// </summary>
-    async Task AskConsentAsync(AiConsent consent, string? putOffUpgrade = null)
+    async Task AskConsentAsync(AiConsent consent, bool upgradeSeen = false)
     {
         if (consentShown || cloudSend is not { } send || Content?.XamlRoot is not { } root) return;
         consentShown = true;
@@ -52,7 +49,7 @@ public sealed partial class MainWindow
                 if (!await ConsentDialog.AskAsync(root, asked))
                 {
                     consentPutOff = true;
-                    if (putOffUpgrade is not null) ConsentUpgradeKept.Keep(ConsentUpgradeFile, putOffUpgrade);
+                    if (upgradeSeen) _ = send(AiConsent.UpgradeSeenPath, asked.AllowBody());
                     return;
                 }
                 var given = await send(AiConsent.Path, asked.AllowBody());

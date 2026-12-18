@@ -37,6 +37,12 @@ public sealed record AiConsent(bool Given, string Version, AiConsentWords Words,
             ? this with { Given = false, Words = Words with { Lines = [u.WhatsNew, .. u.Lines] }, Upgrade = null }
             : null;
 
+    /// <summary>
+    /// Not now on the upgrade, said to tafs cloud (<c>POST {version}</c>), which keeps it for the person and stops
+    /// serving that version's <c>upgrade</c>, on every device: the yes stays as it was.
+    /// </summary>
+    public const string UpgradeSeenPath = "/v1/me/ai-consent/upgrade-seen";
+
     /// <summary>Allow, for the version the person read: <c>POST {version}</c>.</summary>
     public byte[] AllowBody() => JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string> { ["version"] = Version });
 
@@ -82,26 +88,3 @@ public sealed record Suggestions(bool Show, string Words)
             : null;
 }
 
-/// <summary>
-/// Not now on a consent upgrade, kept on this PC for the version it put off: that version's upgrade isn't shown again,
-/// and the yes stays as it was. A newer version's upgrade is shown.
-/// </summary>
-public static class ConsentUpgradeKept
-{
-    public static bool PutOff(string file, string version)
-    {
-        if (version.Length == 0) return false;
-        try { return File.Exists(file) && File.ReadAllText(file).Trim() == version; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
-    }
-
-    public static void Keep(string file, string version)
-    {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, version);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-}
