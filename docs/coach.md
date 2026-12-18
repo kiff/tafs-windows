@@ -278,6 +278,16 @@ work, where the iPad's decoder fails the thread.
       card says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
+    - **The phone asked for a connection's approve** (3.1, `ApprovalCard.PhoneGrantAsk`, as the Mac's): where this PC
+      doesn't approve a connection's card, a session that may ask its phone (`Asks.MayAsk`, with its TPM key) gets Approve
+      (`approval.approve`) in the gate line's place. It sends KIFF planque's approve of the card's grant as an ask
+      (`POST /v1/me/asks`), signed by the TPM device key with nothing asked of the person, since the ask grants nothing.
+      The body is the digest this PC shows, and for a grant with a profile the profile's own hash (`ProfileWords.Digest`),
+      in JCS bytes (`Asks.GrantApproveBody`); AskFlow holds it to the session's own account. Only a card still waiting on the
+      person, not replaced, not connected, with no taf's Card and not a re-ask of Setup's reads, whose grant planque lists
+      with the digest this PC rebuilt. While it waits, the card says who it went to and the time left, with Cancel; once
+      it's over, how it ended, with Ask again after a decline or no answer (`HeldAskScreen.Shown`). Approved, the thread is
+      read again (`CoachPanel.GrantAsk.cs`).
     - **Setup's reads asked again** (planque's `setup_reads_ask` on a connected grant: the tools, in KIFF's names, and
       the digest; `ApprovalCard.Reask`), on the card naming no taf's Card, as on the phones (a card approving a taf's Card
       on the same grant isn't the re-ask): its approve takes the approval key itself, which this PC doesn't hold, and a tap
