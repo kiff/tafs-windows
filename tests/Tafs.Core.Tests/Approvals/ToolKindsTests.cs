@@ -9,8 +9,8 @@ namespace Tafs.Core.Tests.Approvals;
 /// <summary>
 /// What this taf may do, by kind (design coach-tool-kinds §2), from KIFF's drafted grants (<c>tool_class</c>,
 /// <c>kind</c>, <c>kind_floor</c>, <c>kind_known</c>, <c>kind_unknown</c>, read leniently), as Android's and the
-/// iPhone's <c>ToolKinds</c>: nothing worked out from a tool's name, choices from the floor up and never into money, a
-/// pick only a row offers.
+/// iPhone's <c>ToolKinds</c>: nothing worked out from a tool's name, the choices KIFF serves (<c>kind_choices</c>), a pick
+/// only a row offers.
 /// </summary>
 [Part("approvals")]
 public class ToolKindsTests
@@ -29,11 +29,11 @@ public class ToolKindsTests
     public void Rows_come_from_kiffs_classes_in_the_cards_order()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"stripe_list_charges","title":"Look up payments","tool_class":"read","kind_known":true},
-            {"action":"gmail_add_label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible"},
-            {"action":"stripe_api_details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-            {"action":"stripe_get_balance","tool_class":"irreversible","kind_floor":"read"},
-            {"action":"stripe_create_refund","title":"Refund a payment","tool_class":"money"},
+            {"action":"stripe_list_charges","title":"Look up payments","tool_class":"read","kind_choices":["read","irreversible","delete"],"kind_known":true},
+            {"action":"gmail_add_label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible","kind_choices":["irreversible","delete"]},
+            {"action":"stripe_api_details","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true},
+            {"action":"stripe_get_balance","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]},
+            {"action":"stripe_create_refund","title":"Refund a payment","tool_class":"money","kind_choices":["money"]},
             {"action":"no_class_here","title":"Not drawn"}
             """));
         Assert.Equal(["stripe_list_charges", "gmail_add_label", "stripe_api_details", "stripe_get_balance", "stripe_create_refund"],
@@ -54,8 +54,8 @@ public class ToolKindsTests
     public void A_grants_own_kind_wins_and_the_groups_go_reads_first_money_last()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"refund","tool_class":"money"},{"action":"label","tool_class":"delete","kind":"write","kind_floor":"write"},
-            {"action":"read","tool_class":"read"}
+            {"action":"refund","tool_class":"money","kind_choices":["money"]},{"action":"label","tool_class":"delete","kind":"write","kind_floor":"write","kind_choices":["write","irreversible","delete"]},
+            {"action":"read","tool_class":"read","kind_choices":["read","irreversible","delete"]}
             """));
         Assert.Equal(ToolKind.Write, rows.Single(r => r.Action == "label").Kind);
         Assert.Equal([ToolKind.Read, ToolKind.Write, ToolKind.Money], ToolKinds.Groups(rows).Select(g => g.Kind));
@@ -65,7 +65,7 @@ public class ToolKindsTests
     public void Each_action_once_and_odd_shapes_are_none_and_never_stop_the_draft()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"a","tool_class":"write"},{"action":"a","tool_class":"delete"},{"action":"b","tool_class":7},
+            {"action":"a","tool_class":"write","kind_choices":["write","irreversible","delete"]},{"action":"a","tool_class":"delete","kind_choices":["delete"]},{"action":"b","tool_class":7},
             {"action":"c","tool_class":"write","kind_floor":{"x":1},"kind_known":"true","kind_unknown":"true"},{"action":"d","tool_class":"spend"}
             """));
         Assert.Equal(["a", "c"], rows.Select(r => r.Action));
@@ -75,28 +75,33 @@ public class ToolKindsTests
     }
 
     [Fact]
-    public void The_choices_run_from_the_floor_up_never_into_money()
+    public void The_choices_are_kiffs_as_served_never_worked_out_here()
     {
-        Assert.Equal([ToolKind.Irreversible, ToolKind.Delete], ToolKinds.Choices(ToolKind.Irreversible, ToolKind.Delete));
-        Assert.Equal([ToolKind.Money], ToolKinds.Choices(ToolKind.Read, ToolKind.Money));
-        Assert.DoesNotContain(ToolKind.Write, ToolKinds.Choices(ToolKind.Read, ToolKind.Irreversible));
-        Assert.Equal([ToolKind.Read, ToolKind.Write, ToolKind.Irreversible, ToolKind.Delete], ToolKinds.Choices(ToolKind.Read, ToolKind.Read));
-        foreach (var floor in Enum.GetValues<ToolKind>())
-            foreach (var cls in Enum.GetValues<ToolKind>())
-                foreach (var k in ToolKinds.Choices(floor, cls))
-                {
-                    Assert.True(k >= floor || floor == ToolKind.Read, "never below the floor");
-                    Assert.True(k != ToolKind.Money || cls == ToolKind.Money || floor == ToolKind.Money, "never into money");
-                }
+        // KIFF's list, in its order, whatever the class and floor say: a read tool offers no change, as KIFF serves it.
+        var rows = ToolKinds.Rows(Cards("""
+            {"action":"lookup","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"]},
+            {"action":"none","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
+            {"action":"odd","tool_class":"write","kind_choices":["write",7,"spend","write","delete"]},
+            {"action":"shape","tool_class":"delete","kind_choices":"delete"}
+            """));
+        Assert.Equal([ToolKind.Read, ToolKind.Irreversible, ToolKind.Delete], rows[0].Choices);
+        // None served, none offered: never the floor up worked out here, and so nothing to pick, not even "it only reads".
+        Assert.Empty(rows[1].Choices);
+        Assert.False(rows[1].SaysReads);
+        Assert.Null(ToolKinds.Pick(rows, None, "none", ToolKind.Read));
+        // A name this app doesn't know is dropped, each kind once; a field of another shape is none.
+        Assert.Equal([ToolKind.Write, ToolKind.Delete], rows[2].Choices);
+        Assert.Empty(rows[3].Choices);
+        Assert.Null(ToolKinds.Pick(rows, None, "lookup", ToolKind.Write));
     }
 
     [Fact]
     public void A_pick_is_only_a_kind_the_row_offers_and_the_drafted_kind_takes_it_back()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"details","tool_class":"irreversible","kind_floor":"read"},
-            {"action":"label","tool_class":"delete","kind_floor":"irreversible"},
-            {"action":"refund","tool_class":"money"},{"action":"known","tool_class":"write","kind_known":true}
+            {"action":"details","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]},
+            {"action":"label","tool_class":"delete","kind_floor":"irreversible","kind_choices":["irreversible","delete"]},
+            {"action":"refund","tool_class":"money","kind_choices":["money"]},{"action":"known","tool_class":"write","kind_choices":["write","irreversible","delete"],"kind_known":true}
             """));
         var picks = ToolKinds.Pick(rows, None, "details", ToolKind.Read)!;
         Assert.Equal(ToolKind.Read, picks["details"]);
@@ -120,11 +125,11 @@ public class ToolKindsTests
     public void The_section_says_each_kind_and_how_sure_kiff_is_in_the_shared_words()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"list","title":"Look up payments","tool_class":"read","kind_known":true,"gate":"none"},
-            {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible","gate":"closed"},
-            {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},
-            {"action":"export","title":"Export a report","tool_class":"irreversible","kind_unknown":true,"gate":"asks"},
-            {"action":"refund","title":"Refund a payment","tool_class":"money","gate":"asks"}
+            {"action":"list","title":"Look up payments","tool_class":"read","kind_choices":["read","irreversible","delete"],"kind_known":true,"gate":"none"},
+            {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible","kind_choices":["irreversible","delete"],"gate":"closed"},
+            {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"asks"},
+            {"action":"export","title":"Export a report","tool_class":"irreversible","kind_choices":["irreversible","delete"],"kind_unknown":true,"gate":"asks"},
+            {"action":"refund","title":"Refund a payment","tool_class":"money","kind_choices":["money"],"gate":"asks"}
             """));
         var l = ToolKinds.Lines(En, rows, "Stripe")!;
         Assert.Equal("What this taf may do", l.Heading);
@@ -162,7 +167,7 @@ public class ToolKindsTests
         Assert.Contains("RULE", w.Get("may_do.kind.access_else", ("rule", "RULE")));
         Assert.Contains("RULE", w.Get("may_do.kind.rule_when", ("rule", "RULE"), ("when", "WHEN")));
         Assert.Contains("WHEN", w.Get("may_do.kind.rule_when", ("rule", "RULE"), ("when", "WHEN")));
-        Assert.NotNull(ToolKinds.Lines(w, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true}""")), "Stripe"));
+        Assert.NotNull(ToolKinds.Lines(w, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true}""")), "Stripe"));
     }
 
     // Coach's approval draws the section under the Card it signs, never under the one approved next.
@@ -194,7 +199,7 @@ public class ToolKindsTests
         var vendor = ApprovalCard.VendorOrThe(En, null);
         Assert.Equal(En.Get("coach.the_vendor"), vendor);
         Assert.Equal(ApprovalCard.VendorWords("stripe"), ApprovalCard.VendorOrThe(En, "stripe"));
-        var l = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"list","tool_class":"read","kind_known":true,"gate":"none"}""")), vendor)!;
+        var l = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"list","tool_class":"read","kind_choices":["read","irreversible","delete"],"kind_known":true,"gate":"none"}""")), vendor)!;
         var why = l.Groups.Single().Rows.Single().Why!;
         Assert.Contains(vendor, why);
         Assert.DoesNotContain("for .", why);
@@ -204,7 +209,7 @@ public class ToolKindsTests
     [Fact]
     public void A_pick_is_held_to_the_signed_kind_not_the_class()
     {
-        var rows = ToolKinds.Rows(Cards("""{"action":"send","tool_class":"write","kind_floor":"write","kind":"irreversible"}"""));
+        var rows = ToolKinds.Rows(Cards("""{"action":"send","tool_class":"write","kind_floor":"write","kind_choices":["write","irreversible","delete"],"kind":"irreversible"}"""));
         Assert.Equal(ToolKind.Irreversible, rows[0].Kind);
         var lower = ToolKinds.Pick(rows, None, "send", ToolKind.Write)!;
         Assert.Equal(ToolKind.Write, lower["send"]);
@@ -218,8 +223,8 @@ public class ToolKindsTests
     public void A_signed_kind_below_kiffs_floor_is_drawn_at_the_class()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"gmail_send","tool_class":"write","kind_floor":"write","kind":"read"},
-            {"action":"stripe_get_balance","tool_class":"irreversible","kind_floor":"read","kind":"read"}
+            {"action":"gmail_send","tool_class":"write","kind_floor":"write","kind_choices":["write","irreversible","delete"],"kind":"read"},
+            {"action":"stripe_get_balance","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind":"read"}
             """));
         // Below the floor: KIFF refuses it, so it's never drawn as a read.
         Assert.Equal(ToolKind.Write, rows[0].Kind);
@@ -229,10 +234,10 @@ public class ToolKindsTests
 
     const string UnknownReadFloor = """
         {"id":"drf_1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"crd_1","grants":[
-          {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-          {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible"},
-          {"action":"export","title":"Export","tool_class":"irreversible","kind_unknown":true},
-          {"action":"guess","title":"Balance","tool_class":"irreversible","kind_floor":"read"}]}]}
+          {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true},
+          {"action":"label","title":"Add a label","tool_class":"delete","kind_floor":"irreversible","kind_choices":["irreversible","delete"]},
+          {"action":"export","title":"Export","tool_class":"irreversible","kind_choices":["irreversible","delete"],"kind_unknown":true},
+          {"action":"guess","title":"Balance","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]}]}]}
         """;
 
     static AgentDraft Draft(string json) => KiffDrafts.Read(JsonDocument.Parse(json).RootElement)!;
@@ -396,7 +401,7 @@ public class ToolKindsTests
     [Fact]
     public void A_tool_kiff_doesnt_know_whose_class_is_a_read_is_never_offered_it_only_reads()
     {
-        var rows = ToolKinds.Rows(Cards("""{"action":"lookup","title":"Look up","tool_class":"read","kind_floor":"read","kind_unknown":true}"""));
+        var rows = ToolKinds.Rows(Cards("""{"action":"lookup","title":"Look up","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true}"""));
         Assert.Equal(Sureness.Unknown, rows[0].Sureness);
         Assert.False(rows[0].SaysReads);
         Assert.Null(ToolKinds.SayReads(rows, None, "lookup"));
@@ -407,9 +412,9 @@ public class ToolKindsTests
 
     const string SetupReadsPreview = """
         {"id":"setup-reads-g1","subject":"setup","grants":[
-          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},
-          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks"},
-          {"action":"stripe_update","title":"Update","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks"}],
+          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"asks"},
+          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"asks"},
+          {"action":"stripe_update","title":"Update","tool_class":"write","kind_floor":"write","kind_choices":["write","irreversible","delete"],"kind_unknown":true,"gate":"asks"}],
           "lines":["Setup may read Stripe: up to 50 reads a day"]}
         """;
 
@@ -521,10 +526,10 @@ public class ToolKindsTests
             KiffDrafts.SetupReadsPreviewPath("g1", ask.Tools));
         var answer = JsonDocument.Parse("""
             {"cards":[{"id":"setup-reads-g2","grants":[]},{"id":"setup-reads-g1","subject":"setup","grants":[
-              {"action":"shopify_list_orders","title":"List orders","tool_class":"read","kind":"read","kind_known":true,"gate":"none"},
-              {"action":"shopify_get_inventory_level","title":"Read a stock level","tool_class":"write","kind_floor":"read","kind_unknown":true,"gate":"asks"},
-              {"action":"shopify_search_customers","title":"Search customers","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks"},
-              {"action":"shopify_order_risk","title":"Check an order's fraud risk","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks"}],
+              {"action":"shopify_list_orders","title":"List orders","tool_class":"read","kind_choices":["read","irreversible","delete"],"kind":"read","kind_known":true,"gate":"none"},
+              {"action":"shopify_get_inventory_level","title":"Read a stock level","tool_class":"write","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"asks"},
+              {"action":"shopify_search_customers","title":"Search customers","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"asks"},
+              {"action":"shopify_order_risk","title":"Check an order's fraud risk","tool_class":"write","kind_floor":"write","kind_choices":["write","irreversible","delete"],"kind_unknown":true,"gate":"asks"}],
               "lines":["Setup may read Shopify: up to 50 reads a day"]}]}
             """).RootElement;
         var card = KiffDrafts.SetupReadsCard(answer, "g1")!;
@@ -581,11 +586,11 @@ public class ToolKindsTests
 
     const string RefundsDesk = """
         {"id":"drf_refunds","agent_id":"agt_desk","status":"draft","version":"v7","cards":[{"id":"crd_refunds","grants":[
-          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-          {"action":"stripe_list_charges","title":"List charges","tool_class":"read","kind_floor":"read"},
-          {"action":"stripe_create_refund","title":"Refund a charge","tool_class":"money"},
-          {"action":"stripe_update_customer","title":"Update a customer","tool_class":"write","kind_floor":"write","kind_unknown":true},
-          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_unknown":true}]}]}
+          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true},
+          {"action":"stripe_list_charges","title":"List charges","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"]},
+          {"action":"stripe_create_refund","title":"Refund a charge","tool_class":"money","kind_choices":["money"]},
+          {"action":"stripe_update_customer","title":"Update a customer","tool_class":"write","kind_floor":"write","kind_choices":["write","irreversible","delete"],"kind_unknown":true},
+          {"action":"stripe_lookup","title":"Look up a payment","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true}]}]}
         """;
 
     [Fact]
@@ -620,10 +625,10 @@ public class ToolKindsTests
     public void One_heading_never_holds_two_served_rules()
     {
         var rows = ToolKinds.Rows(Cards("""
-            {"action":"refund","title":"Refund a payment","tool_class":"money","gate":"asks"},
-            {"action":"payouts","title":"Look up payouts","tool_class":"money","gate":"closed"},
-            {"action":"test_refund","title":"Refund a test payment","tool_class":"money","gate":"asks","gate_when":"only when livemode is false"},
-            {"action":"invite","title":"Invite a member","tool_class":"irreversible","gate":"asks","gate_why":"access","gate_else":"limits"}
+            {"action":"refund","title":"Refund a payment","tool_class":"money","kind_choices":["money"],"gate":"asks"},
+            {"action":"payouts","title":"Look up payouts","tool_class":"money","kind_choices":["money"],"gate":"closed"},
+            {"action":"test_refund","title":"Refund a test payment","tool_class":"money","kind_choices":["money"],"gate":"asks","gate_when":"only when livemode is false"},
+            {"action":"invite","title":"Invite a member","tool_class":"irreversible","kind_choices":["irreversible","delete"],"gate":"asks","gate_why":"access","gate_else":"limits"}
             """));
         var l = ToolKinds.Lines(En, rows, "Stripe")!;
         Assert.Equal(4, l.Groups.Count);
@@ -634,11 +639,11 @@ public class ToolKindsTests
         Assert.Contains("only when livemode is false", l.Groups[2].Heading);
         Assert.Equal("Money · " + En.Get("may_do.kind.closed"), l.Groups[3].Heading);
         // None on a stricter kind: the heading reads not known, and so does the row.
-        var stricter = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind":"read","kind_floor":"irreversible","gate":"none"}""")), "Stripe")!;
+        var stricter = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind":"read","kind_floor":"irreversible","kind_choices":["irreversible","delete"],"gate":"none"}""")), "Stripe")!;
         Assert.EndsWith(En.Get("may_do.kind.unknown"), stricter.Groups.Single().Heading);
         Assert.Equal(En.Get("may_do.kind.unknown"), stricter.Groups.Single().Rows.Single().Mark);
         // A reviewed tool KIFF served no gate for is not known, never its kind's softer line.
-        var bare = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_known":true}""")), "Stripe")!;
+        var bare = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_choices":["irreversible","delete"],"kind_known":true}""")), "Stripe")!;
         Assert.Equal(En.Get("may_do.kind.unknown"), bare.Groups.Single().Rows.Single().Mark);
         Assert.Equal(En.Get("may_do.kind.unknown_why_gate_missing"), bare.Groups.Single().Rows.Single().Why);
         Assert.EndsWith(En.Get("may_do.kind.unknown"), bare.Groups.Single().Heading);
@@ -653,20 +658,20 @@ public class ToolKindsTests
     public void A_gate_this_pc_cant_read_is_never_drawn_softer()
     {
         ToolKindRow One(string g) => Assert.Single(ToolKinds.Rows(Cards(g)));
-        var unknownAccess = One("""{"action":"x","tool_class":"irreversible","gate":"unknown","gate_why":"access","gate_else":"limits"}""");
+        var unknownAccess = One("""{"action":"x","tool_class":"irreversible","kind_choices":["irreversible","delete"],"gate":"unknown","gate_why":"access","gate_else":"limits"}""");
         Assert.Equal([En.Get("may_do.kind.access_else", ("rule", En.Get("may_do.kind.opened_limits")))], ToolKinds.AccessLines(En, unknownAccess));
-        var futureAccess = One("""{"action":"x","tool_class":"irreversible","gate":"denied","gate_why":"access"}""");
+        var futureAccess = One("""{"action":"x","tool_class":"irreversible","kind_choices":["irreversible","delete"],"gate":"denied","gate_why":"access"}""");
         Assert.Empty(ToolKinds.AccessLines(En, futureAccess));
         Assert.Equal(En.Get("may_do.kind.unknown"), ToolKinds.Rule(En, futureAccess));
-        var otherWhy = One("""{"action":"x","tool_class":"irreversible","gate":"asks","gate_why":"money","gate_else":"open"}""");
+        var otherWhy = One("""{"action":"x","tool_class":"irreversible","kind_choices":["irreversible","delete"],"gate":"asks","gate_why":"money","gate_else":"open"}""");
         Assert.Equal(Gate.Missing, otherWhy.Gate);
         Assert.Equal(En.Get("may_do.kind.unknown"), ToolKinds.Rule(En, otherWhy));
         var two = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""
-            {"action":"a","tool_class":"irreversible","gate":"asks"},
-            {"action":"b","tool_class":"irreversible","gate":"asks","gate_limit":"guard"}
+            {"action":"a","tool_class":"irreversible","kind_choices":["irreversible","delete"],"gate":"asks"},
+            {"action":"b","tool_class":"irreversible","kind_choices":["irreversible","delete"],"gate":"asks","gate_limit":"guard"}
             """)), "Stripe")!;
         Assert.Equal(["a", "b"], Assert.Single(two.Groups).Rows.Select(r => r.Action));
-        var counted = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"limits"}""")), "Stripe")!;
+        var counted = ToolKinds.Lines(En, ToolKinds.Rows(Cards("""{"action":"x","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"limits"}""")), "Stripe")!;
         var row = counted.Groups.Single().Rows.Single();
         Assert.Equal(En.Get("may_do.kind.unknown"), row.Mark);
         Assert.Null(row.Why);
@@ -684,7 +689,7 @@ public class ToolKindsTests
     [Fact]
     public void A_read_the_person_signed_says_so_only_where_kiff_serves_it()
     {
-        const string Signed = """{"action":"x","title":"Look up orders","tool_class":"irreversible","kind":"read","kind_from":"person","kind_floor":"read","kind_unknown":true,"gate":"limits","gate_from":"person_read"}""";
+        const string Signed = """{"action":"x","title":"Look up orders","tool_class":"irreversible","kind":"read","kind_from":"person","kind_floor":"read","kind_choices":["read","irreversible","delete"],"kind_unknown":true,"gate":"limits","gate_from":"person_read"}""";
         var said = Assert.Single(ToolKinds.Rows(Cards(Signed)));
         Assert.True(said.SaidReads);
         foreach (var l in new[] { ToolKinds.Lines(En, [said], "Stripe", None)!, ToolKinds.LinesOnPhone(En, [said], "Stripe")! })

@@ -103,8 +103,8 @@ public sealed record KindsPicked(IReadOnlyDictionary<string, string> Kinds, IRea
 /// <summary>
 /// What a taf may do, by kind (design <c>coach-tool-kinds</c>, §2), under Coach's drafted Card, as Android's and the iPhone's
 /// <c>ToolKinds</c>: each tool of KIFF's drafted grants by the kind it signs, how sure KIFF is of it, and the kinds the person may
-/// pick, from KIFF's <c>kind_floor</c> up. Never worked out from a tool's name here: KIFF serves the class and the floor, and checks
-/// them again at issue and on every call. Nothing here changes the Card: a kind is changed only on the sheet that signs it.
+/// pick, as KIFF serves them (<c>kind_choices</c>). Never worked out here, from a tool's name or from the class and the floor: KIFF
+/// serves all three, and checks the kind again at issue and on every call. Nothing here changes the Card: a kind is changed only on the sheet that signs it.
 /// </summary>
 public static class ToolKinds
 {
@@ -156,7 +156,7 @@ public static class ToolKinds
                 : Sureness.Unmarked;
             var title = g.Title?.Trim() is { Length: > 0 } t ? t : g.Action;
             var access = g.GateWhy == "access";
-            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls))
+            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(g.KindChoices))
             {
                 // A gate_why this app doesn't read says the gate covers only some calls, in a way not drawn here: not known.
                 Gate = g.GateWhy is null || access ? GateOf(g.Gate) : Gate.Missing, GateWhen = g.GateWhen, Access = access,
@@ -170,18 +170,11 @@ public static class ToolKinds
     }
 
     /// <summary>
-    /// From the floor up to delete; money stays money. A read floor (a tool KIFF doesn't know that its app marks read-only) offers
-    /// "it only reads" or the tool's own class and stricter, never a change in between: KIFF refuses <c>write</c> there
-    /// (<c>kindBelowFloor</c>).
+    /// The kinds a row offers: KIFF's <c>kind_choices</c> as served, in its order, each once. A name this app doesn't know is
+    /// dropped, and a grant KIFF serves none for offers none, so nothing is ever offered that KIFF didn't list.
     /// </summary>
-    public static IReadOnlyList<ToolKind> Choices(ToolKind floor, ToolKind toolClass)
-    {
-        if (toolClass == ToolKind.Money || floor == ToolKind.Money) return [ToolKind.Money];
-        IEnumerable<ToolKind> UpToDelete(ToolKind from) => All.Where(k => k >= from && k <= ToolKind.Delete);
-        return floor == ToolKind.Read && toolClass > ToolKind.Read
-            ? [ToolKind.Read, .. UpToDelete(toolClass)]
-            : UpToDelete(floor).ToList();
-    }
+    public static IReadOnlyList<ToolKind> Choices(IReadOnlyList<string>? served) =>
+        (served ?? []).Select(Of).OfType<ToolKind>().Distinct().ToList();
 
     /// <summary>
     /// The person's picks after picking <paramref name="kind"/> for <paramref name="action"/>: only a kind the row offers; picking
