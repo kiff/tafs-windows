@@ -66,8 +66,11 @@ public sealed record SetupStart
     public required string Scheme { get; init; }
     public required string AgentId { get; init; }
     public required List<SetupRequest> Requests { get; init; }
-    public required CoachToolsStep CoachToolsStep { get; init; }
-    public required StartWords Words { get; init; }
+    /// <summary>Coach talks first: its agent-alone draft, with no tools step or start words yet.</summary>
+    public bool TalksFirst { get; init; }
+    /// <summary>The tools step and the start's words: none on a start where Coach talks first.</summary>
+    public CoachToolsStep? CoachToolsStep { get; init; }
+    public StartWords? Words { get; init; }
 }
 
 public sealed record SetupRequest

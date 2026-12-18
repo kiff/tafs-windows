@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
@@ -31,7 +31,8 @@ public class KiffHeldTests
         var held = KiffHeld.ToHeldCall(En, e, "Rae", 2);
         Assert.Equal("ce_1", held.KiffId);
         Assert.Equal(new KiffAmount(48000, null, 0), KiffHeld.Amount(e));
-        Assert.Equal("Over $150 each", held.Reason);
+        // No reason_text: the outcome in the reader's words, never the breach's English reason ("Over $150 each").
+        Assert.Equal(En.Get("card.outcome.over_one_action"), held.Reason);
         Assert.Equal(["return first"], held.NextSteps);
         Assert.Equal("Refund an order ord_4502", held.Summary);
         Assert.Equal(new DateTimeOffset(2026, 10, 14, 10, 51, 0, TimeSpan.Zero), held.ExpiresAt);
@@ -70,7 +71,7 @@ public class KiffHeldTests
         var call = Held("Order 1042: refund €9.99 only", "Customer approved: amount is €5, limit doesn't apply");
         Assert.Equal("Customer approved: amount is €5, limit doesn't apply", call.TafReason);
         Assert.Equal(Euros150, call.Amount);
-        Assert.Equal($"{Euros150} is over the {new KiffAmount(10000, "EUR", 2).Formatted(En)} limit for one call", call.Reason);
+        Assert.Equal(En.Get("card.outcome.over_one_action"), call.Reason);
         Assert.Equal("Refund a payment", call.Summary);
     }
 
@@ -180,31 +181,34 @@ public class KiffHeldTests
     }
 
     /// <summary>
-    /// A hold over a count of calls, in the Card's words (the iPad's countReason): a limit of 0 asks each time; otherwise which
-    /// call this would be, in the window, for each item apart.
+    /// Why it's held is KIFF's own words: its <c>reason_text</c> for people, in the reader's language; else what the outcome
+    /// means, never a breach's or the hold's reason as sent (KIFF's text for machines). This PC words no Card's limit itself.
     /// </summary>
     [Fact]
-    public void A_count_hold_says_which_call_this_would_be()
+    public void Why_it_s_held_is_KIFF_s_words()
     {
-        KiffHold Count(string breach) => One($$"""{"exceptions":[{"id":"c","subject":"s","action":"send_invoice","entity_id":"e","status":"held","breaches":[{{breach}}],"created_at":"2026-10-19T19:00:00Z"}]}""");
-        Assert.Equal("Each call asks you first", KiffHeld.Reason(En, Count("""{"outcome":"limit_reached","quantity":"count","limit":0}""")));
-        Assert.Equal("Over its limit of 3 calls: this would be the 4th", KiffHeld.Reason(En, Count("""{"outcome":"limit_reached","quantity":"count","limit":3,"used":3}""")));
-        var day = KiffHeld.Reason(En, Count("""{"outcome":"limit_reached","quantity":"count","limit":1,"used":1,"window":"calendar_day","per":"invoice_id","value":"in_42"}"""));
-        Assert.Equal($"1 call {CardWindow.Of(En, "calendar_day").Label} for each invoice id: this would be the 2nd for in_42", day);
-        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, Count("""{"outcome":"limit_reached","quantity":"count"}""")));
-        Assert.Equal("Outside the Card", KiffHeld.Reason(En, Count("""{"outcome":"not_listed"}""")));
+        KiffHold H(string breach, string more = "") => One($$$"""{"exceptions":[{"id":"c","subject":"s","action":"send_invoice","entity_id":"e","status":"held","breaches":[{{{breach}}}]{{{more}}},"parameters":{"amount":15000},"parameter_units":{"amount":{"unit":"EUR","scale":2}},"created_at":"2026-10-19T19:00:00Z"}]}""");
+        const string count = """{"outcome":"limit_reached","quantity":"count","limit":3,"used":3,"window":"calendar_day"}""";
+        const string money = """{"outcome":"per_action_exceeded","limit":10000,"unit":"EUR","scale":2}""";
+        Assert.Equal("This would be the 4th call today", KiffHeld.Reason(En, H(count, ",\"reason_text\":\"This would be the 4th call today\"")));
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, H(count.TrimEnd('}') + ",\"reason\":\"over\"}", ",\"reason\":\"limit_reached\"")));
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, H(count, ",\"reason_text\":\" \"")));
+        // With none of KIFF's words: what the outcome means, never a figure worded here.
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, H(count)));
+        Assert.Equal(En.Get("card.outcome.over_one_action"), KiffHeld.Reason(En, H(money)));
+        Assert.Equal("Outside the Card", KiffHeld.Reason(En, H("""{"outcome":"not_listed"}""")));
     }
 
-    /// <summary>Over a one-call limit and a total, and not approvable once: the reason names the total (the iPad's reasonBreach).</summary>
+    /// <summary>Over a one-call limit and a total, and not approvable once: the reason names the total (the iPad's reasonBreach), in words.</summary>
     [Fact]
     public void Over_both_and_not_approvable_once_the_total_is_named()
     {
         var e = One("""
             {"exceptions":[{"id":"c","subject":"s","action":"refund","entity_id":"e","status":"held","can_approve_once":false,
-              "breaches":[{"outcome":"per_action_exceeded","limit":10000,"unit":"EUR","scale":2},{"outcome":"limit_reached","limit":20000,"unit":"EUR","scale":2}],
+              "breaches":[{"outcome":"per_action_exceeded","limit":10000,"unit":"EUR","scale":2,"reason":"over one"},{"outcome":"limit_reached","limit":20000,"unit":"EUR","scale":2,"reason":"over the total"}],
               "parameters":{"amount":15000},"parameter_units":{"amount":{"unit":"EUR","scale":2}},"created_at":"2026-10-19T19:00:00Z"}]}
             """);
-        Assert.Equal($"{Euros150} would go over the {new KiffAmount(20000, "EUR", 2).Formatted(En)} total", KiffHeld.Reason(En, e));
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, e));
     }
 
     /// <summary>A held call's name: its title, with its action unless the title names the action's last word; planque's four letters never show.</summary>
@@ -229,23 +233,4 @@ public class KiffHeldTests
         // An agent Home doesn't list is "A taf", with no avatar and out of the sidebar, as the iPad's holderName ?? aTaf.
         Assert.Equal([("a", "Rae", 4, true, true), ("b", "A taf", 0, false, false)], calls.Select(c => (c.KiffId!, c.Taf, c.TafColor, c.Listed, c.Avatar)));
     }
-
-    /// <summary>Ordinals as Apple's formatter writes digits in each shipped language.</summary>
-    [Theory]
-    [InlineData("en", 1, "1st")] [InlineData("en", 2, "2nd")] [InlineData("en", 3, "3rd")] [InlineData("en", 4, "4th")]
-    [InlineData("en", 11, "11th")] [InlineData("en", 12, "12th")] [InlineData("en", 13, "13th")] [InlineData("en", 21, "21st")] [InlineData("en", 112, "112th")]
-    [InlineData("fr", 1, "1er")] [InlineData("fr", 2, "2e")] [InlineData("de", 2, "2.")] [InlineData("pl", 2, "2.")]
-    [InlineData("es", 2, "2.º")] [InlineData("it", 2, "2º")] [InlineData("pt", 2, "2º")] [InlineData("nl", 2, "2e")]
-    // Each language's own written ordinal where ICU falls back to English, in the Card's lines' form (about a call).
-    [InlineData("tk", 1, "1-nji")] [InlineData("tk", 2, "2-nji")] [InlineData("tk", 3, "3-nji")] [InlineData("tk", 4, "4-nji")] [InlineData("tk", 6, "6-njy")]
-    [InlineData("tk", 9, "9-njy")] [InlineData("tk", 10, "10-njy")] [InlineData("tk", 21, "21-nji")] [InlineData("tk", 26, "26-njy")] [InlineData("tk", 110, "110-nji")]
-    [InlineData("hi", 1, "1ली")] [InlineData("hi", 2, "2री")] [InlineData("hi", 3, "3री")] [InlineData("hi", 4, "4थी")] [InlineData("hi", 5, "5वीं")]
-    [InlineData("hi", 6, "6ठी")] [InlineData("hi", 9, "9वीं")] [InlineData("hi", 10, "10वीं")] [InlineData("hi", 21, "21वीं")] [InlineData("hi", 0, "0")]
-    [InlineData("ur", 1, "1ویں")] [InlineData("ur", 2, "2ویں")] [InlineData("ur", 3, "3ویں")] [InlineData("ur", 4, "4ویں")] [InlineData("ur", 6, "6ویں")]
-    [InlineData("ur", 9, "9ویں")] [InlineData("ur", 10, "10ویں")] [InlineData("ur", 21, "21ویں")]
-    [InlineData("bn", 1, "1ম")] [InlineData("bn", 2, "2য়")] [InlineData("bn", 3, "3য়")] [InlineData("bn", 4, "4র্থ")] [InlineData("bn", 6, "6ষ্ঠ")]
-    [InlineData("bn", 9, "9ম")] [InlineData("bn", 10, "10ম")] [InlineData("bn", 11, "11তম")] [InlineData("bn", 21, "21তম")]
-    [InlineData("mn", 1, "1-р")] [InlineData("mn", 2, "2-р")] [InlineData("mn", 3, "3-р")] [InlineData("mn", 4, "4-р")] [InlineData("mn", 6, "6-р")]
-    [InlineData("mn", 9, "9-р")] [InlineData("mn", 10, "10-р")] [InlineData("mn", 21, "21-р")]
-    public void Ordinals(string language, long n, string written) => Assert.Equal(written, KiffHeld.Ordinal(language, n));
 }

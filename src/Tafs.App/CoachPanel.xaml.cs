@@ -1280,7 +1280,7 @@ public sealed partial class CoachPanel : UserControl
             // Opened, the Card in full under its title, as the iPad's signedCardView: never planque's grant as it reads now,
             // which a later approval can have widened past what this one approved.
             var signedDraft = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft : null;
-            var signed = signedDraft?.CardLines(w).SelectMany(l => l).ToList() ?? [];
+            var signed = signedDraft?.CardLines.SelectMany(l => l).ToList() ?? [];
             return QuestionsCardView.Outcome(ApprovalCard.Outcome(w, thread, c, state, grant, draft), Brush,
                 state == ApprovalState.Done ? "\uEC61" : "\uECC9", state == ApprovalState.Done ? "TafsOk" : "TafsDim", signed, signedDraft?.CardTitle(w));
         }
@@ -1362,7 +1362,7 @@ public sealed partial class CoachPanel : UserControl
             // draft's in their place), else its Cards' lines.
             var mayDo = MayDo.Drawn(w, draft, kindPicks, next);
             if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next));
-            else foreach (var line in shownDraft.CardLines(w).SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
+            else foreach (var line in shownDraft.CardLines.SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             // What the Card being approved may do, by kind, as tafs cloud classed each tool, with "It only reads" where KIFF allows it.
             if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)
                 card.Children.Add(KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id));

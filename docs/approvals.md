@@ -127,13 +127,9 @@ here confirms anything.
   and total in its shape, or the draft isn't shown. A claim secret is checked for its shape and never kept.
 - **A scale past 18** on a cap or a total (`KiffAmount.MaxScale`), where the figure would overflow: the draft isn't
   shown, so a Card is never confirmed with an amount the person couldn't read, and it never crashes.
-- **The lines the person reads** (`DraftCard.Lines`):
-  - KIFF's own lines, when it sends them;
-  - otherwise each action by its title ("Refund a payment: up to €100 each"), then the totals in KIFF's window
-    ("€1,000 in total a day", "20 calls a day"); an amount's unit is KIFF's, or it reads "(no currency)";
-  - on a Card that asks past its limits: "; more asks you first", ", then it asks you", and a count of 0 is
-    "Each call asks you first";
-  - two grants that read alike, on one Card or two, each add their action in words.
+- **The lines the person reads** (`DraftCard.Lines`): KIFF's own, in the reader's language. This PC words none of a
+  Card's terms; a Card with terms and no KIFF lines is refused before it's drawn ("KIFF's words for this Card are
+  missing"), unless it's signed already.
 - **The Card's name:** the name the draft was submitted with ("Refunds assistant's Card"), never its agent id; else
   "The taf's Card".
 
