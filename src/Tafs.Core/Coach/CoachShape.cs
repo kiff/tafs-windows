@@ -128,7 +128,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
         // The latest draft an approval names that KIFF has shown this PC, with tools.
         var draft = shown.Where(s => s.Card.Kind == "approval").Select(s => s.Card.Draft is { } d ? drafts.GetValueOrDefault(d) : null)
             .LastOrDefault(d => d is not null && d.NoTools != true);
-        var card = draft is null ? null : new ShapeCard(draft.CardTitle(w), draft.CardLines(w).SelectMany(l => l).ToList(), draft.Confirmed);
+        var card = draft is null ? null : new ShapeCard(draft.CardTitle(w), draft.CardLines.SelectMany(l => l).ToList(), draft.Confirmed);
         return new(name, title, steps, tools, card);
     }
 }

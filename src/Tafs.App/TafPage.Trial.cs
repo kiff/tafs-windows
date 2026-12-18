@@ -233,7 +233,7 @@ public sealed partial class TafPage
         if (draft is { Confirmed: false, Cards: not null })
         {
             body.Children.Add(new TextBlock { Text = w.Get("card.its_card"), Style = Look("TafsEyebrow") });
-            foreach (var line in draft.CardLines(w).SelectMany(l => l))
+            foreach (var line in draft.CardLines.SelectMany(l => l))
             {
                 var mono = Words(line, 12, "TafsInkText");
                 mono.FontFamily = Monospace.Face;

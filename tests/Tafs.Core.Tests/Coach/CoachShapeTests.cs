@@ -78,7 +78,7 @@ public class CoachShapeTests
         foreach (var c in answer["components"]!.AsArray().Concat(answer["items"]!.AsArray().Select(i => i?["card"])))
             if (c?["component"]?["type"]?.GetValue<string>() == "approval") c["component"]!["draft"] = "drf_1";
         var thread = CoachThread.Read(JsonDocument.Parse(answer.ToJsonString()).RootElement)!;
-        AgentDraft Draft(string more = "") => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "drf_1", "agent_id": "refunds", "status": "{{status}}", "version": "v1", "label": "Refunds", "cards": [{"grants": [{"action": "stripe.refund_payment", "title": "Refund a payment"}]}]{{more}}}""").RootElement)!;
+        AgentDraft Draft(string more = "") => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "drf_1", "agent_id": "refunds", "status": "{{status}}", "version": "v1", "label": "Refunds", "cards": [{"lines": ["Refund a payment: up to €100 each"], "grants": [{"action": "stripe.refund_payment", "title": "Refund a payment"}]}]{{more}}}""").RootElement)!;
 
         var card = CoachShape.Of(En, thread, [], new Dictionary<string, AgentDraft> { ["drf_1"] = Draft() }).Card!;
         Assert.Equal(("Refunds' Card", confirmed), (card.Title, card.Confirmed));

@@ -63,6 +63,38 @@ public class HeldPartlyReadTests
         }
     }
 
+    /// <summary>
+    /// A hold whose why the owner can't read is Refuse only, as on the iPhone (<c>kiffReason == nil</c>): no <c>reason_text</c>,
+    /// or a null or blank one, with only the breach's machine <c>reason</c> beside it. One that isn't text doesn't decode at all:
+    /// counted, never the list.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"reason_text\":null,")]
+    [InlineData("\"reason_text\":\"  \",")]
+    public void A_hold_whose_why_can_t_be_read_is_Refuse_only(string why)
+    {
+        var json = Call("ce_why", Lines + Arguments + Mail)
+            .Replace("\"reason_text\":\"Over 10 sends a day\",", why)
+            .Replace("\"used\":10,", "\"used\":10,\"reason\":\"count_exceeded\",");
+        Assert.DoesNotContain("Over 10 sends a day", json);
+        Assert.Contains("count_exceeded", json);
+        var call = Shown(Read(json)).Single();
+        Assert.True(call.PartlyRead);
+        Assert.False(call.ApprovableOnce);
+        Assert.False(HoldAllow.Allowable(call));
+        Assert.Equal(new HeldAnswerLines(En.Get("needs_you.held_unreadable"), false),
+            NeedsYouScreen.Answers(En, call, mayAnswerHolds: true, managesCards: true, approves: true));
+    }
+
+    [Fact]
+    public void A_why_that_isn_t_text_is_counted_never_the_list()
+    {
+        var read = Read(Call("ce_why", Lines + Arguments + Mail).Replace("\"reason_text\":\"Over 10 sends a day\",", "\"reason_text\":7,"));
+        Assert.Empty(read.Holds);
+        Assert.Equal(1, read.Unread);
+    }
+
     /// <summary>A send whose <c>to</c> is in <c>arguments</c>, with KIFF's lines for it that don't read, is never approved.</summary>
     [Fact]
     public void A_send_whose_recipient_line_doesn_t_read_is_never_approved()

@@ -105,13 +105,9 @@ public class HeldMovesTests
     public void The_reason_line_and_the_notification_build_no_figure_once_KIFF_sends_its_moves()
     {
         var zone = TimeZoneInfo.Utc;
-        // With no moves, a breach whose unit KIFF declares is worded in money from the parameters, as before.
-        var before = KiffHeld.Reason(En, Held(null, unit: true));
-        Assert.Contains("9,999", before);
-        Assert.Contains("40", before);
-        Assert.Equal(before, KiffHeld.Reason(En, Held("null", unit: true)));
-        // Once KIFF sends moves, read, unread or a shape that doesn't read, neither the reason line nor the notification
-        // carries the parameters' figure.
+        // The reason line never builds a figure from the parameters, with moves or without: it's KIFF's words. Once KIFF sends
+        // moves, read, unread or a shape that doesn't read, the notification carries none either.
+        Assert.DoesNotContain("9,999", KiffHeld.Reason(En, Held(null, unit: true)));
         foreach (var moves in new[] { KiffRead, """{"read":false}""", "\"€20\"" })
         {
             var hold = Held(moves, unit: true);

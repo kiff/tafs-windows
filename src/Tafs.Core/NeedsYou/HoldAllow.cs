@@ -232,8 +232,8 @@ public static class HoldAllow
         var kept = await get(KiffDrafts.Path(offer.Draft));
         if (kept.Answer is not { } d) return (null, kept.Why);
         if (KiffDrafts.Read(d) is not { } read) return (null, w.Get("kiff.kiff_did_not_answer_expected"));
-        // An opening, a scope or a purchase rule KIFF sent no words for is never drawn in this PC's own (AgentDraft.OpensUnworded).
-        if (!read.Signed && read.OpensUnworded) return (null, w.Get("approval.card_words_missing"));
+        // A Card KIFF sent no words for is never drawn in this PC's own (AgentDraft.Unworded).
+        if (!read.Signed && read.Unworded) return (null, w.Get("approval.card_words_missing"));
         // Signed only when every key of its Cards is one this check reads, and it is what was offered.
         return (new(answer, read, HoldAllowKeys.Known(d) && Matches(read, offer, call.Agent, call.KiffId, call.Action ?? "")), null);
     }
@@ -268,7 +268,7 @@ public sealed record AllowSheet(HeldCall Call, AllowAnswer? Answer = null, Agent
 
     /// <summary>KIFF's own lines for each Card the draft changes, as it keeps them: what's signed.</summary>
     public IReadOnlyList<string> KiffLines(WordBook w) => Draft is not { Cards: { } cards } draft ? []
-        : cards.Zip(draft.CardLines(w)).Where(p => !p.First.IsUnchanged).SelectMany(p => p.Second).ToList();
+        : cards.Zip(draft.CardLines).Where(p => !p.First.IsUnchanged).SelectMany(p => p.Second).ToList();
 
     /// <summary>
     /// "This change isn't what was offered.": an offer whose draft doesn't match. A draft that couldn't be read says so in the

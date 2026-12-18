@@ -127,6 +127,8 @@ public static class KiffHeld
     /// text, every argument written out (<c>details</c>, where a send's recipient is), the mail, and whether KIFF could read
     /// the arguments at all. A field that's absent or null is no field. <c>arguments</c> that aren't an object, or KIFF's lines
     /// for them with none to match, count too. The taf's own words (<c>taf_about</c>, <c>taf_reason</c>) count neither way.
+    /// KIFF's words for why it's held (<c>reason_text</c>) must be there too: a hold without them, or with only blank ones, is
+    /// Refuse only, as on the iPhone (<c>partlyRead</c>'s <c>kiffReason == nil</c>), since the owner can't read why.
     /// </summary>
     public static bool PartlyRead(JsonElement e)
     {
@@ -137,7 +139,8 @@ public static class KiffHeld
             || Unread("details", v => Shape.List(v, Shape.Text)) || Unread("mail", MailReads)
             || Unread("arguments_unavailable", Shape.Bool) || Sent("arguments_unavailable", out var u) && u.ValueKind == JsonValueKind.True
             || argumentsSent && arguments.ValueKind != JsonValueKind.Object
-            || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent;
+            || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent
+            || !(Sent("reason_text", out var why) && why.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(why.GetString()));
     }
 
     /// <summary>KIFF's amount as it sends it, as the iPad's <c>HeldAmount</c>: the minor units, their unit (none or text), and decimal places.</summary>
@@ -310,44 +313,12 @@ public static class KiffHeld
         e.CanApproveOnce == false && e.Breaches.FirstOrDefault(b => b.Outcome != "per_action_exceeded") is { } total ? total : e.Breaches.FirstOrDefault();
 
     /// <summary>
-    /// Why it's held, as the iPad's <c>held</c>: KIFF's own words for people, else the Card's in money, else in a count, else
-    /// the breach's or the hold's reason, else what the outcome means.
+    /// Why it's held: KIFF's own words for people, in the reader's language (cloud's held breaches); else what the outcome
+    /// means, in words. Never a breach's or the hold's reason as sent: that is KIFF's text for machines, in English. This
+    /// PC words none of a Card's limits itself.
     /// </summary>
     public static string Reason(WordBook w, KiffHold e) =>
-        (string.IsNullOrEmpty(e.ReasonText) ? null : e.ReasonText) ?? MoneyReason(w, e) ?? CountReason(w, e)
-        ?? ReasonBreach(e)?.Reason ?? e.Reason ?? OutcomeText(w, ReasonBreach(e)?.Outcome);
-
-    /// <summary>A hold over a count of calls, in the Card's words (the iPad's <c>countReason</c>); never the machine's.</summary>
-    public static string? CountReason(WordBook w, KiffHold e)
-    {
-        if (ReasonBreach(e) is not { Outcome: "limit_reached", Quantity: "count", Limit: { } limit } b) return null;
-        if (limit == 0) return w.Get("card.held.each_call_asks");
-        var nth = Ordinal(w.Language, (b.Used ?? limit) + (b.Draw ?? 1));
-        if (b.Window is not { } raw) return w.Get("card.over_limit_calls_would", ("limit", limit.ToString(CultureInfo.InvariantCulture)), ("nth", nth));
-        var each = string.IsNullOrEmpty(b.Per) ? "" : w.Get("card.held.for_each", ("name", b.Per.ToLowerInvariant().Replace('_', ' ')));
-        var item = each.Length == 0 || string.IsNullOrEmpty(b.Value) ? "" : w.Get("card.held.for_item", ("item", b.Value));
-        return w.Count("card.held.count_in_window", limit,
-            ("window", CardWindow.Of(w, raw).Label), ("each", each), ("nth", nth), ("item", item));
-    }
-
-    /// <summary>
-    /// A hold over a money limit, its amounts written as money, when KIFF declares the limit's unit and it's the amount's. None
-    /// once KIFF sends <c>moves</c> (read, unread or a shape that doesn't read): the amount is then KIFF's own, so no figure is
-    /// built here from the parameters.
-    /// </summary>
-    public static string? MoneyReason(WordBook w, KiffHold e)
-    {
-        if (e.Moves is not null) return null;
-        if (ReasonBreach(e) is not { Limit: { } limit, Unit: { } unit } b || b.UnitAmbiguous == true || Amount(e) is not { } amount || amount.Unit != unit)
-            return null;
-        var cap = new KiffAmount(limit, unit, b.Scale ?? amount.Scale).Formatted(w);
-        return b.Outcome switch
-        {
-            "per_action_exceeded" => w.Get("card.held.over_one_call", ("amount", amount.Formatted(w)), ("cap", cap)),
-            "limit_reached" => w.Get("card.held.over_total", ("amount", amount.Formatted(w)), ("cap", cap)),
-            _ => null,
-        };
-    }
+        string.IsNullOrWhiteSpace(e.ReasonText) ? OutcomeText(w, ReasonBreach(e)?.Outcome) : e.ReasonText;
 
     /// <summary>
     /// The amount above the answer (the iPad's <c>amount(of:)</c>): a parameter KIFF declares a unit for, in it; otherwise
@@ -596,63 +567,4 @@ public static class KiffHeld
     /// <summary>Coach's agent in KIFF (the iPad's <c>setupAgent</c>).</summary>
     public const string SetupAgent = "setup";
 
-    /// <summary>
-    /// "1st", "2nd": as Apple's ordinal formatter (ICU's rule-based numbers) writes digits in each language, which .NET has
-    /// no formatter for. The same table as tafs-linux's <c>held::ordinal</c>, checked there against ICU. Digits are Latin.
-    /// </summary>
-    public static string Ordinal(string language, long n)
-    {
-        var d = n.ToString(CultureInfo.InvariantCulture);
-        var n10 = n % 10;
-        var n100 = n % 100;
-        switch (language.Split('-')[0])
-        {
-            case "en":
-                return d + (n100 is >= 11 and <= 13 ? "th" : n10 switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
-            case "fr": return n == 1 ? "1er" : d + "e";
-            case "nl": return d + "e";
-            case "es": return d + ".º";
-            case "it" or "pt": return d + "º";
-            case "ja" or "zh": return "第" + d;
-            case "ko": return d + "번째";
-            case "id": return "ke-" + d;
-            case "vi": return "thứ " + d;
-            case "th": return "ที่ " + d;
-            case "ro": return d + "a";
-            case "bg":
-                var bg = n100 == 0 && n % 1000 != 0 ? "тен"
-                    : n100 is >= 11 and <= 19 ? "и"
-                    : n10 switch { 1 => "ви", 2 => "ри", 3 or 4 => "ти", _ => "и" };
-                return d + "-" + bg;
-            case "ca":
-                var ca = n switch
-                {
-                    1 or 3 => "r",
-                    2 => "n",
-                    4 => "t",
-                    _ when n100 == 1 && n > 100 => "r",
-                    _ when n100 == 2 && n > 100 => "n",
-                    _ when n10 == 1 && n100 != 11 && n > 20 => "r",
-                    _ when n10 == 2 && n100 != 12 && n > 20 => "n",
-                    _ => "è",
-                };
-                return d + ca;
-            // Where ICU has no ordinal of its own and falls back to English ("1th", "6rd"), the language's own written ordinal,
-            // in the form the Card's lines need: each is about a call, which is feminine in Hindi and Urdu.
-            case "mn": return d + "-р";
-            case "ur": return d + "ویں";
-            case "km": return "ទី" + d;
-            case "lo": return "ที่​" + d;
-            case "az": return d + "'inci";
-            // Turkmen: -njy for CLDR's Turkmen ordinal class few (n % 10 = 6 or 9, or n = 10), else -nji.
-            case "tk": return d + (n10 is 6 or 9 || n == 10 ? "-njy" : "-nji");
-            // Hindi, feminine: 1ली, 2री, 3री, 4थी, 6ठी, every other वीं; 0 has none.
-            case "hi": return n == 0 ? d : d + (n switch { 1 => "ली", 2 or 3 => "री", 4 => "थी", 6 => "ठी", _ => "वीं" });
-            // Bengali, by CLDR's Bengali ordinal classes: one ম, two য়, few র্থ, many ষ্ঠ, other তম.
-            case "bn":
-                return d + (n switch { 1 or 5 or 7 or 8 or 9 or 10 => "ম", 2 or 3 => "য়", 4 => "র্থ", 6 => "ষ্ঠ", _ => "তম" });
-            case "ar" or "he": return d;
-            default: return d + ".";
-        }
-    }
 }

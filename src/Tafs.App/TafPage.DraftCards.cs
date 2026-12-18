@@ -15,7 +15,7 @@ public sealed partial class TafPage
     static StackPanel DraftCards(AgentDraft draft, WordBook w)
     {
         var all = new StackPanel { Spacing = 14 };
-        foreach (var shown in draft.Shown(w))
+        foreach (var shown in draft.Shown())
         {
             var inside = new List<Microsoft.UI.Xaml.UIElement>();
             switch (shown.Kind)
@@ -39,7 +39,7 @@ public sealed partial class TafPage
             }
             all.Children.Add(Panel([.. inside]));
         }
-        foreach (var lines in draft.RetiredLines(w))
+        foreach (var lines in draft.RetiredLines)
         {
             // A Card this version doesn't have: confirming removes it, so what it allows stops.
             var inside = new List<Microsoft.UI.Xaml.UIElement> { EyebrowText(w.Get("version.removes_card")) };
