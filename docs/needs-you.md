@@ -134,8 +134,8 @@ As the iPad's `HoldAllow`, `AllowSheetView` and `AppModel`'s `openAllow`, `loadA
 - **The button** ("Allow this from now on", outlined, under Approve once or Extra room) shows from the held call itself,
   with no request (`HoldAllow.Offers`). It needs all of these:
   - KIFF's own `allowable: true` on the hold (kiff/cloud docs/held-call-allow.md, read into `HeldCall.Allowable`). KIFF says
-    no to a purchase, a sealed fill, an install, a Card's unit count, a breach no Card change lifts
-    (only `per_action_exceeded`, `limit_reached` and `resource_not_on_card` are), and a call that asks its owner whatever
+    no to a purchase, a sealed fill, an install, a Card's unit count, a hold no Card change lets go on its own
+    (KIFF drafts the change by the same rule), and a call that asks its owner whatever
     its Cards count. This PC keeps no copy of that rule, and a KIFF that doesn't say means no button;
   - not a sealed fill (`HeldCall.NeedsRelease`, in `HoldAllow.Allowable`), failing closed even if KIFF ever said yes: a
     Card change lifting its breach would allow every later fill with no release, and "Let this one go out too" this one;
