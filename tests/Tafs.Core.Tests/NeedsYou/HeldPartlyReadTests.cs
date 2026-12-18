@@ -21,7 +21,7 @@ public class HeldPartlyReadTests
     static string Call(string id, string extra) => $$"""
         {"id":"{{id}}","subject":"mail-taf","action":"OUTLOOK_REPLY","entity_id":"call_1","status":"held","accounting_version":3,
           "created_at":"2026-12-05T11:03:00Z","reason_text":"Over 10 sends a day",
-          "breaches":[{"outcome":"limit_reached","quantity":"count","limit":10,"used":10,"draw":1,"window":"calendar_day"}]{{extra}}}
+          "breaches":[{"outcome":"limit_reached","quantity":"count","limit":10,"used":10,"draw":1,"window":"calendar_day"}],"allowable":true{{extra}}}
         """;
 
     const string Lines = ""","summary":"Reply to an email","details":["to: ana@example.com","subject: Re: invoice"]""";

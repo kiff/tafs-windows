@@ -133,16 +133,17 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
 As the iPad's `HoldAllow`, `AllowSheetView` and `AppModel`'s `openAllow`, `loadAllow` and `confirmAllow`:
 - **The button** ("Allow this from now on", outlined, under Approve once or Extra room) shows from the held call itself,
   with no request (`HoldAllow.Offers`). It needs all of these:
-  - not a sealed fill (`HeldCall.NeedsRelease`, in `HoldAllow.Allowable`): a Card change lifting its breach would allow
-    every later fill with no release, and "Let this one go out too" this one;
+  - KIFF's own `allowable: true` on the hold (kiff/cloud docs/held-call-allow.md, read into `HeldCall.Allowable`). KIFF says
+    no to a purchase, a sealed fill, an install, a Card's unit count, a breach no Card change lifts
+    (only `per_action_exceeded`, `limit_reached` and `resource_not_on_card` are), and a call that asks its owner whatever
+    its Cards count. This PC keeps no copy of that rule, and a KIFF that doesn't say means no button;
+  - not a sealed fill (`HeldCall.NeedsRelease`, in `HoldAllow.Allowable`), failing closed even if KIFF ever said yes: a
+    Card change lifting its breach would allow every later fill with no release, and "Let this one go out too" this one;
+  - not a call read only in part (`HeldCall.PartlyRead`): what it would allow can't be shown;
   - KIFF's `holds.allow` among the person's capabilities on `GET /v1/me`. No list means no button, so nobody taps into a
     route that isn't there yet.
   - `cards.manage`.
   - A listed taf's hold, its taf found in tafs cloud by its agent.
-  - A KIFF hold whose every breach a Card change can lift: `per_action_exceeded`, `limit_reached` or
-    `resource_not_on_card`.
-  - Windows doesn't mark Coach's install hold yet, which the iPad leaves out (`call.install`). That waits for the install
-    step.
 - **The sheet**, a dialog:
   - **Opening it** asks tafs cloud for the offer on that tap: `POST /v1/tafs/{taf}/holds/{exception}/allow` with `{}`.
   - **No offer** (a `none`, whatever its reason): tafs cloud's words, and nothing to sign.
