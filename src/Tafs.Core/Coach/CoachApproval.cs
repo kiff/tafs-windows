@@ -138,7 +138,20 @@ public static class CoachApproval
         ((string[])["id", "step", "message", "reason"]).All(n => Shape.Required(a, n, Shape.Text))
         && Shape.Optional(a, "planque", p => Shape.Required(p, "grant", Shape.Text) && Shape.Required(p, "body", IsApproveBody))
         && Shape.Optional(a, "kiff", k => Shape.Required(k, "draft", Shape.Text) && Shape.Required(k, "version", Shape.Text))
-        && Shape.Optional(a, "scheme", Shape.Text) && Shape.Optional(a, "request", IsRequest);
+        && Shape.Optional(a, "scheme", Shape.Text) && Shape.Optional(a, "request", IsRequest)
+        && (Lenient.Text(a, "step") != BuiltCards || HasOnly(a, BuiltAskKeys));
+
+    /// <summary>
+    /// A <c>built_cards</c> ask's own keys, as the iPhone's strict read: one with any other, or with one written twice, isn't
+    /// read, so nothing tafs cloud adds beside the request is ever taken as part of what's signed.
+    /// </summary>
+    static readonly string[] BuiltAskKeys = ["id", "step", "scheme", "message", "request", "preview", "reason", "key"];
+
+    static bool HasOnly(JsonElement o, string[] keys)
+    {
+        var names = o.EnumerateObject().Select(p => p.Name).ToList();
+        return names.All(n => keys.Contains(n, StringComparer.Ordinal)) && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
+    }
 
     /// <summary>
     /// The <c>built_cards</c> request, read whole: exactly <c>id</c>, <c>method</c> and <c>path</c> as text and <c>body</c> as an

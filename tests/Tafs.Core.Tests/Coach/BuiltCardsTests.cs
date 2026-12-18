@@ -42,6 +42,10 @@ public class BuiltCardsTests
         public CloudRead? DraftRead { get; init; }
         public CloudRead? PreviewRead { get; init; }
         public bool Approves { get; init; } = true;
+        /// <summary>The session as it is now: false once it's reset (signed out, or another account).</summary>
+        public bool Current { get; set; } = true;
+        /// <summary>The session reset while the screen is open.</summary>
+        public bool ResetWhileShown { get; init; }
         public Exception? Hello { get; init; }
         public (int, string) Made { get; init; } = (201, """{"id": "dr_9", "status": "draft"}""");
         public bool Unreached { get; init; }
@@ -69,7 +73,7 @@ public class BuiltCardsTests
                 ReportSent = Encoding.UTF8.GetString(body);
                 return Task.FromResult(CloudRead.Of(JsonDocument.Parse("""{"outcome": "answered", "answer": "approved", "note": "Approved"}""").RootElement));
             },
-            () => "2026-12-18T20:30:00.000Z", () => true, e => $"0x{e.HResult:X8}",
+            () => "2026-12-18T20:30:00.000Z", () => Current, e => $"0x{e.HResult:X8}",
             Built: new BuiltCardsCalls(
                 id => { Sent.Add($"draft {id}"); return Task.FromResult(DraftRead ?? CloudRead.Of(JsonDocument.Parse("""{"id": "d_01", "agent_id": "refunds"}""").RootElement)); },
                 bytes =>
@@ -77,7 +81,7 @@ public class BuiltCardsTests
                     Sent.Add($"preview {Encoding.UTF8.GetString(bytes)}");
                     return Task.FromResult(PreviewRead ?? CloudRead.Of(JsonDocument.Parse(Preview).RootElement));
                 },
-                (title, cards) => { Shown = (title, cards); Sent.Add("shown"); return Task.FromResult(Approves); },
+                (title, cards) => { Shown = (title, cards); Sent.Add("shown"); if (ResetWhileShown) Current = false; return Task.FromResult(Approves); },
                 (path, bytes) =>
                 {
                     if (Hello is { } e) return Task.FromException<(string, string)>(e);
@@ -155,6 +159,67 @@ public class BuiltCardsTests
     [InlineData("""{"id": "draft", "method": "POST", "path": "/v1/me/agent-drafts"}""")]
     public void The_request_is_read_whole(string request) =>
         Assert.Null(CoachApproval.Read(JsonDocument.Parse(Ask(request: request)).RootElement));
+
+    /// <summary>The ask's own keys, as the iPhone reads them: one tafs cloud adds, or one written twice, and the ask isn't read.</summary>
+    [Theory]
+    [InlineData(", \"lines\": [\"Reads only\"]")]
+    [InlineData(", \"card_title\": \"Refunds\"")]
+    [InlineData(", \"kiff\": {\"draft\": \"d_01\", \"version\": \"v3\"}")]
+    [InlineData(", \"reason\": \"Set up Mail\"")]
+    public async Task A_built_ask_with_a_key_of_its_own_is_not_read(string more)
+    {
+        Assert.Null(CoachApproval.Read(JsonDocument.Parse(Ask(more)).RootElement));
+        var f = new Fakes { AskAnswer = Ask(more) };
+        await f.Approve();
+        Assert.False(f.Signed);
+        Assert.DoesNotContain("shown", f.Sent);
+    }
+
+    /// <summary>The same keys on another step are its own business: only the built set's ask is held to its eight.</summary>
+    [Fact]
+    public void Only_the_built_set_s_ask_is_held_to_its_keys() =>
+        Assert.NotNull(CoachApproval.Read(JsonDocument.Parse(Ask(", \"lines\": [\"x\"]").Replace("\"built_cards\"", "\"cards\"")).RootElement));
+
+    /// <summary>A number past 2^53 can't be written canonically (JCS's numbers are IEEE doubles): nothing is shown or signed.</summary>
+    [Fact]
+    public async Task A_body_with_an_integer_past_2_53_signs_nothing()
+    {
+        var big = Body.Replace("\"od_1\"}", "\"od_1\",\"limit\":9007199254740993}");
+        var f = new Fakes { AskAnswer = Ask().Replace(Body, big) };
+        await f.Approve();
+        Assert.False(f.Signed);
+        Assert.DoesNotContain("shown", f.Sent);
+        Assert.DoesNotContain(f.Sent, s => s.StartsWith("preview", StringComparison.Ordinal));
+    }
+
+    /// <summary>The session reset (signed out, or another account) while the screen is open: nothing is signed, sent or reported.</summary>
+    [Fact]
+    public async Task A_reset_while_the_screen_is_open_signs_nothing()
+    {
+        var f = new Fakes { ResetWhileShown = true };
+        Assert.True((await f.Approve()).Stop);
+        Assert.Contains("shown", f.Sent);
+        Assert.False(f.Signed);
+        Assert.Null(f.ReportSent);
+    }
+
+    /// <summary>
+    /// Approve again while one is at work: the screen's own answer comes once, so one Windows Hello and one send; and the card's
+    /// Approve, pressed again, says another approval is at work and starts nothing (CoachPanel's guard, before anything is asked).
+    /// </summary>
+    [Fact]
+    public async Task Approve_twice_signs_once()
+    {
+        var f = new Fakes();
+        await f.Approve();
+        Assert.Single(f.Sent, s => s.StartsWith("hello", StringComparison.Ordinal));
+        Assert.Single(f.Sent, s => s.StartsWith("send", StringComparison.Ordinal));
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).ReplaceLineEndings("\n");
+        var guard = panel.IndexOf("if (approving is not null)\n        {\n            notes[c.Id] = App.Words.Get(\"connect.another_approval\");", StringComparison.Ordinal);
+        var asked = panel.IndexOf("try { result = await approve(c,", StringComparison.Ordinal);
+        Assert.True(guard > 0 && asked > guard);
+        Assert.Contains("approving = c.Id;", panel[guard..asked]);
+    }
 
     /// <summary>Whose Cards: the card's own draft's agent, from KIFF. A body for another agent, or a Card for one, signs nothing.</summary>
     [Fact]
