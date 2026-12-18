@@ -180,9 +180,9 @@ public class CoachToolsTests
     }
 
     /// <summary>
-    /// Coach's tools another device's to give (<c>approves_here: false</c>): this PC asks its phone for the batch, the pair's own or
-    /// a lone one with Cards already in force, exactly as tafs cloud served it, and draws no "approve on another device" line then.
-    /// Cards alone, a batch KIFF wouldn't take as an ask, or a session that can't ask: the line, and nothing to ask.
+    /// Coach's tools another device's to give (<c>approves_here: false</c>): this PC asks its phone for the pair's own batch only,
+    /// exactly as tafs cloud served it, and draws no "approve on another device" line then. A lone batch (no phone shows it in KIFF's
+    /// words), Cards alone, a batch KIFF wouldn't take as an ask, or a session that can't ask: the line, and nothing to ask.
     /// </summary>
     [Fact]
     public void A_PC_that_approves_nothing_asks_its_phone_for_the_tools_batch()
@@ -199,7 +199,7 @@ public class CoachToolsTests
         Assert.Equal(pair.Together!.Connect!.Body, pair.PhoneBatch);
         Assert.Null(pair.ElsewhereLine(En, mayAsk: true));
         Assert.Equal(line, pair.ElsewhereLine(En, mayAsk: false));
-        // A lone batch, Cards in force.
+        // A lone batch, Cards in force: no phone can show it in KIFF's words for its Cards, so it's never asked, and the line stays.
         var lone = Elsewhere(t =>
         {
             var requests = t["requests"]!.AsArray();
@@ -208,8 +208,8 @@ public class CoachToolsTests
             t["connect"] = connect;
         });
         Assert.NotNull(lone.Connect);
-        Assert.Equal(lone.Connect!.Body, lone.PhoneBatch);
-        Assert.Null(lone.ElsewhereLine(En, mayAsk: true));
+        Assert.Null(lone.PhoneBatch);
+        Assert.Equal(line, lone.ElsewhereLine(En, mayAsk: true));
         // Cards alone: the phone's own draft, never asked from here.
         var cards = Elsewhere(t =>
         {

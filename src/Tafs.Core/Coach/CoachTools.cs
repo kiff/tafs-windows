@@ -53,12 +53,13 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
 
     /// <summary>
     /// The batch this PC asks its phone for while Coach's tools are another device's to give (KIFF's ask for
-    /// <c>POST /v1/connections/batch</c> at its gateway): the pair's own connect, which the phone matches to its own together start
-    /// and signs with its own draft, or a lone batch with Cards already in force, exactly as tafs cloud served it. None for Cards
-    /// alone (a draft is the phone's own, never asked), for tools given here, or for a batch KIFF wouldn't take as an ask.
+    /// <c>POST /v1/connections/batch</c> at its gateway): only the pair's own connect, which the phone matches to its own together
+    /// start and signs with its own draft, exactly as tafs cloud served it. A phone shows Coach's tools in KIFF's words for their
+    /// Cards, so a lone batch, with no Cards for it to show, is never asked, nor are Cards alone, tools given here, or a batch KIFF
+    /// wouldn't take as an ask.
     /// </summary>
     public byte[]? PhoneBatch =>
-        ToGive && !ApprovesHere && (Together?.Connect ?? (Card is null ? Connect : null)) is { Method: "POST", Path: "/v1/connections/batch", Gateway: true } b
+        ToGive && !ApprovesHere && Together?.Connect is { Method: "POST", Path: "/v1/connections/batch", Gateway: true } b
         && Kiff.Ask.Of(b.Method, b.Path, b.Body) is not null ? b.Body : null;
 
     /// <summary>Read from <c>GET /v1/setup</c>'s answer; none from a tafs cloud that sends no <c>tools</c>.</summary>
