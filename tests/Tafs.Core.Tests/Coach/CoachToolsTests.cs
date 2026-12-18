@@ -175,8 +175,11 @@ public class CoachToolsTests
         Assert.Equal("Coach's tools", CoachTools.Read(Setup(change: t => t["coach_tools_step"]!.AsObject().Remove("row")))!.LockedLine(En));
         // Given: the box opens.
         Assert.False(CoachTools.Read(Setup("given"))!.LocksBox);
-        // From tafs cloud's own Coach read (setup-coach.json), whose tools are to give with a batch: locked too.
-        Assert.True(CoachTools.Read(ContractFile.Answer(SharedFiles.Contract("setup-coach.json")))!.LocksBox);
+        // From tafs cloud's own Coach read (setup-coach.json), whose tools are to give with a batch: locked, unless Coach
+        // talked first, when typing stays open.
+        var served = CoachTools.Read(ContractFile.Answer(SharedFiles.Contract("setup-coach.json")))!;
+        Assert.True(served.ToGive);
+        Assert.Equal(!served.TalksFirst, served.LocksBox);
     }
 
     /// <summary>
