@@ -125,31 +125,17 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public int? Rules { get; init; }
 
     /// <summary>
-    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a rules list, and its text
-    /// has a row for each rule and one row at least (rows split at line breaks, empty ones left out). A title alone isn't
-    /// rules, and a lead-in with fewer rows than rules is a notice whose rules didn't come through. An empty list is a
-    /// taf with no tools, its words the row agreed to.
+    /// Whether tafs cloud takes this confirm's Agree (<c>agreeable</c>), served on each confirm that asks for one from the check
+    /// its answer meets (kiff/tafs docs/coach.md, the blind-Agree check): the notice it names is drawn at or before it with a
+    /// row for each rule. None when tafs cloud didn't say (a stream that couldn't read the chat yet): the thread's next read says.
     /// </summary>
-    public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
-
-    static int Rows(string? text) =>
-        text is null ? 0 : text.Split('\n').Count(row => !string.IsNullOrWhiteSpace(row));
+    public bool? Agreeable { get; init; }
 
     /// <summary>
-    /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is
-    /// drawn in the same session at or before it, with a row for each of its rules (<see cref="ShowsRules"/>), so nothing is
-    /// agreed to unseen. The
-    /// notice is the newest card with that id there, the later one in the thread on a tie. A confirm that offers Agree and
-    /// names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
+    /// Whether a confirm may offer Agree: only where tafs cloud says it takes it (<see cref="Agreeable"/>), so nothing is agreed to
+    /// unseen and this PC keeps no copy of the check. One that offers no Agree is offered as it comes.
     /// </summary>
-    public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
-    {
-        if (confirm.Card.Agrees is not { } id) return !confirm.Card.OffersAgree;
-        var notice = thread.Select((c, i) => (c, i))
-            .Where(x => x.c.Session == confirm.Session && x.c.Card.Id == id && x.c.FirstAt <= confirm.FirstAt)
-            .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault();
-        return notice is not null && notice.Card.ShowsRules;
-    }
+    public static bool AgreeTaken(CoachCard confirm) => !confirm.OffersAgree || confirm.Agreeable == true;
 }
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
@@ -274,7 +260,8 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         if (!Shape.Optional(c, "steps", v => Shape.List(v, Step)) || !Shape.Optional(c, "options", v => Shape.List(v, Option))
             || !Shape.Optional(c, "questions", v => Shape.List(v, Question)) || !Shape.Optional(c, "taf", Taf)
             || !Shape.Optional(c, "tools", v => Shape.List(v, Shape.Text)) || !Shape.Optional(c, "version", Shape.Int)
-            || !Shape.Optional(c, "connection", Connection) || !Shape.Optional(c, "signs", v => v.ValueKind == JsonValueKind.Object)) return null;
+            || !Shape.Optional(c, "connection", Connection) || !Shape.Optional(c, "signs", v => v.ValueKind == JsonValueKind.Object)
+            || !Shape.Optional(c, "agreeable", Shape.Bool)) return null;
         var questions = Lenient.Field(c, "questions") is { ValueKind: JsonValueKind.Array } qs
             ? qs.EnumerateArray().Select(q => new CardQuestion(Lenient.Text(q, "id")!, Lenient.Text(q, "text")!, Choices(q.GetProperty("options")),
                 Lenient.Bool(q, "multi"), Lenient.Text(q, "note"))).ToList()
@@ -294,6 +281,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             DraftVersion = Lenient.Text(c, "draft_version"),
             Agrees = Lenient.Text(c, "agrees"),
+            Agreeable = Lenient.Field(c, "agreeable") is { ValueKind: JsonValueKind.True or JsonValueKind.False } agreeable ? agreeable.GetBoolean() : null,
             Expires = Lenient.At(c, "expires"),
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,

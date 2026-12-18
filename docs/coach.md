@@ -197,6 +197,10 @@ work, where the iPad's decoder fails the thread.
   with its decoder's shapes: absent or null is none, another shape leaves the card out; an answer whose state or words
   aren't words leaves the card unanswered. A kind not drawn yet is left out, and
   an answer to one stays in its bubble, in the person's words ("Approve", a confirm's option).
+- **A confirm's Agree** shows only where tafs cloud says it takes it: `agreeable: true` on the confirm, served from the
+  check its answer meets (the notice it names drawn at or before it, a row for each rule). Where it's `false`, or not said
+  yet (a stream that couldn't read the chat), the card says the rules didn't come through and offers Try again and its other
+  answers (`CoachCard.AgreeTaken`, `coach.rules_not_shown`). This PC keeps no copy of the check.
 - **A questions card** (`QuestionsCardView`, as `QuestionsCard`): Coach's words, its title as an eyebrow ("Setup needs"
   without one), "0 of 2 answered", each question numbered with its choices in a wrapping row (`WrapRow`, as `FlowRow`), then
   "Something else…", which opens a field for the person's own words; a multi question takes several. Send answers (the brand

@@ -889,10 +889,10 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// A confirm, as the iPad's <c>SetupComponentView.confirm</c>: Coach's question at 15 and its options as capsules at 14,
     /// each answering the card with its value; while it's sent, faded and off. Answered, one line: "Live or test? · Test
-    /// mode". Off for someone who may not answer Coach, as Send answers is. One that agrees to rules this PC didn't draw above
-    /// it (<see cref="CoachCard.AgreedNoticeShown"/>) offers no Agree, so nothing is agreed to unseen: it says the rules didn't
-    /// come through, offers Try again (the thread is read again, so Agree shows once the notice is there) and keeps its other
-    /// answers ("Change them"), which agree to nothing. As on Android, the Mac and the iPhone.
+    /// mode". Off for someone who may not answer Coach, as Send answers is. One whose Agree tafs cloud doesn't say it takes
+    /// (<see cref="CoachCard.AgreeTaken"/>, its <c>agreeable</c>) offers no Agree, so nothing is agreed to unseen: it says the rules
+    /// didn't come through, offers Try again (the thread is read again, so Agree shows once tafs cloud says it's taken) and keeps
+    /// its other answers ("Change them"), which agree to nothing. As on Android, the Mac and the iPhone.
     /// </summary>
     StackPanel Confirm(CoachThread thread, ShownCard shown)
     {
@@ -907,7 +907,7 @@ public sealed partial class CoachPanel : UserControl
         }
         box.Children.Add(Words(c.Text ?? "", 15, "TafsInkText"));
         var busy = answered.Contains(thread.CardRef(c.Id));
-        var unseen = c.OffersAgree && !CoachCard.AgreedNoticeShown(shown, thread.Shown);
+        var unseen = !CoachCard.AgreeTaken(c);
         if (unseen)
         {
             var line = Words(w.Get("coach.rules_not_shown"), 14, "TafsAmberText");
