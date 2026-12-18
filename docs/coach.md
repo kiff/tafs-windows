@@ -276,8 +276,9 @@ work, where the iPad's decoder fails the thread.
     - **The Cards tafs cloud built** (`built_cards`), in place of Coach's, as the iPhone and Android sign them
       (`CoachApproval.BuiltCardsAsync`):
       - **Offered only where this PC signs them:** the ask says `can: ["built_cards"]` only for an app's Card with a
-        draft, on a grant planque read that isn't the owner's own Chrome. Asked for it otherwise, nothing is signed
-        ("…isn't this card's").
+        draft, on a grant planque read whose browser is none or KIFF's hosted one: never the owner's own Chrome
+        (`driver: extension`, with or without a paired Chrome's id), nor a browser this PC can't read. Asked for it
+        otherwise, nothing is signed ("…isn't this card's").
       - **The ask is read whole:** `scheme: "kiff.request.v1"`, no message, and a `request` of exactly `id: "draft"`,
         `POST /v1/me/agent-drafts` and a body object. Anything else signs nothing.
       - **Whose Cards:** the card's own draft's agent, read from KIFF (`GET /v1/me/agent-drafts/{draft}`), never from
