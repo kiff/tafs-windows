@@ -185,6 +185,8 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "tafs.ico"));
         // Back at the front: Your tafs' order settles again, as the iPad's when the app comes back.
         Activated += OnReturned;
+        // The approval window kept open while the person uses tafs, and closed when the screen locks.
+        KeepWindowWhileUsed();
         // --theme for CI's screenshots, else the one chosen in Account last time, else the system's.
         Root.RequestedTheme = Element(ThemeChoices.AtLaunch(theme, screenshot is not null, () => ThemeChoices.Read(ThemeFile)));
         // What code draws takes its colours from the window's theme as it shows, kept as it changes. Set here too, not only once
@@ -1548,6 +1550,8 @@ public sealed partial class MainWindow : Window
         cloudPost = null;
         setupProof = null;
         deviceId = null;
+        // The last session's window, never renewed or closed as the next one's (its key is gone with it).
+        windowKeeper = null;
         kiffRead = null;
         kiffAccount = null;
         ShowKiffAccount();
