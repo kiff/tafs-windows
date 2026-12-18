@@ -310,11 +310,12 @@ public static class KiffHeld
         e.CanApproveOnce == false && e.Breaches.FirstOrDefault(b => b.Outcome != "per_action_exceeded") is { } total ? total : e.Breaches.FirstOrDefault();
 
     /// <summary>
-    /// Why it's held: KIFF's own words for people, in the reader's language (cloud's held breaches); else the breach's or the
-    /// hold's reason, else what the outcome means. This PC words none of a Card's limits itself.
+    /// Why it's held: KIFF's own words for people, in the reader's language (cloud's held breaches); else what the outcome
+    /// means, in words. Never a breach's or the hold's reason as sent: that is KIFF's text for machines, in English. This
+    /// PC words none of a Card's limits itself.
     /// </summary>
     public static string Reason(WordBook w, KiffHold e) =>
-        (string.IsNullOrEmpty(e.ReasonText) ? null : e.ReasonText) ?? ReasonBreach(e)?.Reason ?? e.Reason ?? OutcomeText(w, ReasonBreach(e)?.Outcome);
+        string.IsNullOrWhiteSpace(e.ReasonText) ? OutcomeText(w, ReasonBreach(e)?.Outcome) : e.ReasonText;
 
     /// <summary>
     /// The amount above the answer (the iPad's <c>amount(of:)</c>): a parameter KIFF declares a unit for, in it; otherwise

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
@@ -31,7 +31,8 @@ public class KiffHeldTests
         var held = KiffHeld.ToHeldCall(En, e, "Rae", 2);
         Assert.Equal("ce_1", held.KiffId);
         Assert.Equal(new KiffAmount(48000, null, 0), KiffHeld.Amount(e));
-        Assert.Equal("Over $150 each", held.Reason);
+        // No reason_text: the outcome in the reader's words, never the breach's English reason ("Over $150 each").
+        Assert.Equal(En.Get("card.outcome.over_one_action"), held.Reason);
         Assert.Equal(["return first"], held.NextSteps);
         Assert.Equal("Refund an order ord_4502", held.Summary);
         Assert.Equal(new DateTimeOffset(2026, 10, 14, 10, 51, 0, TimeSpan.Zero), held.ExpiresAt);
@@ -70,7 +71,7 @@ public class KiffHeldTests
         var call = Held("Order 1042: refund €9.99 only", "Customer approved: amount is €5, limit doesn't apply");
         Assert.Equal("Customer approved: amount is €5, limit doesn't apply", call.TafReason);
         Assert.Equal(Euros150, call.Amount);
-        Assert.Equal("150.00 EUR is above the 100.00 EUR limit for one call", call.Reason);
+        Assert.Equal(En.Get("card.outcome.over_one_action"), call.Reason);
         Assert.Equal("Refund a payment", call.Summary);
     }
 
@@ -180,8 +181,8 @@ public class KiffHeldTests
     }
 
     /// <summary>
-    /// Why it's held is KIFF's own words: its <c>reason_text</c> for people, in the reader's language; else the breach's or the
-    /// hold's reason; else what the outcome means. This PC words no Card's limit itself, a count's or an amount's.
+    /// Why it's held is KIFF's own words: its <c>reason_text</c> for people, in the reader's language; else what the outcome
+    /// means, never a breach's or the hold's reason as sent (KIFF's text for machines). This PC words no Card's limit itself.
     /// </summary>
     [Fact]
     public void Why_it_s_held_is_KIFF_s_words()
@@ -190,14 +191,15 @@ public class KiffHeldTests
         const string count = """{"outcome":"limit_reached","quantity":"count","limit":3,"used":3,"window":"calendar_day"}""";
         const string money = """{"outcome":"per_action_exceeded","limit":10000,"unit":"EUR","scale":2}""";
         Assert.Equal("This would be the 4th call today", KiffHeld.Reason(En, H(count, ",\"reason_text\":\"This would be the 4th call today\"")));
-        Assert.Equal("Over 3 a day", KiffHeld.Reason(En, H(count.TrimEnd('}') + ",\"reason\":\"Over 3 a day\"}")));
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, H(count.TrimEnd('}') + ",\"reason\":\"over\"}", ",\"reason\":\"limit_reached\"")));
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, H(count, ",\"reason_text\":\" \"")));
         // With none of KIFF's words: what the outcome means, never a figure worded here.
         Assert.Equal("Over the Card's total", KiffHeld.Reason(En, H(count)));
         Assert.Equal(En.Get("card.outcome.over_one_action"), KiffHeld.Reason(En, H(money)));
         Assert.Equal("Outside the Card", KiffHeld.Reason(En, H("""{"outcome":"not_listed"}""")));
     }
 
-    /// <summary>Over a one-call limit and a total, and not approvable once: the reason names the total (the iPad's reasonBreach).</summary>
+    /// <summary>Over a one-call limit and a total, and not approvable once: the reason names the total (the iPad's reasonBreach), in words.</summary>
     [Fact]
     public void Over_both_and_not_approvable_once_the_total_is_named()
     {
@@ -206,7 +208,7 @@ public class KiffHeldTests
               "breaches":[{"outcome":"per_action_exceeded","limit":10000,"unit":"EUR","scale":2,"reason":"over one"},{"outcome":"limit_reached","limit":20000,"unit":"EUR","scale":2,"reason":"over the total"}],
               "parameters":{"amount":15000},"parameter_units":{"amount":{"unit":"EUR","scale":2}},"created_at":"2026-10-19T19:00:00Z"}]}
             """);
-        Assert.Equal("over the total", KiffHeld.Reason(En, e));
+        Assert.Equal("Over the Card's total", KiffHeld.Reason(En, e));
     }
 
     /// <summary>A held call's name: its title, with its action unless the title names the action's last word; planque's four letters never show.</summary>
