@@ -273,6 +273,25 @@ work, where the iPad's decoder fails the thread.
     - **What came of it is reported**, never an answer: `confirmed`, or `failed` with KIFF's words, to
       `…/approval/{ask}`. It's signed by the TPM device key (`KIFF-Device-Signature`, `kiff.request.v1` over that
       request), with a fresh read proof. tafs cloud's note then shows, and the thread is read again.
+    - **The Cards tafs cloud built** (`built_cards`), in place of Coach's, as the iPhone and Android sign them
+      (`CoachApproval.BuiltCardsAsync`):
+      - **Offered only where this PC signs them:** the ask says `can: ["built_cards"]` only for an app's Card with a
+        draft, on a grant planque read that isn't the owner's own Chrome. Asked for it otherwise, nothing is signed
+        ("…isn't this card's").
+      - **The ask is read whole:** `scheme: "kiff.request.v1"`, no message, and a `request` of exactly `id: "draft"`,
+        `POST /v1/me/agent-drafts` and a body object. Anything else signs nothing.
+      - **Whose Cards:** the card's own draft's agent, read from KIFF (`GET /v1/me/agent-drafts/{draft}`), never from
+        tafs cloud's body.
+      - **KIFF words the exact bytes:** the body as its canonical JSON (JCS), previewed by KIFF as this session
+        (`POST /v1/me/agent-drafts/preview`) and held to that preview (`SignCheck.Draft`: the agent, the digests, and
+        each Card worded, by id, in the draft's order, with blank lines dropped). tafs cloud's relayed preview is never
+        shown. KIFF unread: the card says why, and nothing is shown.
+      - **Their own screen:** KIFF's title, then each Card's title and lines, with Approve and Cancel. Cancel signs and
+        reports nothing ("Not done…").
+      - **One Windows Hello:** this PC's passkey asserts `POST /v1/me/agent-drafts` over exactly those bytes
+        (`KIFF-Passkey-Assertion`), and the bytes go to KIFF. Closing Windows Hello sends nothing.
+      - **The draft is reported:** `confirmed` with the `draft` KIFF made, or `failed` with why (KIFF's refusal, not
+        reached, or no draft named), signed as above.
     - **Approved on another device:** an app's tools with the Card (`tools_and_cards`) and a key with its Card
       (`key_and_cards`), as on Linux, and connecting an app when KIFF's window can't open here. Asked for any of them, the
       card says "This device can't approve. Approve on another device signed in to your account."
