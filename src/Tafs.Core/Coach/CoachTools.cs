@@ -44,22 +44,7 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
     /// While the tools are to give and they're another device's: the line in place of their row, which offers no Give here
     /// (<c>approval.device_can_not_approve_approve</c>, the app's own words). None otherwise.
     /// </summary>
-    /// <remarks>
-    /// A session that may ask its phone (<paramref name="mayAsk"/>, <see cref="Kiff.Asks.MayAsk"/>) asks for the batch instead
-    /// (<see cref="PhoneBatch"/>), and draws no line then.
-    /// </remarks>
-    public string? ElsewhereLine(WordBook w, bool mayAsk = false) =>
-        ToGive && !ApprovesHere && !(mayAsk && PhoneBatch is not null) ? w.Get("approval.device_can_not_approve_approve") : null;
-
-    /// <summary>
-    /// The batch this PC asks its phone for while Coach's tools are another device's to give (KIFF's ask for
-    /// <c>POST /v1/connections/batch</c> at its gateway): the pair's own connect, which the phone matches to its own together start
-    /// and signs with its own draft, or a lone batch with Cards already in force, exactly as tafs cloud served it. None for Cards
-    /// alone (a draft is the phone's own, never asked), for tools given here, or for a batch KIFF wouldn't take as an ask.
-    /// </summary>
-    public byte[]? PhoneBatch =>
-        ToGive && !ApprovesHere && (Together?.Connect ?? (Card is null ? Connect : null)) is { Method: "POST", Path: "/v1/connections/batch", Gateway: true } b
-        && Kiff.Ask.Of(b.Method, b.Path, b.Body) is not null ? b.Body : null;
+    public string? ElsewhereLine(WordBook w) => ToGive && !ApprovesHere ? w.Get("approval.device_can_not_approve_approve") : null;
 
     /// <summary>Read from <c>GET /v1/setup</c>'s answer; none from a tafs cloud that sends no <c>tools</c>.</summary>
     public static CoachTools? Read(JsonElement setup)

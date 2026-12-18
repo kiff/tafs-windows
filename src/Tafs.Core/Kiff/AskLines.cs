@@ -106,8 +106,7 @@ public static class HeldAskScreen
     /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
     /// says it didn't go through and the button asks again.
     /// </summary>
-    /// <param name="what">What the button that asks says, for the line when it didn't go through: "Approve once" unless given.</param>
-    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now, string? what = null)
+    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now)
     {
         if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
         if (ask.Sending) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
@@ -128,7 +127,7 @@ public static class HeldAskScreen
             return new(PhoneLine(w, key, ask.RefusedPhone), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
         if (ask.Refused is AskRefused.ViewOnly or AskRefused.NotAskable)
             return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
-        return new(w.Get("common.didnt_go_through", ("what", what ?? w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
+        return new(w.Get("common.didnt_go_through", ("what", w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
             Asks: true, Busy: false, Cancel: false, AskAgain: false);
     }
 

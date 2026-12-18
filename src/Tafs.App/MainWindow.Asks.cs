@@ -148,45 +148,6 @@ public sealed partial class MainWindow
             ? end
             : DateTimeOffset.UtcNow + (Asks.IsTime(asked.ExpiresAt) ? AskLines.Longest : TimeSpan.Zero);
 
-    /// <summary>
-    /// Coach's tools batch asked of the phone (3.1), exactly as tafs cloud served it, signed by this session's TPM key with nothing
-    /// asked of the person: the ask grants nothing until the phone signs and sends it.
-    /// </summary>
-    async Task<Sent> AskPhoneForToolsAsync(KeptSession session, byte[] batch)
-    {
-        try
-        {
-            using var key = TpmKey.Open(session.KeyName);
-            var sent = await AskFlow.AskAsync(session, "POST", "/v1/connections/batch", batch, key, SigningTime.Next(DateTimeOffset.UtcNow),
-                new KiffAskCalls(session.AccessToken, App.Words.Language));
-            if (sent.Kind == SentKind.SignedOut) await SessionRefusedAsync();
-            return sent;
-        }
-        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or InvalidOperationException)
-        {
-            return new Sent(SentKind.Failed);
-        }
-    }
-
-    /// <summary>An ask read again at KIFF, as the session.</summary>
-    static Task<Checked> ReadToolsAskAsync(KeptSession session, Asked asked) =>
-        AskFlow.CheckAsync(asked, new KiffAskCalls(session.AccessToken, App.Words.Language));
-
-    /// <summary>This PC's Cancel on an open ask, signed by the session's TPM key with no body.</summary>
-    static async Task<Checked> CancelToolsAskAsync(KeptSession session, Asked asked)
-    {
-        try
-        {
-            using var key = TpmKey.Open(session.KeyName);
-            return await AskFlow.CancelAsync(session, asked, key, SigningTime.Next(DateTimeOffset.UtcNow),
-                new KiffAskCalls(session.AccessToken, App.Words.Language));
-        }
-        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or InvalidOperationException)
-        {
-            return new Checked(CheckedKind.Failed);
-        }
-    }
-
     /// <summary>An ask's calls to KIFF as the session: the signed ask, a read, and a signed Cancel. None when it wasn't reached.</summary>
     sealed class KiffAskCalls(string bearer, string language) : IAskCalls
     {
