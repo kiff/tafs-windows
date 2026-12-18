@@ -165,11 +165,16 @@ public static class HomeList
             WorkAttention: Flagged(t));
     }
 
-    /// <summary>Whether tafs cloud flags the taf's work line itself (<c>work.attention</c>), with a line to say it.</summary>
+    /// <summary>
+    /// Whether tafs cloud flags the taf's work line itself (<c>work.attention</c>), with a line to say it, on a taf that would
+    /// otherwise read Working or Ready: only those give way to the line, as on the phones and the Mac. A waiting, paused,
+    /// halted or stopped taf keeps its own state and its own words.
+    /// </summary>
     static bool Flagged(JsonElement t)
     {
         var work = Lenient.Field(t, "work") ?? default;
-        return Lenient.Bool(work, "attention") && Lenient.Text(work, "line")?.Trim() is { Length: > 0 };
+        return Lenient.Text(t, "state") is "working" or "idle"
+            && Lenient.Bool(work, "attention") && Lenient.Text(work, "line")?.Trim() is { Length: > 0 };
     }
 
     /// <summary>The state a row's face follows: none while tafs cloud flags its work line, so it never reads Working then.</summary>

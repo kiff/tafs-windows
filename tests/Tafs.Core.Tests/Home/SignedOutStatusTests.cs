@@ -59,6 +59,26 @@ public class SignedOutStatusTests
         Assert.False(Assert.Single(blank.Tafs).WorkAttention);
     }
 
+    /// <summary>Only Working and Ready give way to the line: a waiting, paused, halted or stopped taf keeps its own words.</summary>
+    [Theory]
+    [InlineData("waiting", "taf.now.waiting_on_you")]
+    [InlineData("paused", "taf.state.paused")]
+    [InlineData("halted", "taf.now.halted")]
+    public void A_taf_that_is_not_working_or_ready_keeps_its_own_words(string state, string own)
+    {
+        var home = HomeList.Read(En, JsonDocument.Parse($$$"""
+            {"tafs": [{"id": "t1", "name": "Rae", "state": "{{{state}}}", "color": 0, "waiting": 0, "relevant_now": true,
+              "work": {"status": "idle", "line": "Outlook needs you to sign in again", "attention": true}}]}
+            """).RootElement, TimeZoneInfo.Utc);
+        var taf = Assert.Single(home.Tafs);
+        Assert.False(taf.WorkAttention, state);
+        var row = Assert.Single(HomeList.Rows(En, home, TimeZoneInfo.Utc));
+        Assert.Equal(En.Get(own), row.Now);
+        Assert.NotEqual("Outlook needs you to sign in again", row.Now);
+        Assert.Equal(state, row.State);
+        Assert.Null(TafScreen.Head(En, taf.Name, taf.Colour, taf.StateKey, taf.WorkAttention ? taf.Attention : null).Attention);
+    }
+
     static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
 
     static string Code(string source) => string.Join('\n', source.Split('\n').Select(l => Regex.Replace(l, @"//.*$", "")));
