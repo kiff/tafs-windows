@@ -124,7 +124,7 @@ public sealed partial class MainWindow
 
         return new ConnectCalls(
             () => GrantsAsync(session),
-            async () => (await KiffReadAsync(bearer, ApprovalWindow.Path)).Answer is { } a ? ApprovalWindow.Read(a) : null,
+            async () => KeepWindow(session, reading, (await KiffReadAsync(bearer, ApprovalWindow.Path)).Answer is { } a ? ApprovalWindow.Read(a) : null),
             async () =>
             {
                 // One Windows Hello: this PC's own passkey approves opening the window, over exactly this request.
@@ -150,7 +150,7 @@ public sealed partial class MainWindow
                 {
                     var (status, answer) = await KiffHttp.PostAsync(new Uri(kiff, ApprovalWindow.Path), body, bearer, w.Language, signature: (PasskeyApprover.HeaderName, header));
                     var read = Answered(w, status, answer);
-                    return read.Answer is { } a && ApprovalWindow.Read(a) is { } window ? (window, null)
+                    return read.Answer is { } a && KeepWindow(session, reading, ApprovalWindow.Read(a)) is { } window ? (window, null)
                         : (null, read.Why ?? Tafs.Core.Kiff.KiffErrors.Words(w, status));
                 }
                 catch (System.Net.Http.HttpRequestException) { return (null, w.Get("error.offline")); }

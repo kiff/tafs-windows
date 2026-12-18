@@ -135,6 +135,8 @@
       </Border>
 
       <TextBlock x:Name="DiscoverTitle" Style="{StaticResource TafsListHead}" />
+      <!-- Why apps connect through Coach: once, over Discover, 13 in the soft colour. -->
+      <TextBlock x:Name="WhyThroughCoach" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Margin="0,0,0,8" />
       <Border x:Name="DiscoverPanel" Style="{StaticResource TafsListPanel}" SizeChanged="OnPanelSized">
         <StackPanel>
           <!-- Over Discover only: why Connect waits ("Make one first"), 13 in the dim colour. -->

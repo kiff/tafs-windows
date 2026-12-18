@@ -31,6 +31,26 @@ public static class ApprovalWindow
     public static string ClosePath(string id) => Path + "/" + CloudRead.PathPart(id) + "/close";
 
     /// <summary>
+    /// <c>POST</c>, device-signed, empty body: the person is using tafs, so KIFF slides the window 5 minutes from now (it ends
+    /// after 5 minutes with no use, with no other cap). An ended window, or another session's, answers 409 and stays ended.
+    /// </summary>
+    public static string RenewPath(string id) => Path + "/" + CloudRead.PathPart(id) + "/renew";
+
+    /// <summary>How often, at most, a renewal is sent while the person uses tafs: KIFF writes a slide at most once in it.</summary>
+    public static readonly TimeSpan RenewEvery = TimeSpan.FromSeconds(30);
+
+    /// <summary>Whether a use at <paramref name="now"/> renews the window: it's usable, and the last renewal was at least <see cref="RenewEvery"/> ago.</summary>
+    public static bool RenewDue(OpenWindow? w, DateTimeOffset? lastSent, DateTimeOffset now) =>
+        w is { Open: true, Key: "device" } && (w.Expires is not { } end || end > now) && (lastSent is not { } last || now - last >= RenewEvery);
+
+    /// <summary>
+    /// <c>KIFF-Device-Signature</c> for a renewal or a close (<see cref="RenewPath"/>, <see cref="ClosePath"/>): this session's key
+    /// over <c>kiff.request.v1</c> for <c>POST</c> on that path with an empty body.
+    /// </summary>
+    public static async Task<string> SignedAsync(IKiffSigner key, string tenant, string path, string signedAt, CancellationToken cancel = default) =>
+        KiffSigning.SignatureHeaderV1(signedAt, await key.SignDerAsync(KiffSigning.RequestV1(tenant, "POST", path, [], signedAt), cancel));
+
+    /// <summary>
     /// The opening's body: <c>{"message": "kiff.window.v1", "expires", "nonce"}</c>, ending at most 5 minutes from now (KIFF caps
     /// it there), with a fresh nonce of 32 base64url characters. Nothing more: unknown fields are refused.
     /// </summary>

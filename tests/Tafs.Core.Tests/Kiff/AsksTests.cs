@@ -91,6 +91,17 @@ public class AsksTests
         Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == method && n.Path == path);
 
     [Fact]
+    public void A_drafts_submit_is_never_asked_since_this_PC_submits_it_itself()
+    {
+        // With Cards in it, the phone's submit would issue them: this PC would compose Cards the phone issues in one
+        // signature. It submits the draft itself and asks for its confirm.
+        Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == "POST" && n.Path == "/v1/me/agent-drafts");
+        Assert.Null(Asks.ServiceOf("POST", "/v1/me/agent-drafts"));
+        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts", Empty));
+        Assert.Equal(AskService.Kiff, Asks.ServiceOf("POST", "/v1/me/agent-drafts/drf_1/confirm"));
+    }
+
+    [Fact]
     public void Every_never_askable_route_is_never_asked_even_where_another_list_would_match()
     {
         foreach (var route in Asks.NeverAskable)
@@ -598,5 +609,36 @@ public class AskFlowTests
         var dots = new Fake();
         Assert.Equal(CheckedKind.Failed, (await AskFlow.CheckAsync(asked with { Id = ".." }, dots)).Kind);
         Assert.Empty(dots.Read);
+    }
+
+    /// <summary>
+    /// Coach's tools step, asked of the phone (KIFF's <c>asks.Askable</c>): the batch at KIFF's gateway, only as the account's
+    /// control server's tools with no key named twice (KIFF's <c>BatchAskable</c>). A draft's submit never. Anything else KIFF
+    /// refuses as not askable, so it's never sent.
+    /// </summary>
+    [Fact]
+    public void Coachs_tools_step_is_asked_at_the_gateway_only_as_the_control_servers_tools()
+    {
+        var batch = "{\"connections\":[{\"name\":\"coach_read\",\"control\":true,\"url\":\"https://cloud.tafs.kiff.dev/mcp\"}]}";
+        var r = JsonDocument.Parse(Ask.Of("POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(batch))!.Body).RootElement;
+        Assert.Equal("https://mcp.kiff.dev/v1/connections/batch", r.GetProperty("url").GetString());
+        Assert.Equal(batch, r.GetProperty("body").GetString());
+        Assert.Equal(AskService.Gateway, Asks.ServiceOf("POST", "/v1/connections/batch"));
+        // A draft this PC composed is never asked: the phone's submit would issue its Cards. This PC submits it and asks for its confirm.
+        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts", Encoding.UTF8.GetBytes("{\"agent_id\":\"agt_coach\"}")));
+        foreach (var bad in new[]
+        {
+            "", "{}", "[]", "{\"connections\":[]}", "{\"connections\":[{\"name\":\"a\"}]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":false}]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":true},{\"name\":\"stripe\",\"url\":\"https://mcp.vendor.example\"}]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":\"true\"}]}",
+            "{\"connections\":[{\"name\":\"b\"}],\"connections\":[{\"name\":\"a\",\"control\":true}]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":false,\"control\":true}]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":true}]} {}",
+        })
+            Assert.True(Ask.Of("POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(bad)) is null, bad);
+        Assert.Null(Asks.ServiceOf("POST", "/v1/connections"));
+        Assert.Null(Asks.ServiceOf("POST", "/v1/connections/coach"));
+        Assert.Null(Asks.ServiceOf("DELETE", "/v1/connections/batch"));
     }
 }

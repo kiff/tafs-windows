@@ -121,4 +121,102 @@ public class ApprovalWindowTests
         var sent = source.IndexOf("KiffHttp.PostAsync(new Uri(kiff, ApprovalWindow.Path), body", StringComparison.Ordinal);
         Assert.True(counted > 0 && made > counted && signed > made && late > signed && sent > late, $"{counted} {made} {signed} {late} {sent}");
     }
+
+    /// <summary>
+    /// The window lasts while the person uses tafs (KIFF's sliding idle): the app renews it, device-signed with an empty body,
+    /// at most once in 30 s, only while it's open; and closes it, the same way, when the screen locks.
+    /// </summary>
+    [Fact]
+    public async Task It_is_renewed_while_used_and_closed_on_lock_each_device_signed_over_its_own_path()
+    {
+        var key = new Key();
+        var renew = await ApprovalWindow.SignedAsync(key, "t1", ApprovalWindow.RenewPath(Win), "2026-12-18T01:00:00.000Z");
+        Assert.Equal("/v1/me/window/" + Win + "/renew", ApprovalWindow.RenewPath(Win));
+        Assert.Equal(KiffSigning.RequestV1("t1", "POST", "/v1/me/window/" + Win + "/renew", [], "2026-12-18T01:00:00.000Z"), key.Signed);
+        Assert.StartsWith("t=2026-12-18T01:00:00.000Z,", renew);
+        await ApprovalWindow.SignedAsync(key, "t1", ApprovalWindow.ClosePath(Win), "2026-12-18T01:00:01.000Z");
+        Assert.Equal(KiffSigning.RequestV1("t1", "POST", "/v1/me/window/" + Win + "/close", [], "2026-12-18T01:00:01.000Z"), key.Signed);
+
+        var now = DateTimeOffset.Parse("2026-12-18T01:00:00Z");
+        var open = new OpenWindow(Win, now.AddMinutes(4), true, "device", null);
+        Assert.True(ApprovalWindow.RenewDue(open, null, now));
+        Assert.False(ApprovalWindow.RenewDue(open, now.AddSeconds(-29), now));
+        Assert.True(ApprovalWindow.RenewDue(open, now.AddSeconds(-30), now));
+        // Never for a window that isn't open, has ended, or isn't the device key's.
+        Assert.False(ApprovalWindow.RenewDue(open with { Open = false }, null, now));
+        Assert.False(ApprovalWindow.RenewDue(open with { Expires = now.AddSeconds(-1) }, null, now));
+        Assert.False(ApprovalWindow.RenewDue(open with { Key = "approval" }, null, now));
+        Assert.False(ApprovalWindow.RenewDue(null, null, now));
+    }
+
+    /// <summary>
+    /// What the app keeps of this session's window: the one it read or opened. A use renews it (once in 30 s, taking KIFF's slid
+    /// end); KIFF saying it's gone (404, or 409 with it ended) forgets it, so nothing more is sent; offline keeps it to try at
+    /// the next use. A lock closes it and forgets it, and with none known nothing is sent.
+    /// </summary>
+    [Fact]
+    public async Task The_kept_window_is_renewed_by_use_forgotten_when_KIFF_ends_it_and_closed_on_lock()
+    {
+        var now = DateTimeOffset.Parse("2026-12-18T01:00:00Z");
+        var sent = new List<string>();
+        var answers = new Queue<(int, string)>();
+        var keeper = new WindowKeeper(path => { sent.Add(path); return Task.FromResult(answers.Dequeue()); });
+
+        await keeper.UsedAsync(now);
+        await keeper.LockedAsync();
+        Assert.Empty(sent);
+
+        keeper.Known(new OpenWindow(Win, now.AddMinutes(1), true, "device", null));
+        answers.Enqueue((200, $$$"""{"window":{"id":"{{{Win}}}","expires":"2026-12-18T01:05:00Z","open":true,"key":"device"}}"""));
+        await keeper.UsedAsync(now);
+        Assert.Equal(["/v1/me/window/" + Win + "/renew"], sent);
+        Assert.Equal(now.AddMinutes(5), keeper.Window?.Expires);
+        // Within 30 s, nothing; past the old end but inside the slid one, again.
+        await keeper.UsedAsync(now.AddSeconds(29));
+        Assert.Single(sent);
+        answers.Enqueue((0, ""));
+        await keeper.UsedAsync(now.AddMinutes(2));
+        Assert.Equal(2, sent.Count);
+        Assert.NotNull(keeper.Window);
+        answers.Enqueue((409, $$$"""{"error":"window_required","window":{"id":"{{{Win}}}","open":false,"key":"device"}}"""));
+        await keeper.UsedAsync(now.AddMinutes(3));
+        Assert.Null(keeper.Window);
+        await keeper.UsedAsync(now.AddMinutes(4));
+        Assert.Equal(3, sent.Count);
+
+        // A window that isn't open, or isn't the device key's, is never kept.
+        keeper.Known(new OpenWindow(Win, now.AddMinutes(5), false, "device", null));
+        keeper.Known(new OpenWindow(Win, now.AddMinutes(5), true, "approval", null));
+        Assert.Null(keeper.Window);
+
+        keeper.Known(new OpenWindow(Win, now.AddMinutes(5), true, "device", null));
+        answers.Enqueue((404, """{"error":"no_such_window"}"""));
+        await keeper.UsedAsync(now.AddMinutes(4));
+        Assert.Null(keeper.Window);
+
+        keeper.Known(new OpenWindow(Win, now.AddMinutes(5), true, "device", null));
+        answers.Enqueue((200, "{}"));
+        await keeper.LockedAsync();
+        Assert.Equal("/v1/me/window/" + Win + "/close", sent[^1]);
+        Assert.Null(keeper.Window);
+        await keeper.LockedAsync();
+        Assert.Equal(5, sent.Count);
+    }
+
+    [Fact]
+    public void The_app_keeps_each_window_it_reads_or_opens_and_renews_it_on_use_and_closes_it_on_lock()
+    {
+        var connect = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.Connect.cs"));
+        Assert.Contains("KeepWindow(session, reading, (await KiffReadAsync(bearer, ApprovalWindow.Path)).Answer", connect);
+        Assert.Contains("KeepWindow(session, reading, ApprovalWindow.Read(a))", connect);
+        var kept = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.Window.cs"));
+        foreach (var hook in new[] { "UIElement.PointerPressedEvent", "UIElement.PointerWheelChangedEvent", "UIElement.KeyDownEvent" })
+            Assert.Contains("Root.AddHandler(" + hook, kept);
+        Assert.Contains("SystemEvents.SessionSwitch += OnWindowSessionSwitch", kept);
+        Assert.Contains("ApprovalWindow.SignedAsync(key, session.Tenant, path,", kept);
+        Assert.Contains("signature: (\"KIFF-Device-Signature\", header)", kept);
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("KeepWindowWhileUsed();", main);
+        Assert.Contains("windowKeeper = null;", main);
+    }
 }
