@@ -179,6 +179,73 @@ public class CoachToolsTests
         Assert.True(CoachTools.Read(ContractFile.Answer(SharedFiles.Contract("setup-coach.json")))!.LocksBox);
     }
 
+    /// <summary>
+    /// Coach's tools another device's to give (<c>approves_here: false</c>): this PC asks its phone for the pair's own batch only,
+    /// exactly as tafs cloud served it, and draws no "approve on another device" line then. A lone batch (no phone shows it in KIFF's
+    /// words), Cards alone, a batch KIFF wouldn't take as an ask, or a session that can't ask: the line, and nothing to ask.
+    /// </summary>
+    [Fact]
+    public void A_PC_that_approves_nothing_asks_its_phone_for_the_tools_batch()
+    {
+        static CoachTools Elsewhere(Action<JsonObject>? change = null) => CoachTools.Read(Setup(change: t =>
+        {
+            t["approves_here"] = false;
+            change?.Invoke(t);
+        }))!;
+        var line = En.Get("approval.device_can_not_approve_approve");
+        // The pair: its connect is asked; the phone adds its own draft.
+        var pair = Elsewhere();
+        Assert.NotNull(pair.Together?.Connect);
+        Assert.Equal(pair.Together!.Connect!.Body, pair.PhoneBatch);
+        Assert.Null(pair.ElsewhereLine(En, mayAsk: true));
+        Assert.Equal(line, pair.ElsewhereLine(En, mayAsk: false));
+        // A lone batch, Cards in force: no phone can show it in KIFF's words for its Cards, so it's never asked, and the line stays.
+        var lone = Elsewhere(t =>
+        {
+            var requests = t["requests"]!.AsArray();
+            var connect = requests.Single(r => r!["id"]!.GetValue<string>() == "connect")!.DeepClone();
+            t.Remove("requests");
+            t["connect"] = connect;
+        });
+        Assert.NotNull(lone.Connect);
+        Assert.Null(lone.PhoneBatch);
+        Assert.Equal(line, lone.ElsewhereLine(En, mayAsk: true));
+        // Cards alone: the phone's own draft, never asked from here.
+        var cards = Elsewhere(t =>
+        {
+            var requests = t["requests"]!.AsArray();
+            var draft = requests.Single(r => r!["id"]!.GetValue<string>() == "draft")!.DeepClone();
+            t.Remove("requests");
+            t["card"] = draft;
+        });
+        Assert.Null(cards.PhoneBatch);
+        Assert.Equal(line, cards.ElsewhereLine(En, mayAsk: true));
+        // A Card served beside a lone batch: the draft is still the phone's alone, so the batch isn't asked from here either.
+        var cardAndConnect = Elsewhere(t =>
+        {
+            var requests = t["requests"]!.AsArray();
+            var draft = requests.Single(r => r!["id"]!.GetValue<string>() == "draft")!.DeepClone();
+            var connect = requests.Single(r => r!["id"]!.GetValue<string>() == "connect")!.DeepClone();
+            t.Remove("requests");
+            t["card"] = draft;
+            t["connect"] = connect;
+        });
+        Assert.NotNull(cardAndConnect.Connect);
+        Assert.Null(cardAndConnect.PhoneBatch);
+        Assert.Equal(line, cardAndConnect.ElsewhereLine(En, mayAsk: true));
+        // A batch KIFF wouldn't take as an ask (a connection that isn't the control server's): nothing to ask.
+        var vendor = Elsewhere(t =>
+        {
+            foreach (var r in t["requests"]!.AsArray())
+                if (r!["id"]!.GetValue<string>() == "connect") r["body"]!["connections"]![0]!["control"] = false;
+        });
+        Assert.Null(vendor.PhoneBatch);
+        Assert.Equal(line, vendor.ElsewhereLine(En, mayAsk: true));
+        // Given here: nothing to ask, no line.
+        Assert.Null(Shown.PhoneBatch);
+        Assert.Null(Shown.ElsewhereLine(En, mayAsk: true));
+    }
+
     [Fact]
     public void Only_Cards_for_newer_tools_missing_leaves_typing_open()
     {
