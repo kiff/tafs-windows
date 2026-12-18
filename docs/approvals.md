@@ -147,7 +147,7 @@ and the Card step's confirm carrying the person's kinds.
   signs, when it isn't the class), `kind_floor` (the least strict kind KIFF takes), `kind_choices` (the kinds the person may pick,
   in KIFF's order: kiff/cloud `kindChoices`), `kind_known` (review covers the tool) and `kind_unknown` (no rule knows it).
   The picks are KIFF's list as served (`ToolKinds.Choices`), never worked out here from the floor and the class: a name
-  this app doesn't know is dropped, and a grant KIFF serves none for offers none, "It only reads" included. Each is read leniently: a field of another shape is none,
+  this app doesn't know leaves the row offering nothing, as on Android, and a grant KIFF serves none for offers none, "It only reads" included. Each is read leniently: a field of another shape is none,
   and never stops the draft from showing. A grant with no class KIFF names isn't drawn, and a `kind` below the floor (one KIFF refuses) is drawn at the class.
 - **The kinds, least strict first:** reads, changes, can't be undone, deletes, money.
 - **Each heading's rule is the gate KIFF serves, never worked out here** (kiff/cloud `handlers/card_gate.go`; tafs

@@ -170,11 +170,14 @@ public static class ToolKinds
     }
 
     /// <summary>
-    /// The kinds a row offers: KIFF's <c>kind_choices</c> as served, in its order, each once. A name this app doesn't know is
-    /// dropped, and a grant KIFF serves none for offers none, so nothing is ever offered that KIFF didn't list.
+    /// The kinds a row offers: KIFF's <c>kind_choices</c> as served, in its order, each once. A list holding a name this app
+    /// doesn't know offers nothing, as on Android: never part of KIFF's list. A grant KIFF serves none for offers none.
     /// </summary>
-    public static IReadOnlyList<ToolKind> Choices(IReadOnlyList<string>? served) =>
-        (served ?? []).Select(Of).OfType<ToolKind>().Distinct().ToList();
+    public static IReadOnlyList<ToolKind> Choices(IReadOnlyList<string>? served)
+    {
+        var kinds = (served ?? []).Select(Of).ToList();
+        return kinds.Any(k => k is null) ? [] : kinds.OfType<ToolKind>().Distinct().ToList();
+    }
 
     /// <summary>
     /// The person's picks after picking <paramref name="kind"/> for <paramref name="action"/>: only a kind the row offers; picking

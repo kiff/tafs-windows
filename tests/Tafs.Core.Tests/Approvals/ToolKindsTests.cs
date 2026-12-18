@@ -82,16 +82,19 @@ public class ToolKindsTests
             {"action":"lookup","tool_class":"read","kind_floor":"read","kind_choices":["read","irreversible","delete"]},
             {"action":"none","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
             {"action":"odd","tool_class":"write","kind_choices":["write",7,"spend","write","delete"]},
-            {"action":"shape","tool_class":"delete","kind_choices":"delete"}
+            {"action":"shape","tool_class":"delete","kind_choices":"delete"},
+            {"action":"twice","tool_class":"write","kind_choices":["write",7,"write","delete"]}
             """));
         Assert.Equal([ToolKind.Read, ToolKind.Irreversible, ToolKind.Delete], rows[0].Choices);
         // None served, none offered: never the floor up worked out here, and so nothing to pick, not even "it only reads".
         Assert.Empty(rows[1].Choices);
         Assert.False(rows[1].SaysReads);
         Assert.Null(ToolKinds.Pick(rows, None, "none", ToolKind.Read));
-        // A name this app doesn't know is dropped, each kind once; a field of another shape is none.
-        Assert.Equal([ToolKind.Write, ToolKind.Delete], rows[2].Choices);
+        // A list holding a name this app doesn't know offers nothing, as on Android; a field of another shape is none.
+        Assert.Empty(rows[2].Choices);
         Assert.Empty(rows[3].Choices);
+        // An item of another shape is dropped as it's read, and each kind is offered once.
+        Assert.Equal([ToolKind.Write, ToolKind.Delete], rows[4].Choices);
         Assert.Null(ToolKinds.Pick(rows, None, "lookup", ToolKind.Write));
     }
 
