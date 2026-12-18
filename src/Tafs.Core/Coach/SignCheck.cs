@@ -14,7 +14,7 @@ namespace Tafs.Core.Coach;
 ///
 /// <see cref="Draft"/> fails closed. It answers nothing for a body that isn't its own canonical JSON, a top-level key a draft
 /// doesn't carry, another agent (on the draft or as a Card's subject), a Card the preview doesn't word, a preview with a Card the draft doesn't hold, or a digest in
-/// the body other than the one the preview gave for those bytes. A body with no digest where the preview gives one is also refused:
+/// the body other than the one the preview gave for those bytes; <see cref="Check"/> says which, as tafs's shared table does. A body with no digest where the preview gives one is also refused:
 /// KIFF takes such a submit only while what it filled holds, and the person would sign words it didn't bind.
 /// </summary>
 public static class SignCheck
@@ -71,39 +71,77 @@ public static class SignCheck
     /// <paramref name="body"/> as signed and shown when <paramref name="preview"/>, KIFF's answer to this PC's preview of exactly
     /// those bytes, words every Card it holds and nothing else, for <paramref name="agent"/>, the step's own agent; none otherwise.
     /// </summary>
-    public static Checked? Draft(byte[] body, JsonElement preview, string agent)
+    public static Checked? Draft(byte[] body, JsonElement preview, string agent) => Check(body, preview, agent).Signed;
+
+    /// <summary>Why a draft isn't signed, as every app's SignCheck says it (tafs's <c>vectors/sign-check.json</c>).</summary>
+    public static class Refused
     {
-        if (agent.Length == 0 || !OwnCanonical(body)) return null;
+        /// <summary>The bytes aren't their own canonical JSON (JCS).</summary>
+        public const string Canonical = "canonical";
+        /// <summary>KIFF's preview didn't come, or isn't an answer.</summary>
+        public const string Preview = "preview";
+        /// <summary>A top-level key a draft doesn't carry.</summary>
+        public const string Keys = "keys";
+        /// <summary>No step agent, or another agent on the draft, in KIFF's answer or as a Card's subject.</summary>
+        public const string Agent = "agent";
+        /// <summary>A digest that isn't KIFF's for these bytes, or present on one side only.</summary>
+        public const string Digest = "digest";
+        /// <summary>A Card KIFF's preview doesn't word, or nothing to draw.</summary>
+        public const string Unworded = "unworded";
+    }
+
+    /// <summary>What <see cref="Check"/> says: the draft as signed and shown, or why not.</summary>
+    public sealed record Out(Checked? Signed, string? Why);
+
+    /// <summary>
+    /// <see cref="Draft"/>, with why a draft is refused (<see cref="Refused"/>). A preview that didn't come is a JSON null or no
+    /// value. KIFF's lines are matched to the draft's Cards by id and drawn in the draft's order, never the preview's; a blank
+    /// line is dropped, and a Card left with none is unworded.
+    /// </summary>
+    public static Out Check(byte[] body, JsonElement preview, string agent)
+    {
+        static Out No(string why) => new(null, why);
+        if (agent.Trim().Length == 0) return No(Refused.Agent);
+        if (!OwnCanonical(body)) return No(Refused.Canonical);
         JsonElement draft;
         try { draft = JsonDocument.Parse(body).RootElement.Clone(); }
-        catch (JsonException) { return null; }
-        if (draft.ValueKind != JsonValueKind.Object || preview.ValueKind != JsonValueKind.Object) return null;
-        if (!draft.EnumerateObject().All(p => DraftKeys.Contains(p.Name))) return null;
-        if (Lenient.Text(draft, "agent_id") != agent || Lenient.Text(preview, "agent_id") is { } said && said != agent) return null;
+        catch (JsonException) { return No(Refused.Canonical); }
+        if (preview.ValueKind != JsonValueKind.Object) return No(Refused.Preview);
+        if (draft.ValueKind != JsonValueKind.Object || !draft.EnumerateObject().All(p => DraftKeys.Contains(p.Name))) return No(Refused.Keys);
+        if (Lenient.Text(draft, "agent_id") != agent || Lenient.Text(preview, "agent_id") is { } said && said != agent) return No(Refused.Agent);
         // Each digest the preview gave for these bytes is the one the body carries, and the body carries none it didn't give.
         foreach (var digest in new[] { "openings_digest", "contract_digest" })
         {
             var given = Lenient.Text(preview, digest) is { Length: > 0 } g ? g : null;
             var carried = Lenient.Field(draft, digest) is { } c ? (c.ValueKind == JsonValueKind.String ? c.GetString() : "") : null;
-            if (given != carried) return null;
+            if (given != carried) return No(Refused.Digest);
         }
         var drafted = Lenient.Field(draft, "cards") is { ValueKind: JsonValueKind.Array } d ? d.EnumerateArray().ToList() : [];
         var worded = Lenient.Field(preview, "cards") is { ValueKind: JsonValueKind.Array } w ? w.EnumerateArray().ToList() : null;
-        if (worded is null || worded.Count != drafted.Count) return null;
-        if (drafted.Count == 0 && Lenient.Field(draft, "no_tools")?.ValueKind != JsonValueKind.True) return null;
+        if (drafted.Count == 0 && Lenient.Field(draft, "no_tools")?.ValueKind != JsonValueKind.True) return No(Refused.Unworded);
+        if (worded is null || worded.Count != drafted.Count) return No(Refused.Unworded);
+        // KIFF's words by Card id; an id KIFF words twice words neither.
+        var byId = new Dictionary<string, JsonElement?>(StringComparer.Ordinal);
+        foreach (var c in worded)
+            if (c.ValueKind == JsonValueKind.Object && Lenient.Text(c, "id") is { Length: > 0 } wid)
+                byId[wid] = byId.ContainsKey(wid) ? null : c;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var cards = new List<CardWords>();
-        for (var i = 0; i < drafted.Count; i++)
+        foreach (var card in drafted)
         {
             // Card by Card in the draft's order, each the step's own agent's and worded: an id, its title, and its lines, every
             // one words. A Card for another subject, or none, gives that authority to someone the step doesn't name.
-            if (drafted[i].ValueKind != JsonValueKind.Object || Lenient.Text(drafted[i], "id") is not { Length: > 0 } id
-                || Lenient.Text(drafted[i], "subject") != agent || !ids.Add(id) || worded[i].ValueKind != JsonValueKind.Object || Lenient.Text(worded[i], "id") != id
-                || Lenient.Field(worded[i], "lines") is not { ValueKind: JsonValueKind.Array } lines || lines.GetArrayLength() == 0
-                || !lines.EnumerateArray().All(l => l.ValueKind == JsonValueKind.String && l.GetString()!.Trim().Length > 0)) return null;
-            cards.Add(new(Lenient.Text(worded[i], "title") ?? "", lines.EnumerateArray().Select(l => l.GetString()!).ToList()));
+            if (card.ValueKind != JsonValueKind.Object) return No(Refused.Unworded);
+            if (Lenient.Text(card, "subject") != agent) return No(Refused.Agent);
+            if (Lenient.Text(card, "id") is not { Length: > 0 } id || !ids.Add(id)) return No(Refused.Unworded);
+            if (!byId.TryGetValue(id, out var forId) || forId is not { } words
+                || Lenient.Field(words, "lines") is not { ValueKind: JsonValueKind.Array } lines
+                || !lines.EnumerateArray().All(l => l.ValueKind == JsonValueKind.String)) return No(Refused.Unworded);
+            var kept = lines.EnumerateArray().Select(l => l.GetString()!).Where(l => l.Trim().Length > 0).ToList();
+            if (kept.Count == 0) return No(Refused.Unworded);
+            cards.Add(new(Lenient.Text(words, "title") ?? "", kept));
         }
-        return new(body, Lenient.Text(preview, "card_title"), cards);
+        return new(new(body, Lenient.Text(preview, "card_title"), cards), null);
     }
 
     /// <summary>
