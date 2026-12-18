@@ -2263,9 +2263,8 @@ public sealed partial class MainWindow : Window
         var bearer = session.AccessToken;
         var gen = sessions;
         if (CoachMode.CoachId is not { } coach || session.PasskeyId is not { } passkeyId) return new(null);
-        // As the iPad's approveAsked: planque set up by this session first, before anything is sent. It isn't kept across
-        // launches here yet, so after one the person starts again from Coach's Start or Connected apps.
-        // planque set up first, when it isn't yet on this PC: one Windows Hello and its enrolment.
+        // As the iPad's approveAsked: planque set up by this session first, before anything is sent. When it isn't yet on this
+        // PC (Coach talked first, with no planque), it's set up here: one Windows Hello and its enrolment, then the step goes on.
         if (await PlanqueFirstAsync(session) is { } notReady) return gen == sessions ? new(notReady) : Tafs.Core.Coach.ApproveResult.Stopped;
         var calls = new Tafs.Core.Coach.ApproveCalls(
             async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },
