@@ -64,9 +64,18 @@ public sealed record PickedFile(string Id, string Title)
 /// </summary>
 public sealed record Picking(IReadOnlyList<PickedFile> Files, bool Change);
 
+/// <summary>
+/// Where a connection's browser runs, read from <c>request.browser</c> alone (as Linux's <c>connections::Browser</c>): none sent,
+/// KIFF's hosted browser (no <c>driver</c>), the owner's own Chrome (<c>driver: extension</c>, with or without a paired Chrome's
+/// id), or a shape this PC can't read.
+/// </summary>
+public enum GrantBrowser { None, Hosted, OwnChrome, Unread }
+
 public sealed record PlanqueGrant(string Id, string Status, string Text, string Digest, GrantRequest Request, IReadOnlyList<(string At, string What)> Events)
 {
     public string? StatusWords { get; init; }
+    /// <summary>Where this connection's browser runs (<see cref="GrantBrowser"/>), whatever else <c>request.browser</c> carries.</summary>
+    public GrantBrowser Browser { get; init; }
     /// <summary>
     /// A browser connection on the owner's own Chrome (<c>request.browser</c>, <c>driver: extension</c>): the Chrome it runs in,
     /// that Chrome's name as paired, and its sites. None for any other connection (docs/chrome.md, "Your Chrome" 4).
@@ -201,6 +210,18 @@ public static class PlanqueGrants
         };
     }
 
+    static GrantBrowser BrowserOf(JsonElement? b) => b switch
+    {
+        null or { ValueKind: JsonValueKind.Null } => GrantBrowser.None,
+        { ValueKind: JsonValueKind.Object } o => Lenient.Field(o, "driver") switch
+        {
+            null or { ValueKind: JsonValueKind.Null } => GrantBrowser.Hosted,
+            { ValueKind: JsonValueKind.String } d when d.GetString() == "extension" => GrantBrowser.OwnChrome,
+            _ => GrantBrowser.Unread,
+        },
+        _ => GrantBrowser.Unread,
+    };
+
     static PlanqueGrant? Grant(JsonElement g)
     {
         string[] required = ["id", "status", "text", "digest"];
@@ -222,6 +243,7 @@ public static class PlanqueGrants
             g.GetProperty("events").EnumerateArray().Select(e => (T(e, "at")!, T(e, "what")!)).ToList())
         {
             StatusWords = T(g, "status_words"),
+            Browser = BrowserOf(Lenient.Field(r, "browser")),
             Chrome = Lenient.Field(r, "browser") is { ValueKind: JsonValueKind.Object } b && T(b, "driver") == "extension" && T(b, "chrome") is { Length: > 0 } chromeId
                 ? new ChromeConnection(chromeId, T(b, "chrome_name"),
                     Lenient.Array(b, "sites").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList())

@@ -54,14 +54,19 @@ public static class AskLines
         AskStatus.Declined => "approval.ask_declined_on",
         AskStatus.Expired => "approval.ask_no_answer",
         AskStatus.Ended => CantApprove,
+        // The grant changed while it waited: nothing was signed, and Ask again shows the new one.
+        AskStatus.Stale => "approval.ask_stale",
         _ => null,
     };
 
     /// <summary>"This device can't approve. Approve on another device signed in to your account."</summary>
     const string CantApprove = "approval.device_can_not_approve_approve";
 
-    /// <summary>Whether "Ask again" follows the end: after a decline or no answer, never after an approval or a device gone.</summary>
-    public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired;
+    /// <summary>
+    /// Whether "Ask again" follows the end: after a decline, no answer, or a change while it waited (stale), never after an
+    /// approval or a device gone.
+    /// </summary>
+    public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired or AskStatus.Stale;
 
     /// <summary>
     /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts (no Ask again), or no phone
@@ -137,7 +142,7 @@ public static class HeldAskScreen
     /// (<c>&lt;key&gt;_unnamed</c>, "your phone"), since the ask only goes to the phone this PC pairs with.
     /// </summary>
     static readonly string[] NamesPhone =
-        ["approval.sent_to_device", "approval.ask_approved_on", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused"];
+        ["approval.sent_to_device", "approval.ask_approved_on", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused", "approval.ask_stale"];
 
     /// <summary>
     /// <paramref name="key"/>'s line for <paramref name="phone"/> (cleaned, <see cref="Asked.PhoneName"/>): with KIFF's name in it,

@@ -273,11 +273,43 @@ work, where the iPad's decoder fails the thread.
     - **What came of it is reported**, never an answer: `confirmed`, or `failed` with KIFF's words, to
       `…/approval/{ask}`. It's signed by the TPM device key (`KIFF-Device-Signature`, `kiff.request.v1` over that
       request), with a fresh read proof. tafs cloud's note then shows, and the thread is read again.
+    - **The Cards tafs cloud built** (`built_cards`), in place of Coach's, as the iPhone and Android sign them
+      (`CoachApproval.BuiltCardsAsync`):
+      - **Offered only where this PC signs them:** the ask says `can: ["built_cards"]` only for an app's Card with a
+        draft, on a grant planque read whose browser is none or KIFF's hosted one: never the owner's own Chrome
+        (`driver: extension`, with or without a paired Chrome's id), nor a browser this PC can't read. Asked for it
+        otherwise, nothing is signed ("…isn't this card's").
+      - **The ask is read whole:** `scheme: "kiff.request.v1"`, no message, and a `request` of exactly `id: "draft"`,
+        `POST /v1/me/agent-drafts` and a body object. Anything else signs nothing.
+      - **Whose Cards:** the card's own draft's agent, read from KIFF (`GET /v1/me/agent-drafts/{draft}`), never from
+        tafs cloud's body.
+      - **KIFF words the exact bytes:** the body as its canonical JSON (JCS), previewed by KIFF as this session
+        (`POST /v1/me/agent-drafts/preview`) and held to that preview (`SignCheck.Draft`: the agent, the digests, and
+        each Card worded, by id, in the draft's order, with blank lines dropped). tafs cloud's relayed preview is never
+        shown. KIFF unread: the card says why, and nothing is shown.
+      - **Their own screen:** KIFF's title, then each Card's title and lines, with Approve and Cancel. Cancel signs and
+        reports nothing ("Not done…").
+      - **One Windows Hello:** this PC's passkey asserts `POST /v1/me/agent-drafts` over exactly those bytes
+        (`KIFF-Passkey-Assertion`), and the bytes go to KIFF. Closing Windows Hello sends nothing.
+      - **The draft is reported:** `confirmed` with the `draft` KIFF made, or `failed` with why (KIFF's refusal, not
+        reached, or no draft named), signed as above.
     - **Approved on another device:** an app's tools with the Card (`tools_and_cards`) and a key with its Card
       (`key_and_cards`), as on Linux, and connecting an app when KIFF's window can't open here. Asked for any of them, the
       card says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
+    - **The phone asked for a connection's approve** (3.1, `ApprovalCard.PhoneGrantAsk`, as the Mac's): where this PC
+      doesn't approve a connection's card, a session that may ask its phone (`Asks.MayAsk`, with its TPM key) gets Approve
+      (`approval.approve`) in the gate line's place. It sends KIFF planque's approve of the card's grant as an ask
+      (`POST /v1/me/asks`), signed by the TPM device key with nothing asked of the person, since the ask grants nothing.
+      The body is the digest this PC shows, and for a grant with a profile the profile's own hash (`ProfileWords.Digest`),
+      in JCS bytes (`Asks.GrantApproveBody`); AskFlow holds it to the session's own account. Only a card still waiting on the
+      person, not replaced, with no taf's Card and not a re-ask of Setup's reads, whose grant planque lists with the digest
+      this PC rebuilt and which still waits on its approve (`AppConnections.PendingRequest`: pending, holding no sign-in),
+      with no browser or KIFF's hosted one: the owner's own Chrome is paired on this PC, and a browser it can't read is never
+      asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, the card says who it went to and the time left, with Cancel; once
+      it's over, how it ended, with Ask again after a decline, no answer or a change while it waited (`HeldAskScreen.Shown`). Approved, the thread is
+      read again (`CoachPanel.GrantAsk.cs`).
     - **Setup's reads asked again** (planque's `setup_reads_ask` on a connected grant: the tools, in KIFF's names, and
       the digest; `ApprovalCard.Reask`), on the card naming no taf's Card, as on the phones (a card approving a taf's Card
       on the same grant isn't the re-ask): its approve takes the approval key itself, which this PC doesn't hold, and a tap

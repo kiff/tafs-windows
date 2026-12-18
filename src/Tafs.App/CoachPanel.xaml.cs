@@ -343,7 +343,7 @@ public sealed partial class CoachPanel : UserControl
     /// Approve on an approval card, as the iPad's <c>approve</c> (<see cref="CoachApproval.ApproveAsync"/>): the card, its
     /// conversation, and the digest and draft version it showed. None signed out, for the sample or a screenshot.
     /// </summary>
-    public Func<CoachCard, string?, string?, string?, Tafs.Core.Kiff.ProfileWords?, Tafs.Core.Approvals.AgentDraft?, KindsPicked?, bool, Task<ApproveResult>>? Approve { get; set; }
+    public Func<CoachCard, string?, string?, string?, Tafs.Core.Kiff.ProfileWords?, Tafs.Core.Approvals.AgentDraft?, KindsPicked?, Tafs.Core.Kiff.PlanqueGrant?, Task<ApproveResult>>? Approve { get; set; }
 
     /// <summary>KIFF's words for a grant's profile, read with the session and checked against it, or why not (P9).</summary>
     public Func<Tafs.Core.Kiff.PlanqueGrant, Task<(Tafs.Core.Kiff.ProfileWords? Words, string? Why)>>? ReadProfileWords { get; set; }
@@ -421,6 +421,7 @@ public sealed partial class CoachPanel : UserControl
         draftErrors.Clear();
         kindPicks.Clear();
         setupReads.Clear();
+        grantAsks.Clear();
         approving = null;
         // The last account's files picked for a message go with it.
         coachTray?.Clear();
@@ -1440,7 +1441,8 @@ public sealed partial class CoachPanel : UserControl
         {
             // The iPad's ApprovalGate: this PC doesn't approve, and says so where Approve would be. A re-ask's card sends no one
             // to another device, since none people have approves it yet (ApprovalCard.GateLine).
-            var gate = Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
+            // A session that may ask its phone asks it for a connection's card in the gate line's place (3.1, PhoneGrantAsk).
+            var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
             Grid.SetColumn(gate, 1);
             buttons.Children.Add(gate);
         }
@@ -1564,7 +1566,7 @@ public sealed partial class CoachPanel : UserControl
         ApproveResult result;
         // Whatever goes wrong, the card never stays "Approving…": it says why.
         try { result = await approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
-            grants?.FirstOrDefault(g => g.Id == c.Grant)?.Reasked == true); }
+            grants?.FirstOrDefault(g => g.Id == c.Grant)); }
         catch (Exception e) { result = new(App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}")), ReadAgain: true); }
         finally { if (gen == generation) approving = null; }
         if (gen != generation || result.Stop) return;

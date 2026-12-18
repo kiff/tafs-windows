@@ -1490,6 +1490,11 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhoneTools = mayAsk ? batch => AskPhoneForToolsAsync(session, batch) : null;
         CoachMode.ReadToolsAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
         CoachMode.CancelToolsAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        // A connection's approval card this PC doesn't approve: the same session asks its phone for planque's approve of the grant.
+        CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;
+        CoachMode.ReadGrantAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
+        CoachMode.CancelGrantAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1641,6 +1646,10 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhoneTools = null;
         CoachMode.ReadToolsAsk = null;
         CoachMode.CancelToolsAsk = null;
+        CoachMode.AskPhoneGrant = null;
+        CoachMode.ReadGrantAsk = null;
+        CoachMode.CancelGrantAsk = null;
+        CoachMode.AskTenant = "";
         CoachMode.StartGate = false;
         planqueReady = false;
         PlanqueKept.Forget();
@@ -1835,7 +1844,7 @@ public sealed partial class MainWindow : Window
         ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
-            CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, reasked) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, reasked);
+            CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
     }
@@ -2265,7 +2274,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     async Task<Tafs.Core.Coach.ApproveResult> ApproveCardAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, string? conversation,
         string? shownDigest, string? shownDraft, ProfileWords? shownWords = null, Tafs.Core.Approvals.AgentDraft? noAppDraft = null,
-        Tafs.Core.Approvals.KindsPicked? kinds = null, bool reasked = false)
+        Tafs.Core.Approvals.KindsPicked? kinds = null, Tafs.Core.Kiff.PlanqueGrant? grant = null)
     {
         var w = App.Words;
         var bearer = session.AccessToken;
@@ -2309,11 +2318,24 @@ public sealed partial class MainWindow : Window
             },
             () => SigningTime.Next(DateTimeOffset.UtcNow), () => gen == sessions, SessionStore.Why,
             // Connecting the app the card asks for (P9): in KIFF's window, opened with this PC's passkey.
-            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)));
+            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)),
+            // The Cards tafs cloud built (built_cards): the card's draft's agent and KIFF's preview of the canonical bytes, read as
+            // this session; KIFF's words on their own screen; this PC's passkey over those bytes; then the bytes to KIFF.
+            new Tafs.Core.Coach.BuiltCardsCalls(
+                id => KiffReadAsync(bearer, Tafs.Core.Approvals.KiffDrafts.Path(id)),
+                bytes => PreviewAsync(bearer, new Tafs.Core.Coach.StartRequest("draft", "POST", Tafs.Core.Coach.CoachStart.DraftPath, false, bytes, [], null, []), null),
+                (title, cards) => BuiltCardsDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, title, cards),
+                async (path, body) =>
+                {
+                    var passkey = new PasskeyApprover(new NamedHello(), KiffSigning.FromBase64Url(passkeyId), Features.WindowsPasskeyApprovals);
+                    return (PasskeyApprover.HeaderName, await passkey.ApproveAsync(session.Tenant, "POST", path, body, SigningTime.Next(DateTimeOffset.UtcNow)));
+                },
+                (path, body, signature) => KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), body, bearer, w.Language, signature: signature)));
         // Windows Hello names the act: the card's own title, as Coach shows it, or else the card's own heading ("Coach asks
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
-        try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds, reasked); }
+        try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds,
+            grantReasked: grant?.Reasked == true, offerBuilt: grant is { Browser: Tafs.Core.Kiff.GrantBrowser.None or Tafs.Core.Kiff.GrantBrowser.Hosted }); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {

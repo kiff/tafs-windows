@@ -184,7 +184,7 @@ public class ToolKindsTests
         var chats = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs"));
         Assert.Contains("kindPicks.Clear();", chats);
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
-        Assert.Contains("shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds, reasked); }", main);
+        Assert.Contains("shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds,\n            grantReasked: grant?.Reasked == true", main.ReplaceLineEndings("\n"));
     }
 
     // With no grant and no service, the "why" lines name "the vendor", as the approval's own line does.
@@ -557,9 +557,15 @@ public class ToolKindsTests
         Assert.DoesNotContain("Tafs.Core.Approvals.SetupReadsPreviews.", page);
         Assert.Contains("w.Get(\"coach.card_draft_not_read\", (\"why\", why))", page[page.IndexOf("UIElement SetupReadsNotRead(", StringComparison.Ordinal)..]);
         Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
-        // Approve tells Core whether the grant carries a re-ask at all, so the send path refuses it (CoachApproval.ApproveAsync).
-        Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)?.Reasked == true); }", page);
-        Assert.Contains("ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, reasked);", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")));
+        // Approve hands over the card's grant, and Core is told whether it carries a re-ask at all, so the send path refuses it
+        // (CoachApproval.ApproveAsync), and whether tafs cloud's built set may be offered: never for the owner's own Chrome.
+        Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)); }", page);
+        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);", main);
+        // Never for the owner's own Chrome, by its driver (an extension grant with no paired Chrome's id too), nor a browser this
+        // PC can't read: only none, or KIFF's hosted browser, as Android's ownChrome reads it.
+        Assert.Contains("grantReasked: grant?.Reasked == true, offerBuilt: grant is { Browser: Tafs.Core.Kiff.GrantBrowser.None or Tafs.Core.Kiff.GrantBrowser.Hosted }); }", main);
+        Assert.DoesNotContain("Chrome: null", main);
         // Only the card that is the re-ask (no taf's Card) reads and draws Setup's reads, and sign-out forgets them.
         Assert.Contains(".Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null)", page);
         Assert.Contains("ApprovalCard.Reask(c, grant) is { } reask", page);
@@ -567,14 +573,14 @@ public class ToolKindsTests
         Assert.Contains("setupReads.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         // No Approve for a re-ask on any PC, passkey or not: the gate line takes its place, and no tap goes to KIFF's window.
         Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", page);
-        // The gate line is GateLine's, so a re-ask's card sends no one to another device.
-        Assert.Contains("var gate = Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", page);
+        // The gate line is GateLine's, so a re-ask's card sends no one to another device; a card the phone is asked for takes the
+        // ask's area in its place (3.1), and a re-ask's card is never one (ApprovalCard.PhoneGrantAsk).
+        Assert.Contains("var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", page);
         Assert.DoesNotContain("var gate = Words(w.Get(\"approval.device_can_not_approve_approve\")", page);
         Assert.DoesNotContain("ShownDigest", page);
         Assert.DoesNotContain("reasked", page);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", page);
         Assert.Contains("&& !(connected && draft is null)", page);
-        var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         Assert.Contains("CoachMode.KiffAt = path => KiffReadAsync(bearer, path);", main);
         Assert.Contains("CoachMode.KiffAt = null;", main);
     }

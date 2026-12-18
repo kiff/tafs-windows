@@ -251,6 +251,7 @@ public class AsksTests
     [InlineData("declined", AskStatus.Declined, true)]
     [InlineData("expired", AskStatus.Expired, true)]
     [InlineData("ended", AskStatus.Ended, true)]
+    [InlineData("stale", AskStatus.Stale, true)]
     [InlineData("signed", AskStatus.NotKnown, false)]
     [InlineData(null, AskStatus.NotKnown, false)]
     public void A_status_word_this_app_doesnt_know_waits_on(string? word, AskStatus status, bool over)
@@ -346,6 +347,8 @@ public class AsksTests
     [InlineData(403, "{\"error\":\"asks_paused\"}", AskRefused.Paused)]
     [InlineData(403, "{\"error\":\"view_only\"}", AskRefused.ViewOnly)]
     [InlineData(400, "{\"error\":\"not_askable\"}", AskRefused.NotAskable)]
+    [InlineData(429, "{\"error\":\"asks_stale\"}", AskRefused.StaleCapped)]
+    [InlineData(429, "{\"error\":\"too_many\"}", AskRefused.Other)]
     [InlineData(503, "{\"error\":\"ask_unavailable\"}", AskRefused.Unavailable)]
     [InlineData(503, "down", AskRefused.Unavailable)]
     [InlineData(403, "{\"error\":\"ask_open\"}", AskRefused.Other)]
@@ -353,6 +356,78 @@ public class AsksTests
     [InlineData(500, "", AskRefused.Other)]
     public void Why_KIFF_didnt_take_an_ask_is_read_by_status_and_word(int status, string body, AskRefused why) =>
         Assert.Equal(why, Asks.RefusedOf(status, Encoding.UTF8.GetBytes(body)));
+    const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const string Profile = "1111111111111111111111111111111111111111111111111111111111111111";
+    const string Words = "2222222222222222222222222222222222222222222222222222222222222222";
+    const string Grant = "/v1/accounts/t1/grants/grt_AbCd-_0123456789/approve";
+
+    /// <summary>
+    /// A Coach connection's approval at planque, asked of the phone (KIFF's <c>GrantApproveAskable</c>): on planque's host, one of
+    /// the account's grants by planque's id shape, its body the approve this PC showed in its JCS bytes, hashes only.
+    /// </summary>
+    [Fact]
+    public void A_grants_approve_is_asked_at_planque_as_its_JCS_bytes()
+    {
+        var plain = Asks.GrantApproveBody(Digest, null)!;
+        Assert.Equal("{\"digest\":\"" + Digest + "\"}", Encoding.UTF8.GetString(plain));
+        // A profile is asked by its own hash alone: its words' hash is in the phone's language, the phone's to add when it signs.
+        var profiled = Asks.GrantApproveBody(Digest, Profile)!;
+        Assert.Equal("{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\"}}", Encoding.UTF8.GetString(profiled));
+        foreach (var body in new[] { plain, profiled })
+        {
+            Assert.True(Asks.GrantApproveAskable(Grant, "t1", body));
+            var r = Read(Ask.Of("POST", Grant, body)!);
+            Assert.Equal("https://planque.kiff.dev" + Grant, r.GetProperty("url").GetString());
+            Assert.Equal(Encoding.UTF8.GetString(body), r.GetProperty("body").GetString());
+        }
+        Assert.Equal(AskService.Planque, Asks.ServiceOf("POST", Grant));
+    }
+
+    [Fact]
+    public void A_grants_approve_in_any_other_form_or_for_another_grant_is_never_asked()
+    {
+        var good = "{\"digest\":\"" + Digest + "\"}";
+        foreach (var bad in new[]
+        {
+            "", "{}", "null", "[]",
+            "{ \"digest\":\"" + Digest + "\"}",
+            "{\"digest\":\"" + Digest.ToUpperInvariant() + "\"}",
+            "{\"digest\":\"" + Digest[..63] + "\"}",
+            "{\"digest\":\"" + Digest + "\",\"scope\":\"all\"}",
+            "{\"digest\":\"" + Digest + "\",\"digest\":\"" + Digest + "\"}",
+            "{\"digest\":\"" + Digest + "\"} {}",
+            // The same values, not in JCS order: the bytes KIFF closes on would differ.
+            "{\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\"},\"digest\":\"" + Digest + "\"}",
+            // A words hash or language: the phone's to add, never this PC's.
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_lang\":\"fr\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + new string('A', 64) + "\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\",\"words_lang\":\"fr\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_lang\":\"\",\"words_sha256\":\"" + Words + "\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"lines\":[],\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\"}}",
+        })
+        {
+            Assert.False(Asks.GrantApproveAskable(Grant, "t1", Encoding.UTF8.GetBytes(bad)), bad);
+            Assert.True(Ask.Of("POST", Grant, Encoding.UTF8.GetBytes(bad)) is null, bad);
+        }
+        var body = Encoding.UTF8.GetBytes(good);
+        // Another account's grant, or an id that isn't planque's shape, is never asked.
+        Assert.False(Asks.GrantApproveAskable(Grant, "t2", body));
+        Assert.False(Asks.GrantApproveAskable(Grant, "", body));
+        foreach (var id in new[] { "grt_short", "grt_AbCd-_01234567890", "gr_AbCd-_0123456789x", "grt_AbCd-_012345678.", "grt_AbCd-_012345678~" })
+        {
+            var path = "/v1/accounts/t1/grants/" + id + "/approve";
+            Assert.False(Asks.GrantApproveAskable(path, "t1", body), id);
+            Assert.True(Ask.Of("POST", path, body) is null, id);
+        }
+        // planque's other grant routes are never asked: the phone's own approve covers a site change, scope or Setup's kinds.
+        foreach (var route in new[] { "connect-fresh", "confirm", "picking", "picked", "watch", "revoke" })
+            Assert.Null(Ask.Of("POST", "/v1/accounts/t1/grants/grt_AbCd-_0123456789/" + route, body));
+        Assert.Null(Asks.GrantApproveBody(Digest.ToUpperInvariant(), null));
+        Assert.Null(Asks.GrantApproveBody(Digest, new string('A', 64)));
+    }
+
     /// <summary>tafs's pinned <c>vectors/asks-ask.json</c>: an act's own request in, the ask this PC sends out, or none.</summary>
     static JsonElement AskVector() =>
         JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "asks-ask.json"))).RootElement;
@@ -556,6 +631,31 @@ public class AskFlowTests
         Assert.Equal(kind, sent.Kind);
         Assert.Equal(why, sent.Refused);
         Assert.Null(sent.Asked);
+    }
+
+    [Fact]
+    public async Task A_grants_approve_is_asked_only_for_the_sessions_own_account()
+    {
+        using var key = new TestSigner();
+        var body = Asks.GrantApproveBody("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", null)!;
+        var other = new Fake();
+        Assert.Equal(SentKind.NotAsked,
+            (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/accounts/t2/grants/grt_AbCd-_0123456789/approve", body, key, At, other)).Kind);
+        Assert.Empty(other.Sent);
+        var kiff = new Fake(Answer(201, Open));
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/accounts/t1/grants/grt_AbCd-_0123456789/approve", body, key, At, kiff);
+        Assert.Equal(SentKind.Asked, sent.Kind);
+        Assert.Single(kiff.Sent);
+    }
+
+    [Fact]
+    public async Task Five_stale_asks_this_hour_are_KIFFs_own_refusal()
+    {
+        using var key = new TestSigner();
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At,
+            new Fake(Answer(429, "{\"error\":\"asks_stale\"}")));
+        Assert.Equal(SentKind.Refused, sent.Kind);
+        Assert.Equal(AskRefused.StaleCapped, sent.Refused);
     }
 
     [Fact]
