@@ -370,14 +370,10 @@ public class AsksTests
     {
         var plain = Asks.GrantApproveBody(Digest, null)!;
         Assert.Equal("{\"digest\":\"" + Digest + "\"}", Encoding.UTF8.GetString(plain));
-        var withLang = Asks.GrantApproveBody(Digest, new(Profile, Words, "pt-BR"))!;
-        Assert.Equal("{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_lang\":\"pt-BR\",\"words_sha256\":\"" + Words + "\"}}",
-            Encoding.UTF8.GetString(withLang));
-        // English words carry no language, and none is written.
-        var english = Asks.GrantApproveBody(Digest, new(Profile, Words))!;
-        Assert.Equal("{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\"}}",
-            Encoding.UTF8.GetString(english));
-        foreach (var body in new[] { plain, withLang, english })
+        // A profile is asked by its own hash alone: its words' hash is in the phone's language, the phone's to add when it signs.
+        var profiled = Asks.GrantApproveBody(Digest, Profile)!;
+        Assert.Equal("{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\"}}", Encoding.UTF8.GetString(profiled));
+        foreach (var body in new[] { plain, profiled })
         {
             Assert.True(Asks.GrantApproveAskable(Grant, "t1", body));
             var r = Read(Ask.Of("POST", Grant, body)!);
@@ -400,12 +396,15 @@ public class AsksTests
             "{\"digest\":\"" + Digest + "\",\"scope\":\"all\"}",
             "{\"digest\":\"" + Digest + "\",\"digest\":\"" + Digest + "\"}",
             "{\"digest\":\"" + Digest + "\"} {}",
-            // The same values, not in JCS order, or an empty language written: the phone's bytes would differ.
-            "{\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\"},\"digest\":\"" + Digest + "\"}",
+            // The same values, not in JCS order: the bytes KIFF closes on would differ.
+            "{\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\"},\"digest\":\"" + Digest + "\"}",
+            // A words hash or language: the phone's to add, never this PC's.
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_lang\":\"fr\"}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{}}",
+            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + new string('A', 64) + "\"}}",
             "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\",\"words_lang\":\"fr\"}}",
             "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_lang\":\"\",\"words_sha256\":\"" + Words + "\"}}",
-            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\"}}",
-            "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + Profile + "\",\"words_lang\":\"fr fr\",\"words_sha256\":\"" + Words + "\"}}",
             "{\"digest\":\"" + Digest + "\",\"kiff_profile\":{\"lines\":[],\"profile_sha256\":\"" + Profile + "\",\"words_sha256\":\"" + Words + "\"}}",
         })
         {
@@ -426,7 +425,7 @@ public class AsksTests
         foreach (var route in new[] { "connect-fresh", "confirm", "picking", "picked", "watch", "revoke" })
             Assert.Null(Ask.Of("POST", "/v1/accounts/t1/grants/grt_AbCd-_0123456789/" + route, body));
         Assert.Null(Asks.GrantApproveBody(Digest.ToUpperInvariant(), null));
-        Assert.Null(Asks.GrantApproveBody(Digest, new(Profile, Words, "a-very-long-language-tag")));
+        Assert.Null(Asks.GrantApproveBody(Digest, new string('A', 64)));
     }
 
     /// <summary>tafs's pinned <c>vectors/asks-ask.json</c>: an act's own request in, the ask this PC sends out, or none.</summary>
