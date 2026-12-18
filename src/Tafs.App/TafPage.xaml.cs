@@ -1877,7 +1877,9 @@ public sealed partial class TafPage : Page
             WorkingChip.Visibility = WaitingChip.Visibility = PausedChip.Visibility = StoppedChip.Visibility = Visibility.Collapsed;
             return;
         }
-        WorkingChip.Visibility = !paused && !revoked && !waiting ? Visibility.Visible : Visibility.Collapsed;
+        // A flagged work line (an app it uses signed out) is its status: no Working or Ready chip of its own, said in its runs.
+        var flagged = opening?.Head.Attention is not null;
+        WorkingChip.Visibility = !paused && !revoked && !waiting && !flagged ? Visibility.Visible : Visibility.Collapsed;
         WaitingChip.Visibility = !paused && !revoked && waiting ? Visibility.Visible : Visibility.Collapsed;
         PausedChip.Visibility = paused && !revoked ? Visibility.Visible : Visibility.Collapsed;
         StoppedChip.Visibility = revoked ? Visibility.Visible : Visibility.Collapsed;

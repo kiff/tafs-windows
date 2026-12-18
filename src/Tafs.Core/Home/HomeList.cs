@@ -21,7 +21,7 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     bool Revoked = false, IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? CardIdList = null, TafStarts? Starts = null,
     Tafs.Core.Taf.TafHealth? Health = null, Tafs.Core.Taf.OpenTrial? Trial = null, bool? RelevantNow = null,
     string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, int Knocks = 0,
-    bool Issued = true)
+    bool Issued = true, bool WorkAttention = false)
 {
     /// <summary>
     /// The actions its live Card draws on (<c>card.tools</c> and each of <c>card.rules</c>' action), as the iPad's
@@ -159,8 +159,26 @@ public static class HomeList
                     .Where(a => a.Length > 0).Distinct().ToList()
                 : null,
             // The knocks waiting at its doors, as the iPad's DoorLight.knocks summed: what Needs you lists it for.
-            Knocks: Lenient.Array(t, "doors").Sum(d => Math.Max(0, Lenient.Int(d, "knocks") ?? 0)));
+            Knocks: Lenient.Array(t, "doors").Sum(d => Math.Max(0, Lenient.Int(d, "knocks") ?? 0)),
+            // tafs cloud flags its work line (work.attention, an app it uses signed out): that line is its status, with no
+            // state of its own and no next run (kiff/tafs docs/api.md, Home).
+            WorkAttention: Flagged(t));
     }
+
+    /// <summary>
+    /// Whether tafs cloud flags the taf's work line itself (<c>work.attention</c>), with a line to say it, on a taf that would
+    /// otherwise read Working or Ready: only those give way to the line, as on the phones and the Mac. A waiting, paused,
+    /// halted or stopped taf keeps its own state and its own words.
+    /// </summary>
+    static bool Flagged(JsonElement t)
+    {
+        var work = Lenient.Field(t, "work") ?? default;
+        return Lenient.Text(t, "state") is "working" or "idle"
+            && Lenient.Bool(work, "attention") && Lenient.Text(work, "line")?.Trim() is { Length: > 0 };
+    }
+
+    /// <summary>The state a row's face follows: none while tafs cloud flags its work line, so it never reads Working then.</summary>
+    static string? FaceState(HomeTaf t) => t.WorkAttention ? null : t.State;
 
     /// <summary>What it's doing, as the iPad says it: tafs cloud's "Next run Fri 16 Oct 12:30" while it works on a schedule.</summary>
     static string Now(WordBook w, JsonElement t, string state, TimeZoneInfo zone) => state switch
@@ -179,10 +197,12 @@ public static class HomeList
 
     /// <summary>
     /// tafs cloud's work line, when it flags it (<c>work.attention</c>) or an idle taf isn't healthy: what went wrong last,
-    /// said where its next run would be.
+    /// said where its next run would be. Only on a taf that would otherwise read Working or Ready, as <see cref="Flagged"/>:
+    /// a waiting, paused, halted or stopped taf keeps its own words everywhere, the sidebar's row included.
     /// </summary>
     static string? Attention(JsonElement t, bool unhealthy)
     {
+        if (Lenient.Text(t, "state") is not ("working" or "idle")) return null;
         var work = Lenient.Field(t, "work") ?? default;
         var line = Lenient.Text(work, "line")?.Trim();
         var flagged = Lenient.Bool(work, "attention") || (Lenient.Text(work, "status") == "idle" && unhealthy);
@@ -194,13 +214,14 @@ public static class HomeList
         t.Cards.FirstOrDefault()?.Hero(w) is { } hero ? $"{hero.Figure} {hero.Words}" : "–";
 
     /// <summary>
-    /// The Overview's lines, every taf, with each one's Last result from <paramref name="reports"/> (its latest run, by its
+    /// The Overview's lines, every taf, each saying tafs cloud's flagged work line (<c>work.attention</c>) in place of what it's
+    /// doing, with each one's Last result from <paramref name="reports"/> (its latest run, by its
     /// id) once read; until then when it last ran, else "Nothing yet", as the iPad's.
     /// </summary>
     public static IReadOnlyList<OverviewRow> Rows(WordBook w, HomeAnswer home, TimeZoneInfo zone, IReadOnlyDictionary<string, LatestRun>? reports = null) =>
-        home.Tafs.Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Now, CardLine(w, t),
+        home.Tafs.Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.WorkAttention ? t.Attention ?? t.Now : t.Now, CardLine(w, t),
             TafRuns.LastResult(w, reports?.GetValueOrDefault(t.Id), t.LastRun, zone), t.Labels,
-            LabelChips.TafChips(LabelChips.Of(t.Labels, home.Labels)), State: t.State)).ToList();
+            LabelChips.TafChips(LabelChips.Of(t.Labels, home.Labels)), State: FaceState(t))).ToList();
 
     /// <summary>
     /// Your tafs: those relevant now, as tafs cloud says (<c>relevant_now</c>: a call of its waits, a step it handed over, a
@@ -210,5 +231,5 @@ public static class HomeList
     /// </summary>
     public static IReadOnlyList<OverviewRow> YourTafs(WordBook w, HomeAnswer home, DateTimeOffset now) =>
         home.Tafs.Where(t => t.RelevantNow ?? Sidebar.RelevantNow(t.Waiting > 0 || t.State == "waiting", false, false, t.LastRun, t.LastChange, now))
-            .Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Attention ?? t.Now, CardLine(w, t), "–", State: t.State)).ToList();
+            .Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Attention ?? t.Now, CardLine(w, t), "–", State: FaceState(t))).ToList();
 }

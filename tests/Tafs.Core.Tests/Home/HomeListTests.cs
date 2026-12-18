@@ -66,13 +66,14 @@ public class HomeListTests
         Assert.Null(taf.Attention);
     }
 
-    /// <summary>The Overview: every taf, what it's doing, its Card's figure and words.</summary>
+    /// <summary>The Overview: every taf, what it's doing, its Card's figure and words. Rae's work needs looking at
+    /// (work.attention), so its line is tafs cloud's line for that, never its next run (SignedOutStatusTests).</summary>
     [Fact]
-    public void The_Overview_s_line_says_its_next_run_and_what_its_Card_has_left()
+    public void The_Overview_s_line_says_what_needs_looking_at_and_what_its_Card_has_left()
     {
         var row = Assert.Single(HomeList.Rows(En, Home("home.json"), TimeZoneInfo.Utc));
 
-        Assert.Equal(("taf-aaaa0000000000000000", "Rae", "Next run Fri 16 Oct 12:30", "Nothing yet"), (row.Key, row.Taf, row.Now, row.LastResult));
+        Assert.Equal(("taf-aaaa0000000000000000", "Rae", "Its last 2 checks found work too big for one run, so nothing ran", "Nothing yet"), (row.Key, row.Taf, row.Now, row.LastResult));
         var read = new Dictionary<string, LatestRun> { ["taf-aaaa0000000000000000"] = new(Text: "3 refunds sent") };
         Assert.Equal("3 refunds sent", HomeList.Rows(En, Home("home.json"), TimeZoneInfo.Utc, read)[0].LastResult);
         Assert.StartsWith("€800 ", row.Card);
