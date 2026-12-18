@@ -126,11 +126,28 @@ public sealed record CardWindow(string Raw, string Label, string Current)
 /// calls the tool refused, and <paramref name="UnitWords"/> why it has no currency, both in KIFF's words as sent.
 /// </summary>
 public sealed record CardTotal(KiffAmount Limit, KiffAmount? Used, CardWindow Window, KiffAmount? Extra = null, KiffAmount? Base = null,
-    DateTimeOffset? RoomEnds = null, string? Pending = null, string? UnitWords = null);
+    DateTimeOffset? RoomEnds = null, string? Pending = null, string? UnitWords = null)
+{
+    /// <summary>
+    /// What's left of the limit in this window, as KIFF says it (<c>remaining</c>, passed on by tafs cloud beside a use KIFF
+    /// read): never below zero, and never worked out here from the limit and the use. None when it isn't served.
+    /// </summary>
+    public KiffAmount? Remaining { get; init; }
+
+    /// <summary>When a calendar day's total starts again (<c>window_end</c>); none for a rolling or lifetime total.</summary>
+    public DateTimeOffset? WindowEnd { get; init; }
+}
 
 /// <summary>
 /// A Card's count of calls for its window: its limit, how many it has made (null when KIFF couldn't read it), and the
 /// extra room, own limit and room's end and pending use when KIFF says them, kept for the Card tab.
 /// </summary>
 public sealed record CallsTotal(int Limit, int? Used, CardWindow Window, int? Extra = null, int? Base = null, DateTimeOffset? RoomEnds = null,
-    string? Pending = null);
+    string? Pending = null)
+{
+    /// <summary>How many calls are left in this window, as KIFF says it (<c>remaining</c>); never worked out here. None when it isn't served.</summary>
+    public int? Remaining { get; init; }
+
+    /// <summary>When a calendar day's count starts again (<c>window_end</c>); none for a rolling or lifetime count.</summary>
+    public DateTimeOffset? WindowEnd { get; init; }
+}

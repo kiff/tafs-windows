@@ -78,6 +78,7 @@ public static class TafCards
             ? new(limit, Amount(Lenient.Field(o, "used")), Window(w, o), Amount(Lenient.Field(o, "extra_room")),
                 Amount(Lenient.Field(o, "base_limit")), Lenient.At(o, "room_window_end"), Lenient.Text(o, "pending_text"),
                 Lenient.Text(o, "unit_words"))
+            { Remaining = Amount(Lenient.Field(o, "remaining")), WindowEnd = Lenient.At(o, "window_end") }
             : null;
 
     /// <summary>Its count of calls; <c>used</c> is null when KIFF couldn't read it.</summary>
@@ -85,6 +86,7 @@ public static class TafCards
         c is { ValueKind: JsonValueKind.Object } o && Lenient.Int(o, "limit") is { } limit
             ? new(limit, Lenient.Int(o, "used"), Window(w, o), Lenient.Int(o, "extra_room"), Lenient.Int(o, "base_limit"),
                 Lenient.At(o, "room_window_end"), Lenient.Text(o, "pending_text"))
+            { Remaining = Lenient.Int(o, "remaining"), WindowEnd = Lenient.At(o, "window_end") }
             : null;
 
     /// <summary>An amount as KIFF gives it, <c>{minor, unit, scale}</c>; none without its integer.</summary>

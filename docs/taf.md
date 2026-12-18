@@ -325,9 +325,11 @@ rules and totals.
   `base_limit`, the Card's own limit and the room show apart: "left today of €2,000 + €30 extra room until 00:00",
   "€2,000 in total a day, then it asks you · +€30 extra room today", never "of €2,030". With room but no `base_limit`,
   no total shows at all: neither the figure nor the rule's total, since KIFF's has the room folded in.
-- **Its figure** (`Hero`) is what's left of its money total, else of its calls. What's left shows only when the use is
-  known in the limit's own unit and scale. Otherwise the limit shows alone, "€2,000 a day · use unavailable". No figure is
-  worked out here beyond KIFF's limit less KIFF's use.
+- **Its figure** (`Hero`) is what's left of its money total, else of its calls, as KIFF serves it: `remaining`, which
+  tafs cloud passes on beside a use KIFF read (never below zero), with `window_end` when a calendar day starts again. What's
+  left shows only when it's served and the use is known, in the limit's own unit and scale. Otherwise the limit shows
+  alone, "€2,000 a day · use unavailable". Nothing here works out the limit minus the use: past a refused call's pending
+  use that read below zero, and KIFF's figure is what the Card lets through now.
 - **A rule's limits** read as KIFF's Cards say them: "up to €150 each; more asks you first · €2,000 in total a day,
   then it asks you" when past them it asks; "≤ €150 each · €2,000 a day" when it refuses; "never", "always asks you".
   Under its name: "Outside: held for you" or "Outside: refused", from KIFF's `outside` (`hold` or `refuse`).

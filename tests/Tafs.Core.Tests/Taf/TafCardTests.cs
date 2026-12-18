@@ -14,19 +14,31 @@ public class TafCardTests
 
     static readonly CardRule Refunds = new("refund", "Refunds", Day, KiffAmount.Euros(150), KiffAmount.Euros(2_000));
 
-    static string Hero(KiffAmount limit, KiffAmount? used)
+    /// <summary>The face, with what's left as KIFF serves it (<c>remaining</c>), beside a use it read.</summary>
+    static string Hero(KiffAmount limit, KiffAmount? used, KiffAmount? remaining = null)
     {
-        var (figure, words) = new TafCard("c", "Refunds", [Refunds], new CardTotal(limit, used, Day)).Hero(En)!.Value;
+        var (figure, words) = new TafCard("c", "Refunds", [Refunds], new CardTotal(limit, used, Day) { Remaining = remaining }).Hero(En)!.Value;
         return $"{figure} {words}";
     }
 
     [Fact]
     public void Its_figure_is_what_s_left_of_KIFF_s_total()
     {
-        Assert.Equal("€1,520 left today of €2,000", Hero(KiffAmount.Euros(2_000), KiffAmount.Euros(480)));
-        Assert.Equal("€0 left today of €100", Hero(KiffAmount.Euros(100), KiffAmount.Euros(140)));
-        Assert.Equal("€12.50 left today of €20", Hero(new(2000, "EUR", 2), new(750, "EUR", 2)));
-        Assert.Equal("1,500 credits left today of 2,000 credits", Hero(new(2_000, "credits", 0), new(500, "credits", 0)));
+        Assert.Equal("€1,520 left today of €2,000", Hero(KiffAmount.Euros(2_000), KiffAmount.Euros(480), KiffAmount.Euros(1_520)));
+        Assert.Equal("€0 left today of €100", Hero(KiffAmount.Euros(100), KiffAmount.Euros(140), KiffAmount.Euros(0)));
+        Assert.Equal("€12.50 left today of €20", Hero(new(2000, "EUR", 2), new(750, "EUR", 2), new(1250, "EUR", 2)));
+        Assert.Equal("1,500 credits left today of 2,000 credits", Hero(new(2_000, "credits", 0), new(500, "credits", 0), new(1_500, "credits", 0)));
+        // KIFF's figure, never the limit minus the use worked out here: it is what the Card lets through now.
+        Assert.Equal("€300 left today of €2,000", Hero(KiffAmount.Euros(2_000), KiffAmount.Euros(480), KiffAmount.Euros(300)));
+    }
+
+    /// <summary>What's left is KIFF's (<c>remaining</c>): with none served, the limit alone, its use unavailable, never a figure worked out here.</summary>
+    [Fact]
+    public void With_no_remaining_served_it_shows_the_limit_alone()
+    {
+        Assert.Equal("€2,000 a day · use unavailable", Hero(KiffAmount.Euros(2_000), KiffAmount.Euros(480)));
+        Assert.Equal("€2,000 a day · use unavailable", Hero(KiffAmount.Euros(2_000), KiffAmount.Euros(480), new(1_520, "USD", 2)));
+        Assert.Equal("200 calls a day · use unavailable", new TafCard("r", "Reads", [], Calls: new CallsTotal(200, 20, Day)).Hero(En) is var (f, w2) ? $"{f} {w2}" : "");
     }
 
     /// <summary>The iPad's TafCard.hero: no left figure unless the use is known in the limit's own unit and scale.</summary>
@@ -41,7 +53,7 @@ public class TafCardTests
     [Fact]
     public void A_bare_number_stands_bare_and_says_so_once()
     {
-        Assert.Equal("29,000 left today of 30,000 · no currency", Hero(new(30_000, null, 2), new(1_000, "", 0)));
+        Assert.Equal("29,000 left today of 30,000 · no currency", Hero(new(30_000, null, 2), new(1_000, "", 0), new(29_000, null, 2)));
         Assert.Equal("30,000 a day · use unavailable · no currency", Hero(new(30_000, null, 0), null));
         Assert.Equal("30,000 (no currency)", new KiffAmount(30_000, null, 2).Formatted(En));
     }
@@ -49,9 +61,9 @@ public class TafCardTests
     [Fact]
     public void Its_calls_show_when_it_has_no_money_total()
     {
-        var reads = new TafCard("r", "Read Stripe", [], Calls: new CallsTotal(200, 20, Day));
+        var reads = new TafCard("r", "Read Stripe", [], Calls: new CallsTotal(200, 20, Day) { Remaining = 180 });
         Assert.Equal(("180", "calls left today of 200"), reads.Hero(En));
-        Assert.Equal(("1", "call left today of 200"), (reads with { Calls = new CallsTotal(200, 199, Day) }).Hero(En));
+        Assert.Equal(("1", "call left today of 200"), (reads with { Calls = new CallsTotal(200, 199, Day) { Remaining = 1 } }).Hero(En));
         Assert.Equal(("200", "calls a day · use unavailable"), (reads with { Calls = new CallsTotal(200, null, Day) }).Hero(En));
         Assert.Null(new TafCard("n", "Nothing", []).Hero(En));
     }
@@ -76,7 +88,7 @@ public class TafCardTests
     public void Its_facts_are_its_main_rule_and_its_tools_or_without_a_figure_its_rules()
     {
         var credits = Refunds with { Action = "credit", Label = "Credits", PerAction = KiffAmount.Euros(100) };
-        var card = new TafCard("c", "Refunds · Stripe", [Refunds, credits], new CardTotal(KiffAmount.Euros(2_000), KiffAmount.Euros(480), Day));
+        var card = new TafCard("c", "Refunds · Stripe", [Refunds, credits], new CardTotal(KiffAmount.Euros(2_000), KiffAmount.Euros(480), Day) { Remaining = KiffAmount.Euros(1_520) });
         Assert.Equal(new[] { "up to €150 each; more asks you first", "2 tools" }, card.Facts(En));
 
         var noFigure = card with { Total = null, Rules = [Refunds, credits, Refunds with { Label = "Payouts" }] };
@@ -87,7 +99,7 @@ public class TafCardTests
     [Fact]
     public void Its_bar_names_it_with_its_environment_and_the_taf_s_other_Cards()
     {
-        var card = new TafCard("c", "Refunds · Stripe test", [Refunds], new CardTotal(KiffAmount.Euros(2_000), KiffAmount.Euros(480), Day),
+        var card = new TafCard("c", "Refunds · Stripe test", [Refunds], new CardTotal(KiffAmount.Euros(2_000), KiffAmount.Euros(480), Day) { Remaining = KiffAmount.Euros(1_520) },
             Environment: "test", Live: false);
         Assert.Equal("TEST", card.EnvironmentLabel);
         Assert.Equal(new CardBarLine("€1,520 left today of €2,000", "Refunds · Stripe test · Test · 3 Cards"), card.Bar(En, 3));
@@ -104,7 +116,7 @@ public class TafCardTests
     [Fact]
     public void Extra_room_is_shown_apart_from_the_Card_s_own_limit()
     {
-        var total = new CardTotal(KiffAmount.Euros(2_030), KiffAmount.Euros(480), Day, Extra: KiffAmount.Euros(30), Base: KiffAmount.Euros(2_000));
+        var total = new CardTotal(KiffAmount.Euros(2_030), KiffAmount.Euros(480), Day, Extra: KiffAmount.Euros(30), Base: KiffAmount.Euros(2_000)) { Remaining = KiffAmount.Euros(1_550) };
         var card = new TafCard("c", "Refunds", [Refunds], total);
         Assert.Equal(("€1,550", "left today of €2,000 + €30 extra room"), card.Hero(En, TimeZoneInfo.Utc, Now));
         Assert.Equal(("€1,550", "left today of €2,000 + €30 extra room until 23:59"),
@@ -127,10 +139,10 @@ public class TafCardTests
         var rule = Refunds with { PerWindow = KiffAmount.Euros(2_030), ExtraRoom = KiffAmount.Euros(30) };
         Assert.Null(rule.OwnTotal);
         Assert.Equal("up to €150 each; more asks you first", rule.Summary(En));
-        var total = new CardTotal(KiffAmount.Euros(2_030), KiffAmount.Euros(480), Day, Extra: KiffAmount.Euros(30));
+        var total = new CardTotal(KiffAmount.Euros(2_030), KiffAmount.Euros(480), Day, Extra: KiffAmount.Euros(30)) { Remaining = KiffAmount.Euros(1_550) };
         Assert.Null(new TafCard("c", "Refunds", [rule], total).Hero(En));
         Assert.Equal(("180", "calls left today of 200"),
-            new TafCard("c", "Refunds", [rule], total, new CallsTotal(200, 20, Day)).Hero(En));
+            new TafCard("c", "Refunds", [rule], total, new CallsTotal(200, 20, Day) { Remaining = 180 }).Hero(En));
     }
 
     [Theory]
@@ -159,7 +171,7 @@ public class TafCardTests
 
     [Fact]
     public void A_count_is_written_plain_as_on_the_iPad() =>
-        Assert.Equal(("1000", "calls left today of 1000"), new TafCard("r", "Reads", [], Calls: new CallsTotal(1000, 0, Day)).Hero(En));
+        Assert.Equal(("1000", "calls left today of 1000"), new TafCard("r", "Reads", [], Calls: new CallsTotal(1000, 0, Day) { Remaining = 1000 }).Hero(En));
 
     /// <summary>The iPad's TafCardFace.spoken: figure first, then name, facts, issuer, and its end as it is.</summary>
     [Fact]
@@ -220,8 +232,8 @@ public class TafCardTests
     public void Pending_use_shows_only_on_a_live_active_Card_and_unit_words_say_why_there_is_no_currency()
     {
         var total = new CardTotal(KiffAmount.Euros(2_000), KiffAmount.Euros(480), Day, Pending: " €30 pending from a refused call ",
-            UnitWords: " Its currency comes from Stripe, which isn't connected. ");
-        var calls = new CallsTotal(20, 4, Day, Pending: "1 call pending");
+            UnitWords: " Its currency comes from Stripe, which isn't connected. ") { Remaining = KiffAmount.Euros(1_520) };
+        var calls = new CallsTotal(20, 4, Day, Pending: "1 call pending") { Remaining = 16 };
         var card = new TafCard("c", "Refunds", [Refunds], total, calls);
         Assert.Equal(["€30 pending from a refused call", "1 call pending"], card.PendingLines);
         Assert.Equal("Its currency comes from Stripe, which isn't connected.", card.UnitWords);

@@ -89,8 +89,9 @@ public sealed record TafCard(string Id, string Title, IReadOnlyList<CardRule> Ru
 
     /// <summary>
     /// Its face's big figure and the words under it, as the iPad's TafCard.hero: what's left of its money total, else of its
-    /// calls. What's left only when the use is known in the limit's own unit and scale; otherwise the limit alone, its use
-    /// unavailable, never zero left or used. A bare number says so once, after the words.
+    /// calls, as KIFF says it (<c>remaining</c>), never the limit minus the use worked out here. What's left only when KIFF
+    /// served it beside a use it read, in the limit's own unit and scale; otherwise the limit alone, its use unavailable, never
+    /// zero left or used. A bare number says so once, after the words.
     /// </summary>
     public (string Figure, string Words)? Hero(WordBook w, TimeZoneInfo? zone = null, DateTimeOffset? now = null)
     {
@@ -98,9 +99,8 @@ public sealed record TafCard(string Id, string Title, IReadOnlyList<CardRule> Ru
         if (Total is { } t && (t.Extra is null || t.Base is not null))
         {
             var note = t.Limit.Unit is null ? w.Get("card.hero.no_currency_suffix") : "";
-            if (t.Used is { } used && used.SameKind(t.Limit))
+            if (t.Used is { } used && used.SameKind(t.Limit) && t.Remaining is { } left && left.SameKind(t.Limit))
             {
-                var left = new KiffAmount(Math.Max(0, t.Limit.Minor - used.Minor), t.Limit.Unit, t.Limit.Scale);
                 // The Card's own total and the extra room apart, as KIFF says them: "of €300 + €30 extra room until 00:00".
                 if (t.Extra is { } extra && t.Base is { } own)
                 {
@@ -116,8 +116,7 @@ public sealed record TafCard(string Id, string Title, IReadOnlyList<CardRule> Ru
         {
             // Written as the iPad writes a count: plain, ungrouped.
             var limit = c.Limit.ToString(CultureInfo.InvariantCulture);
-            if (c.Used is not { } made) return (limit, w.Get("card.hero.calls_use_unavailable", ("window", c.Window.Label)));
-            var left = Math.Max(0, c.Limit - made);
+            if (c.Used is null || c.Remaining is not { } left) return (limit, w.Get("card.hero.calls_use_unavailable", ("window", c.Window.Label)));
             return (left.ToString(CultureInfo.InvariantCulture), w.Count("card.hero.calls_left_of", left, ("window", c.Window.Current), ("limit", limit)));
         }
         return null;
