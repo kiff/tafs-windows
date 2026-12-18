@@ -32,10 +32,16 @@ public class HoldAllowTests
 
     static string Refund(params string[] caps) => "{\"action\":\"create_refund\",\"per_action_max\":[" + string.Join(",", caps) + "]}";
 
-    /// <summary>KIFF's draft: Card c1 revised to <paramref name="after"/>, with <paramref name="current"/> its terms in force, and anything <paramref name="extra"/> adds.</summary>
+    /// <summary>
+    /// KIFF's draft: Card c1 revised to <paramref name="after"/>, with <paramref name="current"/> its terms in force, and anything
+    /// <paramref name="extra"/> adds. Each side carries KIFF's lines for it unless it brings its own.
+    /// </summary>
     static string Card(string after, string current, string extra = "", string retires = "", string from = "", string agent = Agent) =>
-        "{\"id\":\"dr_9\"," + agent + "\"status\":\"draft\",\"version\":\"v7\",\"cards\":[{\"revises\":\"c1\"," + after + ",\"current\":{" + current + "}}"
+        "{\"id\":\"dr_9\"," + agent + "\"status\":\"draft\",\"version\":\"v7\",\"cards\":[{\"revises\":\"c1\"," + Worded(after) + ",\"current\":{" + Worded(current) + "}}"
         + extra + "]" + retires + from + "}";
+
+    /// <summary>A Card's terms with KIFF's lines for them, unless they bring their own.</summary>
+    static string Worded(string terms) => terms.Contains("\"lines\"") ? terms : terms + ",\"lines\":[\"Refunds\"]";
 
     static string Draft(int max = 32000, string extra = "", string retires = "") =>
         Card(Grants(Refund(Cap.Replace("15000", max.ToString()))), Grants(Refund(Cap)), extra, retires);
@@ -412,7 +418,7 @@ public class HoldAllowTests
 
     /// <summary>
     /// "Allow this from now on" reads KIFF's draft as the approval sheet does: a raised Card that also opens a category KIFF
-    /// sent no words for is refused before anything is drawn or signed (AgentDraft.OpensUnworded), and drawn once KIFF words it.
+    /// sent no words for is refused before anything is drawn or signed (AgentDraft.Unworded), and drawn once KIFF words it.
     /// </summary>
     [Fact]
     public async Task An_opening_KIFF_sent_no_words_for_is_refused_on_the_allow_path()
@@ -420,7 +426,7 @@ public class HoldAllowTests
         const string opening = "{\"action\":\"create_refund\",\"per_action_max\":[" + Raised + "],\"opens\":[{\"class\":\"irreversible\"}]}";
         var services = new Services();
         services.Responses["POST /v1/tafs/taf_1/holds/ce_9/allow"] = OfferJson();
-        services.Responses["GET /v1/me/agent-drafts/dr_9"] = Card(Grants(opening), Grants(Refund(Cap)));
+        services.Responses["GET /v1/me/agent-drafts/dr_9"] = Card(Grants(opening) + ",\"lines\":[]", Grants(Refund(Cap)));
         var (read, why) = await services.ReadWhy(round: false);
         Assert.Null(read);
         Assert.Equal(En.Get("approval.card_words_missing"), why);

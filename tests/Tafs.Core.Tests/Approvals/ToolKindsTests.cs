@@ -173,7 +173,7 @@ public class ToolKindsTests
         Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)", page);
         // The Card's lines are KIFF's preview's, with the person's kinds written in, once one is read for exactly those picks.
         Assert.Contains("var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;", page);
-        Assert.Contains("foreach (var line in shownDraft.CardLines(w)", page);
+        Assert.Contains("foreach (var line in shownDraft.CardLines", page);
         // Approve holds the picks to that preview before anything is asked, and the kinds go on the one confirm.
         var approve = page[page.IndexOf("async Task ApproveAsync(CoachCard c", StringComparison.Ordinal)..];
         var (held, refused, asked) = (approve.IndexOf("kindPicks.ToConfirm(held)", StringComparison.Ordinal),

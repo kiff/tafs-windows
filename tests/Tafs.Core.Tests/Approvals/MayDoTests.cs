@@ -39,7 +39,7 @@ public class MayDoTests
     public void The_card_says_what_it_may_do_by_category_in_kiffs_words()
     {
         var d = Draft(Lines);
-        Assert.Equal(["Refund a payment: up to €5 each"], d.CardLines(En).SelectMany(l => l));
+        Assert.Equal(["Refund a payment: up to €5 each"], d.CardLines.SelectMany(l => l));
         var m = MayDo.Drawn(En, d, new KindPicks(), next: false)!;
         Assert.Equal("What this taf may do", m.Heading);
         Assert.Equal(["Goes ahead", "Asks you first", "Can't"], m.Groups.Select(g => g.Title));
@@ -73,7 +73,7 @@ public class MayDoTests
         var d = Draft(lines);
         Assert.Empty(d.MayDoLines);
         Assert.Null(MayDo.Drawn(En, d, new KindPicks(), next: false));
-        Assert.Equal(["Refund a payment: up to €5 each"], d.CardLines(En).SelectMany(l => l));
+        Assert.Equal(["Refund a payment: up to €5 each"], d.CardLines.SelectMany(l => l));
     }
 
     [Fact]
