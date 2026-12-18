@@ -1490,6 +1490,11 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhoneTools = mayAsk ? batch => AskPhoneForToolsAsync(session, batch) : null;
         CoachMode.ReadToolsAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
         CoachMode.CancelToolsAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        // A connection's approval card this PC doesn't approve: the same session asks its phone for planque's approve of the grant.
+        CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;
+        CoachMode.ReadGrantAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
+        CoachMode.CancelGrantAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1641,6 +1646,10 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhoneTools = null;
         CoachMode.ReadToolsAsk = null;
         CoachMode.CancelToolsAsk = null;
+        CoachMode.AskPhoneGrant = null;
+        CoachMode.ReadGrantAsk = null;
+        CoachMode.CancelGrantAsk = null;
+        CoachMode.AskTenant = "";
         CoachMode.StartGate = false;
         planqueReady = false;
         PlanqueKept.Forget();

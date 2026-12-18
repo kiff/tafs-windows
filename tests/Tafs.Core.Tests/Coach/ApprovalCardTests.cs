@@ -218,7 +218,7 @@ public class ApprovalCardTests
     /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
     /// in its JCS bytes, at planque's approve path on this account. Only for a card still waiting and not replaced, a grant whose
-    /// digest this PC rebuilt, not connected, not re-asked, with no profile, and no taf's Card on the card.
+    /// digest this PC rebuilt, not connected, not re-asked, and no taf's Card on the card; a profile by its own hash.
     /// </summary>
     [Fact]
     public void A_connections_card_asks_the_phone_only_for_the_grant_this_PC_shows()
@@ -234,7 +234,12 @@ public class ApprovalCardTests
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = "connected" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Reasked = true }, "t1"));
-        Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = Jcs.Parse(Encoding.UTF8.GetBytes("{\"v\":1}")) }, "t1"));
+        // A grant with a profile is asked by the profile's own hash alone: its words are the phone's to read, show and sign.
+        var profile = Jcs.Parse(Encoding.UTF8.GetBytes("{\"v\":1}"));
+        var profiled = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = profile }, "t1")!.Value;
+        Assert.Equal("{\"digest\":\"" + AskDigest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + ProfileWords.Digest(profile) + "\"}}",
+            Encoding.UTF8.GetString(profiled.Body));
+        Assert.NotNull(Ask.Of("POST", profiled.Path, profiled.Body));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Id = "grt_ZZZZ-_0123456789" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Digest = AskDigest.ToUpperInvariant() }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, null, "t1"));
