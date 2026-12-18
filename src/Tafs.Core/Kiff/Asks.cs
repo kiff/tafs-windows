@@ -130,12 +130,13 @@ public static class Asks
 
     /// <summary>
     /// KIFF's <c>asks.BatchAskable</c>: a batch asked of the phone is one JSON object whose every connection is the account's
-    /// control server's (<c>control: true</c>), with no key named twice anywhere, so the phone, KIFF and the gateway all read the
-    /// same connections. Any other batch KIFF refuses as not askable.
+    /// control server's (<c>control: true</c>), with every key plain (a-z, 0-9, _) and none named twice anywhere, so the phone, KIFF
+    /// and the gateway all read the same connections, whether their reader matches names with case or without. Any other batch KIFF
+    /// refuses as not askable.
     /// </summary>
     public static bool BatchAskable(byte[] body)
     {
-        if (!NoRepeatedKeys(body)) return false;
+        if (!PlainKeysOnce(body)) return false;
         try
         {
             using var doc = JsonDocument.Parse(body);
@@ -151,8 +152,11 @@ public static class Asks
         }
     }
 
-    /// <summary>Whether <paramref name="body"/> is exactly one JSON value in which no object names a key twice.</summary>
-    static bool NoRepeatedKeys(byte[] body)
+    /// <summary>KIFF's <c>asks.plainKey</c>: a key of a-z, 0-9 and _ only, never empty.</summary>
+    static bool PlainKey(string key) => key.Length > 0 && key.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_');
+
+    /// <summary>Whether <paramref name="body"/> is exactly one JSON value in which every key is plain and no object names one twice.</summary>
+    static bool PlainKeysOnce(byte[] body)
     {
         var reader = new Utf8JsonReader(body, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
         var keys = new Stack<HashSet<string>>();
@@ -165,7 +169,8 @@ public static class Asks
                     case JsonTokenType.StartObject: keys.Push([]); break;
                     case JsonTokenType.EndObject: keys.Pop(); break;
                     case JsonTokenType.PropertyName:
-                        if (!keys.Peek().Add(reader.GetString()!)) return false;
+                        var key = reader.GetString()!;
+                        if (!PlainKey(key) || !keys.Peek().Add(key)) return false;
                         break;
                 }
             }

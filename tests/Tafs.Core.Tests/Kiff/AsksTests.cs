@@ -635,6 +635,12 @@ public class AskFlowTests
             "{\"connections\":[{\"name\":\"b\"}],\"connections\":[{\"name\":\"a\",\"control\":true}]}",
             "{\"connections\":[{\"name\":\"a\",\"control\":false,\"control\":true}]}",
             "{\"connections\":[{\"name\":\"a\",\"control\":true}]} {}",
+            // Keys are plain (a-z, 0-9, _): a reader that matches names without case would read another field, as Go's does.
+            "{\"connections\":[{\"name\":\"a\",\"control\":false,\"Control\":true}]}",
+            "{\"connections\":[{\"url\":\"A\",\"URL\":\"B\",\"control\":true}]}",
+            "{\"Connections\":[{\"name\":\"b\"}],\"connections\":[{\"name\":\"a\",\"control\":true}]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":true}],\"CONNECTIONS\":[]}",
+            "{\"connections\":[{\"name\":\"a\",\"control\":true,\"\u212Aind\":1,\"kind\":2}]}",
         })
             Assert.True(Ask.Of("POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(bad)) is null, bad);
         Assert.Null(Asks.ServiceOf("POST", "/v1/connections"));
