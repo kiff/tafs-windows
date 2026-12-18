@@ -37,6 +37,28 @@ public class AccountSettingsTests
     /// Allow answers the current version. A yes at the current version, a consent not given, or an upgrade with nothing to
     /// show asks nothing.
     /// </summary>
+    /// <summary>
+    /// tafs's own case (<c>ai-consent.json</c>, "an earlier yes, with what's new"): a yes at an earlier version is served as given,
+    /// with <c>upgrade</c>; this PC reads it as given and puts the upgrade up once, what's new first, then the current lines.
+    /// </summary>
+    [Fact]
+    public void Tafs_cases_earlier_yes_is_read_as_given_with_its_upgrade()
+    {
+        var c = ContractFile.Cases(SharedFiles.Contract("ai-consent.json")).First(x => x.Name == "an earlier yes, with what's new");
+        var consent = AiConsent.Read(c.Body);
+        Assert.NotNull(consent);
+        Assert.True(consent!.Given);
+        var served = c.Body.GetProperty("consent").GetProperty("upgrade");
+        var whatsNew = served.GetProperty("whats_new").GetString()!;
+        var lines = served.GetProperty("lines").EnumerateArray().Select(l => l.GetString()!).ToList();
+        Assert.Equal(new AiConsentUpgrade(whatsNew, lines), consent.Upgrade);
+        var screen = consent.UpgradeScreen();
+        Assert.NotNull(screen);
+        Assert.False(screen!.Given);
+        Assert.Null(screen.Upgrade);
+        Assert.Equal([whatsNew, .. lines], screen.Words.Lines);
+    }
+
     [Fact]
     public void A_yes_at_an_earlier_version_is_asked_again_once_with_whats_new()
     {
