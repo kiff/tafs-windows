@@ -290,10 +290,6 @@ public static class ConnectAppsScreen
     }
 
     /// <summary>
-    /// "Apps connect for a taf. Make one first", over Discover only, as the iPad says it: there are apps to connect, the list
-    /// wasn't opened from a taf, and no taf can have them. This PC reads no tafs yet, so none can.
-    /// </summary>
-    /// <summary>
     /// The first message Ask Coach writes for an app, in a new conversation, in the input and not sent, so the person sends it
     /// or edits it first (<c>connect.apps.ask_coach_first_message</c>, the app's name in it).
     /// </summary>
@@ -306,6 +302,10 @@ public static class ConnectAppsScreen
     /// </summary>
     public static bool SaysWhyThroughCoach(int discover, bool forTaf = false) => discover > 0 && !forTaf;
 
+    /// <summary>
+    /// "Apps connect for a taf. Make one first", over Discover only, as the iPad says it: there are apps to connect, the list
+    /// wasn't opened from a taf, and no taf can have them. This PC reads no tafs yet, so none can.
+    /// </summary>
     public static bool SaysMakeATaf(int discover, bool forTaf = false, int connectableTafs = 0) => discover > 0 && !forTaf && connectableTafs == 0;
 
     /// <summary>
