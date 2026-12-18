@@ -185,6 +185,8 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "tafs.ico"));
         // Back at the front: Your tafs' order settles again, as the iPad's when the app comes back.
         Activated += OnReturned;
+        // The approval window kept open while the person uses tafs, and closed when the screen locks.
+        KeepWindowWhileUsed();
         // --theme for CI's screenshots, else the one chosen in Account last time, else the system's.
         Root.RequestedTheme = Element(ThemeChoices.AtLaunch(theme, screenshot is not null, () => ThemeChoices.Read(ThemeFile)));
         // What code draws takes its colours from the window's theme as it shows, kept as it changes. Set here too, not only once
@@ -298,7 +300,7 @@ public sealed partial class MainWindow : Window
             _ = ReadUnprovenAsync(sessions);
         };
         ConnectAppsPage.AskCoachChosen += () => OnCoach(this, new RoutedEventArgs());
-        ConnectAppsPage.AskCoachAnew += () => { if (mayUseCoach) CoachMode.Write("", newConversation: true); else OnCoach(this, new RoutedEventArgs()); };
+        ConnectAppsPage.AskCoachAnew += first => { if (mayUseCoach) CoachMode.Write(first, newConversation: true); else OnCoach(this, new RoutedEventArgs()); };
         // Focus goes back to the sidebar's Coach when Coach mode has gone.
         CoachMode.Closed += () => CoachButton.Focus(FocusState.Programmatic);
         // The chat open in Coach isn't listed as waiting; closed, it is again.
@@ -1548,6 +1550,8 @@ public sealed partial class MainWindow : Window
         cloudPost = null;
         setupProof = null;
         deviceId = null;
+        // The last session's window, never renewed or closed as the next one's (its key is gone with it).
+        windowKeeper = null;
         kiffRead = null;
         kiffAccount = null;
         ShowKiffAccount();
@@ -2259,9 +2263,8 @@ public sealed partial class MainWindow : Window
         var bearer = session.AccessToken;
         var gen = sessions;
         if (CoachMode.CoachId is not { } coach || session.PasskeyId is not { } passkeyId) return new(null);
-        // As the iPad's approveAsked: planque set up by this session first, before anything is sent. It isn't kept across
-        // launches here yet, so after one the person starts again from Coach's Start or Connected apps.
-        // planque set up first, when it isn't yet on this PC: one Windows Hello and its enrolment.
+        // As the iPad's approveAsked: planque set up by this session first, before anything is sent. When it isn't yet on this
+        // PC (Coach talked first, with no planque), it's set up here: one Windows Hello and its enrolment, then the step goes on.
         if (await PlanqueFirstAsync(session) is { } notReady) return gen == sessions ? new(notReady) : Tafs.Core.Coach.ApproveResult.Stopped;
         var calls = new Tafs.Core.Coach.ApproveCalls(
             async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },

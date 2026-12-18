@@ -290,6 +290,20 @@ public static class ConnectAppsScreen
     }
 
     /// <summary>
+    /// The first message Ask Coach writes for an app, in a new conversation, in the input and not sent, so the person sends it
+    /// or edits it first (<c>connect.apps.ask_coach_first_message</c>, the app's name in it).
+    /// </summary>
+    public static string AskCoachFirstMessage(WordBook w, ConnectApp app) =>
+        w.Get("connect.apps.ask_coach_first_message", ("app", app.DisplayName));
+
+    /// <summary>
+    /// Why apps connect through Coach (<c>connect.apps.why_through_coach</c>), said once over Discover whenever there are apps to
+    /// connect, the list wasn't opened from a taf, and nothing is searched (the phone shows it only while the search is blank).
+    /// </summary>
+    public static bool SaysWhyThroughCoach(int discover, string query, bool forTaf = false) =>
+        discover > 0 && !forTaf && string.IsNullOrWhiteSpace(query);
+
+    /// <summary>
     /// "Apps connect for a taf. Make one first", over Discover only, as the iPad says it: there are apps to connect, the list
     /// wasn't opened from a taf, and no taf can have them. This PC reads no tafs yet, so none can.
     /// </summary>

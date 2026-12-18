@@ -143,6 +143,24 @@ public class ConnectAppsScreenTests
         Assert.All(lines.OfType<string>(), l => Assert.DoesNotContain("{", l));
     }
 
+    /// <summary>
+    /// The owner's Ask Coach: a new conversation with its first message in the input, naming the app, never sent; and why apps
+    /// connect through Coach, once over Discover.
+    /// </summary>
+    [Fact]
+    public void Ask_Coach_writes_its_first_message_for_the_app_and_says_why_through_Coach()
+    {
+        var app = ConnectAppsScreen.Read("""{"apps": [{"entry": "stripe", "title": "Stripe"}]}""").Apps[0];
+        Assert.Equal("Help me connect Stripe for a taf.", ConnectAppsScreen.AskCoachFirstMessage(En, app));
+        Assert.StartsWith("Apps connect through Coach", En.Get("connect.apps.why_through_coach"));
+        Assert.True(ConnectAppsScreen.SaysWhyThroughCoach(3, ""));
+        Assert.True(ConnectAppsScreen.SaysWhyThroughCoach(3, "  "));
+        // Only while nothing is searched, as the phone shows it.
+        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(3, "slack"));
+        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(0, ""));
+        Assert.False(ConnectAppsScreen.SaysWhyThroughCoach(3, "", forTaf: true));
+    }
+
     [Fact]
     public void Make_one_first_shows_over_Discover_while_no_taf_can_have_an_app()
     {

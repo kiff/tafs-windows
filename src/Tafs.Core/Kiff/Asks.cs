@@ -5,7 +5,7 @@ using Tafs.Core.SignIn;
 namespace Tafs.Core.Kiff;
 
 /// <summary>The service an ask's request goes to, and so the host its url names.</summary>
-public enum AskService { Kiff, Tafs }
+public enum AskService { Kiff, Tafs, Gateway }
 
 /// <summary>One route, as KIFF lists it: <c>{name}</c> stands for one segment.</summary>
 public sealed record AskRoute(AskService Service, string Method, string Path);
@@ -73,6 +73,9 @@ public static class Asks
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/switch"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/live"),
         new(AskService.Tafs, "POST", "/v1/tafs/{taf}/trial/install"),
+        // Coach's tools step: the batch at KIFF's gateway, only the control server's tools (BatchAskable). The phone sends
+        // Coach's draft with it, under the same signature, from its own read of the step.
+        new(AskService.Gateway, "POST", "/v1/connections/batch"),
     ];
 
     /// <summary>KIFF's <c>asks.NeverAskable</c>: routes no ask names, whatever <see cref="Askable"/> says.</summary>
@@ -94,6 +97,8 @@ public static class Asks
         new(AskService.Kiff, "POST", "/v1/me/delete"),
         new(AskService.Kiff, "POST", "/v1/account-deletions"),
         new(AskService.Tafs, "POST", "/v1/account/delete"),
+        // A draft's submit: the phone's signature would issue Cards this PC composed. This PC submits it and asks for its confirm.
+        new(AskService.Kiff, "POST", "/v1/me/agent-drafts"),
         new(AskService.Kiff, "POST", Path),
         new(AskService.Kiff, "POST", "/v1/me/asks/{id}/decline"),
         new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/change-card"),
@@ -115,8 +120,65 @@ public static class Asks
     public static bool AskedWithNoBody(string method, string path) =>
         NoBody.Any(r => r.Method == method && Matches(r.Path, path));
 
-    /// <summary>The host an ask's url names for a service: KIFF's API, or tafs cloud.</summary>
-    public static Uri Origin(AskService service) => service == AskService.Kiff ? DeviceSignIn.Api : KeptSessions.TafsCloud;
+    /// <summary>The host an ask's url names for a service: KIFF's API, tafs cloud, or KIFF's gateway.</summary>
+    public static Uri Origin(AskService service) => service switch
+    {
+        AskService.Kiff => DeviceSignIn.Api,
+        AskService.Gateway => Tafs.Core.Coach.CoachStart.Gateway,
+        _ => KeptSessions.TafsCloud,
+    };
+
+    /// <summary>
+    /// KIFF's <c>asks.BatchAskable</c>: a batch asked of the phone is one JSON object whose every connection is the account's
+    /// control server's (<c>control: true</c>), with no key named twice anywhere, so the phone, KIFF and the gateway all read the
+    /// same connections. Any other batch KIFF refuses as not askable.
+    /// </summary>
+    public static bool BatchAskable(byte[] body)
+    {
+        if (!NoRepeatedKeys(body)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("connections", out var conns) ||
+                conns.ValueKind != JsonValueKind.Array || conns.GetArrayLength() == 0)
+                return false;
+            return conns.EnumerateArray().All(c => c.ValueKind == JsonValueKind.Object && c.TryGetProperty("control", out var on) &&
+                on.ValueKind == JsonValueKind.True);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether <paramref name="body"/> is exactly one JSON value in which no object names a key twice.</summary>
+    static bool NoRepeatedKeys(byte[] body)
+    {
+        var reader = new Utf8JsonReader(body, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Disallow });
+        var keys = new Stack<HashSet<string>>();
+        try
+        {
+            while (reader.Read())
+            {
+                switch (reader.TokenType)
+                {
+                    case JsonTokenType.StartObject: keys.Push([]); break;
+                    case JsonTokenType.EndObject: keys.Pop(); break;
+                    case JsonTokenType.PropertyName:
+                        if (!keys.Peek().Add(reader.GetString()!)) return false;
+                        break;
+                }
+            }
+            return reader.BytesConsumed == body.Length && body.Length > 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The askable route whose body is a batch of connections (<see cref="BatchAskable"/>).</summary>
+    public static bool IsBatch(string method, string path) => method == "POST" && path == "/v1/connections/batch";
 
     /// <summary>The service an askable act's <paramref name="method"/> and <paramref name="path"/> go to, or none for anything KIFF won't take as an ask.</summary>
     public static AskService? ServiceOf(string method, string path)
@@ -269,6 +331,7 @@ public sealed class Ask
     {
         if (Asks.ServiceOf(method, path) is not { } service || requestBody.Length > Asks.MaxBody) return null;
         if (requestBody.Length > 0 && Asks.AskedWithNoBody(method, path)) return null;
+        if (Asks.IsBatch(method, path) && !Asks.BatchAskable(requestBody)) return null;
         string text;
         try
         {
