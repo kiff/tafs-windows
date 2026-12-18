@@ -17,19 +17,22 @@ public sealed partial class MainWindow
     /// <summary>How long the vendor's sign-in may take in the browser before the sheet stops waiting: planque's own 15 minutes.</summary>
     static readonly TimeSpan SignInWait = TimeSpan.FromMinutes(15);
 
-    /// <summary>None for anyone who can't connect here: no session, no passkey of this PC's, or no taf this person manages.</summary>
+    /// <summary>
+    /// None for anyone who can't connect here: no session, or no passkey of this PC's. With no taf this person manages, only an app
+    /// tafs cloud offers directly connects (<see cref="ConnectRoute.Direct"/>).
+    /// </summary>
     ConnectAppsConnecting? ConnectingFor()
     {
         if (App.Sessions.Kept() is not { } session || session.PasskeyId is not { } passkeyId || !HaltResume.MayResume(session) || home is not { } listed) return null;
         var tafs = listed.Tafs.Where(t => !t.Revoked && t.Agent is { } agent && manage?.GetValueOrDefault(agent) == true).Select(t => (t.Id, t.Name)).ToList();
-        if (tafs.Count == 0) return null;
         var w = App.Words;
         var bearer = session.AccessToken;
         var reading = sessions;
         var kiff = Tafs.Core.SignIn.DeviceSignIn.Api;
         bool Current() => reading == sessions;
 
-        async Task<((string Grant, bool NeedsKey)?, string?)> Start(ConnectApp app, string taf)
+        // For a taf, or with none (taf null): the owner's direct Connect, as the account's Coach with no tools.
+        async Task<((string Grant, bool NeedsKey)?, string?)> Start(ConnectApp app, string? taf)
         {
             // As the iPad's: planque set up by this session first.
             if (await PlanqueFirstAsync(session) is { } notReady) return (null, notReady);
@@ -47,8 +50,9 @@ public sealed partial class MainWindow
             catch (System.Net.Http.HttpRequestException) { answer = CloudRead.Unreached(w); }
             if (!Current()) return (null, null);
             if (answer.Answer is { } a && ConnectAppsScreen.Started(a) is { } started) return (started, null);
-            // This taf doesn't use the app: tafs cloud's words, which send the person to Coach. Nothing started.
-            if (answer.Code == "not_needed" && answer.Words is { } words) return (null, words);
+            // This taf doesn't use the app, Coach isn't set up yet, or the app isn't offered with no taf: tafs cloud's words.
+            // Nothing started.
+            if (answer.Code is "not_needed" or "no_coach" or "direct_not_offered" && answer.Words is { } words) return (null, words);
             return (null, w.Get("connect.could_not_connected", ("vendor", app.DisplayName), ("why", answer.Why ?? w.Get("kiff.kiff_did_not_answer_expected"))));
         }
 

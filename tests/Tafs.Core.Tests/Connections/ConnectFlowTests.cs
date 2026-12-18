@@ -278,6 +278,31 @@ public class ConnectFlowTests
         Assert.Equal("/v1/profiles/words", ProfileWords.PathFor(null));
     }
 
+    /// <summary>
+    /// The owner's direct Connect: an app tafs cloud marks <c>direct: true</c> (a JSON true only) connects with no taf, as the
+    /// account's Coach with no tools, its start's body <c>{}</c>. A taf that needs it still comes first. An app not marked keeps
+    /// Ask Coach, and "make a taf first" is said only while no app on the page connects directly.
+    /// </summary>
+    [Fact]
+    public void An_app_marked_direct_connects_with_no_taf()
+    {
+        IReadOnlyList<(string, string)> mine = [("t2", "Ana")];
+        var list = ConnectAppsScreen.Read("""
+            {"apps": [{"entry": "stripe", "title": "Stripe", "direct": true, "needed_by": []},
+                      {"entry": "gmail", "title": "Gmail", "needed_by": []},
+                      {"entry": "notion", "title": "Notion", "direct": "true"},
+                      {"entry": "slack", "title": "Slack", "direct": true, "needed_by": [{"taf": "t2", "name": "Ana"}]}]}
+            """);
+        Assert.Equal([true, false, false, true], list.Apps.Select(a => a.Direct));
+        Assert.Equal(ConnectRoute.Direct, ConnectAppsScreen.Route(list.Apps[0], []));
+        Assert.Equal(ConnectRoute.AskCoach, ConnectAppsScreen.Route(list.Apps[1], []));
+        Assert.Equal(ConnectRoute.NoTaf, ConnectAppsScreen.Route(list.Apps[2], []));
+        Assert.Equal(ConnectRoute.Ask, ConnectAppsScreen.Route(list.Apps[3], ConnectAppsScreen.ConnectableTafs(mine, list.Apps[3])));
+        Assert.Equal("{}", Encoding.UTF8.GetString(ConnectAppsScreen.StartBody(null)));
+        Assert.False(ConnectAppsScreen.SaysMakeATaf(4, anyDirect: list.Apps.Any(a => a.Direct)));
+        Assert.True(ConnectAppsScreen.SaysMakeATaf(4, anyDirect: false));
+    }
+
     [Fact]
     public void Which_taf_lists_the_tafs_that_need_it_and_the_start_names_its_grant()
     {
