@@ -131,8 +131,11 @@ public sealed partial class ConnectAppsPage : Page
     CancellationTokenSource? typing;
 
     public static event Action? AskCoachChosen;
-    /// <summary>Ask Coach on an app no taf needs: a new conversation, so Coach sets one up from a clean start (the owner's test).</summary>
-    public static event Action? AskCoachAnew;
+    /// <summary>
+    /// Ask Coach on an app no taf needs: a new conversation, so Coach sets one up from a clean start, with its first message
+    /// written in the input for the person to send or edit (the owner's test).
+    /// </summary>
+    public static event Action<string>? AskCoachAnew;
 
     public ConnectAppsPage()
     {
@@ -254,7 +257,7 @@ public sealed partial class ConnectAppsPage : Page
         var tafs = ConnectAppsScreen.ConnectableTafs(connecting.Tafs, app);
         if (ConnectAppsScreen.Route(app, tafs) == ConnectRoute.AskCoach)
         {
-            AskCoachAnew?.Invoke();
+            AskCoachAnew?.Invoke(ConnectAppsScreen.AskCoachFirstMessage(w, app));
             return;
         }
         if (tafs.Count == 0) return;
@@ -337,6 +340,8 @@ public sealed partial class ConnectAppsPage : Page
         Discover.ItemsSource = Rows(discover, header: yours.Count == 0);
         YoursTitle.Visibility = YoursPanel.Visibility = Seen(yours.Count > 0);
         DiscoverTitle.Visibility = DiscoverPanel.Visibility = Seen(discover.Count > 0);
+        WhyThroughCoach.Text = w.Get("connect.apps.why_through_coach");
+        WhyThroughCoach.Visibility = Seen(ConnectAppsScreen.SaysWhyThroughCoach(discover.Count));
         MakeOneText.Text = w.Get("connect.apps_connect_taf_make_one");
         MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0));
         AskCoachPanel.Visibility = Seen(list?.ByKey == true);
