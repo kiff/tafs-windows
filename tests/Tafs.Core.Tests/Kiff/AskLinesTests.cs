@@ -36,6 +36,7 @@ public class AskLinesTests
     [InlineData(AskStatus.Declined, "approval.ask_declined_on")]
     [InlineData(AskStatus.Expired, "approval.ask_no_answer")]
     [InlineData(AskStatus.Ended, "approval.device_can_not_approve_approve")]
+    [InlineData(AskStatus.Stale, "approval.ask_stale")]
     public void Each_end_says_what_the_phone_did_in_one_line(AskStatus status, string key) =>
         Assert.Equal(key, AskLines.EndKey(status));
 
@@ -49,12 +50,13 @@ public class AskLinesTests
     [Theory]
     [InlineData(AskStatus.Declined, true)]
     [InlineData(AskStatus.Expired, true)]
+    [InlineData(AskStatus.Stale, true)]
     [InlineData(AskStatus.Done, false)]
     [InlineData(AskStatus.Ended, false)]
     [InlineData(AskStatus.Cancelled, false)]
     [InlineData(AskStatus.Open, false)]
     [InlineData(AskStatus.NotKnown, false)]
-    public void Ask_again_follows_a_decline_or_no_answer_only(AskStatus status, bool again) =>
+    public void Ask_again_follows_a_decline_no_answer_or_a_change_only(AskStatus status, bool again) =>
         Assert.Equal(again, AskLines.OffersAgain(status));
 
     [Theory]
@@ -63,6 +65,7 @@ public class AskLinesTests
     [InlineData(AskRefused.AskOpen, null)]
     [InlineData(AskRefused.ViewOnly, null)]
     [InlineData(AskRefused.NotAskable, null)]
+    [InlineData(AskRefused.StaleCapped, null)]
     [InlineData(AskRefused.Unavailable, null)]
     [InlineData(AskRefused.Other, null)]
     public void A_pause_and_no_phone_to_ask_have_their_own_lines(AskRefused refused, string? key) =>
