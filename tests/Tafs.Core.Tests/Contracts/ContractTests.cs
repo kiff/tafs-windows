@@ -66,8 +66,8 @@ public class ContractTests
         Assert.NotNull(start);
         Assert.NotEmpty(start!.Requests);
         Assert.All(start.Requests, r => Assert.StartsWith("/", r.Path));
-        Assert.NotEmpty(start.Words.Start);
-        Assert.NotEmpty(start.CoachToolsStep.Give);
+        Assert.NotEmpty(start.Words!.Start);
+        Assert.NotEmpty(start.CoachToolsStep!.Give);
     }
 
     [Fact]
@@ -83,7 +83,15 @@ public class ContractTests
     {
         var answer = Answers.Decode<SetupAnswer>(ContractFile.Answer(SharedFiles.Contract("setup-time-zone.json")));
         Assert.Equal("Europe/Paris", answer.TimeZone);
-        Assert.Null(answer.Start);
+        // Before Coach exists, tafs cloud serves the start where Coach talks first: its agent-alone draft only, with no tools
+        // step or start words. An older answer has no start at all.
+        if (answer.Start is { } start)
+        {
+            Assert.True(start.TalksFirst);
+            Assert.Equal("draft", Assert.Single(start.Requests).Id);
+            Assert.Null(start.CoachToolsStep);
+            Assert.Null(start.Words);
+        }
     }
 
     [Fact]
