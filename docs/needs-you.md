@@ -48,7 +48,7 @@ Top to bottom, as on the iPad:
 - **Why it was held**, in the amber pill: KIFF's rule, such as "Over €5,000 each" or "Schema
   migrations: always asks you", in the reader's language (`reason_text`); else what the outcome means ("Over the Card's
   total"), never KIFF's reason as sent. This PC words none itself. A hold with no `reason_text`, or a null or blank one,
-  is read only in part: the owner can't read why, so Refuse only, as below and as on the iPhone.
+  is read only in part: the owner can't read why, so Refuse only, as below and as on the Mac.
 - **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
   arguments; the iPad's `HeldMailView`, `HeldMail` and `HeldCallView.MailBlock` here): To, and Cc, Bcc and From when sent;
   the subject on one line; KIFF's flags as lines (replies in the thread, saves a draft, adds the signature); the body with
