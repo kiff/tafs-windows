@@ -259,4 +259,28 @@ public class ApprovalCardTests
         var service = Thread(WaitingConnect().Replace("\"waits\": \"owner\"", "\"waits\": \"service\""));
         Assert.Null(ApprovalCard.PhoneGrantAsk(service, service.Shown[0].Card, AskableGrant(), "t1"));
     }
+
+    [Fact]
+    public void The_card_asks_the_phone_only_where_this_pc_cant_approve_and_reads_the_thread_on_done()
+    {
+        string Read(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        var page = Read("CoachPanel.xaml.cs");
+        var ask = Read("CoachPanel.GrantAsk.cs");
+        var window = Read("MainWindow.xaml.cs");
+        // The ask's area takes the gate line's place only on the branch where this PC doesn't approve; Approve itself is unchanged.
+        var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
+        Assert.True(gate > page.IndexOf("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
+        // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
+        Assert.Contains("var ask = AskPhoneGrant is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
+        Assert.Contains("CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;", window);
+        Assert.Contains("CoachMode.AskTenant = mayAsk ? session.Tenant : \"\";", window);
+        // Sign-out drops the ask and its funcs; an ask that reached the phone after a sign-out is cancelled at once.
+        Assert.Contains("CoachMode.AskPhoneGrant = null;", window);
+        var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
+        Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
+        Assert.Contains("if (sent is { Kind: SentKind.Asked, Asked: { } late } && CancelGrantAsk is { } cancelLate) _ = cancelLate(late);", ask);
+        // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
+        var done = ask[ask.IndexOf("if (asked.Status == AskStatus.Done)", StringComparison.Ordinal)..];
+        Assert.Contains("await LoadThreadAsync();", done[..done.IndexOf("return;", StringComparison.Ordinal)]);
+    }
 }
