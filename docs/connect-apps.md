@@ -206,6 +206,11 @@ approves with its own passkey. Anyone else sees Connect dimmed.
      (the phones set theirs after the touch, which a passkey can't). A touch with less than a minute of that left
      (`ApprovalWindow.TouchTooLate`) sends nothing and says "That took too long. Try again."
      (`settings.devices.passkey_too_slow`), and the card stays to approve again.
+     KIFF ends a window after 5 minutes with no use, with no other cap. The app keeps the window it read or opened
+     (`WindowKeeper`): a tap, a key or a scroll in the window renews it (`POST /v1/me/window/{id}/renew`, at most once in
+     30 s, taking KIFF's new end), and the screen locking or the PC going to sleep closes it (`…/close`). Both are signed by
+     the TPM key (`kiff.request.v1`, empty body). A window KIFF says is gone (404, or 409) is forgotten; offline, it's tried
+     again at the next use. Signing out forgets it.
   3. **planque's approve** as a tap: the TPM key signs `planque.request.v2` with the window's id (`t,v2,w,d`), over
      `{"digest", "kiff_profile": {profile_sha256, words_sha256}}`, with `words_lang` in `kiff_profile` only when KIFF's words
      carried a `lang` (English signs none). A window that ended meanwhile (`window_required`) is opened
