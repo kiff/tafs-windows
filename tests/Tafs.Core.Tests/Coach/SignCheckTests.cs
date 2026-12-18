@@ -29,6 +29,16 @@ public class SignCheckTests
     }
 
     [Fact]
+    public void KIFF_s_blank_lines_are_dropped_and_its_Cards_drawn_in_the_draft_s_order()
+    {
+        var c = SignCheck.Draft(Bytes(Body), Preview("""{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[""," Search your mail","  "]}],"openings_digest":"sha256:aa"}"""), "setup");
+        Assert.Equal([" Search your mail"], c!.Cards.Single().Lines);
+        const string two = """{"agent_id":"setup","cards":[{"id":"a","subject":"setup"},{"id":"b","subject":"setup"}],"openings_digest":"sha256:aa"}""";
+        var d = SignCheck.Draft(Bytes(two), Preview("""{"agent_id":"setup","cards":[{"id":"b","lines":["B"]},{"id":"a","lines":["A"]}],"openings_digest":"sha256:aa"}"""), "setup");
+        Assert.Equal(["A", "B"], d!.Cards.Select(x => x.Lines.Single()));
+    }
+
+    [Fact]
     public void Coach_with_no_tools_is_signed_with_no_Card()
     {
         Assert.NotNull(SignCheck.Draft(Bytes("""{"agent_id":"setup","no_tools":true}"""), Preview("""{"agent_id":"setup","cards":[]}"""), "setup"));
@@ -44,7 +54,9 @@ public class SignCheckTests
     [InlineData("a Card the draft doesn't hold", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]},{"id":"coach-sends","lines":["y"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("another Card worded in its place", Body, """{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded with no lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[]}],"openings_digest":"sha256:aa"}""")]
-    [InlineData("a Card worded with a blank line", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"," "]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded only with blank lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[""," "]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded with a line that isn't words", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x",7]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card KIFF words twice", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]},{"id":"coach-reads","lines":["y"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a key a draft doesn't carry", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"notice":"n","openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("lines tafs cloud put in", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"lines":["x"],"openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("another agent", """{"agent_id":"nora","cards":[{"id":"coach-reads","subject":"nora"}],"openings_digest":"sha256:aa"}""", """{"agent_id":"nora","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]

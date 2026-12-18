@@ -343,7 +343,7 @@ public sealed partial class CoachPanel : UserControl
     /// Approve on an approval card, as the iPad's <c>approve</c> (<see cref="CoachApproval.ApproveAsync"/>): the card, its
     /// conversation, and the digest and draft version it showed. None signed out, for the sample or a screenshot.
     /// </summary>
-    public Func<CoachCard, string?, string?, string?, Tafs.Core.Kiff.ProfileWords?, Tafs.Core.Approvals.AgentDraft?, KindsPicked?, bool, Task<ApproveResult>>? Approve { get; set; }
+    public Func<CoachCard, string?, string?, string?, Tafs.Core.Kiff.ProfileWords?, Tafs.Core.Approvals.AgentDraft?, KindsPicked?, Tafs.Core.Kiff.PlanqueGrant?, Task<ApproveResult>>? Approve { get; set; }
 
     /// <summary>KIFF's words for a grant's profile, read with the session and checked against it, or why not (P9).</summary>
     public Func<Tafs.Core.Kiff.PlanqueGrant, Task<(Tafs.Core.Kiff.ProfileWords? Words, string? Why)>>? ReadProfileWords { get; set; }
@@ -1564,7 +1564,7 @@ public sealed partial class CoachPanel : UserControl
         ApproveResult result;
         // Whatever goes wrong, the card never stays "Approving…": it says why.
         try { result = await approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
-            grants?.FirstOrDefault(g => g.Id == c.Grant)?.Reasked == true); }
+            grants?.FirstOrDefault(g => g.Id == c.Grant)); }
         catch (Exception e) { result = new(App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}")), ReadAgain: true); }
         finally { if (gen == generation) approving = null; }
         if (gen != generation || result.Stop) return;
