@@ -35,13 +35,14 @@ public static class MayDo
     public static string Id(MayDoGroup g) => GroupIds[(int)g];
 
     /// <summary>
-    /// A draft's lines, read whole or not at all: if one line has a group KIFF doesn't name, no category or no words (direction
+    /// A draft's lines, as KIFF serves them (<c>category_lines</c>; a top-level <c>lines</c> is no longer read, as KIFF no longer
+    /// sends it), read whole or not at all: if one line has a group KIFF doesn't name, no category or no words (direction
     /// characters are no words), none is kept, and the approval draws the Cards' lines instead, so no permission is ever left
     /// unread. The draft still reads; anything that isn't a list is none.
     /// </summary>
     public static IReadOnlyList<MayDoLine> Read(JsonElement draft)
     {
-        if (Lenient.Field(draft, "lines") is not { ValueKind: JsonValueKind.Array } list) return [];
+        if (Lenient.Field(draft, "category_lines") is not { ValueKind: JsonValueKind.Array } list) return [];
         var read = new List<MayDoLine>();
         foreach (var l in list.EnumerateArray())
         {

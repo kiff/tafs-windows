@@ -27,7 +27,7 @@ public class MayDoTests
 
     static AgentDraft Draft(string? lines, string version = "v2")
     {
-        var more = lines is null ? "" : $",\"lines\":{lines}";
+        var more = lines is null ? "" : $",\"category_lines\":{lines}";
         return KiffDrafts.Read(JsonDocument.Parse($$$"""
             {"id":"drf_1","agent_id":"a","status":"draft","version":"{{{version}}}","cards":[{"id":"crd_1","lines":["Refund a payment: up to €5 each"],"grants":[
               {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
@@ -111,5 +111,16 @@ public class MayDoTests
             Assert.NotEmpty(m.OneApproval);
             Assert.All(m.Groups.SelectMany(g => g.Lines).Where(l => l.Category != "teleport"), l => Assert.NotEmpty(l.CategoryName!));
         }
+    }
+
+    /// <summary>KIFF serves a draft's lines as <c>category_lines</c>; a top-level <c>lines</c> is no longer read, so it can't stand in for them.</summary>
+    [Fact]
+    public void A_drafts_lines_are_read_from_category_lines_only()
+    {
+        const string line = "[{\"group\":\"goes_ahead\",\"category\":\"read\",\"words\":\"Looks up the payments\"}]";
+        IReadOnlyList<MayDoLine> Of(string key) =>
+            MayDo.Read(JsonDocument.Parse("{\"id\":\"d\",\"" + key + "\":" + line + "}").RootElement);
+        Assert.Equal("Looks up the payments", Assert.Single(Of("category_lines")).Words);
+        Assert.Empty(Of("lines"));
     }
 }
