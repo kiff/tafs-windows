@@ -121,9 +121,6 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>What an <see cref="UnsignableNoApp"/> card says: tafs cloud's words for it when it sends some.</summary>
     public string? UnsignableWords => UnsignableNoApp ? Line(Signs?.Words) : null;
 
-    /// <summary>A notice's rules (<c>rules</c>), counted: none when it carries no list (read leniently: a card of another kind may say otherwise).</summary>
-    public int? Rules { get; init; }
-
     /// <summary>
     /// Whether tafs cloud takes this confirm's Agree (<c>agreeable</c>), served on each confirm that asks for one from the check
     /// its answer meets (kiff/tafs docs/coach.md, the blind-Agree check): the notice it names is drawn at or before it with a
@@ -283,7 +280,6 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Agrees = Lenient.Text(c, "agrees"),
             Agreeable = Lenient.Field(c, "agreeable") is { ValueKind: JsonValueKind.True or JsonValueKind.False } agreeable ? agreeable.GetBoolean() : null,
             Expires = Lenient.At(c, "expires"),
-            Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
                 && line.Trim().Length > 0 ? line : null,
