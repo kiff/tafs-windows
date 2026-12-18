@@ -168,7 +168,7 @@ public sealed partial class CoachPanel
             if (open) Draw();
         }
         Draw();
-        dialog.PrimaryButtonClick += async (_, args) =>
+        dialog.PrimaryButtonClick += async (sender, args) =>
         {
             args.Cancel = true;
             state = new(Sending: true);
