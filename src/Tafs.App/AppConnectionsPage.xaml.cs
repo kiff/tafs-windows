@@ -134,6 +134,7 @@ public sealed partial class AppConnectionsPage : Page
         lines.Children.Add(Words(g.Title ?? opening.App.DisplayName, 16, "TafsInk", semibold: true));
         // The other tafs whose Card draws on its tools, as the iPad's alsoOnCards: removing it stops them too.
         if (AppConnections.AlsoOn(w, opening.Calls.AlsoStops?.Invoke(g) ?? []) is { } also) lines.Children.Add(Words(also, 13, "TafsSoft"));
+        AddHolder(lines, opening.App, g);
         if (g.StatusWords is { Length: > 0 } status) lines.Children.Add(Words(status, 13, "TafsDim"));
         else if (AppConnections.WaitingSignIn(g)) lines.Children.Add(Words(w.Get("connect.status.waiting_sign_in", ("vendor", g.Vendor)), 13, "TafsDim"));
         AddPicked(lines, g, 13);
@@ -182,6 +183,15 @@ public sealed partial class AppConnectionsPage : Page
         return row;
     }
 
+    /// <summary>Who keeps the connection's sign-in or key, in tafs cloud's words, under its name: nothing when it names nobody.</summary>
+    void AddHolder(StackPanel lines, ConnectApp app, PlanqueGrant g)
+    {
+        if (AppConnections.Holder(app, g.Id) is not { } held) return;
+        var said = Words(held, 13, "TafsSoft");
+        AutomationProperties.SetAutomationId(said, "connect.holder." + g.Id);
+        lines.Children.Add(said);
+    }
+
     /// <summary>
     /// A connection as planque draws it, when it sends its actions (the iPad's <c>entry</c>): its name, the tafs that use it, its
     /// health, a word when it was made under a taf that doesn't need the app; the row opens its page, where its actions are.
@@ -193,6 +203,7 @@ public sealed partial class AppConnectionsPage : Page
         var lines = new StackPanel { Spacing = 2 };
         lines.Children.Add(Words(g.Title ?? app.DisplayName, 16, "TafsInk", semibold: true));
         if (g.UsedBy is { Count: > 0 } used) lines.Children.Add(Words(w.Get("connect.apps.used_by", ("tafs", string.Join(", ", used))), 13, "TafsSoft"));
+        AddHolder(lines, app, g);
         if (g.Health is { } health) lines.Children.Add(Words(health.Words, 13, health.Ok ? "TafsDim" : "TafsAmberText"));
         if (app.Misplaced.FirstOrDefault(m => m.Grant == g.Id) is { } wrong)
             lines.Children.Add(Words(w.Get("connect.misplaced", ("taf", wrong.Name), ("app", app.DisplayName)), 13, "TafsAmberText"));
