@@ -50,7 +50,7 @@ Top to bottom, as on the iPad:
   total"), never KIFF's reason as sent. This PC words none itself. KIFF's words are drawn as the shared held-shown table
   says (tafs's `vectors/held-shown.json`, read row by row by `HeldShownTests`): direction marks dropped and KIFF's own
   spaces as sent; on one line in lists (the sidebar row, the toast), each control character, a line break too, a space;
-  on the card with its line breaks, a CR LF or a lone CR one break. A hold with no `reason_text`, or one with nothing
+  on the card with its line breaks, a CR LF, a lone CR, U+2028 or U+2029 one break (a space on one line). A hold with no `reason_text`, or one with nothing
   left to show once drawn (blank, or only direction marks and control characters), is read only in part: the owner
   can't read why, so Refuse only, as below and as on the Mac.
 - **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
