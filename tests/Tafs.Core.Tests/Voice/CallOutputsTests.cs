@@ -31,9 +31,9 @@ public class CallOutputsTests
     }
 
     [Fact]
-    public void OneOutputSaysItsTheOnlyOneAndMoreOpenTheList()
+    public void NothingBeforeTheOutputsOneOutputSaysItsTheOnlyOneAndMoreOpenTheList()
     {
-        Assert.Equal(AudioTap.OnlyOne, CallOutputs.OnTap([]));
+        Assert.Equal(AudioTap.Nothing, CallOutputs.OnTap([]));
         Assert.Equal(AudioTap.OnlyOne, CallOutputs.OnTap([Speakers]));
         Assert.Equal(AudioTap.List, CallOutputs.OnTap([Speakers, Headset]));
         Assert.Equal(En.Get("voice.call.only_output", ("output", "Speakers (Realtek Audio)")), CallOutputs.OnlyOneLine(En, Speakers));

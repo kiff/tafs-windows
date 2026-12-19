@@ -9,6 +9,8 @@ public sealed record AudioOutput(string Id, string Name);
 /// <summary>What a tap on the call screen's Audio does.</summary>
 public enum AudioTap
 {
+    /// <summary>Before the call's outputs are read: nothing, as Android's before its audio says.</summary>
+    Nothing,
     /// <summary>One output only: <c>voice.call.only_output</c> under the buttons for a moment, read out.</summary>
     OnlyOne,
     /// <summary>More than one: the list of outputs, the one in use marked.</summary>
@@ -49,8 +51,13 @@ public static class CallOutputs
     public static string Label(WordBook w, AudioOutput? current) =>
         Shown(current) is { Length: > 0 } name ? name : w.Get("voice.call.audio");
 
-    /// <summary>A tap on Audio: one output (or none) says so; more open the list.</summary>
-    public static AudioTap OnTap(IReadOnlyList<AudioOutput> outputs) => outputs.Count <= 1 ? AudioTap.OnlyOne : AudioTap.List;
+    /// <summary>A tap on Audio: nothing before the outputs are read; one output says so; more open the list.</summary>
+    public static AudioTap OnTap(IReadOnlyList<AudioOutput> outputs) => outputs.Count switch
+    {
+        0 => AudioTap.Nothing,
+        1 => AudioTap.OnlyOne,
+        _ => AudioTap.List,
+    };
 
     /// <summary>The line a tap with one output shows, naming it as Audio's label does.</summary>
     public static string OnlyOneLine(WordBook w, AudioOutput? current) =>

@@ -116,13 +116,15 @@ public sealed partial class TafPage
         ToolTipService.SetToolTip(CallAudio, label);
     }
 
-    /// <summary>A tap on Audio: one output says so for a moment; more open the list.</summary>
+    /// <summary>A tap on Audio: nothing before the outputs are read; one output says so for a moment; more open the list.</summary>
     void OnCallAudio(object sender, RoutedEventArgs e)
     {
         if (call is null) return;
         var w = App.Words;
         var current = OutputInUse();
-        if (CallOutputs.OnTap(outputs) == AudioTap.OnlyOne)
+        var tap = CallOutputs.OnTap(outputs);
+        if (tap == AudioTap.Nothing) return;
+        if (tap == AudioTap.OnlyOne)
         {
             CallOutputLine.Text = CallOutputs.OnlyOneLine(w, current);
             CallOutputLine.Visibility = Visibility.Visible;
