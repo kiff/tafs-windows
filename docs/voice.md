@@ -38,7 +38,7 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   - **Mute and Audio go once the call is over**, as the iPhone's (`CallOutputs.ControlsShown`), and a pick then does
     nothing.
   - **A tap on Audio** does nothing before the outputs are read, as Android's. With one output it shows
-    `voice.call.only_output` under the buttons for 4 s, read out: its peer raises a notification with the line as it
+    `voice.call.only_output_headphones` (it names headphones, not AirPods) under the buttons for 4 s, read out: its peer raises a notification with the line as it
     shows (`RaiseNotificationEvent`, important, most recent).
     With more, a tap lists the enabled outputs in the system's order, with the one in use ticked.
   - **A pick** reopens the call's audio graph on that output (`VoiceAudio.UseOutputAsync`). The voice queued and the

@@ -36,7 +36,8 @@ public class CallOutputsTests
         Assert.Equal(AudioTap.Nothing, CallOutputs.OnTap([]));
         Assert.Equal(AudioTap.OnlyOne, CallOutputs.OnTap([Speakers]));
         Assert.Equal(AudioTap.List, CallOutputs.OnTap([Speakers, Headset]));
-        Assert.Equal(En.Get("voice.call.only_output", ("output", "Speakers (Realtek Audio)")), CallOutputs.OnlyOneLine(En, Speakers));
+        Assert.Equal(En.Get("voice.call.only_output_headphones", ("output", "Speakers (Realtek Audio)")), CallOutputs.OnlyOneLine(En, Speakers));
+        Assert.DoesNotContain("AirPods", CallOutputs.OnlyOneLine(En, Speakers)); // a PC connects headphones, not Apple's
         Assert.StartsWith("Speakers (Realtek Audio) ", CallOutputs.OnlyOneLine(En, Speakers));
         Assert.Equal(TimeSpan.FromSeconds(4), CallOutputs.OnlyOneShown);
     }
@@ -93,7 +94,7 @@ public class CallOutputsTests
         var told = page.IndexOf("FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseNotificationEvent(", StringComparison.Ordinal);
         Assert.True(shown > 0 && told > shown);
         Assert.Contains("AutomationNotificationProcessing.ImportantMostRecent, line, activityId);", page);
-        Assert.Contains("SayOutputLine(CallOutputs.OnlyOneLine(w, current), \"voice.call.only_output\", stays: false);", page);
+        Assert.Contains("SayOutputLine(CallOutputs.OnlyOneLine(w, current), \"voice.call.only_output_headphones\", stays: false);", page);
         Assert.Contains("CallMuteWords.Status(w, call)", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.Talk.cs")));
         var xaml = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml"));
         Assert.Contains("x:Name=\"CallOutputLine\"", xaml);
@@ -255,7 +256,7 @@ public class CallOutputsTests
     [InlineData("voice.call.unmute")]
     [InlineData("voice.call.muted")]
     [InlineData("voice.call.audio")]
-    [InlineData("voice.call.only_output")]
+    [InlineData("voice.call.only_output_headphones")]
     [InlineData("voice.call.end_call")]
     public void TheCallScreensWordsAreTheSharedOnes(string key) => Assert.True(En.Has(key));
 }

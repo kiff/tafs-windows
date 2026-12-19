@@ -349,7 +349,7 @@
         </Grid>
         <!-- One output: the line that says so, for a moment, read out as it shows. -->
         <TextBlock x:Name="CallOutputLine" FontSize="13" Foreground="#C9CEDE" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"
-                   AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="voice.call.only_output" />
+                   AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="voice.call.only_output_headphones" />
       </StackPanel>
       <!-- The chevron at the top's start: the call made small, a bar over the chat; it never ends the call. Drawn only with its name. -->
       <Button x:Name="CallSmall" HorizontalAlignment="Left" VerticalAlignment="Top" Width="44" Height="44" CornerRadius="22" Padding="0"

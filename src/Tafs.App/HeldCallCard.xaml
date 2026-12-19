@@ -68,7 +68,7 @@
                      IsTextSelectionEnabled="True" Foreground="{ThemeResource TafsSoft}" />
         </Expander>
 
-        <!-- KIFF's ask, every line of it, in its own amber band right above the answers (the design book's page 3), not up
+        <!-- KIFF's ask, every line of it, in its own amber band above the footer and the answers (the design book's page 3), not up
              with the amount, a purchase too. Narrator reads it here, in the card's order. -->
         <Border Visibility="{x:Bind local:HeldCallView.Shown(Lines.AsksInBand)}" HorizontalAlignment="Stretch"
                 CornerRadius="12" Padding="12,10" Background="{StaticResource TafsAmberWash}">

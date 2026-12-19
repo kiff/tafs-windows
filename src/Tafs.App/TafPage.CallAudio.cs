@@ -186,7 +186,7 @@ public sealed partial class TafPage
         if (tap == AudioTap.Nothing) return;
         if (tap == AudioTap.OnlyOne)
         {
-            SayOutputLine(CallOutputs.OnlyOneLine(w, current), "voice.call.only_output", stays: false);
+            SayOutputLine(CallOutputs.OnlyOneLine(w, current), "voice.call.only_output_headphones", stays: false);
             return;
         }
         var menu = new MenuFlyout();

@@ -56,7 +56,7 @@ Top to bottom, as on the iPad:
   call is read only in part: Refuse only, as below.
 - **The taf's own words**, when it sent some, under "The taf says", drawn as they are. They never
   stand in for KIFF's amount, rule or action above: they may come from a customer's text.
-- **Why it was held**, in its own amber band right above the answers (the design book's page 3), every line of it, on a
+- **Why it was held**, in its own amber band after Details, right above "Nothing is sent" and the answers (the design book's page 3), every line of it, on a
   purchase too: KIFF's rule, such as "Over €5,000 each" or "Schema
   migrations: always asks you", in the reader's language (`reason_text`); else what the outcome means ("Over the Card's
   total"), never KIFF's reason as sent. This PC words none itself. KIFF's words are drawn as the shared held-shown table

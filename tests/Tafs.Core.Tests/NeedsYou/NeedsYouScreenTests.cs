@@ -74,7 +74,7 @@ public class NeedsYouScreenTests
         var band = xaml.IndexOf("Shown(Lines.AsksInBand)", StringComparison.Ordinal);
         var footer = xaml.IndexOf("Lines.Footer", StringComparison.Ordinal);
         var answers = xaml.IndexOf("Content=\"{x:Bind Answers}\"", StringComparison.Ordinal);
-        Assert.True(details > 0 && details < band && band < footer && footer < answers, "after Details, right above the answers");
+        Assert.True(details > 0 && details < band && band < footer && footer < answers, "after Details, above the footer and the answers");
         Assert.Equal(1, xaml.Split("Lines.Reason").Length - 1);
         Assert.Contains("Shown(Lines.SummaryLeads)}\"\n                   FontSize=\"22\" FontWeight=\"Bold\"", xaml);
         Assert.DoesNotContain("TextTrimming", xaml);
