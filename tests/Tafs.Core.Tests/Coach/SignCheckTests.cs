@@ -55,6 +55,8 @@ public class SignCheckTests
     [InlineData("another Card worded in its place", Body, """{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded with no lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded only with blank lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[""," "]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded only by a zero width", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["\u200B"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded only by characters that draw nothing", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["\u2060\uFEFF \u00AD\u200E","\uDB40\uDC02"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded with a line that isn't words", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x",7]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card KIFF words twice", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]},{"id":"coach-reads","lines":["y"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a key a draft doesn't carry", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"notice":"n","openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
