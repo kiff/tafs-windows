@@ -44,10 +44,18 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   - **A pick** reopens the call's audio graph on that output (`VoiceAudio.UseOutputAsync`). The voice queued and the
     microphone's frames carry on across it. An output that can't open leaves the call where it was.
   - **The output picked going away** mid-call (unplugged, turned off, or the graph's `AudioDeviceLost`) takes the call
-    back to the default once, and the label follows (`OutputFallback`). A loss counts only for the graph it was raised
-    on (`VoiceAudio.Generation`): an unplug that both removes the device and loses the graph reopens the audio once, and
-    a loss queued before a pick finished never undoes the pick, since the switch back runs only while that graph is
-    still the one open. The new graph is the open one before the old one closes, so no quantum reads a closed graph.
+    back to the default once, and the label follows (`OutputFallback`). Turned off counts at once: the watcher's update
+    for a disabled output runs the same check as its removal (`FallBackIfPickGone`). A loss counts only for the graph
+    it was raised on (`VoiceAudio.Generation`): an unplug that both removes the device and loses the graph reopens the
+    audio once, and a loss queued before a pick finished never undoes the pick, since the switch back runs only while
+    that graph is still the one open. A way back that doesn't open is tried once more after 1.5 s
+    (`OutputFallback.TryAgainAfter`, while Windows settles its new default). Failing twice, the call says
+    `voice.call.unavailable` under the buttons, read out, and the line stays until a pick or a way back opens
+    (`OutputFallback.After`). A pick, or the call ending, in between leaves nothing to say.
+  - **No quantum reads a closed graph:** the new graph is the open one before the old one closes, and each graph's frame
+    reads and its close share one lock (`QuantumGuard`). A close waits for a quantum already reading, both the
+    microphone's frame and the speaker's, and none reads after it, so the graph is stopped and disposed with nothing
+    inside it.
   Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`. A start waits at
   most 15 s for tafs cloud (`VoiceStart.Within`, `VoiceStart.AskWithinAsync`, as the iPhone's): one sent over a line
   that dropped says `voice.call.unavailable` then and Talk can be tapped again, never after the requests' 70 s.

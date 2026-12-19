@@ -63,6 +63,8 @@ public sealed partial class TafPage
         if (from != outputWatcher || !outputDevices.TryGetValue(d.Id, out var known)) return;
         known.Update(d);
         ReadOutputs();
+        // The output picked turned off (disabled) counts as gone, as a removal does: no wait for the graph to lose it.
+        FallBackIfPickGone();
     }
 
     void OutputRemoved(DeviceWatcher from, string id)
@@ -70,7 +72,12 @@ public sealed partial class TafPage
         if (from != outputWatcher) return;
         outputDevices.Remove(id);
         ReadOutputs();
-        // The output picked is gone: back to the default, for the audio open now.
+        FallBackIfPickGone();
+    }
+
+    /// <summary>The output picked is no longer listed enabled: back to the default, for the audio open now.</summary>
+    void FallBackIfPickGone()
+    {
         if (callAudio is { } audio && audio.OutputId is { } picked && !CallOutputs.PickStands(outputs, picked)) BackToDefault(audio, audio.Generation);
     }
 
@@ -82,7 +89,8 @@ public sealed partial class TafPage
 
     /// <summary>
     /// Back to the default once for a loss on the audio opened as <paramref name="lostOn"/>: a removal and the graph's loss for
-    /// the same unplug reopen it once, and a loss for audio a pick has since replaced does nothing.
+    /// the same unplug reopen it once, and a loss for audio a pick has since replaced does nothing. One that doesn't open is
+    /// tried again after a moment; failing twice, the call says so under the buttons, read out, rather than staying silent.
     /// </summary>
     void BackToDefault(VoiceAudio audio, int lostOn)
     {
@@ -91,8 +99,19 @@ public sealed partial class TafPage
 
         async Task GoBackAsync()
         {
-            try { await audio.UseOutputAsync(null, onlyFrom: lostOn); }
+            var way = WayBack.TryAgain;
+            try
+            {
+                for (var tried = false; way == WayBack.TryAgain; tried = true)
+                {
+                    if (tried) await Task.Delay(OutputFallback.TryAgainAfter);
+                    var opened = await audio.UseOutputAsync(null, onlyFrom: lostOn);
+                    way = OutputFallback.After(opened, lostOn, callAudio == audio ? audio.Generation : null, tried);
+                }
+            }
             finally { fallback.Done(); }
+            if (way == WayBack.Opened) HideOutputLine();
+            if (way == WayBack.Failed) SayOutputLine(App.Words.Get("voice.call.unavailable"), "voice.call.unavailable", stays: true);
             ShowCallControls();
         }
     }
@@ -155,17 +174,7 @@ public sealed partial class TafPage
         if (tap == AudioTap.Nothing) return;
         if (tap == AudioTap.OnlyOne)
         {
-            var line = CallOutputs.OnlyOneLine(w, current);
-            CallOutputLine.Text = line;
-            CallOutputLine.Visibility = Visibility.Visible;
-            // Read out as a notification: a live region shown in the same tick it becomes visible isn't always heard.
-            FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseNotificationEvent(
-                AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, line, "voice.call.only_output");
-            outputLineTimer ??= new DispatcherTimer { Interval = CallOutputs.OnlyOneShown };
-            outputLineTimer.Tick -= OnOutputLineTick;
-            outputLineTimer.Tick += OnOutputLineTick;
-            outputLineTimer.Stop();
-            outputLineTimer.Start();
+            SayOutputLine(CallOutputs.OnlyOneLine(w, current), "voice.call.only_output", stays: false);
             return;
         }
         var menu = new MenuFlyout();
@@ -180,7 +189,27 @@ public sealed partial class TafPage
         menu.ShowAt(CallAudio);
     }
 
-    void OnOutputLineTick(object? sender, object e)
+    /// <summary>
+    /// A line under the buttons, read out as a notification (a live region shown in the same tick it becomes visible isn't
+    /// always heard): for <see cref="CallOutputs.OnlyOneShown"/>, or, where it stays, until the call's audio opens again.
+    /// </summary>
+    void SayOutputLine(string line, string activityId, bool stays)
+    {
+        CallOutputLine.Text = line;
+        CallOutputLine.Visibility = Visibility.Visible;
+        FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseNotificationEvent(
+            AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, line, activityId);
+        outputLineTimer?.Stop();
+        if (stays) return;
+        outputLineTimer ??= new DispatcherTimer { Interval = CallOutputs.OnlyOneShown };
+        outputLineTimer.Tick -= OnOutputLineTick;
+        outputLineTimer.Tick += OnOutputLineTick;
+        outputLineTimer.Start();
+    }
+
+    void OnOutputLineTick(object? sender, object e) => HideOutputLine();
+
+    void HideOutputLine()
     {
         outputLineTimer?.Stop();
         CallOutputLine.Visibility = Visibility.Collapsed;
@@ -191,7 +220,8 @@ public sealed partial class TafPage
     {
         if (call is null || !CallOutputs.ControlsShown(call) || callAudio is not { } audio || !outputDevices.TryGetValue(id, out var device)) return;
         if (OutputInUse()?.Id == id) return;
-        await audio.UseOutputAsync(device);
+        // Opened, the call plays again: a line saying it couldn't goes.
+        if (await audio.UseOutputAsync(device)) HideOutputLine();
         ShowCallControls();
     }
 }

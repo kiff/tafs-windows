@@ -35,6 +35,8 @@ sealed class VoiceAudio : IDisposable
         public readonly AudioFrameOutputNode Heard = heard;
         public readonly AudioFrameInputNode? Voice = voice;
         public readonly string? PlaysOn = playsOn;
+        /// <summary>Its frame reads and its close: a close waits out a quantum still reading, and none reads after.</summary>
+        public readonly QuantumGuard Reads = new();
         public int Generation;
     }
 
@@ -172,6 +174,8 @@ sealed class VoiceAudio : IDisposable
 
     void Close(Opened o)
     {
+        // A quantum already past its entry check finishes its read first; none starts after, so nothing reads a disposed graph.
+        o.Reads.Close();
         o.Graph.QuantumStarted -= OnQuantum;
         if (o.Voice is not null) o.Voice.QuantumStarted -= OnVoiceWanted;
         o.Graph.UnrecoverableErrorOccurred -= OnUnrecoverable;
@@ -191,9 +195,14 @@ sealed class VoiceAudio : IDisposable
     public void Flush() => queue.Flush();
 
     /// <summary>Each quantum, what the microphone heard, on to the call in 100 ms frames.</summary>
-    unsafe void OnQuantum(AudioGraph sender, object args)
+    void OnQuantum(AudioGraph sender, object args)
     {
         if (opened is not { } o || o.Graph != sender) return;
+        o.Reads.Read(() => ReadHeard(o));
+    }
+
+    unsafe void ReadHeard(Opened o)
+    {
         using var frame = o.Heard.GetFrame();
         using var buffer = frame.LockBuffer(AudioBufferAccessMode.Read);
         using var reference = buffer.CreateReference();
@@ -201,11 +210,16 @@ sealed class VoiceAudio : IDisposable
         frames.Add(new ReadOnlySpan<float>(bytes, (int)(buffer.Length / sizeof(float))), f => mic.Writer.TryWrite(f));
     }
 
-    /// <summary>The speaker asks for samples: the voice as it came, else silence.</summary>
-    unsafe void OnVoiceWanted(AudioFrameInputNode sender, FrameInputNodeQuantumStartedEventArgs args)
+    /// <summary>The speaker asks for samples: the voice as it came, else silence; nothing for a graph closed or closing.</summary>
+    void OnVoiceWanted(AudioFrameInputNode sender, FrameInputNodeQuantumStartedEventArgs args)
     {
         var wanted = args.RequiredSamples;
-        if (wanted <= 0) return;
+        if (wanted <= 0 || opened is not { } o || o.Voice != sender) return;
+        o.Reads.Read(() => Speak(sender, wanted));
+    }
+
+    unsafe void Speak(AudioFrameInputNode sender, int wanted)
+    {
         var frame = new AudioFrame((uint)(wanted * sizeof(float)));
         using (var buffer = frame.LockBuffer(AudioBufferAccessMode.Write))
         using (var reference = buffer.CreateReference())

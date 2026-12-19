@@ -126,4 +126,32 @@ public sealed class OutputFallback
 
     /// <summary>The way back has finished, opened or not: a later loss is heard again.</summary>
     public void Done() => goingBackFrom = null;
+
+    /// <summary>A way back that didn't open is tried once more after this: Windows may still be settling its new default.</summary>
+    public static readonly TimeSpan TryAgainAfter = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>
+    /// What a try at the default leaves: <paramref name="opened"/> as the audio answered, the loss on
+    /// <paramref name="lostOn"/> with the audio now <paramref name="now"/> (none once the call is over). A pick that replaced
+    /// the lost audio, or a call over, needs nothing; a first try that failed is tried again; a second says so.
+    /// </summary>
+    public static WayBack After(bool opened, int lostOn, int? now, bool tried)
+    {
+        if (opened) return WayBack.Opened;
+        if (now is not { } open || open != lostOn) return WayBack.Replaced;
+        return tried ? WayBack.Failed : WayBack.TryAgain;
+    }
+}
+
+/// <summary>How a try at the default ended: see <see cref="OutputFallback.After"/>.</summary>
+public enum WayBack
+{
+    /// <summary>The call plays on the default now.</summary>
+    Opened,
+    /// <summary>A pick opened since, or the call is over: the loss is no longer this call's.</summary>
+    Replaced,
+    /// <summary>Not opened, first try: once more after <see cref="OutputFallback.TryAgainAfter"/>.</summary>
+    TryAgain,
+    /// <summary>Not opened, twice: the call says it, under the buttons, read out (<c>voice.call.unavailable</c>).</summary>
+    Failed,
 }
