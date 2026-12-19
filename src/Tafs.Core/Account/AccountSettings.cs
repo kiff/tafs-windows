@@ -18,7 +18,8 @@ public sealed record AiConsent(bool Given, string Version, AiConsentWords Words)
     /// <summary>One the app can draw: its version, and the words for its state.</summary>
     // Words that draw nothing are none (table B, B2g/B2h): no screen, so no Allow under blank words.
     public bool Drawable => Version.Length > 0
-        && (Given ? ServedWords.Shows(Words.Given) : ServedWords.Shows(Words.Title) && ServedWords.Shows(Words.Allow));
+        && (Given ? ServedWords.Shows(Words.Given)
+            : ServedWords.Shows(Words.Title) && ServedWords.Shows(Words.Allow) && Words.Lines.Any(ServedWords.Shows));
 
     /// <summary>Allow, for the version the person read: <c>POST {version}</c>.</summary>
     public byte[] AllowBody() => JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string> { ["version"] = Version });
@@ -29,7 +30,7 @@ public sealed record AiConsent(bool Given, string Version, AiConsentWords Words)
         if (Obj(answer, "consent") is not { } c) return null;
         var w = Obj(c, "words") ?? default;
         var lines = w.ValueKind == JsonValueKind.Object && w.TryGetProperty("lines", out var l) && l.ValueKind == JsonValueKind.Array
-            ? l.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim()).Where(x => x.Length > 0).ToList()
+            ? l.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!.Trim()).Where(ServedWords.Shows).ToList()
             : [];
         return new(c.TryGetProperty("given", out var g) && g.ValueKind == JsonValueKind.True, T(c, "version"),
             new(T(w, "title"), lines, T(w, "allow"), T(w, "not_now"), T(w, "withdraw"), T(w, "given")));
