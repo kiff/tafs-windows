@@ -329,11 +329,20 @@ public static class KiffHeld
 
     /// <summary>
     /// KIFF's words when something of them shows once drawn, else none: blank words, or only direction marks, control
-    /// characters and zero-width ones (U+200B, U+2060, U+FEFF), are no words, so the hold reads as having no reason and stays
-    /// Refuse only (the held-shown table's B2 rows). A zero-width character inside real words is still drawn as sent.
+    /// characters and characters that draw nothing (<see cref="Hidden"/>), are no words, so the hold reads as having no
+    /// reason and stays Refuse only (the held-shown table's B2 rows). One of them inside real words is still drawn as sent.
+    /// Read by code point, since the tags are outside one UTF-16 unit.
     /// </summary>
     public static string? Shown(string? text) =>
-        text is not null && OneLine(text).Any(c => !char.IsWhiteSpace(c) && c is not ('\u200B' or '\u2060' or '\uFEFF')) ? text : null;
+        text is not null && OneLine(text).EnumerateRunes().Any(r => !Rune.IsWhiteSpace(r) && !Hidden(r.Value)) ? text : null;
+
+    /// <summary>
+    /// The characters that draw nothing, as the iPhone's <c>Handling.hidden</c>: the soft hyphen U+00AD, U+180E, U+200B to
+    /// U+200D, U+2060 to U+2064, U+FEFF, U+206A to U+206F, and the tags U+E0000 to U+E007F.
+    /// </summary>
+    static bool Hidden(int c) =>
+        c is 0x00AD or 0x180E or (>= 0x200B and <= 0x200D) or (>= 0x2060 and <= 0x2064) or 0xFEFF or (>= 0x206A and <= 0x206F)
+            or (>= 0xE0000 and <= 0xE007F);
 
     /// <summary>
     /// KIFF's words on one line, as lists draw them (the held-shown table's <c>reason</c>): direction marks dropped, every

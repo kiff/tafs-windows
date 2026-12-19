@@ -26,9 +26,10 @@ public class HeldShownTests
 
     /// <summary>
     /// The two rows the table takes next (B1g and B2g, written to tafs's table and read here until the pin has them): U+2028
-    /// and U+2029 are one break on the card and a space on one line, and words made only of zero-width characters (U+200B,
-    /// U+2060, U+FEFF), alone or with spaces, direction marks or controls, are no words, so Refuse only. A zero-width
-    /// character inside real words is drawn as sent.
+    /// and U+2029 are one break on the card and a space on one line, and words made only of characters that draw nothing
+    /// (the iPhone's <c>Handling.hidden</c>: U+00AD, U+180E, U+200B to U+200D, U+2060 to U+2064, U+FEFF, U+206A to U+206F,
+    /// U+E0000 to U+E007F), alone or with spaces, direction marks or controls, are no words, so Refuse only. One inside real
+    /// words is drawn as sent.
     /// </summary>
     [Fact]
     public void Line_separators_break_the_card_and_invisible_words_are_no_words()
@@ -46,6 +47,9 @@ public class HeldShownTests
             Row("b2g2", "\"\u2060 \uFEFF\"", none),
             Row("b2g3", "\"\u200E\u200B\\u0007  \uFEFF\"", none),
             Row("b2g4", "\"Over\u200Bthe limit\"", """{"reason":"Over\u200Bthe limit","approve_once":true}"""),
+            // None of the first three: the rest of the set, every range at its ends.
+            Row("b2g5", "\"\u00AD\u180E\u200C\u200D \u2061\u2064\u206A\u206F\U000E0000\U000E007F\"", none),
+            Row("b2g6", "\"Soft\u00ADware\"", """{"reason":"Soft\u00ADware","approve_once":true}"""),
         })
             Check(JsonDocument.Parse(row).RootElement);
     }
