@@ -58,6 +58,11 @@ public class KiffDraftsTests
         var bare = Draft("""{"on_exceed": "owner", "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}], "aggregates": [{"quantity": "count", "limit": 20, "window": "calendar_day"}]}""");
         Assert.Empty(bare.CardLines[0]);
         Assert.True(bare.Unworded);
+        // Lines that draw nothing are no words (table B, B2g/B2h): a zero width alone, or only hidden characters, spaces and a
+        // direction mark. One inside real words still words the Card.
+        Assert.True(Draft("""{"lines": ["\u200B"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
+        Assert.True(Draft("""{"lines": ["\u2060\uFEFF \u00AD\u200E"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
+        Assert.False(Draft("""{"lines": ["Refunds a pay\u200Bment"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
     }
 
     /// <summary>
