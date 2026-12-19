@@ -28,12 +28,14 @@ unsafe interface IMemoryBufferByteAccess
 /// </summary>
 sealed class VoiceAudio : IDisposable
 {
-    /// <summary>One opened graph: the microphone's node, and the speaker's where there's one.</summary>
-    sealed class Opened(AudioGraph graph, AudioFrameOutputNode heard, AudioFrameInputNode? voice)
+    /// <summary>One opened graph: the microphone's node, the speaker's where there's one, and the output it plays on.</summary>
+    sealed class Opened(AudioGraph graph, AudioFrameOutputNode heard, AudioFrameInputNode? voice, string? playsOn)
     {
         public readonly AudioGraph Graph = graph;
         public readonly AudioFrameOutputNode Heard = heard;
         public readonly AudioFrameInputNode? Voice = voice;
+        public readonly string? PlaysOn = playsOn;
+        public int Generation;
     }
 
     readonly MicFrames frames = new();
@@ -56,8 +58,17 @@ sealed class VoiceAudio : IDisposable
     /// <summary>The output the graph plays on: the one picked, or none for the default.</summary>
     public string? OutputId { get; private set; }
 
-    /// <summary>The graph lost its output (unplugged, or turned off): raised once per graph, off the UI thread.</summary>
-    public event Action? OutputLost;
+    /// <summary>
+    /// The output the graph opened on: the one picked, else Windows' default for calls when it was built (a default changed
+    /// mid-call doesn't move the label or the tick to a device the voice isn't on). None where Windows didn't say.
+    /// </summary>
+    public string? PlayingOn => opened?.PlaysOn;
+
+    /// <summary>Which graph is open: one more with each switch, so a loss raised on an older one is known for it.</summary>
+    public int Generation => opened?.Generation ?? 0;
+
+    /// <summary>The graph lost its output (unplugged, or turned off), with that graph's <see cref="Generation"/>: off the UI thread.</summary>
+    public event Action<int>? OutputLost;
 
     /// <summary>
     /// The graph opened and started: none where Windows refuses the microphone (refused true) or has none; a call without a
@@ -75,16 +86,18 @@ sealed class VoiceAudio : IDisposable
 
     /// <summary>
     /// The voice on another output, or the default with none: the graph reopened on it, then the old one closed. False
-    /// where it can't open, and the call stays where it was.
+    /// where it can't open, and the call stays where it was. With <paramref name="onlyFrom"/>, only while that graph is
+    /// still the one open: a way back to the default never undoes a pick that opened while it waited.
     /// </summary>
-    public async Task<bool> UseOutputAsync(DeviceInformation? output)
+    public async Task<bool> UseOutputAsync(DeviceInformation? output, int? onlyFrom = null)
     {
         await switching.WaitAsync();
         try
         {
-            if (disposed) return false;
+            if (disposed || (onlyFrom is { } from && from != Generation)) return false;
             var (next, _) = await BuildAsync(output);
             if (next is null) return false;
+            Opened? old;
             lock (gate)
             {
                 if (disposed)
@@ -92,10 +105,13 @@ sealed class VoiceAudio : IDisposable
                     Close(next);
                     return false;
                 }
-                if (opened is { } old) Close(old);
+                old = opened;
+                next.Generation = (old?.Generation ?? 0) + 1;
+                // The new graph is the open one before the old closes, so no quantum reads a graph being disposed.
                 opened = next;
                 OutputId = output?.Id;
                 next.Graph.Start();
+                if (old is not null) Close(old);
             }
             return true;
         }
@@ -136,7 +152,13 @@ sealed class VoiceAudio : IDisposable
             graph.Dispose();
             return (null, false);
         }
-        var built = new Opened(graph, heard, voice);
+        string? playsOn = output?.Id;
+        if (playsOn is null)
+        {
+            try { playsOn = Windows.Media.Devices.MediaDevice.GetDefaultAudioRenderId(Windows.Media.Devices.AudioDeviceRole.Communications); }
+            catch (Exception e) when (e is COMException or UnauthorizedAccessException) { playsOn = null; }
+        }
+        var built = new Opened(graph, heard, voice, playsOn);
         graph.QuantumStarted += OnQuantum;
         if (voice is not null) voice.QuantumStarted += OnVoiceWanted;
         graph.UnrecoverableErrorOccurred += OnUnrecoverable;
@@ -145,7 +167,7 @@ sealed class VoiceAudio : IDisposable
 
     void OnUnrecoverable(AudioGraph sender, AudioGraphUnrecoverableErrorOccurredEventArgs args)
     {
-        if (!disposed && opened?.Graph == sender && args.Error == AudioGraphUnrecoverableError.AudioDeviceLost) OutputLost?.Invoke();
+        if (!disposed && opened is { } o && o.Graph == sender && args.Error == AudioGraphUnrecoverableError.AudioDeviceLost) OutputLost?.Invoke(o.Generation);
     }
 
     void Close(Opened o)

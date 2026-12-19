@@ -21,12 +21,15 @@ public sealed partial class TafPage
     IReadOnlyList<AudioOutput> outputs = [];
     DeviceWatcher? outputWatcher;
     DispatcherTimer? outputLineTimer;
+    /// <summary>One way back to the default at a time, and only for the audio that lost its output.</summary>
+    readonly OutputFallback fallback = new();
 
     /// <summary>The call's audio opened: its outputs read and watched, and a lost output handled.</summary>
     void WatchOutputs(VoiceAudio audio)
     {
         audio.OutputLost += OnOutputLost;
-        var watcher = DeviceInformation.CreateWatcher(MediaDevice.GetAudioRenderSelector());
+        // Each output's form factor too, so Audio's icon is headphones for an output in the ears.
+        var watcher = DeviceInformation.CreateWatcher(MediaDevice.GetAudioRenderSelector(), [CallOutputs.FormFactorKey]);
         watcher.Added += (_, d) => DispatcherQueue.TryEnqueue(() => OutputAdded(watcher, d));
         watcher.Removed += (_, d) => DispatcherQueue.TryEnqueue(() => OutputRemoved(watcher, d.Id));
         watcher.Updated += (_, d) => DispatcherQueue.TryEnqueue(() => OutputUpdated(watcher, d));
@@ -43,6 +46,7 @@ public sealed partial class TafPage
         outputWatcher = null;
         outputDevices.Clear();
         outputs = [];
+        fallback.Done();
         outputLineTimer?.Stop();
         CallOutputLine.Visibility = Visibility.Collapsed;
     }
@@ -66,36 +70,56 @@ public sealed partial class TafPage
         if (from != outputWatcher) return;
         outputDevices.Remove(id);
         ReadOutputs();
-        // The output picked is gone: back to the default.
-        if (callAudio is { } audio && audio.OutputId is { } picked && !CallOutputs.PickStands(outputs, picked)) _ = BackToDefaultAsync(audio);
+        // The output picked is gone: back to the default, for the audio open now.
+        if (callAudio is { } audio && audio.OutputId is { } picked && !CallOutputs.PickStands(outputs, picked)) BackToDefault(audio, audio.Generation);
     }
 
-    /// <summary>The graph lost its output: back to the default.</summary>
-    void OnOutputLost() => DispatcherQueue.TryEnqueue(() =>
+    /// <summary>The graph lost its output: back to the default, if that graph is still the one open.</summary>
+    void OnOutputLost(int lostOn) => DispatcherQueue.TryEnqueue(() =>
     {
-        if (callAudio is { } audio) _ = BackToDefaultAsync(audio);
+        if (callAudio is { } audio) BackToDefault(audio, lostOn);
     });
 
-    async Task BackToDefaultAsync(VoiceAudio audio)
+    /// <summary>
+    /// Back to the default once for a loss on the audio opened as <paramref name="lostOn"/>: a removal and the graph's loss for
+    /// the same unplug reopen it once, and a loss for audio a pick has since replaced does nothing.
+    /// </summary>
+    void BackToDefault(VoiceAudio audio, int lostOn)
     {
-        await audio.UseOutputAsync(null);
-        ShowCallControls();
+        if (!fallback.Begin(lostOn, audio.Generation)) return;
+        _ = GoBackAsync();
+
+        async Task GoBackAsync()
+        {
+            try { await audio.UseOutputAsync(null, onlyFrom: lostOn); }
+            finally { fallback.Done(); }
+            ShowCallControls();
+        }
     }
 
     /// <summary>The outputs in the system's order, enabled ones only.</summary>
     void ReadOutputs()
     {
-        outputs = outputDevices.Values.Where(d => d.IsEnabled).Select(d => new AudioOutput(d.Id, d.Name)).ToList();
+        outputs = outputDevices.Values.Where(d => d.IsEnabled)
+            .Select(d => new AudioOutput(d.Id, d.Name, CallOutputs.InEars(d.Properties.TryGetValue(CallOutputs.FormFactorKey, out var f) ? f : null)))
+            .ToList();
         ShowCallControls();
     }
 
-    /// <summary>The output in use: the one picked, else Windows' default for calls.</summary>
+    /// <summary>
+    /// The output in use: the one the call's audio opened on (picked, or the default for calls when it was built), else
+    /// Windows' default for calls now, when the audio didn't say.
+    /// </summary>
     AudioOutput? OutputInUse()
     {
-        string? defaultId;
-        try { defaultId = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Communications); }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { defaultId = null; }
-        return CallOutputs.Current(outputs, callAudio?.OutputId, defaultId);
+        var playing = callAudio?.PlayingOn;
+        string? defaultId = null;
+        if (playing is null)
+        {
+            try { defaultId = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Communications); }
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { defaultId = null; }
+        }
+        return CallOutputs.Current(outputs, playing, defaultId);
     }
 
     /// <summary>The full screen's Mute and Audio as they stand: Mute or Unmute, and Audio's output by name.</summary>
@@ -110,7 +134,12 @@ public sealed partial class TafPage
             ? Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE9, 0xEC, 0xF3) : Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x2A, 0x2E, 0x3A));
         CallScreenMute.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(call.Muted
             ? Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x11, 0x13, 0x1A) : Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE9, 0xEC, 0xF3));
-        var label = CallOutputs.Label(w, OutputInUse());
+        // Mute and Audio only while the call lasts, as the iPhone's.
+        var shown = CallOutputs.ControlsShown(call) ? Visibility.Visible : Visibility.Collapsed;
+        CallScreenMute.Visibility = CallScreenMuteLabel.Visibility = CallAudio.Visibility = CallAudioLabel.Visibility = shown;
+        var inUse = OutputInUse();
+        CallAudioIcon.Glyph = CallOutputs.Glyph(inUse);
+        var label = CallOutputs.Label(w, inUse);
         CallAudioLabel.Text = label;
         AutomationProperties.SetName(CallAudio, label);
         ToolTipService.SetToolTip(CallAudio, label);
@@ -126,10 +155,12 @@ public sealed partial class TafPage
         if (tap == AudioTap.Nothing) return;
         if (tap == AudioTap.OnlyOne)
         {
-            CallOutputLine.Text = CallOutputs.OnlyOneLine(w, current);
+            var line = CallOutputs.OnlyOneLine(w, current);
+            CallOutputLine.Text = line;
             CallOutputLine.Visibility = Visibility.Visible;
-            // A live region is read out only when its peer says it changed: shown alone, Narrator says nothing.
-            FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            // Read out as a notification: a live region shown in the same tick it becomes visible isn't always heard.
+            FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseNotificationEvent(
+                AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, line, "voice.call.only_output");
             outputLineTimer ??= new DispatcherTimer { Interval = CallOutputs.OnlyOneShown };
             outputLineTimer.Tick -= OnOutputLineTick;
             outputLineTimer.Tick += OnOutputLineTick;
@@ -158,7 +189,7 @@ public sealed partial class TafPage
     /// <summary>An output picked from the list: the call's audio reopened on it. One that can't open leaves the call where it was.</summary>
     async Task PickOutputAsync(string id)
     {
-        if (callAudio is not { } audio || !outputDevices.TryGetValue(id, out var device)) return;
+        if (call is null || !CallOutputs.ControlsShown(call) || callAudio is not { } audio || !outputDevices.TryGetValue(id, out var device)) return;
         if (OutputInUse()?.Id == id) return;
         await audio.UseOutputAsync(device);
         ShowCallControls();

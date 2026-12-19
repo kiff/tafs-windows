@@ -3,8 +3,11 @@ using Tafs.Core.Words;
 
 namespace Tafs.Core.Voice;
 
-/// <summary>One of this computer's sound outputs, as Windows names it: its device id and its system name.</summary>
-public sealed record AudioOutput(string Id, string Name);
+/// <summary>
+/// One of this computer's sound outputs, as Windows names it: its device id, its system name, and whether it plays in the ears
+/// (headphones, a headset or a handset), for Audio's icon.
+/// </summary>
+public sealed record AudioOutput(string Id, string Name, bool Headphones = false);
 
 /// <summary>What a tap on the call screen's Audio does.</summary>
 public enum AudioTap
@@ -42,6 +45,21 @@ public static class CallOutputs
             ?? outputs.FirstOrDefault(o => defaultId is not null && o.Id == defaultId)
             ?? outputs[0];
     }
+
+    /// <summary>The property Windows keeps an output's form factor in (<c>PKEY_AudioEndpoint_FormFactor</c>), asked of the device watcher.</summary>
+    public const string FormFactorKey = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e} 0";
+
+    /// <summary>
+    /// Whether an output plays in the ears, by its form factor (<c>EndpointFormFactor</c>): Headphones (3), Headset (5) or
+    /// Handset (6). Anything else, or none, is a speaker.
+    /// </summary>
+    public static bool InEars(object? formFactor) => formFactor is uint f && f is 3 or 5 or 6;
+
+    /// <summary>Audio's icon: headphones (Segoe's Headphone) for an output in the ears, else the speakers' (Volume), as the iPhone draws its route's symbol.</summary>
+    public static string Glyph(AudioOutput? current) => current is { Headphones: true } ? "\uE7F6" : "\uE767";
+
+    /// <summary>Whether Mute and Audio show: only while the call lasts, as the iPhone hides them once it's over.</summary>
+    public static bool ControlsShown(Call call) => call.Ended is null;
 
     /// <summary>Whether the pick still stands: false once the output picked is gone, so the call goes back to the default.</summary>
     public static bool PickStands(IReadOnlyList<AudioOutput> outputs, string? picked) =>
@@ -84,4 +102,28 @@ public static class CallMuteWords
     /// <summary>The status under the face: why it ended, else the taf can't hear you while muted, else the call's own.</summary>
     public static string Status(WordBook w, Call call) =>
         call.EndedLine(w) ?? (call.Muted ? w.Get("voice.call.muted_cant_hear") : call.Status(w));
+}
+
+/// <summary>
+/// The call's one way back to the default when its output goes: a loss counts only for the audio it was raised on (a loss
+/// queued before a pick finished is the old output's, not the pick's), and only once while the call is going back, so an
+/// unplug that both removes the device and loses the graph reopens the audio once.
+/// </summary>
+public sealed class OutputFallback
+{
+    int? goingBackFrom;
+
+    /// <summary>
+    /// Whether to go back to the default for a loss on the audio opened as <paramref name="lostOn"/> while the audio now is
+    /// <paramref name="now"/>: true once, for the audio now; then false until <see cref="Done"/>.
+    /// </summary>
+    public bool Begin(int lostOn, int now)
+    {
+        if (lostOn != now || goingBackFrom == now) return false;
+        goingBackFrom = now;
+        return true;
+    }
+
+    /// <summary>The way back has finished, opened or not: a later loss is heard again.</summary>
+    public void Done() => goingBackFrom = null;
 }
