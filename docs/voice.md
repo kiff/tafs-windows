@@ -24,7 +24,19 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   force. A start refused with `consent_a` asks it again, once.
 - **The call** is dark in both themes: the taf's name, its face, the status right under it and the latest words under
   that, then three soft lines: where the voice goes (`voice.call.line`), the minutes (`voice.call.minutes_left` or
-  `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again; one End call.
+  `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again. Under it,
+  as the iPhone's `VoiceCallScreen`, in order: Mute, End call and Audio.
+- **Mute and Audio on the call screen** (`TafPage.CallAudio.cs`, `CallOutputs`):
+  - **Mute** is the call bar's Mute, one state: muting on either shows on both. Its name is Mute, or Unmute once muted.
+  - **Audio** is named for the output in use: the one picked, else Windows' default for calls. It uses the output's
+    system name, with no direction characters and controls as spaces, and Audio (`voice.call.audio`) when the name
+    shows nothing.
+  - **A tap on Audio with one output** shows `voice.call.only_output` under the buttons for 4 s, read out as it shows.
+    With more, a tap lists the enabled outputs in the system's order, with the one in use ticked.
+  - **A pick** reopens the call's audio graph on that output (`VoiceAudio.UseOutputAsync`). The voice queued and the
+    microphone's frames carry on across it. An output that can't open leaves the call where it was.
+  - **The output picked going away** mid-call (unplugged, turned off, or the graph's `AudioDeviceLost`) takes the call
+    back to the default, and the label follows.
   Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`. A start waits at
   most 15 s for tafs cloud (`VoiceStart.Within`, `VoiceStart.AskWithinAsync`, as the iPhone's): one sent over a line
   that dropped says `voice.call.unavailable` then and Talk can be tapped again, never after the requests' 70 s.

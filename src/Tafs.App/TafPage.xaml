@@ -319,8 +319,37 @@
       <StackPanel Grid.Row="1" Spacing="10" MaxWidth="360" Padding="0,8,0,8">
         <HyperlinkButton x:Name="CallAbout" HorizontalAlignment="Center" Foreground="#C9CEDE" MinHeight="44" Click="OnCallAbout"
                          AutomationProperties.AutomationId="voice.call.about" />
-        <Button x:Name="CallEnd" HorizontalAlignment="Stretch" MinHeight="56" CornerRadius="28" Background="#D64545" Foreground="#FFFFFF"
-                FontSize="17" FontWeight="SemiBold" BorderThickness="0" Click="OnEndCall" AutomationProperties.AutomationId="voice.call.end" />
+        <!-- As the iPhone's VoiceCallScreen, in order: Mute (one state with the bar's), End call, and Audio, named for the
+             output in use. A tap on Audio with one output says so under the buttons; with more, the list. -->
+        <Grid ColumnSpacing="14">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Spacing="4" Width="72">
+            <Button x:Name="CallScreenMute" Width="56" Height="56" CornerRadius="28" Padding="0" BorderThickness="0" HorizontalAlignment="Center"
+                    Background="#2A2E3A" Foreground="#E9ECF3" Click="OnCallMute" AutomationProperties.AutomationId="voice.call.mute">
+              <FontIcon x:Name="CallScreenMuteIcon" Glyph="&#xE720;" FontSize="20" />
+            </Button>
+            <TextBlock x:Name="CallScreenMuteLabel" FontSize="12" Foreground="#C9CEDE" HorizontalAlignment="Center" TextAlignment="Center"
+                       TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw" />
+          </StackPanel>
+          <Button x:Name="CallEnd" Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Top" MinHeight="56" CornerRadius="28"
+                  Background="#D64545" Foreground="#FFFFFF" FontSize="17" FontWeight="SemiBold" BorderThickness="0" Click="OnEndCall"
+                  AutomationProperties.AutomationId="voice.call.end" />
+          <StackPanel Grid.Column="2" Spacing="4" Width="72">
+            <Button x:Name="CallAudio" Width="56" Height="56" CornerRadius="28" Padding="0" BorderThickness="0" HorizontalAlignment="Center"
+                    Background="#2A2E3A" Foreground="#E9ECF3" Click="OnCallAudio" AutomationProperties.AutomationId="voice.call.audio">
+              <FontIcon x:Name="CallAudioIcon" Glyph="&#xE767;" FontSize="20" />
+            </Button>
+            <TextBlock x:Name="CallAudioLabel" FontSize="12" Foreground="#C9CEDE" HorizontalAlignment="Center" TextAlignment="Center"
+                       TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw" />
+          </StackPanel>
+        </Grid>
+        <!-- One output: the line that says so, for a moment, read out as it shows. -->
+        <TextBlock x:Name="CallOutputLine" FontSize="13" Foreground="#C9CEDE" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"
+                   AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="voice.call.only_output" />
       </StackPanel>
       <!-- The chevron at the top's start: the call made small, a bar over the chat; it never ends the call. Drawn only with its name. -->
       <Button x:Name="CallSmall" HorizontalAlignment="Left" VerticalAlignment="Top" Width="44" Height="44" CornerRadius="22" Padding="0"
