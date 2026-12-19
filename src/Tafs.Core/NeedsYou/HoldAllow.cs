@@ -12,25 +12,20 @@ using Tafs.Core.Words;
 namespace Tafs.Core.NeedsYou;
 
 /// <summary>
-/// "Allow this from now on" on a held call, as the iPad's <c>HoldAllow</c>. Whether to offer it is the app's own rule, from
-/// the held call KIFF sent, with no request. What it offers is tafs cloud's. What's signed is KIFF's draft, which this PC
+/// "Allow this from now on" on a held call, as the iPad's <c>HoldAllow</c>. Whether a Card change can lift the hold is
+/// KIFF's, served on the held call (<c>allowable</c>); whether to offer it here adds only the account's capabilities and that
+/// the call read whole, with no request. What it offers is tafs cloud's. What's signed is KIFF's draft, which this PC
 /// reads itself and signs only when it is what was offered.
 /// </summary>
 public static class HoldAllow
 {
-    /// <summary>The breaches a Card change can lift, as the iPad's <c>liftable</c>. A "never" is refused, not held.</summary>
-    public static readonly IReadOnlySet<string> Liftable = new HashSet<string> { "per_action_exceeded", "limit_reached", "resource_not_on_card" };
-
     /// <summary>
-    /// A hold from KIFF whose every breach a Card change can lift, as the iPad's <c>allowable</c>. A currency mismatch is
-    /// never listed as one. Never an install (<see cref="HeldCall.IsInstall"/>, any <c>version_install</c>, whoever holds it):
-    /// a Card change that lifts its breach would let later installs go live with no one installing them.
-    /// Never a sealed fill (<see cref="HeldCall.NeedsRelease"/>): a Card change that lifts its breach would allow every later
-    /// fill, and "Let this one go out too" this one, with no release; only the phone's release may (docs/chrome.md). Never a
-    /// call read only in part (<see cref="HeldCall.PartlyRead"/>): what it would allow can't be shown.
+    /// KIFF says a Card change can lift this hold (its served <c>allowable</c>: every breach one a Card change lifts, never a
+    /// unit count, a sealed fill only the phone's release answers, or Coach's install), and every field this PC would show
+    /// read whole (<see cref="HeldCall.PartlyRead"/>): what it would allow can't be shown otherwise. A KIFF that says
+    /// nothing: no. The app keeps no copy of KIFF's rule.
     /// </summary>
-    public static bool Allowable(HeldCall call) =>
-        call.KiffId is not null && !call.NeedsRelease && !call.PartlyRead && !call.IsInstall && call.BreachOutcomes is { Count: > 0 } outcomes && outcomes.All(Liftable.Contains);
+    public static bool Allowable(HeldCall call) => call.Allowable && !call.PartlyRead;
 
     /// <summary>
     /// Whether "Allow this from now on" is live, as the iPad's <c>AppModel.allowIsLive</c>: the account's capabilities name

@@ -75,8 +75,8 @@ public sealed record HeldCall(
     /// <summary>The agent in KIFF the call is held for, KIFF's <c>subject</c> (the iPad's <c>agent</c>).</summary>
     public string? Agent { get; init; }
 
-    /// <summary>Each breach's outcome, in KIFF's order (the iPad's <c>breachOutcomes</c>); none for a call not from KIFF.</summary>
-    public IReadOnlyList<string>? BreachOutcomes { get; init; }
+    /// <summary>KIFF says a Card change can lift it (<c>allowable</c>), and every field read whole (<see cref="HoldAllow.Allowable"/>).</summary>
+    public bool Allowable { get; init; }
 
     /// <summary>
     /// Coach's own hold of a version to install (the iPad's <c>install</c>): approving it once isn't how it goes live, so it's

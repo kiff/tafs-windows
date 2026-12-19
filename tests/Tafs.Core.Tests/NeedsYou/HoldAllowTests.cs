@@ -67,29 +67,22 @@ public class HoldAllowTests
         return HoldAllow.Matches(d, Offer(offerJson), agent, hold, "create_refund");
     }
 
-    static HeldCall Held(IReadOnlyList<string>? outcomes, string? kiffId = "ce_9") =>
+    static HeldCall Held(bool allowable = true, string? kiffId = "ce_9") =>
         new("Refunds", 0, "Refund a payment", null, "", "Over", DateTimeOffset.UtcNow.AddMinutes(10), [])
         {
-            KiffId = kiffId, Action = "create_refund", Agent = "refunds-1", AccountingVersion = 3, BreachOutcomes = outcomes,
+            KiffId = kiffId, Action = "create_refund", Agent = "refunds-1", AccountingVersion = 3, Allowable = allowable,
         };
 
     // The app's own rule for the button
 
-    /// <summary>The iPad's testTheButtonShowsOnAHoldACardChangeCanLift.</summary>
+    /// <summary>The button shows where KIFF says a Card change can lift the hold (its served <c>allowable</c>), and only then.</summary>
     [Fact]
-    public void The_button_shows_on_a_hold_a_Card_change_can_lift()
+    public void The_button_shows_where_KIFF_says_a_Card_change_can_lift_the_hold()
     {
-        Assert.True(HoldAllow.Allowable(Held(["per_action_exceeded"])));
-        Assert.True(HoldAllow.Allowable(Held(["limit_reached", "resource_not_on_card"])));
-        Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded", "action_not_on_card"])), "one breach no Card change lifts");
-        Assert.False(HoldAllow.Allowable(Held(["something_new"])), "a breach this app doesn't know");
-        Assert.False(HoldAllow.Allowable(Held([])), "no breach");
-        Assert.False(HoldAllow.Allowable(Held(null)), "a sample, or a call saved before its breaches were kept");
-        Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded"], kiffId: null)), "not KIFF's");
-        // A sealed fill whose breach a Card change could lift: no Allow, since only the phone's release allows a fill.
-        Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded"]) with { NeedsRelease = true }), "a sealed fill");
-        // A version to install, whatever its arguments: no Allow, since approving it is installing it.
-        Assert.False(HoldAllow.Allowable(Held(["per_action_exceeded"]) with { Action = "version_install" }), "an install");
+        Assert.True(HoldAllow.Allowable(Held()));
+        Assert.False(HoldAllow.Allowable(Held(allowable: false)), "KIFF says no, or says nothing");
+        // A call read only in part: what it would allow can't be shown, whatever KIFF says.
+        Assert.False(HoldAllow.Allowable(Held() with { PartlyRead = true }), "read only in part");
     }
 
     /// <summary>
@@ -105,19 +98,24 @@ public class HoldAllowTests
         Assert.False(HoldAllow.AllowIsLive(null), "an account that lists no capabilities");
     }
 
-    /// <summary>The iPad's testAHeldCallKeepsItsAgentAndItsBreaches: the held call KIFF sends carries what the rule reads.</summary>
-    [Fact]
-    public void A_held_call_keeps_its_agent_and_its_breaches()
+    /// <summary>
+    /// The held call KIFF sends carries its agent, its action and KIFF's word on whether a Card change can lift it
+    /// (<c>allowable</c>): true offers the button, false or none doesn't, whatever the breaches say.
+    /// </summary>
+    [Theory]
+    [InlineData(",\"allowable\":true", true)]
+    [InlineData(",\"allowable\":false", false)]
+    [InlineData("", false)]
+    public void A_held_call_keeps_its_agent_and_KIFFs_word_on_allowing_it(string served, bool offered)
     {
-        var e = KiffHeld.Hold(Json("""
+        var e = KiffHeld.Hold(Json(("""
             {"id":"ce_9","subject":"refunds-1","action":"create_refund","entity_id":"ch_1","status":"held","breaches":[{"mandate_id":"c1","outcome":"per_action_exceeded","quantity":"amount","limit":15000}],"parameters":{"amount":32000},"created_at":"2026-11-12T09:00:00Z","expires_at":"2099-01-01T00:00:00Z","accounting_version":3,"reason_text":"€320 is over the €150 limit for one call"}
-            """));
+            """).TrimEnd()[..^1] + served + "}"));
         Assert.NotNull(e);
         var call = KiffHeld.ToHeldCall(En, e, "Refunds", 0);
         Assert.Equal("refunds-1", call.Agent);
         Assert.Equal("create_refund", call.Action);
-        Assert.Equal(["per_action_exceeded"], call.BreachOutcomes!);
-        Assert.True(HoldAllow.Allowable(call));
+        Assert.Equal(offered, HoldAllow.Allowable(call));
     }
 
     // This PC signs what the person saw
@@ -393,7 +391,7 @@ public class HoldAllowTests
             Responses.TryGetValue(request, out var json) ? CloudRead.Of(Json(json)) : new CloudRead(null, "refused", 409);
 
         public Task<(AllowRead? Read, string? Why)> ReadWhy(bool round) =>
-            HoldAllow.ReadAsync(En, "taf_1", Held(["per_action_exceeded"]), round, Post, Get);
+            HoldAllow.ReadAsync(En, "taf_1", Held(), round, Post, Get);
 
         public async Task<AllowRead?> Read(bool round) => (await ReadWhy(round)).Read;
     }
@@ -494,13 +492,13 @@ public class HoldAllowTests
     [Fact]
     public void The_button_needs_it_live_a_manager_a_taf_and_a_liftable_hold()
     {
-        var call = Held(["per_action_exceeded"]);
+        var call = Held();
         string[] live = ["holds.answer", "cards.manage", "holds.allow"];
         Assert.True(HoldAllow.Offers(call, live, managesCards: true, taf: "taf_1"));
         Assert.False(HoldAllow.Offers(call, ["holds.answer", "cards.manage"], true, "taf_1"), "not live");
         Assert.False(HoldAllow.Offers(call, live, false, "taf_1"), "not a manager");
         Assert.False(HoldAllow.Offers(call, live, true, null), "no taf in tafs cloud");
-        Assert.False(HoldAllow.Offers(Held(["action_not_on_card"]), live, true, "taf_1"), "no change lifts it");
+        Assert.False(HoldAllow.Offers(Held(allowable: false), live, true, "taf_1"), "no change lifts it");
     }
 
     /// <summary>The confirm's body: the version read, and the held call only with the switch on, at the version seen.</summary>
@@ -510,7 +508,7 @@ public class HoldAllowTests
         var services = new Services();
         services.Responses["POST /v1/tafs/taf_1/holds/ce_9/allow"] = OfferJson();
         services.Responses["GET /v1/me/agent-drafts/dr_9"] = Draft();
-        var sheet = AllowSheet.Open(Held(["per_action_exceeded"])).Loaded((await services.Read(round: false))!, round: false);
+        var sheet = AllowSheet.Open(Held()).Loaded((await services.Read(round: false))!, round: false);
         Assert.Equal("/v1/me/agent-drafts/dr_9/confirm", HoldAllow.ConfirmPath("dr_9"));
         Assert.True(sheet.SendHeld);
         Assert.Equal("""{"version":"v7","hold":{"id":"ce_9","accounting_version":3}}""", Encoding.UTF8.GetString(sheet.Confirmation(En).Body!));
@@ -576,7 +574,7 @@ public class HoldAllowTests
         var services = new Services();
         services.Responses["POST /v1/tafs/taf_1/holds/ce_9/allow"] = OfferJson();
         services.Responses["GET /v1/me/agent-drafts/dr_9"] = Draft();
-        var read = await HoldAllow.ReadAsync(En, "taf_1", Held(["per_action_exceeded"]), false, services.Post, services.Get, () => false);
+        var read = await HoldAllow.ReadAsync(En, "taf_1", Held(), false, services.Post, services.Get, () => false);
         Assert.Equal((null, null), read);
         Assert.DoesNotContain(services.Sent, s => s.Request.StartsWith("GET "));
     }
@@ -646,7 +644,7 @@ public class HoldAllowTests
         services.Responses["POST /v1/tafs/taf_1/holds/ce_9/allow"] = OfferJson().Replace("\"send_held\":true", "\"send_held\":false");
         services.Responses["GET /v1/me/agent-drafts/dr_9"] = Draft();
         var read = (await services.Read(round: false))!;
-        var sheet = AllowSheet.Open(Held(["per_action_exceeded"])).Loaded(read, round: false);
+        var sheet = AllowSheet.Open(Held()).Loaded(read, round: false);
         Assert.False(sheet.SendHeld);
         Assert.Equal("€350", sheet.RoundTo);
         var rounded = (sheet with { SendHeld = true }).Loaded(read, round: true);

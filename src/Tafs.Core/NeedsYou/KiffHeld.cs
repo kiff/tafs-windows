@@ -38,6 +38,11 @@ public sealed record KiffHold(
     public bool? Askable { get; init; }
     /// <summary>Why it isn't (<c>askable_reason</c>), when KIFF says.</summary>
     public string? AskableReason { get; init; }
+    /// <summary>
+    /// Whether a Card change can lift it (<c>allowable</c>), by KIFF's own rule (kiff/cloud allowable.go): what "Allow this
+    /// from now on" is offered from. None from an older KIFF: then it isn't offered, since this PC keeps no copy of the rule.
+    /// </summary>
+    public bool? Allowable { get; init; }
     /// <summary>KIFF's kind of hold: <c>card_unit</c> is a Card unit's exception, which Needs you leaves to its own panel.</summary>
     public string? Kind { get; init; }
     public string? TafAbout { get; init; }
@@ -193,7 +198,7 @@ public static class KiffHeld
             (int?)Long(e, "accounting_version"))
         {
             Title = S("title"), Arguments = arguments, ArgumentValues = argumentValues, ProposalId = S("proposal_id"), ReasonText = Shown(S("reason_text")),
-            CanApproveOnce = Flag(e, "can_approve_once"), Askable = Flag(e, "askable"), AskableReason = S("askable_reason"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
+            CanApproveOnce = Flag(e, "can_approve_once"), Askable = Flag(e, "askable"), AskableReason = S("askable_reason"), Allowable = Flag(e, "allowable"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
             NeedsRelease = Fill(e), Browser = BrowserOf(e), Mail = HeldMail.Of(e), PartlyRead = PartlyRead(e),
             Purchase = e.TryGetProperty("purchase", out var purchase) && purchase.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined),
             Moves = HeldMoves.Of(e),
@@ -257,7 +262,7 @@ public static class KiffHeld
             && Shape.Optional(e, "expires_at", At) && Shape.Optional(e, "last_at", At)
             && new[] { "reason", "title", "proposal_id", "reason_text", "kind", "askable_reason" }.All(f => Shape.Optional(e, f, Shape.Text))
             && new[] { "accounting_version", "count" }.All(f => Shape.Optional(e, f, Shape.Int))
-            && new[] { "can_approve_once", "units_unavailable", "askable" }.All(f => Shape.Optional(e, f, Shape.Bool));
+            && new[] { "can_approve_once", "units_unavailable", "askable", "allowable" }.All(f => Shape.Optional(e, f, Shape.Bool));
     }
 
     static string? S2(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -565,7 +570,7 @@ public static class KiffHeld
         {
             ReasonLines = ReasonLines(w, e),
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
-            PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
+            PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, Allowable = e.Allowable == true && !e.PartlyRead,
             Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail, Purchase = e.Purchase, Askable = e.Askable == true,
             Moves = e.Moves,
         };
