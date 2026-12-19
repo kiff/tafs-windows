@@ -16,6 +16,12 @@ public sealed record HeldCall(
     /// <summary>What it's on, one line an argument as KIFF keeps them, under Details (the iPad's <c>details</c>).</summary>
     public IReadOnlyList<string> Details { get; init; } = [];
 
+    /// <summary>
+    /// Why it's held as its card draws it, KIFF's line breaks kept (<see cref="KiffHeld.ReasonLines"/>); none where the hold
+    /// isn't KIFF's, and the card then draws <see cref="Reason"/>, which lists draw on one line.
+    /// </summary>
+    public string? ReasonLines { get; init; }
+
     /// <summary>KIFF's id for the hold, when it came from KIFF.</summary>
     public string? KiffId { get; init; }
 
@@ -172,7 +178,7 @@ public static class NeedsYouScreen
         var tafSpoke = call.TafAbout is not null || call.TafReason is not null;
         return new(
             call.Taf, Initial(call.Taf), Left(w, call, now), call.Amount, call.Summary,
-            string.IsNullOrEmpty(call.Context) ? null : call.Context, call.Reason,
+            string.IsNullOrEmpty(call.Context) ? null : call.Context, call.ReasonLines ?? call.Reason,
             tafSpoke ? w.Get("needs_you.taf_says") : null, call.TafAbout, call.TafReason,
             w.Get(expired ? "needs_you.expired_line" : "needs_you.nothing_sent"), !expired)
         {

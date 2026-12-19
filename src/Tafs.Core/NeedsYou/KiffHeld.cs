@@ -140,7 +140,7 @@ public static class KiffHeld
             || Unread("arguments_unavailable", Shape.Bool) || Sent("arguments_unavailable", out var u) && u.ValueKind == JsonValueKind.True
             || argumentsSent && arguments.ValueKind != JsonValueKind.Object
             || Sent("details", out var d) && d.ValueKind == JsonValueKind.Array && d.GetArrayLength() > 0 && !argumentsSent
-            || !(Sent("reason_text", out var why) && why.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(why.GetString()));
+            || !(Sent("reason_text", out var why) && why.ValueKind == JsonValueKind.String && Shown(why.GetString()) is not null);
     }
 
     /// <summary>KIFF's amount as it sends it, as the iPad's <c>HeldAmount</c>: the minor units, their unit (none or text), and decimal places.</summary>
@@ -192,7 +192,7 @@ public static class KiffHeld
             KiffActivity.Parse(S("created_at")!)!.Value, S("expires_at") is { } expires ? KiffActivity.Parse(expires) : null,
             (int?)Long(e, "accounting_version"))
         {
-            Title = S("title"), Arguments = arguments, ArgumentValues = argumentValues, ProposalId = S("proposal_id"), ReasonText = S("reason_text"),
+            Title = S("title"), Arguments = arguments, ArgumentValues = argumentValues, ProposalId = S("proposal_id"), ReasonText = Shown(S("reason_text")),
             CanApproveOnce = Flag(e, "can_approve_once"), Askable = Flag(e, "askable"), AskableReason = S("askable_reason"), TafAbout = S("taf_about"), TafReason = S("taf_reason"), Kind = S("kind"),
             NeedsRelease = Fill(e), Browser = BrowserOf(e), Mail = HeldMail.Of(e), PartlyRead = PartlyRead(e),
             Purchase = e.TryGetProperty("purchase", out var purchase) && purchase.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined),
@@ -318,7 +318,38 @@ public static class KiffHeld
     /// PC words none of a Card's limits itself.
     /// </summary>
     public static string Reason(WordBook w, KiffHold e) =>
-        string.IsNullOrWhiteSpace(e.ReasonText) ? OutcomeText(w, ReasonBreach(e)?.Outcome) : e.ReasonText;
+        Shown(e.ReasonText) is { } why ? OneLine(why) : OutcomeText(w, ReasonBreach(e)?.Outcome);
+
+    /// <summary>
+    /// Why it's held on its card: KIFF's words with their line breaks kept (<see cref="AsDrawn"/>), else the outcome's words,
+    /// as <see cref="Reason"/> (tafs's <c>vectors/held-shown.json</c>, <c>reason_lines</c>).
+    /// </summary>
+    public static string ReasonLines(WordBook w, KiffHold e) =>
+        Shown(e.ReasonText) is { } why ? AsDrawn(why) : OutcomeText(w, ReasonBreach(e)?.Outcome);
+
+    /// <summary>
+    /// KIFF's words when something of them shows once drawn, else none: blank words, or only direction marks and control
+    /// characters, are no words, so the hold reads as having no reason and stays Refuse only (the held-shown table's B2 rows).
+    /// </summary>
+    public static string? Shown(string? text) => text is not null && OneLine(text).Trim().Length > 0 ? text : null;
+
+    /// <summary>
+    /// KIFF's words on one line, as lists draw them (the held-shown table's <c>reason</c>): direction marks dropped, every
+    /// control character (a line break too) a space, and KIFF's own spaces as sent, none folded or trimmed.
+    /// </summary>
+    public static string OneLine(string text) =>
+        new(text.Where(c => !DirectionMark(c)).Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+
+    /// <summary>
+    /// KIFF's words as the card draws them (the held-shown table's <c>reason_lines</c>): direction marks dropped, a line feed,
+    /// a CR LF or a lone CR one line break, any other control character a space, KIFF's own spaces as sent.
+    /// </summary>
+    public static string AsDrawn(string text) =>
+        new(text.Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !DirectionMark(c))
+            .Select(c => c == '\n' || !char.IsControl(c) ? c : ' ').ToArray());
+
+    /// <summary>The direction marks and embeddings drawn words never carry: U+200E, U+200F, U+061C, U+202A–U+202E, U+2066–U+2069.</summary>
+    static bool DirectionMark(char c) => c is '\u200E' or '\u200F' or '\u061C' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 
     /// <summary>
     /// The amount above the answer (the iPad's <c>amount(of:)</c>): a parameter KIFF declares a unit for, in it; otherwise
@@ -531,6 +562,7 @@ public static class KiffHeld
         return new(taf, tafColor, summary, amount, "", Reason(w, e), e.ExpiresAt ?? e.CreatedAt.AddMinutes(10),
             e.NextSteps ?? [], TafWords(e.TafAbout, 120), TafWords(e.TafReason, 280))
         {
+            ReasonLines = ReasonLines(w, e),
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
             PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, BreachOutcomes = e.Breaches.Select(b => b.Outcome).ToList(),
             Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail, Purchase = e.Purchase, Askable = e.Askable == true,
