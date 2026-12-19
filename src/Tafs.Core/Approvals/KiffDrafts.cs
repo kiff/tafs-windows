@@ -130,14 +130,18 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// A Card with terms (an action or a total) that comes without KIFF's own lines: a new Card's terms, the terms in force it
     /// revises, or a Card it retires. This PC words no Card's terms itself, so <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>
     /// refuses such a draft before anything is drawn or signed ("KIFF's words for this Card are missing"). KIFF leaves a Card's
-    /// <c>lines</c> out when it can't word it, so this happens. Blank or direction-only lines are no words.
+    /// <c>lines</c> out when it can't word it, so this happens. Lines that are blank, or only direction marks, controls and
+    /// characters that draw nothing (<see cref="ServedWords.Hidden"/>), are no words, as on the iPhone and Android.
     /// </summary>
     public bool Unworded
     {
         get
         {
-            static bool Bare(DraftCard? c) => c is { HasTerms: true }
-                && !(c.KiffLines ?? []).Any(l => !string.IsNullOrWhiteSpace(Tafs.Core.NeedsYou.KiffHeld.Visible(l)));
+            // The tag block draws nothing whole, its unassigned code points (not Format) included, as the iPhone and Linux list it.
+            static bool DrawsNothing(Rune r) => ServedWords.Hidden(r) || r.Value is >= 0xE0000 and <= 0xE007F;
+            static bool Shows(string l) => Tafs.Core.NeedsYou.KiffHeld.Visible(l).EnumerateRunes()
+                .Any(r => !Rune.IsWhiteSpace(r) && !DrawsNothing(r));
+            static bool Bare(DraftCard? c) => c is { HasTerms: true } && !(c.KiffLines ?? []).Any(Shows);
             return (Cards ?? []).Any(c => Bare(c) || Bare(c.Current)) || (Retires ?? []).Any(r => Bare(r.Current));
         }
     }

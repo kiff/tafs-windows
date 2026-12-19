@@ -118,7 +118,7 @@ public static partial class ServedWords
     /// A control, format (direction marks, zero widths) or separator character, by code point, so one outside the Basic
     /// Multilingual Plane counts too.
     /// </summary>
-    static bool Hidden(Rune r) => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
+    internal static bool Hidden(Rune r) => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
     static List<string> Tokens(string text) => Token().Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
