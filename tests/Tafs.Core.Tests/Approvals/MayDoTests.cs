@@ -30,8 +30,8 @@ public class MayDoTests
         var more = lines is null ? "" : $",\"category_lines\":{lines}";
         return KiffDrafts.Read(JsonDocument.Parse($$$"""
             {"id":"drf_1","agent_id":"a","status":"draft","version":"{{{version}}}","cards":[{"id":"crd_1","lines":["Refund a payment: up to €5 each"],"grants":[
-              {"action":"details","title":"API details","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},
-              {"action":"refund","title":"Refund a payment","tool_class":"money"}]}]{{{more}}}}
+              {"action":"details","title":"API details","tool_class":"irreversible","kind_choices":["read","irreversible","delete"],"kind_floor":"read","kind_unknown":true},
+              {"action":"refund","title":"Refund a payment","tool_class":"money","kind_choices":["money"]}]}]{{{more}}}}
             """).RootElement.Clone())!;
     }
 

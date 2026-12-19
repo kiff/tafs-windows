@@ -40,8 +40,9 @@ public static class TafCards
     /// <summary>
     /// The Cards a taf's page shows, as the iPad's <c>Taf.shownCards</c>: KIFF's Cards as tafs cloud read them, in its order;
     /// with none, one Card merged from the taf's own rules (<c>TafCard.merged</c>), titled with its name, so every taf has its
-    /// Card tab. The merged Card's total is its first limit over a window, as tafs cloud says it was used: none used when it
-    /// says nothing, and unknown only when it says KIFF couldn't read it (<c>usage_unknown</c>).
+    /// Card tab. The merged Card's total is its first limit over a window, with its use as tafs cloud read it (none when it
+    /// says nothing or that KIFF couldn't read it, <c>usage_unknown</c>), never a zero worked out here; nothing serves what's left
+    /// on it, so its face shows the limit and says its use is unavailable.
     /// </summary>
     public static IReadOnlyList<TafCard> Shown(WordBook w, JsonElement card, string name)
     {
@@ -53,10 +54,12 @@ public static class TafCards
         KiffAmount? Used(string action) => used is { ValueKind: JsonValueKind.Object } u ? Amount(Lenient.Field(u, action)) : null;
         CardTotal? total = null;
         CallsTotal? calls = null;
+        // The use as tafs cloud read it, else none: never a zero worked out here. tafs cloud's summary serves no remaining, so
+        // the face shows the limit and says its use is unavailable.
         if (rules.FirstOrDefault(r => r.PerWindow is not null) is { PerWindow: { } limit } money)
-            total = new(limit, Used(money.Action) ?? (unknown.Contains(money.Action) ? null : new KiffAmount(0, limit.Unit, limit.Scale)), money.Window);
+            total = new(limit, unknown.Contains(money.Action) ? null : Used(money.Action), money.Window);
         else if (rules.FirstOrDefault(r => r.CountPerWindow is not null) is { CountPerWindow: { } count } counted)
-            calls = new(count, unknown.Contains(counted.Action) ? null : 0, counted.Window);
+            calls = new(count, null, counted.Window);
         return [new TafCard("merged", name, rules, total, calls, Active: Lenient.Field(card, "active") is not { ValueKind: JsonValueKind.False },
             Expires: Lenient.At(card, "expires"))];
     }
@@ -77,14 +80,14 @@ public static class TafCards
         t is { ValueKind: JsonValueKind.Object } o && Amount(Lenient.Field(o, "limit")) is { } limit
             ? new(limit, Amount(Lenient.Field(o, "used")), Window(w, o), Amount(Lenient.Field(o, "extra_room")),
                 Amount(Lenient.Field(o, "base_limit")), Lenient.At(o, "room_window_end"), Lenient.Text(o, "pending_text"),
-                Lenient.Text(o, "unit_words"))
+                Lenient.Text(o, "unit_words")) { Remaining = Amount(Lenient.Field(o, "remaining")) }
             : null;
 
     /// <summary>Its count of calls; <c>used</c> is null when KIFF couldn't read it.</summary>
     static CallsTotal? Calls(WordBook w, JsonElement? c) =>
         c is { ValueKind: JsonValueKind.Object } o && Lenient.Int(o, "limit") is { } limit
             ? new(limit, Lenient.Int(o, "used"), Window(w, o), Lenient.Int(o, "extra_room"), Lenient.Int(o, "base_limit"),
-                Lenient.At(o, "room_window_end"), Lenient.Text(o, "pending_text"))
+                Lenient.At(o, "room_window_end"), Lenient.Text(o, "pending_text")) { Remaining = Lenient.Int(o, "remaining") is >= 0 and var r ? r : null }
             : null;
 
     /// <summary>An amount as KIFF gives it, <c>{minor, unit, scale}</c>; none without its integer.</summary>

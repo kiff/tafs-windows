@@ -41,6 +41,12 @@ public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyLi
     /// count (<c>gate_from</c>, kiff/cloud <c>gateFrom</c>): served beside <c>gate: limits</c> alone, never worked out here.
     /// </summary>
     public string? GateFrom { get; init; }
+    /// <summary>
+    /// The kinds KIFF lets the person sign the grant as (<c>kind_choices</c>, kiff/cloud <c>handlers/kind_choices.go</c>), in KIFF's
+    /// order: served beside the class and the floor, one rule with what KIFF issues, never worked out here from them. None when KIFF
+    /// serves none, or a list of another shape: then nothing is offered.
+    /// </summary>
+    public IReadOnlyList<string>? KindChoices { get; init; }
 
     // ToolClass, Kind, KindFloor, KindKnown and KindUnknown: KIFF's kind for the tool, the kind the grant signs when it isn't the
     // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
@@ -325,6 +331,12 @@ public static class KiffDrafts
     /// <summary>A kind field's text, trimmed, or none when it's missing, blank or of another shape.</summary>
     static string? Kinded(JsonElement g, string name) => Lenient.Text(g, name)?.Trim() is { Length: > 0 } t ? t : null;
 
+    /// <summary>A list of kind names, read leniently: none when it's missing, not a list, or holds anything but text.</summary>
+    static IReadOnlyList<string>? KindList(JsonElement g, string name) =>
+        Lenient.Field(g, name) is { ValueKind: JsonValueKind.Array } a && a.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String)
+            ? a.EnumerateArray().Select(x => x.GetString()!.Trim()).ToList()
+            : null;
+
     static DraftCard Card(JsonElement c)
     {
         static IReadOnlyList<T>? List<T>(JsonElement o, string n, Func<JsonElement, T> each) =>
@@ -343,6 +355,7 @@ public static class KiffDrafts
                     // The gate KIFF serves on the grant, read leniently as the kind fields are: another shape is none.
                     Gate = Kinded(g, "gate"), GateWhen = Kinded(g, "gate_when"), GateWhy = Kinded(g, "gate_why"),
                     GateElse = Kinded(g, "gate_else"), GateLimit = Kinded(g, "gate_limit"), GateFrom = Kinded(g, "gate_from"),
+                    KindChoices = KindList(g, "kind_choices"),
                 }),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),
