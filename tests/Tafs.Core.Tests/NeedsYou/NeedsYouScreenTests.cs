@@ -50,6 +50,36 @@ public class NeedsYouScreenTests
         Assert.Null(lines.TafSays);
     }
 
+    /// <summary>
+    /// The design book's page 3: with no money the summary leads; KIFF's ask has its own band on every held call, a purchase too,
+    /// drawn after Details, right above "Nothing is sent" and the answers, and no longer up with the amount.
+    /// </summary>
+    [Fact]
+    public void The_action_leads_without_money_and_the_ask_sits_in_its_band_above_the_answers()
+    {
+        var money = NeedsYouScreen.Card(En, Call(TimeSpan.FromMinutes(5)), Now);
+        Assert.True(money.LeadsWithMoney);
+        Assert.False(money.SummaryLeads);
+        Assert.True(money.AsksInBand);
+        var none = NeedsYouScreen.Card(En, Call(TimeSpan.FromMinutes(5)) with { Amount = null }, Now);
+        Assert.False(none.LeadsWithMoney);
+        Assert.True(none.SummaryLeads, "no amount: the summary leads");
+        var unread = NeedsYouScreen.Card(En, Call(TimeSpan.FromMinutes(5)) with { Amount = null, Moves = new HeldMoves(false, null) }, Now);
+        Assert.True(unread.LeadsWithMoney, "KIFF's couldn't-read line stands where the amount would");
+        Assert.True(NeedsYouScreen.Card(En, Call(TimeSpan.FromMinutes(5)) with { Purchase = true }, Now).AsksInBand, "a purchase too: no purchase body here says why");
+        Assert.False(NeedsYouScreen.Card(En, Call(TimeSpan.FromMinutes(5)) with { Reason = " " }, Now).AsksInBand, "no ask, no band");
+
+        var xaml = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "HeldCallCard.xaml"));
+        var details = xaml.IndexOf("<Expander", StringComparison.Ordinal);
+        var band = xaml.IndexOf("Shown(Lines.AsksInBand)", StringComparison.Ordinal);
+        var footer = xaml.IndexOf("Lines.Footer", StringComparison.Ordinal);
+        var answers = xaml.IndexOf("Content=\"{x:Bind Answers}\"", StringComparison.Ordinal);
+        Assert.True(details > 0 && details < band && band < footer && footer < answers, "after Details, right above the answers");
+        Assert.Equal(1, xaml.Split("Lines.Reason").Length - 1);
+        Assert.Contains("Shown(Lines.SummaryLeads)}\"\n                   FontSize=\"22\" FontWeight=\"Bold\"", xaml);
+        Assert.DoesNotContain("TextTrimming", xaml);
+    }
+
     [Fact]
     public void Once_it_lapses_KIFF_refused_it_and_there_is_nothing_to_answer()
     {
