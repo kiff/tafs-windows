@@ -92,7 +92,8 @@ public class CallOutputsTests
         var shown = page.IndexOf("CallOutputLine.Visibility = Visibility.Visible;", StringComparison.Ordinal);
         var told = page.IndexOf("FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseNotificationEvent(", StringComparison.Ordinal);
         Assert.True(shown > 0 && told > shown);
-        Assert.Contains("AutomationNotificationProcessing.ImportantMostRecent, line, \"voice.call.only_output\");", page);
+        Assert.Contains("AutomationNotificationProcessing.ImportantMostRecent, line, activityId);", page);
+        Assert.Contains("SayOutputLine(CallOutputs.OnlyOneLine(w, current), \"voice.call.only_output\", stays: false);", page);
         Assert.Contains("CallMuteWords.Status(w, call)", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.Talk.cs")));
         var xaml = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml"));
         Assert.Contains("x:Name=\"CallOutputLine\"", xaml);
@@ -159,6 +160,93 @@ public class CallOutputsTests
         Assert.Contains("if (!fallback.Begin(lostOn, audio.Generation)) return;", page);
         Assert.Contains("await audio.UseOutputAsync(null, onlyFrom: lostOn);", page);
         Assert.DoesNotContain("BackToDefaultAsync", page);
+    }
+
+    /// <summary>
+    /// A way back that doesn't open is tried once more, then said: a pick or the call's end in between leaves nothing to say.
+    /// </summary>
+    [Fact]
+    public void AWayBackThatFailsIsTriedAgainThenSaid()
+    {
+        Assert.Equal(WayBack.Opened, OutputFallback.After(opened: true, lostOn: 2, now: 3, tried: false));
+        Assert.Equal(WayBack.TryAgain, OutputFallback.After(opened: false, lostOn: 2, now: 2, tried: false));
+        Assert.Equal(WayBack.Failed, OutputFallback.After(opened: false, lostOn: 2, now: 2, tried: true));
+        // A pick opened while it waited (generation 3): the pick stands, and nothing is said.
+        Assert.Equal(WayBack.Replaced, OutputFallback.After(opened: false, lostOn: 2, now: 3, tried: true));
+        // The call is over: nothing either.
+        Assert.Equal(WayBack.Replaced, OutputFallback.After(opened: false, lostOn: 2, now: null, tried: false));
+        Assert.Equal(TimeSpan.FromSeconds(1.5), OutputFallback.TryAgainAfter);
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.CallAudio.cs"));
+        Assert.Contains("if (tried) await Task.Delay(OutputFallback.TryAgainAfter);", page);
+        Assert.Contains("way = OutputFallback.After(opened, lostOn, callAudio == audio ? audio.Generation : null, tried);", page);
+        Assert.Contains("if (way == WayBack.Failed) SayOutputLine(App.Words.Get(\"voice.call.unavailable\"), \"voice.call.unavailable\", stays: true);", page);
+        // A pick that opens, or the way back opening, takes the line away.
+        Assert.Contains("if (await audio.UseOutputAsync(device)) HideOutputLine();", page);
+        Assert.Contains("if (way == WayBack.Opened) HideOutputLine();", page);
+        Assert.True(En.Has("voice.call.unavailable"));
+    }
+
+    /// <summary>The output picked turning off falls back as its removal does, without waiting for the graph to lose it.</summary>
+    [Fact]
+    public void ADisabledPickFallsBackAsARemovalDoes()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.CallAudio.cs"));
+        var updated = page[page.IndexOf("void OutputUpdated(", StringComparison.Ordinal)..page.IndexOf("void OutputRemoved(", StringComparison.Ordinal)];
+        var removed = page[page.IndexOf("void OutputRemoved(", StringComparison.Ordinal)..page.IndexOf("void FallBackIfPickGone()", StringComparison.Ordinal)];
+        Assert.Contains("FallBackIfPickGone();", updated);
+        Assert.Contains("FallBackIfPickGone();", removed);
+        // Disabled outputs aren't listed, so a pick that turned off doesn't stand.
+        Assert.Contains("outputDevices.Values.Where(d => d.IsEnabled)", page);
+        // Read again after 1.5 s before the call moves, as on the Mac.
+        Assert.Contains("await Task.Delay(OutputFallback.ReadAgainAfter);", page);
+        Assert.Contains("if (OutputFallback.StillGone(outputs, picked, then, callAudio == audio ? audio.Generation : null)) BackToDefault(audio, then);", page);
+    }
+
+    /// <summary>
+    /// A pick reported gone is read again before the call moves: back in the list (a Bluetooth reconnect), or a pick or a way
+    /// back in the meantime, and the call stays where it is.
+    /// </summary>
+    [Fact]
+    public void APickReportedGoneIsReadAgainBeforeTheCallMoves()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(1.5), OutputFallback.ReadAgainAfter);
+        // Still gone, same audio: the call goes back to the default.
+        Assert.True(OutputFallback.StillGone([Speakers], "dev-headset", then: 2, now: 2));
+        // Back in the list after a reconnect: it stays.
+        Assert.False(OutputFallback.StillGone([Speakers, Headset], "dev-headset", then: 2, now: 2));
+        // A pick or a way back opened in the meantime: left alone.
+        Assert.False(OutputFallback.StillGone([Speakers], "dev-headset", then: 2, now: 3));
+        // The call is over.
+        Assert.False(OutputFallback.StillGone([Speakers], "dev-headset", then: 2, now: null));
+    }
+
+    /// <summary>A graph closes only once no quantum is reading it, and none reads after: never a frame from a disposed graph.</summary>
+    [Fact]
+    public async Task AGraphClosesOnlyOnceItsQuantumIsDone()
+    {
+        var guard = new QuantumGuard();
+        using var inRead = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var readDone = false;
+        var reading = Task.Run(() => guard.Read(() => { inRead.Set(); finish.Wait(); readDone = true; }));
+        Assert.True(inRead.Wait(TimeSpan.FromSeconds(5)));
+        var closing = Task.Run(guard.Close);
+        // The close waits for the read in progress.
+        Assert.NotSame(closing, await Task.WhenAny(closing, Task.Delay(200)));
+        finish.Set();
+        await closing.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await reading);
+        Assert.True(readDone);
+        // Closed: no read runs.
+        var ran = false;
+        Assert.False(guard.Read(() => ran = true));
+        Assert.False(ran);
+        var audio = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "VoiceAudio.cs"));
+        // Both quanta read through the graph's guard, and closing takes it before the graph is stopped and disposed.
+        Assert.Contains("o.Reads.Read(() => ReadHeard(o));", audio);
+        Assert.Contains("o.Reads.Read(() => Speak(sender, wanted));", audio);
+        var close = audio[audio.IndexOf("void Close(Opened o)", StringComparison.Ordinal)..];
+        Assert.True(close.IndexOf("o.Reads.Close();", StringComparison.Ordinal) < close.IndexOf("o.Graph.Dispose();", StringComparison.Ordinal));
     }
 
     [Theory]
