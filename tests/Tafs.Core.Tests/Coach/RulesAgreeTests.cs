@@ -15,30 +15,50 @@ public class RulesAgreeTests
     static ShownCard Shown(string component, string at = "03:24", string session = "s1") =>
         ShownCard.Read(JsonDocument.Parse($$"""{"at": "2026-12-05T14:{{at}}Z", "session": "{{session}}", "run": "r1", "component": {{component}}}""").RootElement)!;
 
-    static CoachCard Confirm(string served) =>
-        Shown($$"""{"type": "confirm", "id": "rules", "title": "Use these rules?", "agrees": "rules_list", "options": {{Options}}{{served}}}""", "03:25").Card;
+    const string Notice = """{"type": "notice", "id": "rules_list", "text": "Read messages", "rules": []}""";
+
+    static ShownCard Confirm(string served) =>
+        Shown($$"""{"type": "confirm", "id": "rules", "title": "Use these rules?", "agrees": "rules_list", "options": {{Options}}{{served}}}""", "03:25");
+
+    const string Yes = """, "agreeable": true""";
 
     [Fact]
     public void ReadsTheNoticeAConfirmAgreesTo()
     {
-        Assert.Equal("rules_list", Confirm("").Agrees);
-        Assert.True(Confirm("").OffersAgree);
+        Assert.Equal("rules_list", Confirm("").Card.Agrees);
+        Assert.True(Confirm("").Card.OffersAgree);
+        Assert.True(Confirm(Yes).Card.Agreeable);
     }
 
-    /// <summary>tafs cloud's yes offers Agree; its no, a word of another shape, or none doesn't.</summary>
+    /// <summary>tafs cloud's yes, the notice here, offers Agree; its no, a word of another shape, or none doesn't.</summary>
     [Theory]
-    [InlineData(""", "agreeable": true""", true)]
+    [InlineData(Yes, true)]
     [InlineData(""", "agreeable": false""", false)]
     [InlineData(", \"agreeable\": \"yes\"", false)]
     [InlineData("", false)]
-    public void OffersAgreeOnlyWhereTafsCloudSaysSo(string served, bool agrees) => Assert.Equal(agrees, Confirm(served).MayAgree);
+    public void OffersAgreeOnlyWhereTafsCloudSaysSo(string served, bool agrees)
+    {
+        var c = Confirm(served);
+        Assert.Equal(agrees, CoachCard.MayAgree(c, [Shown(Notice, "03:22"), c]));
+    }
+
+    /// <summary>tafs cloud's yes with the notice not here (missing, in another session, after it, another id): no Agree.</summary>
+    [Fact]
+    public void OffersNoAgreeWhereItsNoticeIsntHere()
+    {
+        var c = Confirm(Yes);
+        Assert.False(CoachCard.MayAgree(c, [c]));
+        Assert.False(CoachCard.MayAgree(c, [Shown(Notice, "03:22", "s0"), c]));
+        Assert.False(CoachCard.MayAgree(c, [c, Shown(Notice, "03:26")]));
+        Assert.False(CoachCard.MayAgree(c, [Shown(Notice.Replace("rules_list", "rules-0"), "03:22"), c]));
+    }
 
     [Fact]
     public void AConfirmWithoutAgreeIsAsItComes()
     {
-        var plain = Shown("""{"type": "confirm", "id": "mode", "options": [{"label": "Test", "value": "test"}, {"label": "Live", "value": "live"}]}""").Card;
-        Assert.False(plain.OffersAgree);
-        Assert.True(plain.MayAgree);
+        var plain = Shown("""{"type": "confirm", "id": "mode", "options": [{"label": "Test", "value": "test"}, {"label": "Live", "value": "live"}]}""");
+        Assert.False(plain.Card.OffersAgree);
+        Assert.True(CoachCard.MayAgree(plain, []));
     }
 
     [Fact]

@@ -132,11 +132,19 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public int? Rules { get; init; }
 
     /// <summary>
-    /// Whether a confirm may offer Agree: only where tafs cloud says the notice it agrees to was drawn whole above it
-    /// (<see cref="Agreeable"/>), so nothing is agreed to unseen and what's drawn is what tafs cloud takes. A confirm that
-    /// offers no Agree is offered as it comes; one tafs cloud said nothing on offers no Agree. The app keeps no copy of the check.
+    /// Whether a confirm may offer Agree, as the phones do: tafs cloud says the notice it agrees to was drawn whole above it
+    /// (<see cref="Agreeable"/>), and that notice is here too, in the same session at or before it, so nothing is agreed to
+    /// that this PC didn't show. Whether the notice reads whole is tafs cloud's; this checks only that it's here. A confirm
+    /// that offers no Agree is offered as it comes; one tafs cloud said nothing on offers no Agree.
     /// </summary>
-    public bool MayAgree => !OffersAgree || Agreeable;
+    public static bool MayAgree(ShownCard confirm, IEnumerable<ShownCard> thread)
+    {
+        var c = confirm.Card;
+        if (!c.OffersAgree) return true;
+        var drawn = c.Agrees is { } id && thread.Any(n =>
+            n.Session == confirm.Session && n.Card.Kind == "notice" && n.Card.Id == id && n.FirstAt <= confirm.FirstAt);
+        return drawn && c.Agreeable;
+    }
 }
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
