@@ -128,7 +128,22 @@ public static partial class ServedWords
     /// such a character inside real words is drawn as sent.
     /// </summary>
     internal static bool Shows(string text) => Tafs.Core.NeedsYou.KiffHeld.Visible(text).EnumerateRunes()
-        .Any(r => !Rune.IsWhiteSpace(r) && !Hidden(r) && r.Value is not (>= 0xE0000 and <= 0xE007F));
+        .Any(r => !Rune.IsWhiteSpace(r) && !Hidden(r) && !DrawsNothing(r) && r.Value is not (>= 0xE0000 and <= 0xE007F));
+
+    /// <summary>
+    /// The characters tafs cloud's own check counts as drawing nothing, as table B's B2i lists them, by code point: U+034F,
+    /// U+0600 to U+0605, U+061C, U+06DD, U+070F, U+0890, U+0891, U+08E2, the Hangul fillers U+115F, U+1160, U+3164 and U+FFA0,
+    /// U+17B4, U+17B5, U+180B to U+180D, U+180F, the blank braille cell U+2800, the variation selectors U+FE00 to U+FE0F,
+    /// U+FFF9 to U+FFFB, U+110BD, U+110CD, U+13430 to U+1343F, U+1BCA0 to U+1BCA3 and U+1D173 to U+1D17A. By code point, not
+    /// category, so a runtime whose Unicode tables are older reads them the same. They count only for whether words show:
+    /// inside real words they're drawn as sent, so an emoji keeps its selector, and <see cref="Hidden"/>'s other readers
+    /// don't take them.
+    /// </summary>
+    static bool DrawsNothing(Rune r) => r.Value is 0x034F or (>= 0x0600 and <= 0x0605) or 0x061C or 0x06DD or 0x070F
+        or (>= 0x0890 and <= 0x0891) or 0x08E2 or (>= 0x115F and <= 0x1160) or (>= 0x17B4 and <= 0x17B5)
+        or (>= 0x180B and <= 0x180D) or 0x180F or 0x2800 or 0x3164 or (>= 0xFE00 and <= 0xFE0F) or 0xFFA0
+        or (>= 0xFFF9 and <= 0xFFFB) or 0x110BD or 0x110CD or (>= 0x13430 and <= 0x1343F) or (>= 0x1BCA0 and <= 0x1BCA3)
+        or (>= 0x1D173 and <= 0x1D17A);
 
     static List<string> Tokens(string text) => Token().Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
 
