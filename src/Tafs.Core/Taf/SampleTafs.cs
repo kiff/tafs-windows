@@ -30,20 +30,20 @@ public static class SampleTafs
                 new("rollback", Rule("deploys", "rollbacks"), day, CountPerWindow: 20),
                 new("migration", Rule("deploys", "migrations"), day, AlwaysAsk: true),
                 new("destroy_data", Rule("deploys", "destroy_data"), day, Never: true, Outside: Outside.Refuse),
-            ], new CallsTotal(10, 1, day)),
+            ], new CallsTotal(10, 1, day) { Remaining = 9 }),
             Taf("parcels", 3,
             [
                 new("delay_message", Rule("parcels", "delay_messages"), day, CountPerWindow: 100),
                 new("reship", Rule("parcels", "reships"), day, AlwaysAsk: true),
                 new("change_address", Rule("parcels", "address_changes"), day, Never: true, Outside: Outside.Refuse),
                 new("parcel_refund", Rule("parcels", "refunds"), day, Never: true, Outside: Outside.Refuse),
-            ], new CallsTotal(100, 1, day)),
+            ], new CallsTotal(100, 1, day) { Remaining = 99 }),
             new("support", TafScreen.SampleTaf(w), 4, TafScreen.SampleOwnCard(w)),
             Taf("leads", 0,
             [
                 new("reply_lead", Rule("leads", "replies"), day, CountPerWindow: 50),
                 new("offer_discount", Rule("leads", "discounts"), day, AlwaysAsk: true),
-            ], new CallsTotal(50, 2, day)),
+            ], new CallsTotal(50, 2, day) { Remaining = 48 }),
             Taf("access", 2,
             [
                 new("grant_role", Rule("access", "approved_roles"), day, CountPerWindow: 40),
@@ -51,7 +51,7 @@ public static class SampleTafs
                 new("elevate", Rule("access", "elevated"), day, AlwaysAsk: true),
                 new("grant_admin", Rule("access", "admin_roles"), day, Never: true, Outside: Outside.Refuse),
                 new("delete_user", Rule("access", "deleting_users"), day, Never: true, Outside: Outside.Refuse),
-            ], new CallsTotal(40, 1, day)),
+            ], new CallsTotal(40, 1, day) { Remaining = 39 }),
         ];
     }
 }

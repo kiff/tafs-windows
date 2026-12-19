@@ -56,7 +56,7 @@ public static class TafScreen
             new("reply_ticket", w.Get("sample.support.rule.replies"), day, CountPerWindow: 40),
             new("promise", w.Get("sample.support.rule.promises"), day, AlwaysAsk: true),
             new("share_customer_data", w.Get("sample.support.rule.customer_data"), day, Never: true, Outside: Outside.Refuse),
-        ], Calls: new CallsTotal(40, 12, day));
+        ], Calls: new CallsTotal(40, 12, day) { Remaining = 28 });
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ public static class TafScreen
     public static IReadOnlyList<TafCard> SampleCards(WordBook w)
     {
         var day = CardWindow.Of(w, "calendar_day");
-        return [new TafCard("sample-support", w.Get("sample.card.refunds_stripe"), SampleOwnCard(w).Rules, Calls: new CallsTotal(40, 12, day))];
+        return [new TafCard("sample-support", w.Get("sample.card.refunds_stripe"), SampleOwnCard(w).Rules, Calls: new CallsTotal(40, 12, day) { Remaining = 28 })];
     }
 
     /// <summary>The sample's Card bar above its Activity, as taf.png: "28 calls left today of 40", from its one Card.</summary>
