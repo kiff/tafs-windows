@@ -18,7 +18,7 @@ public class SetupReadsPreviewsTests
 
     const string Preview = """
         {"id":"setup-reads-g1","subject":"setup","grants":[
-          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"}],
+          {"action":"stripe_get_balance","title":"Read the balance","tool_class":"irreversible","kind_choices":["read","irreversible","delete"],"kind_floor":"read","kind_unknown":true,"gate":"asks"}],
           "lines":["Setup may read Stripe: up to 50 reads a day"]}
         """;
 

@@ -156,7 +156,7 @@ public static class ToolKinds
                 : Sureness.Unmarked;
             var title = g.Title?.Trim() is { Length: > 0 } t ? t : g.Action;
             var access = g.GateWhy == "access";
-            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls))
+            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Served(g.KindChoices))
             {
                 // A gate_why this app doesn't read says the gate covers only some calls, in a way not drawn here: not known.
                 Gate = g.GateWhy is null || access ? GateOf(g.Gate) : Gate.Missing, GateWhen = g.GateWhen, Access = access,
@@ -170,18 +170,12 @@ public static class ToolKinds
     }
 
     /// <summary>
-    /// From the floor up to delete; money stays money. A read floor (a tool KIFF doesn't know that its app marks read-only) offers
-    /// "it only reads" or the tool's own class and stricter, never a change in between: KIFF refuses <c>write</c> there
-    /// (<c>kindBelowFloor</c>).
+    /// The kinds KIFF serves for the grant (<c>kind_choices</c>), each once, in KIFF's order: a name this app doesn't know isn't
+    /// offered, and none served offers nothing. Never worked out here from the floor and the class: KIFF's list is the one rule
+    /// with what it issues (<c>kindBelowFloor</c>).
     /// </summary>
-    public static IReadOnlyList<ToolKind> Choices(ToolKind floor, ToolKind toolClass)
-    {
-        if (toolClass == ToolKind.Money || floor == ToolKind.Money) return [ToolKind.Money];
-        IEnumerable<ToolKind> UpToDelete(ToolKind from) => All.Where(k => k >= from && k <= ToolKind.Delete);
-        return floor == ToolKind.Read && toolClass > ToolKind.Read
-            ? [ToolKind.Read, .. UpToDelete(toolClass)]
-            : UpToDelete(floor).ToList();
-    }
+    public static IReadOnlyList<ToolKind> Served(IReadOnlyList<string>? served) =>
+        (served ?? []).Select(Of).OfType<ToolKind>().Distinct().ToList();
 
     /// <summary>
     /// The person's picks after picking <paramref name="kind"/> for <paramref name="action"/>: only a kind the row offers; picking
