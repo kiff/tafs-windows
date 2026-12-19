@@ -61,6 +61,13 @@ public sealed partial class CoachPanel : UserControl
     Func<string, byte[], Task<CloudRead>>? answer;
 
     /// <summary>
+    /// How an Agree over a notice's KIFF rows is sent: as <see cref="Answer"/>, with a planque read proof signed for it then
+    /// (<c>Planque-Device-Signature</c>, never the thread read's), which tafs cloud builds the rows again from. None, and it
+    /// goes as any answer, which tafs cloud refuses (409 <c>rows_none</c>).
+    /// </summary>
+    public Func<string, byte[], Task<CloudRead>>? AgreeSigned { get; set; }
+
+    /// <summary>
     /// Start, as the iPad's <c>startSetup</c>, for a session that can approve; none otherwise, and Start stays off, as the
     /// iPad's behind its approval gate.
     /// </summary>
@@ -780,6 +787,36 @@ public sealed partial class CoachPanel : UserControl
             words.Children.Add(head);
         }
         words.Children.Add(Words(c.Text ?? "", 14, "TafsInkText"));
+        // Served with KIFF's rows, the text is only the lead-in: the rows below are what's agreed to (kiff/tafs docs/coach.md,
+        // "The notice's rows"), as on Android, the iPhone and the Mac. Every word is KIFF's or the rule's.
+        if (c.AgreeableRows is { } groups)
+        {
+            if (c.CardTitleDrawn is { } cardTitle)
+            {
+                var head = Words(cardTitle, 14, "TafsInkText");
+                head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                head.Margin = new Thickness(0, 6, 0, 0);
+                AutomationProperties.SetAutomationId(head, "coach.notice-card-title");
+                words.Children.Add(head);
+            }
+            foreach (var group in groups)
+            {
+                if (group.Title is { } ruleTitle)
+                {
+                    var rule = Words(ruleTitle, 14, "TafsInkText");
+                    rule.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                    rule.Margin = new Thickness(0, 6, 0, 0);
+                    AutomationProperties.SetAutomationId(rule, "coach.notice-rule-title");
+                    words.Children.Add(rule);
+                }
+                foreach (var line in group.Rows.SelectMany(r => r))
+                {
+                    var row = Words(line, 14, "TafsSoftText");
+                    AutomationProperties.SetAutomationId(row, "coach.notice-row");
+                    words.Children.Add(row);
+                }
+            }
+        }
         return new Border { Child = words, Padding = new Thickness(12), CornerRadius = new CornerRadius(14), Background = Faint(tone, 0.10) };
     }
 
@@ -910,6 +947,8 @@ public sealed partial class CoachPanel : UserControl
         box.Children.Add(Words(c.Text ?? "", 15, "TafsInkText"));
         var busy = answered.Contains(thread.CardRef(c.Id));
         var unseen = !CoachCard.MayAgree(shown, thread.Shown);
+        // The digest of the rows drawn now, kept with this drawing: an Agree sends it, never rows read in after.
+        var drawn = CoachCard.DrawnDigest(shown, thread.Shown);
         if (unseen)
         {
             var line = Words(w.Get("coach.rules_not_shown"), 14, "TafsAmberText");
@@ -928,7 +967,7 @@ public sealed partial class CoachPanel : UserControl
             var choice = new Button { Content = option.Label, Style = (Style)Application.Current.Resources["TafsBox"], FontSize = 14, Foreground = Brush("TafsInk"),
                 Background = Brush("TafsPanel"), BorderBrush = Faint("TafsInk", 0.18), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), MinHeight = 36,
                 Padding = new Thickness(14, 9, 14, 9), IsEnabled = !busy && answer is not null, Opacity = busy ? 0.45 : 1 };
-            choice.Click += (_, _) => _ = AnswerAsync(thread, c.Id, option.Value);
+            choice.Click += (_, _) => _ = AnswerAsync(thread, c.Id, option.Value, option.Value == CoachCard.Agree ? drawn : null);
             row.Children.Add(choice);
         }
         box.Children.Add(row);
@@ -1498,16 +1537,20 @@ public sealed partial class CoachPanel : UserControl
     /// again (the iPad then follows the run's stream, which comes with writing to Coach); a card that doesn't wait any more
     /// (409) is read again; refused for want of the AI-data consent, the card stays as chosen; else it says it didn't reach.
     /// </summary>
-    async Task AnswerAsync(CoachThread thread, string id, string text)
+    async Task AnswerAsync(CoachThread thread, string id, string text, string? rowsDigest = null)
     {
         // The card it's for, as the iPad's cardRef: the one waiting under that id, else the latest; its conversation goes with it.
         if (answer is not { } post || coach is null || thread.CardFor(id) is not { } shown
-            || CoachChat.AnswerRequest(coach, shown, text) is not { } request) return;
+            || CoachChat.AnswerRequest(coach, shown, text, rowsDigest) is not { } request) return;
         var gen = generation;
+        // Marked as answering before anything is signed, so a second click meanwhile sends nothing.
         answered.Add(shown.Ref);
         notes.Remove(id);
         Redraw();
-        var sent = CoachChat.Sent(await post(request.Path, request.Body));
+        // An Agree over KIFF's rows goes with a fresh planque read proof (AgreeSigned), from which tafs cloud builds the rows
+        // again; without one, tafs cloud answers 409 rows_none and the thread is read again.
+        var withRows = rowsDigest is not null && AgreeSigned is { } signed ? signed : post;
+        var sent = CoachChat.Sent(await withRows(request.Path, request.Body));
         if (gen != generation) return;
         if (sent != CardSent.Sent) answered.Remove(shown.Ref);
         if (sent == CardSent.NotReached) notes[id] = App.Words.Get("coach.answer_did_not_reach_setup");

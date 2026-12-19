@@ -145,6 +145,21 @@ public static partial class ServedWords
         or (>= 0xFFF9 and <= 0xFFFB) or 0x110BD or 0x110CD or (>= 0x13430 and <= 0x1343F) or (>= 0x1BCA0 and <= 0x1BCA3)
         or (>= 0x1D173 and <= 0x1D17A);
 
+    /// <summary>
+    /// Served words as a rules notice draws them (a row, a rule's heading, KIFF's title), as Android's <c>shownRow</c> and the
+    /// iPhone's <c>Handling.shown</c>: direction marks out and a control a space (<see cref="Tafs.Core.NeedsYou.KiffHeld.Visible"/>),
+    /// every character that draws nothing out, trimmed; none when nothing is left.
+    /// </summary>
+    internal static string? Drawn(string? text)
+    {
+        if (text is null) return null;
+        var b = new StringBuilder(text.Length);
+        foreach (var r in Tafs.Core.NeedsYou.KiffHeld.Visible(text).EnumerateRunes())
+            if (!Hidden(r) && r.Value is not (>= 0xE0000 and <= 0xE007F)) b.Append(r.ToString());
+        var drawn = b.ToString().Trim();
+        return drawn.Length > 0 && Shows(drawn) ? drawn : null;
+    }
+
     static List<string> Tokens(string text) => Token().Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
 
     static bool SameBag(List<string> a, List<string> b) => a.SequenceEqual(b, StringComparer.Ordinal);

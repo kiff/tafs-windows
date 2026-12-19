@@ -204,6 +204,14 @@ work, where the iPad's decoder fails the thread.
   Show them again). Answered, it's one line, "Your answers · Test mode · Weekdays", and the answer's bubble is folded in.
 - **A notice** (as `SetupComponentView.notice`): its title at 14 in its tone's colour (error the red, warning the amber,
   success the green, else soft), its words in the ink, on that colour at 10%.
+  - **KIFF's rows on a rules notice** (kiff/tafs docs/coach.md, "The notice's rows"; `CoachCard.AgreeableRows`, as the
+    iPhone's `agreeableRows` and Android's `rowsByRule`): where tafs cloud serves the notice with `cards`, its text is only
+    the lead-in. Under it, KIFF's `card_title`, then each rule's `title` with KIFF's `lines` for the Cards whose `rule` names
+    it, then the Cards under no rule (or a rule the notice lacks), every Card drawn once. Words are drawn as served words are
+    (`ServedWords.Drawn`): direction marks and characters that draw nothing out, a line left empty dropped. A notice with
+    `lines_error`, no `rows_digest`, no Cards, a Card with no line that draws, or no rules list draws no rows, and its
+    confirm offers no Agree. A row key of another shape fails the card, as the iPhone's decoder does; a rule's heading of
+    another shape is none.
 - **An approval** (as `SetupApproval`):
   - "NEEDS YOU · APPROVE", and planque's own words for the connection, read from planque as this device with its digest
     checked (`PlanqueGrants`); its exact terms under Details; "This request doesn't match what it shows" when the digest
@@ -344,6 +352,14 @@ work, where the iPad's decoder fails the thread.
 - **A confirm** (as `SetupComponentView.confirm`): Coach's question and its options as capsules; a tap answers the card with
   the option's value, as a questions card's answers go, and the options fade while it's sent. Answered, one line: "Live or
   test? · Test mode".
+  - **Agree** is offered only under the rules notice it names (`agrees`: the newest with that id in its chat, at or before
+    it), drawn here, and on tafs cloud's `agreeable`. Over a notice served with KIFF's rows, drawn means its rows are
+    (`AgreeableRows`); over one served as before, a row of its text for each rule (`ShowsRules`).
+  - **An Agree over KIFF's rows** sends the digest of the rows drawn when the confirm was drawn (`CoachCard.DrawnDigest`,
+    `rows_digest`), never rows read in after, with a planque read proof signed for it then by this session's TPM key
+    (`Planque-Device-Signature`, `CoachPanel.AgreeSigned`): tafs cloud builds the rows again from it. The card is marked as
+    answering before the proof is signed, so a second click sends nothing. A 409 (`rows_changed`, `rows_none`) reads the
+    thread again. No other answer carries a digest or the proof.
 - **A result** (as `SetupComponentView.result`), on the panel with a green edge, its eyebrow in the green:
   - **a new taf's hand-over:** "SET UP · RAE", Coach's words, its tools in words (`toolWords`), then by tafs cloud's
     outcome: set up, Open (or Coach's own words, else "See it on Rae"), which closes Coach and opens the taf's page; with
