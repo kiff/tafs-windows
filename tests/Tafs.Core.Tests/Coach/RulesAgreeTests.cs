@@ -110,9 +110,9 @@ public class RulesAgreeTests
         Assert.False(CoachCard.MayAgree(c, [c, Shown(Notice, "03:26")]), "after it");
         Assert.False(CoachCard.MayAgree(c, [Shown(Notice.Replace("rules_list", "rules-0"), "03:22"), c]), "another id");
         // tafs cloud's yes over rows that show nothing: one rule under a row of U+200B, two rules with one row that shows.
-        var hidden = Shown($$"""{"type": "notice", "id": "rules_list", "text": "​", "rules": [{{Rule}}]}""", "03:22");
+        var hidden = Shown($$"""{"type": "notice", "id": "rules_list", "text": "\u200B", "rules": [{{Rule}}]}""", "03:22");
         Assert.False(CoachCard.MayAgree(c, [hidden, c]), "a row of U+200B");
-        var oneRow = Shown($$"""{"type": "notice", "id": "rules_list", "text": "Read messages\n⁠﻿ ‎", "rules": [{{Rule}}, {{Rule}}]}""", "03:22");
+        var oneRow = Shown($$"""{"type": "notice", "id": "rules_list", "text": "Read messages\n\u2060\uFEFF \u200E", "rules": [{{Rule}}, {{Rule}}]}""", "03:22");
         Assert.False(CoachCard.MayAgree(c, [oneRow, c]), "two rules, one row that shows");
         // A confirm without Agree is as it comes.
         var plain = Shown("""{"type": "confirm", "id": "mode", "options": [{"label": "Test", "value": "test"}]}""");
