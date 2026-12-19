@@ -233,4 +233,13 @@ public class KiffHeldTests
         // An agent Home doesn't list is "A taf", with no avatar and out of the sidebar, as the iPad's holderName ?? aTaf.
         Assert.Equal([("a", "Rae", 4, true, true), ("b", "A taf", 0, false, false)], calls.Select(c => (c.KiffId!, c.Taf, c.TafColor, c.Listed, c.Avatar)));
     }
+
+    /// <summary>A reason of only characters that draw nothing is none, so the hold stays Refuse only (table B, B2g/B2h).</summary>
+    [Fact]
+    public void A_reason_that_draws_nothing_is_none()
+    {
+        Assert.Null(KiffHeld.Shown("\u200B"));
+        Assert.Null(KiffHeld.Shown("\u2060\uFEFF \u200E"));
+        Assert.Equal("Re\u200Bason", KiffHeld.Shown("Re\u200Bason"));
+    }
 }

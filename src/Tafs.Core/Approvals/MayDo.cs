@@ -51,7 +51,8 @@ public static class MayDo
             var category = Lenient.Text(l, "category")?.Trim();
             var words = Lenient.Text(l, "words") is { } said ? Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim() : null;
             // One line that doesn't read and none are kept: never a list with a permission missing.
-            if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words)) return [];
+            // A line whose words draw nothing is no line, and none are kept (table B, B2g/B2h).
+            if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words) || !ServedWords.Shows(words)) return [];
             read.Add(new MayDoLine((MayDoGroup)group, category, words));
         }
         return read;

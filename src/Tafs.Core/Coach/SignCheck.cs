@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Coach;
 
@@ -137,11 +138,13 @@ public static class SignCheck
             if (!byId.TryGetValue(id, out var forId) || forId is not { } words
                 || Lenient.Field(words, "lines") is not { ValueKind: JsonValueKind.Array } lines
                 || !lines.EnumerateArray().All(l => l.ValueKind == JsonValueKind.String)) return No(Refused.Unworded);
-            var kept = lines.EnumerateArray().Select(l => l.GetString()!).Where(l => l.Trim().Length > 0).ToList();
+            var kept = lines.EnumerateArray().Select(l => l.GetString()!).Where(ServedWords.Shows).ToList();
             if (kept.Count == 0) return No(Refused.Unworded);
             cards.Add(new(Lenient.Text(words, "title") ?? "", kept));
         }
-        return new(new(body, Lenient.Text(preview, "card_title"), cards), null);
+        // A title that shows nothing once drawn is none, so the step is never headed blank.
+        var title = Lenient.Text(preview, "card_title") is { } t && ServedWords.Shows(t) ? t : null;
+        return new(new(body, title, cards), null);
     }
 
     /// <summary>

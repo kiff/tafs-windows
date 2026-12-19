@@ -121,6 +121,15 @@ public static partial class ServedWords
     internal static bool Hidden(Rune r) => Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
+    /// <summary>
+    /// Whether KIFF's words show something once drawn (<see cref="Tafs.Core.NeedsYou.KiffHeld.Visible"/>): a rune that is
+    /// neither white space nor a character that draws nothing (<see cref="Hidden"/>, or the tag block U+E0000–E007F by code
+    /// point, its unassigned ones included, as the iPhone and Linux list it). Words of none are no words (table B, B2g/B2h);
+    /// such a character inside real words is drawn as sent.
+    /// </summary>
+    internal static bool Shows(string text) => Tafs.Core.NeedsYou.KiffHeld.Visible(text).EnumerateRunes()
+        .Any(r => !Rune.IsWhiteSpace(r) && !Hidden(r) && r.Value is not (>= 0xE0000 and <= 0xE007F));
+
     static List<string> Tokens(string text) => Token().Matches(text).Select(m => m.Value).Order(StringComparer.Ordinal).ToList();
 
     static bool SameBag(List<string> a, List<string> b) => a.SequenceEqual(b, StringComparer.Ordinal);

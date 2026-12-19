@@ -76,7 +76,8 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// </summary>
     public bool IsNoApp => Kind == "approval" && string.IsNullOrWhiteSpace(Grant) && !string.IsNullOrWhiteSpace(Draft);
 
-    static string? Line(string? s) => Tafs.Core.NeedsYou.KiffHeld.Visible(s ?? "").Trim() is { Length: > 0 } v ? v : null;
+    // Words that draw nothing are none (table B, B2g/B2h): no Approve under a blank title or text.
+    static string? Line(string? s) => s is not null && ServedWords.Shows(s) ? Tafs.Core.NeedsYou.KiffHeld.Visible(s).Trim() : null;
 
     /// <summary>
     /// What a no-app approval says it approves, as tafs cloud checked it: its title ("Set up …") and text, only on its mark that
@@ -133,7 +134,8 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
 
     static int Rows(string? text) =>
-        text is null ? 0 : text.Split('\n').Count(row => !string.IsNullOrWhiteSpace(row));
+        // A row that shows nothing once drawn (blank, or only characters that draw nothing) is no row (table B, B2g/B2h).
+        text is null ? 0 : text.Split('\n').Count(ServedWords.Shows);
 
     /// <summary>
     /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is
@@ -298,14 +300,14 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
-                && line.Trim().Length > 0 ? line : null,
+                && ServedWords.Shows(line) ? line : null,
             Signs = Lenient.Field(c, "signs") is { ValueKind: JsonValueKind.Object } s
                 ? new CardSigns(Lenient.Field(s, "card") is { ValueKind: JsonValueKind.True or JsonValueKind.False } card ? card.GetBoolean() : null,
-                    Lenient.Text(s, "words") is { } words && words.Trim().Length > 0 ? words : null, Lenient.Text(s, "takes"))
+                    Lenient.Text(s, "words") is { } words && ServedWords.Shows(words) ? words : null, Lenient.Text(s, "takes"))
                 : null,
             // Read leniently, as signs: another shape is no line, never the card.
             Wider = Lenient.Field(c, "wider") is { ValueKind: JsonValueKind.Object } wider && Lenient.Text(wider, "words") is { } said
-                && said.Trim().Length > 0 ? said.Trim() : null,
+                && ServedWords.Shows(said) ? said.Trim() : null,
         };
     }
 

@@ -221,4 +221,14 @@ public class NoAppApprovalTests
             Assert.Equal(["ask"], calls.Sent);
         }
     }
+
+    /// <summary>A no-app approval whose title or text draws nothing has no words, so no Approve (table B, B2g/B2h).</summary>
+    [Fact]
+    public void No_Approve_under_words_that_draw_nothing()
+    {
+        var unseen = Card(title: "\\u200B");
+        Assert.Null(unseen.NoAppWords);
+        Assert.False(ApprovalCard.OffersApprove(unseen));
+        Assert.Null(Card(text: "\\u2060\\uFEFF").NoAppWords);
+    }
 }

@@ -76,4 +76,22 @@ public class AccountSettingsTests
         Assert.Null(Suggestions.Read(J("[]")));
         Assert.Equal("""{"show":true}""", Encoding.UTF8.GetString(Suggestions.Body(true)));
     }
+
+    /// <summary>Words that draw nothing are none (table B, B2g/B2h): no consent screen, so no Allow under blank words.</summary>
+    [Fact]
+    public void Consent_words_that_draw_nothing_are_no_screen()
+    {
+        static AiConsent Of(bool given, string title, string allow = "Allow", string givenWords = "AI use: allowed", string line = "L") =>
+            new(given, "1", new AiConsentWords(title, [line], allow, "Not now", "", givenWords));
+        Assert.True(Of(false, "T").Drawable);
+        Assert.False(Of(false, "\u200B").Drawable);
+        Assert.False(Of(false, "T", allow: "\u2060\uFEFF \u200E").Drawable);
+        Assert.False(Of(true, "T", givenWords: "\u200B").Drawable);
+        // No line that says what's allowed: no Allow above it.
+        Assert.False(Of(false, "T", line: "\u200B").Drawable);
+        Assert.False(new AiConsent(false, "1", new AiConsentWords("T", [], "Allow", "Not now", "", "")).Drawable);
+        // A line of only characters that draw nothing isn't kept as a row.
+        var read = AiConsent.Read(J("""{"consent":{"given":false,"version":"v","words":{"title":"T","lines":["What it keeps","\u200B"],"allow":"Allow","not_now":"Not now"}}}"""))!;
+        Assert.Equal(["What it keeps"], read.Words.Lines);
+    }
 }

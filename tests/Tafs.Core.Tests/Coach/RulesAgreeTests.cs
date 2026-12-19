@@ -40,6 +40,8 @@ public class RulesAgreeTests
     [InlineData("Lines\nmore\nthan rules", 1, true)] // KIFF's disclosure line has no rule of its own
     [InlineData("It only answers from its door.", 0, true)] // rules: [] is a taf with no tools: its words are what's agreed
     [InlineData("  ", 0, false)]
+    [InlineData("\u200B", 0, false)] // a row of only characters that draw nothing is no row (table B, B2g/B2h)
+    [InlineData("Read messages\n\u2060\uFEFF \u200E", 2, false)]
     public void ShowsRulesOnlyWithARowForEachRule(string text, int rules, bool shows)
     {
         var list = string.Join(", ", Enumerable.Repeat(Rule, rules));

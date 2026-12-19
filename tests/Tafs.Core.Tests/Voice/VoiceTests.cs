@@ -356,4 +356,16 @@ public class VoiceTests
         var audio = File.ReadAllText(Path.Combine(root, "src/Tafs.App/VoiceAudio.cs"));
         Assert.Contains("if (voice is null) return false;", audio);
     }
+
+    /// <summary>Words that draw nothing are none, even under their own hash (table B, B2g/B2h): no screen.</summary>
+    [Fact]
+    public void Consent_words_that_draw_nothing_are_not_drawn_even_hashed()
+    {
+        var w = new VoiceConsentWords("en", "1", "Talk to your taf", "Your voice stays here.", "Allow", "Not now", "");
+        w = w with { Sha256 = w.Hash() };
+        Assert.True(w.Drawable);
+        var unseen = w with { NotNow = "\u200B" };
+        unseen = unseen with { Sha256 = unseen.Hash() };
+        Assert.False(unseen.Drawable);
+    }
 }

@@ -265,4 +265,14 @@ public class DoorCasesTests
         Assert.Equal("/v1/tafs/t%201/cases/c%2F1?older=20", DoorCases.CasePagePath("t 1", "c/1", "20"));
         Assert.Equal(DoorCases.CasePath("t1", "c1"), DoorCases.CasePagePath("t1", "c1", null));
     }
+
+    /// <summary>A label or a signed action's prompt that draws nothing is none (table B, B2g/B2h): the button isn't drawn.</summary>
+    [Fact]
+    public void A_case_action_whose_words_draw_nothing_is_not_drawn()
+    {
+        static int Shown(string label, string prompt) => DoorCases.Drawn([new CaseAction("send", label, true, prompt)], canSign: true).Buttons.Count;
+        Assert.Equal(1, Shown("Send", "Send it?"));
+        Assert.Equal(0, Shown("\u200B", "Send it?"));
+        Assert.Equal(0, Shown("Send", "\u2060\uFEFF \u200E"));
+    }
 }

@@ -28,6 +28,17 @@ public class SignCheckTests
         Assert.Equal(["Search your mail", "20 calls a day"], c.Cards.Single().Lines);
     }
 
+    /// <summary>A title of only characters that draw nothing is none: the step is never headed blank (table B, B2g/B2h).</summary>
+    [Fact]
+    public void A_title_that_draws_nothing_is_none()
+    {
+        var json = Preview().GetRawText().Replace("\"card_title\":\"Coach\"", "\"card_title\":\"\\u200B\\u2060\"");
+        Assert.Contains("\\u200B", json);
+        var c = SignCheck.Draft(Bytes(Body), Preview(json), "setup");
+        Assert.NotNull(c); // the draft still reads; only its title is none, and the app shows nothing with none
+        Assert.Null(c!.CardTitle);
+    }
+
     [Fact]
     public void KIFF_s_blank_lines_are_dropped_and_its_Cards_drawn_in_the_draft_s_order()
     {
@@ -55,6 +66,8 @@ public class SignCheckTests
     [InlineData("another Card worded in its place", Body, """{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded with no lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded only with blank lines", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":[""," "]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded only by a zero width", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["\u200B"]}],"openings_digest":"sha256:aa"}""")]
+    [InlineData("a Card worded only by characters that draw nothing", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["\u2060\uFEFF \u00AD\u200E","\uDB40\uDC02"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card worded with a line that isn't words", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x",7]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a Card KIFF words twice", Body, """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]},{"id":"coach-reads","lines":["y"]}],"openings_digest":"sha256:aa"}""")]
     [InlineData("a key a draft doesn't carry", """{"agent_id":"setup","cards":[{"id":"coach-reads","subject":"setup"}],"notice":"n","openings_digest":"sha256:aa"}""", """{"agent_id":"setup","cards":[{"id":"coach-reads","lines":["x"]}],"openings_digest":"sha256:aa"}""")]

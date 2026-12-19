@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Tafs.Core.Coach;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Taf;
 
@@ -25,7 +26,7 @@ public static class TafQuestion
 
     /// <summary>Its choices: one button each, in the taf's own labels; none for a question answered in words.</summary>
     public static IReadOnlyList<CardChoice> Choices(ShownCard card) =>
-        (card.Card.Options ?? []).Where(o => o.Label.Trim().Length > 0 && o.Value.Length > 0).ToList();
+        (card.Card.Options ?? []).Where(o => ServedWords.Shows(o.Label) && o.Value.Length > 0).ToList();
 
     /// <summary>
     /// A choice's answer, as Android's <c>AppModel.answerCard</c>: the option's value to the taf's own route

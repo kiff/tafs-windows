@@ -204,8 +204,9 @@ public static class DoorCases
     /// </summary>
     public static CaseButtons Drawn(IReadOnlyList<CaseAction> actions, bool canSign, bool opensConnectApps = false)
     {
-        var known = actions.Where(a => Known.Contains(a.Id) && !string.IsNullOrWhiteSpace(a.Label) && (a.Id != "connect_app" || opensConnectApps)).ToList();
-        bool Signable(CaseAction a) => canSign && !string.IsNullOrWhiteSpace(a.Prompt);
+        var known = actions.Where(a => Known.Contains(a.Id) && ServedWords.Shows(a.Label) && (a.Id != "connect_app" || opensConnectApps)).ToList();
+        // Words that draw nothing are none (table B, B2g/B2h): no label, no prompt, so nothing is signed under them.
+        bool Signable(CaseAction a) => canSign && a.Prompt is { } prompt && ServedWords.Shows(prompt);
         var shown = known.Where(a => !a.Signs || Signable(a)).ToList();
         var hasSend = shown.Any(a => a.Id == "send");
         return new(shown.Where(a => a.Id != "edit" || hasSend).ToList(), !canSign && known.Any(a => a.Signs));

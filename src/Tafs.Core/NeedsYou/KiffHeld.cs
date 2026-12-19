@@ -328,10 +328,11 @@ public static class KiffHeld
         Shown(e.ReasonText) is { } why ? AsDrawn(why) : OutcomeText(w, ReasonBreach(e)?.Outcome);
 
     /// <summary>
-    /// KIFF's words when something of them shows once drawn, else none: blank words, or only direction marks and control
-    /// characters, are no words, so the hold reads as having no reason and stays Refuse only (the held-shown table's B2 rows).
+    /// KIFF's words when something of them shows once drawn, else none: blank words, or only direction marks, control
+    /// characters and characters that draw nothing (<see cref="ServedWords.Shows"/>), are no words, so the hold reads as
+    /// having no reason and stays Refuse only (the held-shown table's B2 rows).
     /// </summary>
-    public static string? Shown(string? text) => text is not null && OneLine(text).Trim().Length > 0 ? text : null;
+    public static string? Shown(string? text) => text is not null && ServedWords.Shows(text) ? text : null;
 
     /// <summary>
     /// KIFF's words on one line, as lists draw them (the held-shown table's <c>reason</c>): direction marks dropped, every
