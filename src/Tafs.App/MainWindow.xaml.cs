@@ -1839,11 +1839,14 @@ public sealed partial class MainWindow : Window
         CoachMode.Answer = (path, body) => CloudSendAsync(bearer, path, body);
         // An Agree over a notice's KIFF rows, with planque's read proof signed for it now by this session's TPM key, as Android's
         // coachReadProof: tafs cloud takes each proof once and builds the rows again from it. A key that can't sign sends none.
+        // This session's only, as DataExportFor: once another signs in, or this one signs out, nothing is signed or sent.
         CoachMode.AgreeSigned = async (path, body) =>
         {
             var w = App.Words;
+            if (reading != sessions) return CloudRead.Unreached(w);
             string? proof;
             try { proof = await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { proof = null; }
+            if (reading != sessions) return CloudRead.Unreached(w);
             try
             {
                 var (status, answer) = await KiffHttp.PostAsync(new Uri(HomeList.Api, path), body, bearer, w.Language,

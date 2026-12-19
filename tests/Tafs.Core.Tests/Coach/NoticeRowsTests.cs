@@ -127,6 +127,12 @@ public class NoticeRowsTests
         Assert.Null(Body(changed)["rows_digest"]);
         var (_, noRows) = CoachChat.AnswerRequest("taf-coach", TheConfirm, "agree")!.Value;
         Assert.Null(Body(noRows)["rows_digest"]);
+        // A digest of only spaces, tabs or line breaks names no rows: the Agree goes without one.
+        foreach (var blank in new[] { "", " ", "\t", " \n " })
+        {
+            var (_, blankRows) = CoachChat.AnswerRequest("taf-coach", TheConfirm, "agree", blank)!.Value;
+            Assert.Equal("""{"answer":"agree","session":"s1"}""", Body(blankRows).ToJsonString());
+        }
     }
 
     /// <summary>As the iPhone's decoder: a row key of another shape fails the card; a rule's heading of another shape is none.</summary>
