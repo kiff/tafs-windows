@@ -61,6 +61,12 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>A confirm's notice (<c>agrees</c>): the id of the rules notice its Agree agrees to.</summary>
     public string? Agrees { get; init; }
 
+    /// <summary>
+    /// tafs cloud's word on a confirm that asks for an Agree (<c>agreeable</c>): whether the notice it agrees to was drawn whole
+    /// above it, the check it runs at Agree. A word of another shape, or none, is no.
+    /// </summary>
+    public bool Agreeable { get; init; }
+
     /// <summary>The option by which the owner agrees to a rules notice, as tafs cloud sends it.</summary>
     public const string Agree = "agree";
 
@@ -152,6 +158,15 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
             .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault();
         return notice is not null && notice.Card.ShowsRules;
     }
+
+    /// <summary>
+    /// Whether a confirm may offer Agree, as the phones and the Mac do: its notice drawn here with a row that shows for each
+    /// rule (<see cref="AgreedNoticeShown"/>), and tafs cloud's word that it was drawn whole there too (<see cref="Agreeable"/>).
+    /// Both, since each reads the notice by its own rule. A confirm that offers no Agree is offered as it comes; one tafs cloud
+    /// said nothing on offers no Agree.
+    /// </summary>
+    public static bool MayAgree(ShownCard confirm, IEnumerable<ShownCard> thread) =>
+        !confirm.Card.OffersAgree || (AgreedNoticeShown(confirm, thread) && confirm.Card.Agreeable);
 }
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
@@ -295,7 +310,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             DraftVersion = Lenient.Text(c, "draft_version"),
-            Agrees = Lenient.Text(c, "agrees"),
+            Agrees = Lenient.Text(c, "agrees"), Agreeable = Lenient.Bool(c, "agreeable"),
             Expires = Lenient.At(c, "expires"),
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,

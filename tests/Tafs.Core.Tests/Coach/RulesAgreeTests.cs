@@ -84,4 +84,38 @@ public class RulesAgreeTests
     [Fact]
     public void AnAgreesOfAnotherShapeFailsTheCard() =>
         Assert.Null(ShownCard.Read(JsonDocument.Parse($$$"""{"at": "2026-12-05T14:03:25Z", "session": "s1", "run": "r1", "component": {"type": "confirm", "id": "rules", "agrees": 3, "options": {{{Options}}}}}""").RootElement));
+
+    const string Yes = """, "agreeable": true""";
+
+    static ShownCard Served(string served) =>
+        Shown($$"""{"type": "confirm", "id": "rules", "title": "Use these rules?", "agrees": "rules_list", "options": {{Options}}{{served}}}""", "03:25");
+
+    /// <summary>
+    /// Agree needs both: its notice drawn here with a row that shows for each rule, and tafs cloud's yes. tafs cloud's yes never
+    /// stands in for a notice this PC didn't draw, or one whose rows show nothing (its own row count keeps those, table B).
+    /// </summary>
+    [Fact]
+    public void AgreeNeedsItsNoticeDrawnHereAndTafsCloudsYes()
+    {
+        var c = Served(Yes);
+        Assert.True(Served(Yes).Card.Agreeable);
+        Assert.True(CoachCard.MayAgree(c, [Shown(Notice, "03:22"), c]));
+        foreach (var served in new[] { """, "agreeable": false""", "", ", \"agreeable\": \"yes\"" })
+        {
+            var no = Served(served);
+            Assert.False(CoachCard.MayAgree(no, [Shown(Notice, "03:22"), no]), served);
+        }
+        Assert.False(CoachCard.MayAgree(c, [c]), "no notice");
+        Assert.False(CoachCard.MayAgree(c, [Shown(Notice, "03:22", "s0"), c]), "another session");
+        Assert.False(CoachCard.MayAgree(c, [c, Shown(Notice, "03:26")]), "after it");
+        Assert.False(CoachCard.MayAgree(c, [Shown(Notice.Replace("rules_list", "rules-0"), "03:22"), c]), "another id");
+        // tafs cloud's yes over rows that show nothing: one rule under a row of U+200B, two rules with one row that shows.
+        var hidden = Shown($$"""{"type": "notice", "id": "rules_list", "text": "\u200B", "rules": [{{Rule}}]}""", "03:22");
+        Assert.False(CoachCard.MayAgree(c, [hidden, c]), "a row of U+200B");
+        var oneRow = Shown($$"""{"type": "notice", "id": "rules_list", "text": "Read messages\n\u2060\uFEFF \u200E", "rules": [{{Rule}}, {{Rule}}]}""", "03:22");
+        Assert.False(CoachCard.MayAgree(c, [oneRow, c]), "two rules, one row that shows");
+        // A confirm without Agree is as it comes.
+        var plain = Shown("""{"type": "confirm", "id": "mode", "options": [{"label": "Test", "value": "test"}]}""");
+        Assert.True(CoachCard.MayAgree(plain, []));
+    }
 }
