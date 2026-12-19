@@ -131,6 +131,55 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>A notice's rules (<c>rules</c>), counted: none when it carries no list (read leniently: a card of another kind may say otherwise).</summary>
     public int? Rules { get; init; }
 
+    /// <summary>A notice's rules' headings (<c>rules[i].title</c>), in order, as drawn (<see cref="ServedWords.Drawn"/>); none where a rule has none.</summary>
+    public IReadOnlyList<string?>? RuleTitles { get; init; }
+
+    /// <summary>
+    /// A rules notice's rows, where tafs cloud serves them (kiff/tafs docs/coach.md, "The notice's rows"): KIFF's preview of the
+    /// Cards its rules build (<c>cards</c>), each with KIFF's lines and the rule it sits under. Its text is then only the lead-in.
+    /// </summary>
+    public IReadOnlyList<NoticeRowCard>? NoticeCards { get; init; }
+
+    /// <summary>KIFF's title for the rows' Cards (<c>card_title</c>).</summary>
+    public string? CardTitle { get; init; }
+
+    /// <summary>KIFF's title as drawn (<see cref="ServedWords.Drawn"/>); none when it draws nothing.</summary>
+    public string? CardTitleDrawn => ServedWords.Drawn(CardTitle);
+
+    /// <summary>The digest of the rows (<c>rows_digest</c>): an Agree over them carries it, and tafs cloud refuses one over other rows.</summary>
+    public string? RowsDigest { get; init; }
+
+    /// <summary>Why a notice served with rows has none (<c>lines_error</c>): no rows, and no Agree under it.</summary>
+    public string? LinesError { get; init; }
+
+    /// <summary>Whether tafs cloud served this notice with KIFF's rows (or said why it has none), as Android reads it: then only those rows are agreed to.</summary>
+    public bool ServedRows => NoticeCards is not null || LinesError is not null || RowsDigest is not null;
+
+    /// <summary>
+    /// A rules notice's rows as drawn and agreed to, as the iPhone's <c>agreeableRows</c> and Android's <c>servesRows</c> with
+    /// <c>rowsByRule</c>: each rule's heading with KIFF's lines for the Cards under it, in the rules' order, then the Cards under no
+    /// rule (or a rule the notice lacks), with no heading. Every Card served is drawn once. None, and no Agree, when KIFF sent no
+    /// Cards, couldn't word them (<see cref="LinesError"/>), left a Card with no line that draws, or tafs cloud sent no digest.
+    /// </summary>
+    public IReadOnlyList<RuleRows>? AgreeableRows
+    {
+        get
+        {
+            if (Kind != "notice" || LinesError is not null || string.IsNullOrWhiteSpace(RowsDigest) || Rules is null
+                || NoticeCards is not { Count: > 0 } cards || cards.Any(c => c.Drawn.Count == 0)) return null;
+            var titles = RuleTitles ?? [];
+            var groups = new List<RuleRows>();
+            for (var i = 0; i < titles.Count; i++)
+            {
+                var under = cards.Where(c => c.Rule == i).Select(c => c.Drawn).ToList();
+                if (under.Count > 0) groups.Add(new RuleRows(titles[i], under));
+            }
+            var loose = cards.Where(c => c.Rule is not { } r || r < 0 || r >= titles.Count).Select(c => c.Drawn).ToList();
+            if (loose.Count > 0) groups.Add(new RuleRows(null, loose));
+            return groups;
+        }
+    }
+
     /// <summary>
     /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a rules list, and its text
     /// has a row for each rule and one row at least (rows split at line breaks, empty ones left out). A title alone isn't
@@ -152,12 +201,30 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// </summary>
     public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
     {
-        if (confirm.Card.Agrees is not { } id) return !confirm.Card.OffersAgree;
-        var notice = thread.Select((c, i) => (c, i))
+        if (confirm.Card.Agrees is null) return !confirm.Card.OffersAgree;
+        if (AgreedNotice(confirm, thread) is not { } notice) return false;
+        // Served with KIFF's rows (or why there are none), Agree stands only on those rows; served as before, on a row of its
+        // text for each rule.
+        return notice.Card.ServedRows ? notice.Card.AgreeableRows is not null : notice.Card.ShowsRules;
+    }
+
+    /// <summary>
+    /// The notice a confirm agrees to: the newest card with its <c>agrees</c> id in the same conversation, at or before it, the
+    /// later one in the thread on a tie. None when it names none.
+    /// </summary>
+    public static ShownCard? AgreedNotice(ShownCard confirm, IEnumerable<ShownCard> thread) =>
+        confirm.Card.Agrees is not { } id ? null
+        : thread.Select((c, i) => (c, i))
             .Where(x => x.c.Session == confirm.Session && x.c.Card.Id == id && x.c.FirstAt <= confirm.FirstAt)
             .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault();
-        return notice is not null && notice.Card.ShowsRules;
-    }
+
+    /// <summary>
+    /// The digest an Agree on this confirm sends: its notice's rows' (<see cref="RowsDigest"/>), only when those rows are drawn
+    /// (<see cref="AgreeableRows"/>); none for a notice served as before. Read when the confirm is drawn, so an Agree sends the
+    /// rows the person saw, never rows read in after.
+    /// </summary>
+    public static string? DrawnDigest(ShownCard confirm, IEnumerable<ShownCard> thread) =>
+        AgreedNotice(confirm, thread)?.Card is { AgreeableRows: not null } notice ? notice.RowsDigest : null;
 
     /// <summary>
     /// Whether a confirm may offer Agree, as the phones and the Mac do: its notice drawn here with a row that shows for each
@@ -168,6 +235,18 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public static bool MayAgree(ShownCard confirm, IEnumerable<ShownCard> thread) =>
         !confirm.Card.OffersAgree || (AgreedNoticeShown(confirm, thread) && confirm.Card.Agreeable);
 }
+
+/// <summary>
+/// One of KIFF's preview Cards on a rules notice: KIFF's lines for it, and the index of the rule it sits under (none: under no
+/// rule). <see cref="Drawn"/> is its lines as drawn, a line that draws nothing dropped.
+/// </summary>
+public sealed record NoticeRowCard(IReadOnlyList<string> Lines, int? Rule)
+{
+    public IReadOnlyList<string> Drawn { get; } = Lines.Select(ServedWords.Drawn).OfType<string>().ToList();
+}
+
+/// <summary>A rule's heading (none for the Cards under no rule) and KIFF's rows for each Card under it.</summary>
+public sealed record RuleRows(string? Title, IReadOnlyList<IReadOnlyList<string>> Rows);
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
 public sealed record NoAppWords(string Title, string Text, string DraftVersion);
@@ -286,12 +365,13 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         // A kind this app doesn't know is read too (CoachCard.Known), so the thread says it's there; an empty type doesn't read.
         if (c.ValueKind != JsonValueKind.Object || !Shape.Required(c, "type", Shape.Text) || string.IsNullOrWhiteSpace(c.GetProperty("type").GetString())
             || !Shape.Required(c, "id", Shape.Text)) return null;
-        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "trigger", "agrees"])
+        foreach (var text in (string[])["title", "text", "tone", "grant", "draft", "service", "yes", "no", "note", "waits", "taf_id", "draft_id", "trigger", "agrees", "card_title", "lines_error", "rows_digest"])
             if (!Shape.Optional(c, text, Shape.Text)) return null;
         if (!Shape.Optional(c, "steps", v => Shape.List(v, Step)) || !Shape.Optional(c, "options", v => Shape.List(v, Option))
             || !Shape.Optional(c, "questions", v => Shape.List(v, Question)) || !Shape.Optional(c, "taf", Taf)
             || !Shape.Optional(c, "tools", v => Shape.List(v, Shape.Text)) || !Shape.Optional(c, "version", Shape.Int)
-            || !Shape.Optional(c, "connection", Connection) || !Shape.Optional(c, "signs", v => v.ValueKind == JsonValueKind.Object)) return null;
+            || !Shape.Optional(c, "connection", Connection) || !Shape.Optional(c, "signs", v => v.ValueKind == JsonValueKind.Object)
+            || !Shape.Optional(c, "cards", v => Shape.List(v, NoticeCard))) return null;
         var questions = Lenient.Field(c, "questions") is { ValueKind: JsonValueKind.Array } qs
             ? qs.EnumerateArray().Select(q => new CardQuestion(Lenient.Text(q, "id")!, Lenient.Text(q, "text")!, Choices(q.GetProperty("options")),
                 Lenient.Bool(q, "multi"), Lenient.Text(q, "note"))).ToList()
@@ -313,6 +393,16 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Agrees = Lenient.Text(c, "agrees"), Agreeable = Lenient.Bool(c, "agreeable"),
             Expires = Lenient.At(c, "expires"),
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
+            // Each rule read on its own, as the iPhone's: a rule whose heading doesn't read has none, never the list unread.
+            RuleTitles = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } ruleList
+                ? ruleList.EnumerateArray().Select(r => ServedWords.Drawn(r.ValueKind == JsonValueKind.Object ? Lenient.Text(r, "title") : null)).ToList()
+                : null,
+            NoticeCards = Lenient.Field(c, "cards") is { ValueKind: JsonValueKind.Array } noticeCards
+                ? noticeCards.EnumerateArray().Select(n => new NoticeRowCard(
+                    Lenient.Field(n, "lines") is { ValueKind: JsonValueKind.Array } lines ? lines.EnumerateArray().Select(l => l.GetString()!).ToList() : [],
+                    Lenient.Field(n, "rule") is { } rule && Shape.Int(rule) ? (int)rule.GetDouble() : null)).ToList()
+                : null,
+            CardTitle = Lenient.Text(c, "card_title"), RowsDigest = Lenient.Text(c, "rows_digest"), LinesError = Lenient.Text(c, "lines_error"),
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
                 && ServedWords.Shows(line) ? line : null,
@@ -338,6 +428,10 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
 
     static bool Taf(JsonElement v) => Shape.Required(v, "agent", Shape.Text) && Shape.Required(v, "name", Shape.Text)
         && ((string[])["job", "draft", "improves", "note", "try", "notes"]).All(f => Shape.Optional(v, f, Shape.Text)) && Shape.Optional(v, "unscheduled", Shape.Bool);
+
+    // A notice's Card, as the iPhone's NoticeCard: its lines words, its rule a whole number; anything else of its is not read.
+    static bool NoticeCard(JsonElement v) => v.ValueKind == JsonValueKind.Object && Shape.Optional(v, "lines", l => Shape.List(l, Shape.Text))
+        && Shape.Optional(v, "rule", Shape.Int);
 
     static bool Connection(JsonElement v) => v.ValueKind == JsonValueKind.Object && Shape.Optional(v, "done", Shape.Bool) && Shape.Optional(v, "words", Shape.Text);
 

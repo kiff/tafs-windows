@@ -524,9 +524,11 @@ public static class CoachChat
     /// <summary>
     /// A card's answer as tafs cloud takes it (<c>POST /v1/tafs/{id}/components/{card}/answer</c>), as the iPad's
     /// <c>answerCard</c> with <c>answerValue</c>: <c>{"answer": …, "session": …}</c>. For a questions card, its answers as
-    /// chosen; for an approval or an app event, its outcome; none for an answer the card doesn't take.
+    /// chosen; for an approval or an app event, its outcome; none for an answer the card doesn't take. A confirm's Agree over a
+    /// notice served with KIFF's rows carries the digest of the rows drawn (<paramref name="rowsDigest"/>, <c>rows_digest</c>), as
+    /// Android's <c>answerCard</c>: tafs cloud takes it only over those rows. No other answer carries one.
     /// </summary>
-    public static (string Path, byte[] Body)? AnswerRequest(string coach, ShownCard card, string text)
+    public static (string Path, byte[] Body)? AnswerRequest(string coach, ShownCard card, string text, string? rowsDigest = null)
     {
         JsonNode? value = card.Card.Kind switch
         {
@@ -540,6 +542,7 @@ public static class CoachChat
         };
         if (value is null) return null;
         var body = new JsonObject { ["answer"] = value, ["session"] = card.Session };
+        if (card.Card.Kind == "confirm" && text == CoachCard.Agree && !string.IsNullOrWhiteSpace(rowsDigest)) body["rows_digest"] = rowsDigest;
         return ($"/v1/tafs/{CloudRead.PathPart(coach)}/components/{CloudRead.PathPart(card.Card.Id)}/answer",
             System.Text.Encoding.UTF8.GetBytes(body.ToJsonString()));
     }
