@@ -342,6 +342,33 @@ public class ToolKindsTests
         Assert.True(kept.IsEmpty);
     }
 
+    /// <summary>
+    /// The same draft, id and version, read again without <c>read</c> in the grant's <c>kind_choices</c>: the kept pick is never
+    /// signed. Even handed the old pick and preview the confirm refuses, and the re-read drops them; a pick still served is kept.
+    /// </summary>
+    [Fact]
+    public void A_pick_kiff_no_longer_serves_is_never_confirmed()
+    {
+        var d = Draft(UnknownReadFloor);
+        var key = ToolKinds.PickKey(d);
+        var kept = new KindPicks();
+        Assert.True(kept.SayReads(d, "details"));
+        kept.TookPreview(key, kept.For(d), kept.Seq, Draft(Previewed()), null, "changed");
+        Assert.NotNull(kept.ToConfirm(d).Picked);
+        var again = Draft(UnknownReadFloor.Replace("\"kind_choices\":[\"read\",\"irreversible\",\"delete\"],\"kind_floor\":\"read\",\"kind_unknown\":true", "\"kind_choices\":[\"irreversible\",\"delete\"],\"kind_floor\":\"read\",\"kind_unknown\":true"));
+        Assert.Equal(key, ToolKinds.PickKey(again));
+        Assert.Equal((false, (KindsPicked?)null), ToolKinds.ToConfirm(again, kept.For(d), (kept.For(d), Draft(Previewed()))));
+        Assert.Equal((false, (KindsPicked?)null), kept.ToConfirm(again));
+        kept.TookDraft(again);
+        Assert.Empty(kept.For(again));
+        Assert.Null(kept.PreviewOf(again));
+        Assert.Equal((true, (KindsPicked?)null), kept.ToConfirm(again));
+        // A pick still served is kept through a re-read.
+        Assert.True(kept.SayReads(d, "details"));
+        kept.TookDraft(d);
+        Assert.Equal(ToolKind.Read, kept.For(d)["details"]);
+    }
+
     [Fact]
     public void A_preview_is_an_unsigned_read_of_each_pick_and_a_cards_digest_is_read_leniently()
     {

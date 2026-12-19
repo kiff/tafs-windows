@@ -341,13 +341,17 @@ public static class ToolKinds
     /// <summary>
     /// What a setup confirm of <paramref name="draft"/> carries (<c>kindsToConfirm</c>): <c>(true, null)</c> with no picks, the confirm
     /// as before; <c>(true, picked)</c> with a preview read for exactly these picks, at this draft's id and version, whose Cards carry
-    /// <c>kinds_said</c>; <c>(false, null)</c> otherwise: picks with no such preview are never signed unshown, and the Card is read again.
+    /// <c>kinds_said</c>, and every pick still one KIFF serves on this draft's grant (<c>kind_choices</c>); <c>(false, null)</c>
+    /// otherwise: picks with no such preview, or a pick the draft as read now doesn't offer, are never signed, and the Card is read
+    /// again.
     /// </summary>
     public static (bool Ok, KindsPicked? Picked) ToConfirm(AgentDraft draft, IReadOnlyDictionary<string, ToolKind>? picks,
         (IReadOnlyDictionary<string, ToolKind> ReadFor, AgentDraft Shown)? preview)
     {
         if (picks is not { Count: > 0 }) return (true, null);
         if (preview is not { } p || !SamePicks(p.ReadFor, picks) || PickKey(p.Shown) != PickKey(draft)) return (false, null);
+        // Each pick against the draft as read now: one its grant's kind_choices no longer lists is never signed (servedPicks).
+        if (!ServedPicks(draft, picks)) return (false, null);
         var said = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var c in p.Shown.Cards ?? [])
             if (c.Id is { } id && c.KindsSaid is { } k) said[id] = k;
@@ -355,6 +359,13 @@ public static class ToolKinds
         var kinds = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var (a, k) in picks) kinds[a] = Wire(k);
         return (true, new KindsPicked(kinds, said));
+    }
+
+    /// <summary>Whether every pick is one the draft's own grant serves (<c>kind_choices</c>), as read now.</summary>
+    public static bool ServedPicks(AgentDraft draft, IReadOnlyDictionary<string, ToolKind> picks)
+    {
+        var rows = Rows(draft.Cards);
+        return picks.All(p => rows.Any(r => r.Action == p.Key && r.Choices.Contains(p.Value)));
     }
 
     /// <summary>The same picks: each tool, each kind.</summary>

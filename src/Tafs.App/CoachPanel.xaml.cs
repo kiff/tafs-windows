@@ -595,6 +595,7 @@ public sealed partial class CoachPanel : UserControl
         if (draft is not null)
         {
             drafts[id] = draft;
+            kindPicks.TookDraft(draft);
             draftErrors.Remove(id);
         }
         else if (why is not null) draftErrors[id] = why;
