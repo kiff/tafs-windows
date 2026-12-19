@@ -44,8 +44,10 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   - **A pick** reopens the call's audio graph on that output (`VoiceAudio.UseOutputAsync`). The voice queued and the
     microphone's frames carry on across it. An output that can't open leaves the call where it was.
   - **The output picked going away** mid-call (unplugged, turned off, or the graph's `AudioDeviceLost`) takes the call
-    back to the default once, and the label follows (`OutputFallback`). Turned off counts at once: the watcher's update
-    for a disabled output runs the same check as its removal (`FallBackIfPickGone`). A loss counts only for the graph
+    back to the default once, and the label follows (`OutputFallback`). The watcher's removal of the output picked, or
+    its update turning it off, is read again after 1.5 s before the call moves (`FallBackIfPickGone`,
+    `OutputFallback.ReadAgainAfter`, as the Mac): a Bluetooth reconnect or a profile change that takes a headset off the
+    list and puts it back keeps the call on it. The graph's own `AudioDeviceLost` doesn't wait. A loss counts only for the graph
     it was raised on (`VoiceAudio.Generation`): an unplug that both removes the device and loses the graph reopens the
     audio once, and a loss queued before a pick finished never undoes the pick, since the switch back runs only while
     that graph is still the one open. A way back that doesn't open is tried once more after 1.5 s

@@ -127,6 +127,20 @@ public sealed class OutputFallback
     /// <summary>The way back has finished, opened or not: a later loss is heard again.</summary>
     public void Done() => goingBackFrom = null;
 
+    /// <summary>
+    /// The watcher's word that the output picked went away (removed, or turned off) is read again after this before the call
+    /// moves: a Bluetooth reconnect or a profile change can take a headset off the list and put it back, as on the Mac.
+    /// </summary>
+    public static readonly TimeSpan ReadAgainAfter = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>
+    /// Whether the output <paramref name="picked"/> is still gone, read again: not listed in <paramref name="outputs"/>, and
+    /// the audio still the one opened as <paramref name="then"/> (none once the call is over), so a pick or a way back in the
+    /// meantime is left alone.
+    /// </summary>
+    public static bool StillGone(IReadOnlyList<AudioOutput> outputs, string picked, int then, int? now) =>
+        now == then && !CallOutputs.PickStands(outputs, picked);
+
     /// <summary>A way back that didn't open is tried once more after this: Windows may still be settling its new default.</summary>
     public static readonly TimeSpan TryAgainAfter = TimeSpan.FromSeconds(1.5);
 

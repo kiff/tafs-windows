@@ -197,6 +197,27 @@ public class CallOutputsTests
         Assert.Contains("FallBackIfPickGone();", removed);
         // Disabled outputs aren't listed, so a pick that turned off doesn't stand.
         Assert.Contains("outputDevices.Values.Where(d => d.IsEnabled)", page);
+        // Read again after 1.5 s before the call moves, as on the Mac.
+        Assert.Contains("await Task.Delay(OutputFallback.ReadAgainAfter);", page);
+        Assert.Contains("if (OutputFallback.StillGone(outputs, picked, then, callAudio == audio ? audio.Generation : null)) BackToDefault(audio, then);", page);
+    }
+
+    /// <summary>
+    /// A pick reported gone is read again before the call moves: back in the list (a Bluetooth reconnect), or a pick or a way
+    /// back in the meantime, and the call stays where it is.
+    /// </summary>
+    [Fact]
+    public void APickReportedGoneIsReadAgainBeforeTheCallMoves()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(1.5), OutputFallback.ReadAgainAfter);
+        // Still gone, same audio: the call goes back to the default.
+        Assert.True(OutputFallback.StillGone([Speakers], "dev-headset", then: 2, now: 2));
+        // Back in the list after a reconnect: it stays.
+        Assert.False(OutputFallback.StillGone([Speakers, Headset], "dev-headset", then: 2, now: 2));
+        // A pick or a way back opened in the meantime: left alone.
+        Assert.False(OutputFallback.StillGone([Speakers], "dev-headset", then: 2, now: 3));
+        // The call is over.
+        Assert.False(OutputFallback.StillGone([Speakers], "dev-headset", then: 2, now: null));
     }
 
     /// <summary>A graph closes only once no quantum is reading it, and none reads after: never a frame from a disposed graph.</summary>

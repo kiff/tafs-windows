@@ -75,10 +75,22 @@ public sealed partial class TafPage
         FallBackIfPickGone();
     }
 
-    /// <summary>The output picked is no longer listed enabled: back to the default, for the audio open now.</summary>
+    /// <summary>
+    /// The output picked is no longer listed enabled: read again after <see cref="OutputFallback.ReadAgainAfter"/>, and
+    /// still gone, back to the default for the audio open then. A reconnect that puts it back in the meantime keeps the call
+    /// where it is. The graph losing its output (<see cref="OnOutputLost"/>) doesn't wait.
+    /// </summary>
     void FallBackIfPickGone()
     {
-        if (callAudio is { } audio && audio.OutputId is { } picked && !CallOutputs.PickStands(outputs, picked)) BackToDefault(audio, audio.Generation);
+        if (callAudio is not { } audio || audio.OutputId is not { } picked || CallOutputs.PickStands(outputs, picked)) return;
+        var then = audio.Generation;
+        _ = ReadAgainAsync();
+
+        async Task ReadAgainAsync()
+        {
+            await Task.Delay(OutputFallback.ReadAgainAfter);
+            if (OutputFallback.StillGone(outputs, picked, then, callAudio == audio ? audio.Generation : null)) BackToDefault(audio, then);
+        }
     }
 
     /// <summary>The graph lost its output: back to the default, if that graph is still the one open.</summary>
