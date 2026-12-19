@@ -2335,7 +2335,7 @@ public sealed partial class MainWindow : Window
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
         try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds,
-            grantReasked: grant?.Reasked == true, offerBuilt: grant is { Browser: Tafs.Core.Kiff.GrantBrowser.None or Tafs.Core.Kiff.GrantBrowser.Hosted }); }
+            grantReasked: grant?.Reasked == true, offerBuilt: Tafs.Core.Coach.CoachApproval.OffersBuilt(grant, shownDigest)); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {

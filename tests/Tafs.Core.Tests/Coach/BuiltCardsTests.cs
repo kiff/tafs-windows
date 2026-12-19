@@ -133,6 +133,66 @@ public class BuiltCardsTests
         Assert.False(noDraft.Signed);
     }
 
+    static readonly Tafs.Core.Kiff.PlanqueGrant Offered = new("g_01", "connected", "t", "dg_1", new Tafs.Core.Kiff.GrantRequest("stripe", "agt_refunds", []), [])
+    {
+        Browser = Tafs.Core.Kiff.GrantBrowser.None, DigestMatches = true,
+    };
+
+    /// <summary>The built set is offered from a grant this PC read: no browser or KIFF's hosted one, its digest rebuilt and shown, never asked again.</summary>
+    [Fact]
+    public void The_built_set_is_offered_from_a_grant_read_whole_with_its_digest_shown()
+    {
+        Assert.True(CoachApproval.OffersBuilt(Offered, "dg_1"));
+        Assert.True(CoachApproval.OffersBuilt(Offered with { Browser = Tafs.Core.Kiff.GrantBrowser.Hosted }, "dg_1"));
+    }
+
+    /// <summary>One row for each way the built set is never offered.</summary>
+    [Theory]
+    [InlineData("no grant")]
+    [InlineData("the owner's own Chrome")]
+    [InlineData("a browser this PC can't read")]
+    [InlineData("a request that doesn't match its digest")]
+    [InlineData("a grant planque asked again")]
+    [InlineData("a malformed ask again")]
+    [InlineData("no digest shown")]
+    [InlineData("another digest shown")]
+    [InlineData("a grant with no digest")]
+    public void The_built_set_is_never_offered(string what)
+    {
+        var (grant, shown) = what switch
+        {
+            "no grant" => (null, "dg_1"),
+            "the owner's own Chrome" => (Offered with { Browser = Tafs.Core.Kiff.GrantBrowser.OwnChrome }, "dg_1"),
+            "a browser this PC can't read" => (Offered with { Browser = Tafs.Core.Kiff.GrantBrowser.Unread }, "dg_1"),
+            "a request that doesn't match its digest" => (Offered with { DigestMatches = false }, "dg_1"),
+            "a grant planque asked again" => (Offered with { Reasked = true, SetupReadsAsk = new Tafs.Core.Kiff.SetupReadsAsk(["read"], "dg_2") }, "dg_1"),
+            "a malformed ask again" => (Offered with { Reasked = true }, "dg_1"),
+            "no digest shown" => (Offered, null),
+            "another digest shown" => (Offered, "dg_0"),
+            "a grant with no digest" => (Offered with { Digest = "" }, ""),
+            _ => throw new ArgumentException(what),
+        };
+        Assert.False(CoachApproval.OffersBuilt(grant, shown), what);
+    }
+
+    /// <summary>A browser read from planque's own words: only none, or hosted with no driver; any driver at all is never offered.</summary>
+    [Theory]
+    [InlineData("null", true)]
+    [InlineData("""{"region": "eu"}""", true)]
+    [InlineData("""{"driver": null}""", true)]
+    [InlineData("""{"driver": "extension"}""", false)]
+    [InlineData("""{"driver": "hosted"}""", false)]
+    [InlineData("""{"driver": 1}""", false)]
+    [InlineData("\"hosted\"", false)]
+    public void Only_no_browser_or_a_hosted_one_with_no_driver_is_offered(string browser, bool offered)
+    {
+        var grant = new Tafs.Core.Kiff.PlanqueGrant("g_01", "connected", "t", "dg_1", new Tafs.Core.Kiff.GrantRequest("stripe", "agt_refunds", []), [])
+        {
+            Browser = Tafs.Core.Kiff.PlanqueGrants.BrowserOf(JsonDocument.Parse(browser).RootElement), DigestMatches = true,
+        };
+        Assert.Equal(offered, CoachApproval.OffersBuilt(grant, "dg_1"));
+    }
+
     /// <summary>The ask read whole: KIFF's draft route alone, posted, with no message to sign; anything else signs nothing.</summary>
     [Theory]
     [InlineData("another scheme", "\"kiff.requests.v1\"", "", "")]

@@ -91,6 +91,17 @@ public static class CoachApproval
     /// <summary>The step a PC that signs tafs cloud's built set says it signs (<c>can</c>), as the phones do.</summary>
     public const string BuiltCards = "built_cards";
 
+    /// <summary>
+    /// Whether this PC offers to sign tafs cloud's built set (<see cref="BuiltCards"/>) for a card's grant: only from a grant
+    /// it read, whose browser is none or KIFF's hosted one with no driver (never the owner's own Chrome, nor a browser this PC
+    /// can't read), whose request this PC rebuilt to planque's digest (<see cref="PlanqueGrant.DigestMatches"/>), with no
+    /// <c>setup_reads_ask</c> of any shape (<see cref="PlanqueGrant.Reasked"/>), and with that same digest the one the card
+    /// showed. Anything else offers nothing, and the Card step is approved as before.
+    /// </summary>
+    public static bool OffersBuilt(PlanqueGrant? grant, string? shownDigest) =>
+        grant is { Browser: GrantBrowser.None or GrantBrowser.Hosted, DigestMatches: true, Reasked: false, Digest: { Length: > 0 } digest }
+        && shownDigest == digest;
+
     static byte[] Encode(params (string Name, string? Value)[] fields)
     {
         var o = new JsonObject();
