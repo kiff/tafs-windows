@@ -210,7 +210,7 @@ public static class PlanqueGrants
         };
     }
 
-    static GrantBrowser BrowserOf(JsonElement? b) => b switch
+    internal static GrantBrowser BrowserOf(JsonElement? b) => b switch
     {
         null or { ValueKind: JsonValueKind.Null } => GrantBrowser.None,
         { ValueKind: JsonValueKind.Object } o => Lenient.Field(o, "driver") switch

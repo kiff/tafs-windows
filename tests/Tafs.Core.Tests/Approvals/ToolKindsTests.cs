@@ -562,9 +562,9 @@ public class ToolKindsTests
         Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)); }", page);
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         Assert.Contains("ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);", main);
-        // Never for the owner's own Chrome, by its driver (an extension grant with no paired Chrome's id too), nor a browser this
-        // PC can't read: only none, or KIFF's hosted browser, as Android's ownChrome reads it.
-        Assert.Contains("grantReasked: grant?.Reasked == true, offerBuilt: grant is { Browser: Tafs.Core.Kiff.GrantBrowser.None or Tafs.Core.Kiff.GrantBrowser.Hosted }); }", main);
+        // Offered only as Core's OffersBuilt says, for the grant this PC read and the digest the card showed: never the owner's
+        // own Chrome, a browser this PC can't read, a digest that doesn't match, or a grant planque asked again.
+        Assert.Contains("grantReasked: grant?.Reasked == true, offerBuilt: Tafs.Core.Coach.CoachApproval.OffersBuilt(grant, shownDigest)); }", main);
         Assert.DoesNotContain("Chrome: null", main);
         // Only the card that is the re-ask (no taf's Card) reads and draws Setup's reads, and sign-out forgets them.
         Assert.Contains(".Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null)", page);
