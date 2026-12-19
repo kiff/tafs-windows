@@ -132,6 +132,25 @@ public sealed record HeldCallLines(
     /// screen readers say it); else the amount as drawn ("" with none, so Narrator reads the line itself).
     /// </summary>
     public string AmountSpoken { get; init; } = "";
+
+    /// <summary>
+    /// Whether the card leads with money: KIFF's amount, or its line that it couldn't read one, as the iPad's
+    /// <c>leadsWithMoney</c>. Without either, the summary leads (<see cref="SummaryLeads"/>).
+    /// </summary>
+    public bool LeadsWithMoney => !string.IsNullOrEmpty(Amount) || !string.IsNullOrEmpty(AmountUnread);
+
+    /// <summary>
+    /// The summary leads, drawn at an action's size, so an identifier never reads as supporting text (the design book's
+    /// page 3): a card with no money.
+    /// </summary>
+    public bool SummaryLeads => !LeadsWithMoney;
+
+    /// <summary>
+    /// Whether KIFF's ask is drawn in its own amber band right above the answers (the design book's page 3): on every held
+    /// call with words, a purchase too. The iPad leaves it off a purchase only because its purchase body draws KIFF's own
+    /// lines; this card has no such body, so without the band nothing on a purchase would say why KIFF held it.
+    /// </summary>
+    public bool AsksInBand { get; init; }
 }
 
 /// <summary>Needs you (the iPad's NeedsYouView): the held calls, each on its card, or that nothing waits.</summary>
@@ -184,6 +203,7 @@ public static class NeedsYouScreen
         {
             AmountUnread = call.Moves is { Read: false } ? w.Get("needs_you.moves_unread") : null,
             AmountSpoken = call.Moves is { Read: true, Text: { } said } ? w.Get("needs_you.moves", ("amount", said)) : call.Amount ?? "",
+            AsksInBand = !string.IsNullOrWhiteSpace(call.ReasonLines ?? call.Reason),
         };
     }
 
