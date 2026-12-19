@@ -24,7 +24,30 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   force. A start refused with `consent_a` asks it again, once.
 - **The call** is dark in both themes: the taf's name, its face, the status right under it and the latest words under
   that, then three soft lines: where the voice goes (`voice.call.line`), the minutes (`voice.call.minutes_left` or
-  `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again; one End call.
+  `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again. Under it,
+  as the iPhone's `VoiceCallScreen`, in order: Mute, End call and Audio.
+- **Mute and Audio on the call screen** (`TafPage.CallAudio.cs`, `CallOutputs`):
+  - **Mute** is the call bar's Mute, one state: muting on either shows on both. Muted, it reads Muted, a screen reader
+    hears Unmute, and the status under the face says `voice.call.muted_cant_hear` until the call is over
+    (`CallMuteWords`, as the iPhone's). The bar keeps its own Muted.
+  - **Audio** is named for the output in use: the one the call's audio opened on (picked, else Windows' default for calls
+    when the graph was built, `VoiceAudio.PlayingOn`), so a default changed mid-call doesn't move the label to a device
+    the voice isn't on. It uses the output's system name, with no direction characters and controls as spaces, and Audio
+    (`voice.call.audio`) when the name shows nothing. Its icon is the output's: headphones when Windows' form factor
+    (`PKEY_AudioEndpoint_FormFactor`, asked of the device watcher) is Headphones, Headset or Handset, else the speakers.
+  - **Mute and Audio go once the call is over**, as the iPhone's (`CallOutputs.ControlsShown`), and a pick then does
+    nothing.
+  - **A tap on Audio** does nothing before the outputs are read, as Android's. With one output it shows
+    `voice.call.only_output` under the buttons for 4 s, read out: its peer raises a notification with the line as it
+    shows (`RaiseNotificationEvent`, important, most recent).
+    With more, a tap lists the enabled outputs in the system's order, with the one in use ticked.
+  - **A pick** reopens the call's audio graph on that output (`VoiceAudio.UseOutputAsync`). The voice queued and the
+    microphone's frames carry on across it. An output that can't open leaves the call where it was.
+  - **The output picked going away** mid-call (unplugged, turned off, or the graph's `AudioDeviceLost`) takes the call
+    back to the default once, and the label follows (`OutputFallback`). A loss counts only for the graph it was raised
+    on (`VoiceAudio.Generation`): an unplug that both removes the device and loses the graph reopens the audio once, and
+    a loss queued before a pick finished never undoes the pick, since the switch back runs only while that graph is
+    still the one open. The new graph is the open one before the old one closes, so no quantum reads a closed graph.
   Any other refused start says tafs cloud's own line under the thread, else `voice.call.unavailable`. A start waits at
   most 15 s for tafs cloud (`VoiceStart.Within`, `VoiceStart.AskWithinAsync`, as the iPhone's): one sent over a line
   that dropped says `voice.call.unavailable` then and Talk can be tapped again, never after the requests' 70 s.

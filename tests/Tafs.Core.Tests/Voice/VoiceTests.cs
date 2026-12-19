@@ -354,7 +354,7 @@ public class VoiceTests
         Assert.Contains("bearer, App.Words.Language, cancel); }", main);
         Assert.Contains("catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return (0, \"\"); }", main);
         var audio = File.ReadAllText(Path.Combine(root, "src/Tafs.App/VoiceAudio.cs"));
-        Assert.Contains("if (voice is null) return false;", audio);
+        Assert.Contains("if (opened?.Voice is null) return false;", audio);
     }
 
     /// <summary>Words that draw nothing are none, even under their own hash (table B, B2g/B2h): no screen.</summary>

@@ -33,7 +33,7 @@ public sealed partial class TafPage
     /// <summary>The call on screen, if any.</summary>
     Call? call;
 
-    /// <summary>The person's microphone off (Mute in the call bar): its frames go as silence, read by the call's link.</summary>
+    /// <summary>The person's microphone off (Mute on the call screen or its bar, one state): its frames go as silence, read by the call's link.</summary>
     volatile bool micMuted;
 
     /// <summary>When the call on screen began, for the call bar's time.</summary>
@@ -355,11 +355,12 @@ public sealed partial class TafPage
     {
         if (call is null) return;
         var w = App.Words;
-        CallStatus.Text = call.EndedLine(w) ?? call.Status(w);
+        CallStatus.Text = CallMuteWords.Status(w, call);
         CallWords.Text = call.Words ?? "";
         CallWords.Visibility = string.IsNullOrEmpty(call.Words) ? Visibility.Collapsed : Visibility.Visible;
         CallNote.Text = call.Note ?? "";
         CallNote.Visibility = string.IsNullOrEmpty(call.Note) ? Visibility.Collapsed : Visibility.Visible;
+        ShowCallControls();
         ShowCallBar();
     }
 
@@ -525,6 +526,8 @@ public sealed partial class TafPage
     async Task RunCallAsync(TafTalk talk, VoiceStart start, VoiceAudio audio, Call c)
     {
         callAudio = audio;
+        WatchOutputs(audio);
+        ShowCallControls();
         using var hangup = new CancellationTokenSource();
         callHangup = hangup;
         var queue = DispatcherQueue;
@@ -552,6 +555,7 @@ public sealed partial class TafPage
             Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             MainWindow.HiddenChanged -= OnWindowHidden;
+            StopWatchingOutputs(audio);
             callAudio = null;
             callHangup = null;
             audio.Dispose();
