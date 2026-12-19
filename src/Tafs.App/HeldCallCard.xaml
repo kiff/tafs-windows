@@ -19,7 +19,8 @@
             <TextBlock Text="{x:Bind Lines.Initial}" FontSize="16" FontWeight="Bold" Foreground="White"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Grid.Column="1" Text="{x:Bind Lines.Holder}" FontSize="14" FontWeight="SemiBold"
+          <!-- A long name wraps, never cut short (the design book's page 3). -->
+          <TextBlock Grid.Column="1" Text="{x:Bind Lines.Holder}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                      VerticalAlignment="Center" Foreground="{ThemeResource TafsInk}" />
           <TextBlock Grid.Column="2" Text="{x:Bind Lines.Left, Mode=OneWay}" FontSize="12" FontFamily="{StaticResource TafsMono}"
                      VerticalAlignment="Center" Foreground="{ThemeResource TafsAmberText}" />
@@ -30,12 +31,14 @@
         <!-- A money call KIFF couldn't read in a currency says so in the amount's place (moves.read false): no figure. -->
         <TextBlock Text="{x:Bind Lines.AmountUnread}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.AmountUnread)}"
                    FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsAmberText}" />
-        <TextBlock Text="{x:Bind Lines.Summary}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
+        <!-- The whole summary, wrapped as long as it is. With no money it leads, at an action's size, so an identifier never
+             reads as supporting text (the design book's page 3, as the iPad's leadsWithMoney). -->
+        <TextBlock Text="{x:Bind Lines.Summary}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.LeadsWithMoney)}"
+                   FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
+        <TextBlock Text="{x:Bind Lines.Summary}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.SummaryLeads)}"
+                   FontSize="22" FontWeight="Bold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
         <TextBlock Text="{x:Bind Lines.Context}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Context)}"
                    FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
-        <Border HorizontalAlignment="Left" CornerRadius="12" Padding="10,5" Background="{StaticResource TafsAmberWash}">
-          <TextBlock Text="{x:Bind Lines.Reason}" FontSize="12" FontWeight="Medium" Foreground="{ThemeResource TafsAmberText}" />
-        </Border>
 
         <!-- A held mail send as it will leave, as the iPad's HeldMailView: drawn in code (HeldCallView.MailBlock). -->
         <ContentPresenter Content="{x:Bind MailBlock}" Visibility="{x:Bind MailShown}" />
@@ -64,6 +67,14 @@
           <TextBlock Text="{x:Bind DetailsText}" FontSize="12" FontFamily="{StaticResource TafsMono}" TextWrapping="Wrap"
                      IsTextSelectionEnabled="True" Foreground="{ThemeResource TafsSoft}" />
         </Expander>
+
+        <!-- KIFF's ask, every line of it, in its own amber band right above the answers (the design book's page 3), not up
+             with the amount, a purchase too. Narrator reads it here, in the card's order. -->
+        <Border Visibility="{x:Bind local:HeldCallView.Shown(Lines.AsksInBand)}" HorizontalAlignment="Stretch"
+                CornerRadius="12" Padding="12,10" Background="{StaticResource TafsAmberWash}">
+          <TextBlock Text="{x:Bind Lines.Reason}" FontSize="14" FontWeight="Medium" TextWrapping="Wrap"
+                     Foreground="{ThemeResource TafsAmberText}" />
+        </Border>
 
         <TextBlock Text="{x:Bind Lines.Footer, Mode=OneWay}" Visibility="{x:Bind FooterShown}" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
 

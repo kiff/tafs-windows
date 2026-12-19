@@ -44,15 +44,8 @@ Top to bottom, as on the iPad:
   before. Your brief draws
   the same under a held money call's question: "Amount: €20.00", 15 semibold, or the unread line in amber. Both lines
   are in every shipped language (`needs_you.moves`, `needs_you.moves_unread`).
-- **What it asks**, and the taf's context under it.
-- **Why it was held**, in the amber pill: KIFF's rule, such as "Over €5,000 each" or "Schema
-  migrations: always asks you", in the reader's language (`reason_text`); else what the outcome means ("Over the Card's
-  total"), never KIFF's reason as sent. This PC words none itself. KIFF's words are drawn as the shared held-shown table
-  says (tafs's `vectors/held-shown.json`, read row by row by `HeldShownTests`): direction marks dropped and KIFF's own
-  spaces as sent; on one line in lists (the sidebar row, the toast), each control character, a line break too, a space;
-  on the card with its line breaks, a CR LF, a lone CR, U+2028 or U+2029 one break (a space on one line). A hold with no `reason_text`, or one with nothing
-  left to show once drawn (blank, or only direction marks and control characters), is read only in part: the owner
-  can't read why, so Refuse only, as below and as on the Mac.
+- **What it asks**, and the taf's context under it. With no money it leads, at 22 bold, so the action is the first
+  thing read; under an amount it stays at 16. It wraps as long as it is, never cut short, and so does the taf's name.
 - **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
   arguments; the iPad's `HeldMailView`, `HeldMail` and `HeldCallView.MailBlock` here): To, and Cc, Bcc and From when sent;
   the subject on one line; KIFF's flags as lines (replies in the thread, saves a draft, adds the signature); the body with
@@ -63,6 +56,15 @@ Top to bottom, as on the iPad:
   call is read only in part: Refuse only, as below.
 - **The taf's own words**, when it sent some, under "The taf says", drawn as they are. They never
   stand in for KIFF's amount, rule or action above: they may come from a customer's text.
+- **Why it was held**, in its own amber band right above the answers (the design book's page 3), every line of it, on a
+  purchase too: KIFF's rule, such as "Over €5,000 each" or "Schema
+  migrations: always asks you", in the reader's language (`reason_text`); else what the outcome means ("Over the Card's
+  total"), never KIFF's reason as sent. This PC words none itself. KIFF's words are drawn as the shared held-shown table
+  says (tafs's `vectors/held-shown.json`, read row by row by `HeldShownTests`): direction marks dropped and KIFF's own
+  spaces as sent; on one line in lists (the sidebar row, the toast), each control character, a line break too, a space;
+  on the card with its line breaks, a CR LF, a lone CR, U+2028 or U+2029 one break (a space on one line). A hold with no `reason_text`, or one with nothing
+  left to show once drawn (blank, or only direction marks and control characters), is read only in part: the owner
+  can't read why, so Refuse only, as below and as on the Mac.
 - **"Nothing is sent until you approve."**, then the answers. Once it lapses, the line says KIFF
   refused it and nothing was sent, and the answers go.
 
