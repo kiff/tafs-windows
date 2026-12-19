@@ -61,6 +61,12 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// <summary>A confirm's notice (<c>agrees</c>): the id of the rules notice its Agree agrees to.</summary>
     public string? Agrees { get; init; }
 
+    /// <summary>
+    /// tafs cloud's word on a confirm that asks for an Agree (<c>agreeable</c>): whether the notice it agrees to was drawn whole
+    /// above it, the same check it runs at Agree. A word of another shape, or none, is no.
+    /// </summary>
+    public bool Agreeable { get; init; }
+
     /// <summary>The option by which the owner agrees to a rules notice, as tafs cloud sends it.</summary>
     public const string Agree = "agree";
 
@@ -126,32 +132,11 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public int? Rules { get; init; }
 
     /// <summary>
-    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a rules list, and its text
-    /// has a row for each rule and one row at least (rows split at line breaks, empty ones left out). A title alone isn't
-    /// rules, and a lead-in with fewer rows than rules is a notice whose rules didn't come through. An empty list is a
-    /// taf with no tools, its words the row agreed to.
+    /// Whether a confirm may offer Agree: only where tafs cloud says the notice it agrees to was drawn whole above it
+    /// (<see cref="Agreeable"/>), so nothing is agreed to unseen and what's drawn is what tafs cloud takes. A confirm that
+    /// offers no Agree is offered as it comes; one tafs cloud said nothing on offers no Agree. The app keeps no copy of the check.
     /// </summary>
-    public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
-
-    static int Rows(string? text) =>
-        // A row that shows nothing once drawn (blank, or only characters that draw nothing) is no row (table B, B2g/B2h).
-        text is null ? 0 : text.Split('\n').Count(ServedWords.Shows);
-
-    /// <summary>
-    /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is
-    /// drawn in the same session at or before it, with a row for each of its rules (<see cref="ShowsRules"/>), so nothing is
-    /// agreed to unseen. The
-    /// notice is the newest card with that id there, the later one in the thread on a tie. A confirm that offers Agree and
-    /// names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
-    /// </summary>
-    public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
-    {
-        if (confirm.Card.Agrees is not { } id) return !confirm.Card.OffersAgree;
-        var notice = thread.Select((c, i) => (c, i))
-            .Where(x => x.c.Session == confirm.Session && x.c.Card.Id == id && x.c.FirstAt <= confirm.FirstAt)
-            .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault();
-        return notice is not null && notice.Card.ShowsRules;
-    }
+    public bool MayAgree => !OffersAgree || Agreeable;
 }
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
@@ -295,7 +280,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             DraftVersion = Lenient.Text(c, "draft_version"),
-            Agrees = Lenient.Text(c, "agrees"),
+            Agrees = Lenient.Text(c, "agrees"), Agreeable = Lenient.Bool(c, "agreeable"),
             Expires = Lenient.At(c, "expires"),
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
