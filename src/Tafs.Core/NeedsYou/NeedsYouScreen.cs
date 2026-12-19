@@ -146,7 +146,7 @@ public sealed record HeldCallLines(
     public bool SummaryLeads => !LeadsWithMoney;
 
     /// <summary>
-    /// Whether KIFF's ask is drawn in its own amber band right above the answers (the design book's page 3): on every held
+    /// Whether KIFF's ask is drawn in its own amber band above the footer and the answers (the design book's page 3): on every held
     /// call with words, a purchase too. The iPad leaves it off a purchase only because its purchase body draws KIFF's own
     /// lines; this card has no such body, so without the band nothing on a purchase would say why KIFF held it.
     /// </summary>
