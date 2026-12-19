@@ -89,6 +89,7 @@ public class ServedWordsTests : IDisposable
     [InlineData("home.hello", "\"Hi {name}, call +372 555 0100\"", nameof(NewAddress))]
     [InlineData("home.hello", "\"\"", nameof(Empty))]
     [InlineData("home.hello", "\" \\u200f \"", nameof(Empty))]
+    [InlineData("home.hello", "\" \\u3164 \\u2800 \"", nameof(Empty))] // only B2i's blank characters (a Hangul filler, the blank braille cell)
     [InlineData("home.hello", "{ \"other\": \"Hi {name}\" }", nameof(WrongShape))]
     [InlineData("home.count", "\"{count} tafs\"", nameof(WrongShape))]
     [InlineData("home.count", "{ \"other\": \"{count} tafs\" }", nameof(WrongForms))]

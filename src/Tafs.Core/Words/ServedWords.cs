@@ -104,8 +104,8 @@ public static partial class ServedWords
 
     static Verdict Compare(string built, string served)
     {
-        // Blank, or only spaces and hidden characters: a label or a refusal is never served empty.
-        if (served.EnumerateRunes().All(r => Rune.IsWhiteSpace(r) || Hidden(r))) return Verdict.Empty;
+        // Blank, or only spaces and characters that draw nothing (B2i's too): a label or a refusal is never served empty.
+        if (served.EnumerateRunes().All(r => Rune.IsWhiteSpace(r) || Hidden(r) || DrawsNothing(r))) return Verdict.Empty;
         if (!SameBag(Tokens(built), Tokens(served))) return Verdict.WrongPlaceholders;
         if (!served.EnumerateRunes().Where(Hidden).ToHashSet().IsSubsetOf(built.EnumerateRunes().Where(Hidden))) return Verdict.NewControl;
         var have = Links(built);
