@@ -69,7 +69,36 @@ public class CallOutputsTests
         Assert.Equal([false, true], rows.Select(r => r.InUse));
     }
 
+    /// <summary>Muted, the screen's button reads Muted, a screen reader hears Unmute, and the status says the taf can't hear you until it's over.</summary>
+    [Fact]
+    public void MutedReadsMutedAndTheStatusSaysTheTafCantHearYou()
+    {
+        Assert.Equal(En.Get("voice.call.mute"), CallMuteWords.Shown(En, false));
+        Assert.Equal(En.Get("voice.call.muted"), CallMuteWords.Shown(En, true));
+        Assert.Equal(En.Get("voice.call.mute"), CallMuteWords.Named(En, false));
+        Assert.Equal(En.Get("voice.call.unmute"), CallMuteWords.Named(En, true));
+        var call = new Call();
+        Assert.Equal(call.Status(En), CallMuteWords.Status(En, call));
+        call.Muted = true;
+        Assert.Equal(En.Get("voice.call.muted_cant_hear"), CallMuteWords.Status(En, call));
+        Assert.NotEqual(call.Status(En), CallMuteWords.Status(En, call));
+    }
+
+    /// <summary>The one-output line is read out: its live region says it changed once it shows (a shown line alone says nothing).</summary>
+    [Fact]
+    public void TheOneOutputLineIsReadOut()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.CallAudio.cs"));
+        var shown = page.IndexOf("CallOutputLine.Visibility = Visibility.Visible;", StringComparison.Ordinal);
+        var told = page.IndexOf("FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);", StringComparison.Ordinal);
+        Assert.True(shown > 0 && told > shown);
+        Assert.Contains("CallMuteWords.Status(w, call)", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.Talk.cs")));
+        var xaml = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml"));
+        Assert.Contains("x:Name=\"CallOutputLine\"", xaml);
+    }
+
     [Theory]
+    [InlineData("voice.call.muted_cant_hear")]
     [InlineData("voice.call.mute")]
     [InlineData("voice.call.unmute")]
     [InlineData("voice.call.muted")]

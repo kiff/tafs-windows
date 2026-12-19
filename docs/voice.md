@@ -27,11 +27,14 @@ it. The core is `src/Tafs.Core/Voice` (part `record`); the screens are `TafPage.
   `voice.call.uses_credits`) and tafs cloud's `language_line`. About voice opens consent A's words again. Under it,
   as the iPhone's `VoiceCallScreen`, in order: Mute, End call and Audio.
 - **Mute and Audio on the call screen** (`TafPage.CallAudio.cs`, `CallOutputs`):
-  - **Mute** is the call bar's Mute, one state: muting on either shows on both. Its name is Mute, or Unmute once muted.
+  - **Mute** is the call bar's Mute, one state: muting on either shows on both. Muted, it reads Muted, a screen reader
+    hears Unmute, and the status under the face says `voice.call.muted_cant_hear` until the call is over
+    (`CallMuteWords`, as the iPhone's). The bar keeps its own Muted.
   - **Audio** is named for the output in use: the one picked, else Windows' default for calls. It uses the output's
     system name, with no direction characters and controls as spaces, and Audio (`voice.call.audio`) when the name
     shows nothing.
-  - **A tap on Audio** does nothing before the outputs are read, as Android's. With one output it shows `voice.call.only_output` under the buttons for 4 s, read out as it shows.
+  - **A tap on Audio** does nothing before the outputs are read, as Android's. With one output it shows
+    `voice.call.only_output` under the buttons for 4 s, read out: its live region raises `LiveRegionChanged` as it shows.
     With more, a tap lists the enabled outputs in the system's order, with the one in use ticked.
   - **A pick** reopens the call's audio graph on that output (`VoiceAudio.UseOutputAsync`). The voice queued and the
     microphone's frames carry on across it. An output that can't open leaves the call where it was.

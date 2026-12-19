@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Tafs.Core.Voice;
 using Windows.Devices.Enumeration;
@@ -102,9 +103,8 @@ public sealed partial class TafPage
     {
         if (call is null) return;
         var w = App.Words;
-        var mute = w.Get(call.Muted ? "voice.call.unmute" : "voice.call.mute");
-        AutomationProperties.SetName(CallScreenMute, mute);
-        CallScreenMuteLabel.Text = mute;
+        AutomationProperties.SetName(CallScreenMute, CallMuteWords.Named(w, call.Muted));
+        CallScreenMuteLabel.Text = CallMuteWords.Shown(w, call.Muted);
         CallScreenMuteIcon.Glyph = call.Muted ? "\uEC54" : "\uE720";
         CallScreenMute.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(call.Muted
             ? Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE9, 0xEC, 0xF3) : Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x2A, 0x2E, 0x3A));
@@ -128,6 +128,8 @@ public sealed partial class TafPage
         {
             CallOutputLine.Text = CallOutputs.OnlyOneLine(w, current);
             CallOutputLine.Visibility = Visibility.Visible;
+            // A live region is read out only when its peer says it changed: shown alone, Narrator says nothing.
+            FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
             outputLineTimer ??= new DispatcherTimer { Interval = CallOutputs.OnlyOneShown };
             outputLineTimer.Tick -= OnOutputLineTick;
             outputLineTimer.Tick += OnOutputLineTick;

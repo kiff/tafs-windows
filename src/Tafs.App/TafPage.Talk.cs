@@ -355,7 +355,7 @@ public sealed partial class TafPage
     {
         if (call is null) return;
         var w = App.Words;
-        CallStatus.Text = call.EndedLine(w) ?? call.Status(w);
+        CallStatus.Text = CallMuteWords.Status(w, call);
         CallWords.Text = call.Words ?? "";
         CallWords.Visibility = string.IsNullOrEmpty(call.Words) ? Visibility.Collapsed : Visibility.Visible;
         CallNote.Text = call.Note ?? "";

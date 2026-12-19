@@ -67,3 +67,21 @@ public static class CallOutputs
     public static IReadOnlyList<(AudioOutput Output, string Name, bool InUse)> Rows(WordBook w, IReadOnlyList<AudioOutput> outputs, AudioOutput? current) =>
         outputs.Select(o => (o, Label(w, o), current is not null && o.Id == current.Id)).ToList();
 }
+
+/// <summary>
+/// The call screen's Mute and status, as the iPhone's <c>VoiceCallScreen</c>: muted, the button reads Muted and a screen
+/// reader hears Unmute, and the status under the face says the taf can't hear you until the call is over. The call bar
+/// keeps its own Muted.
+/// </summary>
+public static class CallMuteWords
+{
+    /// <summary>The name under the button: Mute, or Muted once muted.</summary>
+    public static string Shown(WordBook w, bool muted) => w.Get(muted ? "voice.call.muted" : "voice.call.mute");
+
+    /// <summary>The button's name to a screen reader: Mute, or Unmute once muted.</summary>
+    public static string Named(WordBook w, bool muted) => w.Get(muted ? "voice.call.unmute" : "voice.call.mute");
+
+    /// <summary>The status under the face: why it ended, else the taf can't hear you while muted, else the call's own.</summary>
+    public static string Status(WordBook w, Call call) =>
+        call.EndedLine(w) ?? (call.Muted ? w.Get("voice.call.muted_cant_hear") : call.Status(w));
+}
