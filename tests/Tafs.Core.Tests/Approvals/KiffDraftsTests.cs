@@ -63,6 +63,8 @@ public class KiffDraftsTests
         Assert.True(Draft("""{"lines": ["\u200B"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
         Assert.True(Draft("""{"lines": ["\u2060\uFEFF \u00AD\u200E"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
         Assert.False(Draft("""{"lines": ["Refunds a pay\u200Bment"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
+        // A tag code point that's unassigned (U+E0002: not Format) still draws nothing.
+        Assert.True(Draft("""{"lines": ["\uDB40\uDC02"], "grants": [{"action": "stripe__create_refund", "title": "Refund a payment"}]}""").Unworded);
     }
 
     /// <summary>

@@ -137,8 +137,10 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     {
         get
         {
+            // The tag block draws nothing whole, its unassigned code points (not Format) included, as the iPhone and Linux list it.
+            static bool DrawsNothing(Rune r) => ServedWords.Hidden(r) || r.Value is >= 0xE0000 and <= 0xE007F;
             static bool Shows(string l) => Tafs.Core.NeedsYou.KiffHeld.Visible(l).EnumerateRunes()
-                .Any(r => !Rune.IsWhiteSpace(r) && !ServedWords.Hidden(r));
+                .Any(r => !Rune.IsWhiteSpace(r) && !DrawsNothing(r));
             static bool Bare(DraftCard? c) => c is { HasTerms: true } && !(c.KiffLines ?? []).Any(Shows);
             return (Cards ?? []).Any(c => Bare(c) || Bare(c.Current)) || (Retires ?? []).Any(r => Bare(r.Current));
         }
