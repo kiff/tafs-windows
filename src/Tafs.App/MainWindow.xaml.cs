@@ -1626,6 +1626,7 @@ public sealed partial class MainWindow : Window
         ShowHome(new HomeAnswer([], null));
         CoachMode.Read = null;
         CoachMode.Answer = null;
+        CoachMode.AgreeSigned = null;
         CoachMode.Delete = null;
         ShowNewTaf();
         (manage, capabilities, accountHalt, haltSend, cloudSend, cloudStream, cloudChange) = (null, null, Halt.Running, null, null, null, null);
@@ -1836,6 +1837,21 @@ public sealed partial class MainWindow : Window
         mayUseCoach = Tafs.Core.Coach.CoachAccess.MayUseCoach(setup, setup is null ? capabilities : null);
         if (!mayUseCoach) return;
         CoachMode.Answer = (path, body) => CloudSendAsync(bearer, path, body);
+        // An Agree over a notice's KIFF rows, with planque's read proof signed for it now by this session's TPM key, as Android's
+        // coachReadProof: tafs cloud takes each proof once and builds the rows again from it. A key that can't sign sends none.
+        CoachMode.AgreeSigned = async (path, body) =>
+        {
+            var w = App.Words;
+            string? proof;
+            try { proof = await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { proof = null; }
+            try
+            {
+                var (status, answer) = await KiffHttp.PostAsync(new Uri(HomeList.Api, path), body, bearer, w.Language,
+                    signature: proof is null ? null : ("Planque-Device-Signature", proof));
+                return Answered(w, status, answer);
+            }
+            catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
+        };
         // Delete a conversation for good, as the session: with the answers, for someone who may use Coach.
         CoachMode.Delete = path => CloudChangeAsync(bearer, HttpMethod.Delete, path, null);
         // Someone who may use Coach starts tafs: Start a new taf, above Coach.
