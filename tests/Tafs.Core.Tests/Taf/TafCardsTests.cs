@@ -103,6 +103,20 @@ public class TafCardsTests
         Assert.Equal("€800", card.Hero(En)?.Figure);
     }
 
+    /// <summary>What's left is read from KIFF's <c>remaining</c> as served, never the limit minus the use: 500 here, not 1000 − 200.</summary>
+    [Fact]
+    public void What_s_left_is_read_from_remaining_never_the_limit_minus_the_use()
+    {
+        TafCard Read(string total, string calls) => Assert.Single(TafCards.Read(En, JsonDocument.Parse(
+            $$"""{"cards": [{"id": "c", "title": "Refunds", "rules": [], "total": {{total}}, "calls": {{calls}} }]}""").RootElement));
+        const string limit = "\"limit\": {\"minor\": 100000, \"unit\": \"EUR\", \"scale\": 2}, \"used\": {\"minor\": 20000, \"unit\": \"EUR\", \"scale\": 2}, \"window\": \"calendar_day\"";
+        Assert.Equal("€500", Read($$"""{ {{limit}}, "remaining": {"minor": 50000, "unit": "EUR", "scale": 2} }""", "null").Hero(En)?.Figure);
+        Assert.Equal("€1,000", Read($$"""{ {{limit}} }""", "null").Hero(En)?.Figure);
+        Assert.Equal("5", Read("null", """{"limit": 40, "used": 12, "remaining": 5, "window": "calendar_day"}""").Hero(En)?.Figure);
+        Assert.Equal("40", Read("null", """{"limit": 40, "used": 12, "window": "calendar_day"}""").Hero(En)?.Figure);
+        Assert.Equal("40", Read("null", """{"limit": 40, "used": 12, "remaining": -3, "window": "calendar_day"}""").Hero(En)?.Figure);
+    }
+
     [Fact]
     public void A_Card_that_can_t_be_read_is_left_out_and_a_missing_total_is_none()
     {
