@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Account;
 
@@ -15,7 +16,9 @@ public sealed record AiConsent(bool Given, string Version, AiConsentWords Words)
     public const string Path = "/v1/me/ai-consent";
 
     /// <summary>One the app can draw: its version, and the words for its state.</summary>
-    public bool Drawable => Version.Length > 0 && (Given ? Words.Given.Length > 0 : Words.Title.Length > 0 && Words.Allow.Length > 0);
+    // Words that draw nothing are none (table B, B2g/B2h): no screen, so no Allow under blank words.
+    public bool Drawable => Version.Length > 0
+        && (Given ? ServedWords.Shows(Words.Given) : ServedWords.Shows(Words.Title) && ServedWords.Shows(Words.Allow));
 
     /// <summary>Allow, for the version the person read: <c>POST {version}</c>.</summary>
     public byte[] AllowBody() => JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string> { ["version"] = Version });

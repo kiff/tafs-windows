@@ -129,7 +129,7 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
 
     /// <summary>A line as drawn: no direction mark, no line break, and none when nothing is left.</summary>
     static string? Text(JsonElement o, string name) =>
-        Lenient.Text(o, name) is { } t && KiffHeld.Visible(t).Trim() is { Length: > 0 } shown ? shown : null;
+        Lenient.Text(o, name) is { } t && ServedWords.Shows(t) ? KiffHeld.Visible(t).Trim() : null;
 
     static OfferItem? Item(JsonElement e)
     {
@@ -144,7 +144,7 @@ public sealed record Offering(string? Channel, string? BilledBy, IReadOnlyList<O
             Line = Text(e, "line"),
             BarPct = Lenient.Int(e, "bar_pct") is >= 0 and <= 100 and var pct ? pct : null,
             Included = Lenient.Array(e, "included").Where(l => l.ValueKind == JsonValueKind.String)
-                .Select(l => KiffHeld.Visible(l.GetString()!).Trim()).Where(l => l.Length > 0).ToList(),
+                .Select(l => KiffHeld.Visible(l.GetString()!).Trim()).Where(ServedWords.Shows).ToList(),
             Price = Lenient.Field(e, "price") is { ValueKind: JsonValueKind.Object } p && Text(p, "text") is { } text
                 ? new OfferPrice(Lenient.Long(p, "cents"), Text(p, "currency"), text, Text(p, "per_thousand"), Lenient.Text(p, "vat") == "included")
                 : null,

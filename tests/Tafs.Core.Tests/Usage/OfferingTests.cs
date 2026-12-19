@@ -572,4 +572,16 @@ public class OfferingTests
         var none = view with { Plans = [a with { Item = a.Item with { Included = [] } }, b] };
         Assert.Equal((null, b.Item.Included), (none.Adds(1).Previous, none.Adds(1).Lines));
     }
+
+    /// <summary>Served words that draw nothing are none (table B, B2g/B2h): an item with no name isn't offered, a blank line isn't drawn.</summary>
+    [Fact]
+    public void Words_that_draw_nothing_are_not_said()
+    {
+        var offering = Offering.Read(JsonDocument.Parse("""
+            {"items":[{"id":"solo","kind":"plan","name":"Solo","included":["Five tafs","\u200B"]},{"id":"solo_plus","kind":"plan","name":"\u2060\uFEFF"}]}
+            """).RootElement)!;
+        var item = Assert.Single(offering.Items);
+        Assert.Equal("solo", item.Id);
+        Assert.Equal(["Five tafs"], item.Included);
+    }
 }

@@ -76,4 +76,16 @@ public class AccountSettingsTests
         Assert.Null(Suggestions.Read(J("[]")));
         Assert.Equal("""{"show":true}""", Encoding.UTF8.GetString(Suggestions.Body(true)));
     }
+
+    /// <summary>Words that draw nothing are none (table B, B2g/B2h): no consent screen, so no Allow under blank words.</summary>
+    [Fact]
+    public void Consent_words_that_draw_nothing_are_no_screen()
+    {
+        static AiConsent Of(bool given, string title, string allow = "Allow", string givenWords = "AI use: allowed") =>
+            new(given, "1", new AiConsentWords(title, ["L"], allow, "Not now", "", givenWords));
+        Assert.True(Of(false, "T").Drawable);
+        Assert.False(Of(false, "\u200B").Drawable);
+        Assert.False(Of(false, "T", allow: "\u2060\uFEFF \u200E").Drawable);
+        Assert.False(Of(true, "T", givenWords: "\u200B").Drawable);
+    }
 }

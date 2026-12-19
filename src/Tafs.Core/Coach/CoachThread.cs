@@ -226,8 +226,9 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
             if (Lenient.Text(c, "type") != "confirm" || Lenient.Field(c, "loop") is not { ValueKind: JsonValueKind.Object }
                 || Lenient.Text(c, "id") is not { } id || !id.StartsWith("tafs-loop-", StringComparison.Ordinal) || Lenient.At(s, "at") is not { } at)
                 return null;
-            var options = Lenient.Array(c, "options").Select(o => Lenient.Text(o, "label")?.Trim() is { Length: > 0 } label
-                && Lenient.Text(o, "value") is { Length: > 0 } value ? new LoopOption(label, value) : null).OfType<LoopOption>().ToList();
+            // A label that draws nothing is none (table B, B2g/B2h): no button with nothing on it.
+            var options = Lenient.Array(c, "options").Select(o => Lenient.Text(o, "label") is { } label && ServedWords.Shows(label)
+                && Lenient.Text(o, "value") is { Length: > 0 } value ? new LoopOption(label.Trim(), value) : null).OfType<LoopOption>().ToList();
             if (options.Count == 0) return null;
             var answered = Lenient.Field(s, "answer") is { ValueKind: JsonValueKind.Object } a ? (Lenient.Text(a, "words") ?? "").Trim() : null;
             return new LoopCard(id, at, Lenient.Text(s, "session") ?? "", Lenient.Text(c, "title") ?? "", Lenient.Text(c, "text") ?? "", options, answered);

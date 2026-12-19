@@ -76,7 +76,8 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// </summary>
     public bool IsNoApp => Kind == "approval" && string.IsNullOrWhiteSpace(Grant) && !string.IsNullOrWhiteSpace(Draft);
 
-    static string? Line(string? s) => Tafs.Core.NeedsYou.KiffHeld.Visible(s ?? "").Trim() is { Length: > 0 } v ? v : null;
+    // Words that draw nothing are none (table B, B2g/B2h): no Approve under a blank title or text.
+    static string? Line(string? s) => s is not null && ServedWords.Shows(s) ? Tafs.Core.NeedsYou.KiffHeld.Visible(s).Trim() : null;
 
     /// <summary>
     /// What a no-app approval says it approves, as tafs cloud checked it: its title ("Set up …") and text, only on its mark that

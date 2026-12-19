@@ -55,4 +55,12 @@ public class LoopCardTests
         var noChat = card with { Session = "" };
         Assert.Equal("""{"answer":"tafs_loop_continue"}""", Encoding.UTF8.GetString(noChat.Answer("t", "tafs_loop_continue")!.Value.Body));
     }
+
+    /// <summary>A loop option whose label draws nothing is no button (table B, B2g/B2h).</summary>
+    [Fact]
+    public void A_loop_option_whose_label_draws_nothing_is_no_button()
+    {
+        var card = Assert.Single(Thread(Loop.Replace("\"label\":\"Read on\"", "\"label\":\"\\u200B\"")).LoopCards);
+        Assert.Equal(["Stop here"], card.Options.Select(o => o.Label));
+    }
 }
