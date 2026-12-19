@@ -18,6 +18,12 @@ public sealed record ConnectionGroup(string Agent, string Taf, IReadOnlyList<Pla
 public static class AppConnections
 {
     /// <summary>
+    /// Who keeps a connection's sign-in or key, in tafs cloud's words, as the iPad's <c>holderLine</c>: none when tafs cloud
+    /// named nobody for that grant.
+    /// </summary>
+    public static string? Holder(ConnectApp app, string grant) => app.Holders.TryGetValue(grant, out var held) ? held : null;
+
+    /// <summary>
     /// A connection's last failed call, where an owner whose taf fails looks first (the iPad's <c>lastFailure</c>): the newest
     /// Record line KIFF says wasn't done whose action is one of the connection's tools (planque's list, else its request's
     /// tools the taf uses), the taf's own (its agent) before any other's, as "Last failed: {title} · {detail}". None without

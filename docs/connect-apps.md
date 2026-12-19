@@ -170,6 +170,11 @@ The iPad's `AppConnectionsView` and its model (`refreshConnections`, `connection
   again. Sign in again is the sheet above; by a key, the key sheet. Back returns to the app's connections.
 - **A connection made under a taf that doesn't need the app** (tafs cloud's `misplaced` on the app, read with this PC's
   grants) says so in amber: "Made for Bookings, which doesn't use Stripe.", so it can be removed.
+- **Who keeps a connection's sign-in or key** (2.8, custody served), as the iPad's `holderLine`: tafs cloud's
+  `connections[].route.holder_words` on the app ("Composio holds it", "tafs keeps it encrypted"), read with this PC's grants,
+  by grant (`ConnectApp.Holders`, `AppConnections.Holder`). It's drawn under the connection's name, before its status or
+  health, on both rows, made visible (no direction characters, controls as spaces). A connection tafs cloud names nobody
+  for says nothing: this PC never works out who keeps it.
 - **Clear these connections,** under From removed tafs, for whoever manages Cards: only those tafs cloud lists with no live
   Card using them (`AppConnections.ClearPlan`). Asked first ("Clear 2 connections from removed tafs?"), then one Windows Hello
   for all of them, then each one's DELETE. Then how it went: "Cleared 2. Kept 1 for Chargebacks, whose Card uses it.", and

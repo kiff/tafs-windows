@@ -42,6 +42,12 @@ public sealed record ConnectApp(string Entry)
     /// </summary>
     public IReadOnlyList<MisplacedGrant> Misplaced { get; init; } = [];
     /// <summary>
+    /// Who keeps each of its connections' sign-in or key, by grant, in tafs cloud's words ("Composio holds it", "tafs keeps it
+    /// encrypted"): its <c>connections</c>' <c>route.holder_words</c>, sent only with this PC's signed grants read, drawn
+    /// visible. A connection tafs cloud names nobody for has none here, never a guess (the iPad's <c>holderLine</c>).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Holders { get; init; } = new Dictionary<string, string>();
+    /// <summary>
     /// The app's key, one row per app (tafs' docs/api.md, "One row per app"): tafs cloud merges an app's routes into one row,
     /// whose other fields are the chosen route's. None from a tafs cloud before it, and then the row is its entry.
     /// </summary>
@@ -153,6 +159,7 @@ public static class ConnectAppsScreen
                         App = Text(a, "app"),
                         Route = Text(a, "route"),
                         Routes = Routes(a),
+                        Holders = HoldersOf(a),
                     });
         var byKey = root.TryGetProperty("by_key", out var k) && k.ValueKind == JsonValueKind.True;
         return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider"))
@@ -171,6 +178,24 @@ public static class ConnectAppsScreen
                     Text(x, "name") ?? "", Text(x, "subtitle"), Text(x, "words"), Text(x, "grant"),
                     x.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.True)).ToList()
             : [];
+
+    /// <summary>
+    /// An app's <c>connections</c>, read leniently for who keeps each: a connection without its grant, a route that isn't an
+    /// object, or words that draw nothing are left out, never the app. The first a grant is named with stands.
+    /// </summary>
+    static IReadOnlyDictionary<string, string> HoldersOf(JsonElement a)
+    {
+        var by = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!a.TryGetProperty("connections", out var list) || list.ValueKind != JsonValueKind.Array) return by;
+        foreach (var c in list.EnumerateArray())
+        {
+            if (c.ValueKind != JsonValueKind.Object || Text(c, "grant") is not { } grant) continue;
+            if (!c.TryGetProperty("route", out var r) || r.ValueKind != JsonValueKind.Object) continue;
+            if (r.TryGetProperty("holder_words", out var h) && ServedWords.Text(h) is { } words && ServedWords.Shows(words))
+                by.TryAdd(grant, Tafs.Core.NeedsYou.KiffHeld.Visible(words).Trim());
+        }
+        return by;
+    }
 
     /// <summary>tafs cloud's <c>removed_tafs</c>, read leniently: one without its agent is left out, never the list.</summary>
     static IReadOnlyList<RemovedTaf> Removed(JsonElement root)
@@ -251,7 +276,9 @@ public static class ConnectAppsScreen
             var routes = RoutesOf(row).ToList();
             var seen = routes.Select(r => r.Entry).ToHashSet();
             routes.AddRange(RoutesOf(other).Where(r => seen.Add(r.Entry)));
-            rows[at] = row with { Routes = routes };
+            var holders = new Dictionary<string, string>(row.Holders, StringComparer.Ordinal);
+            foreach (var (grant, words) in other.Holders) holders.TryAdd(grant, words);
+            rows[at] = row with { Routes = routes, Holders = holders };
         }
         return rows;
     }
