@@ -126,4 +126,46 @@ public sealed class OutputFallback
 
     /// <summary>The way back has finished, opened or not: a later loss is heard again.</summary>
     public void Done() => goingBackFrom = null;
+
+    /// <summary>
+    /// The watcher's word that the output picked went away (removed, or turned off) is read again after this before the call
+    /// moves: a Bluetooth reconnect or a profile change can take a headset off the list and put it back, as on the Mac.
+    /// </summary>
+    public static readonly TimeSpan ReadAgainAfter = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>
+    /// Whether the output <paramref name="picked"/> is still gone, read again: not listed in <paramref name="outputs"/>, and
+    /// the audio still the one opened as <paramref name="then"/> (none once the call is over), so a pick or a way back in the
+    /// meantime is left alone.
+    /// </summary>
+    public static bool StillGone(IReadOnlyList<AudioOutput> outputs, string picked, int then, int? now) =>
+        now == then && !CallOutputs.PickStands(outputs, picked);
+
+    /// <summary>A way back that didn't open is tried once more after this: Windows may still be settling its new default.</summary>
+    public static readonly TimeSpan TryAgainAfter = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>
+    /// What a try at the default leaves: <paramref name="opened"/> as the audio answered, the loss on
+    /// <paramref name="lostOn"/> with the audio now <paramref name="now"/> (none once the call is over). A pick that replaced
+    /// the lost audio, or a call over, needs nothing; a first try that failed is tried again; a second says so.
+    /// </summary>
+    public static WayBack After(bool opened, int lostOn, int? now, bool tried)
+    {
+        if (opened) return WayBack.Opened;
+        if (now is not { } open || open != lostOn) return WayBack.Replaced;
+        return tried ? WayBack.Failed : WayBack.TryAgain;
+    }
+}
+
+/// <summary>How a try at the default ended: see <see cref="OutputFallback.After"/>.</summary>
+public enum WayBack
+{
+    /// <summary>The call plays on the default now.</summary>
+    Opened,
+    /// <summary>A pick opened since, or the call is over: the loss is no longer this call's.</summary>
+    Replaced,
+    /// <summary>Not opened, first try: once more after <see cref="OutputFallback.TryAgainAfter"/>.</summary>
+    TryAgain,
+    /// <summary>Not opened, twice: the call says it, under the buttons, read out (<c>voice.call.unavailable</c>).</summary>
+    Failed,
 }
