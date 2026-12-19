@@ -133,7 +133,8 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
 
     static int Rows(string? text) =>
-        text is null ? 0 : text.Split('\n').Count(row => !string.IsNullOrWhiteSpace(row));
+        // A row that shows nothing once drawn (blank, or only characters that draw nothing) is no row (table B, B2g/B2h).
+        text is null ? 0 : text.Split('\n').Count(ServedWords.Shows);
 
     /// <summary>
     /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is

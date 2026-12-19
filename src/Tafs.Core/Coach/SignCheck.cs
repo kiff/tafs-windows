@@ -142,7 +142,9 @@ public static class SignCheck
             if (kept.Count == 0) return No(Refused.Unworded);
             cards.Add(new(Lenient.Text(words, "title") ?? "", kept));
         }
-        return new(new(body, Lenient.Text(preview, "card_title"), cards), null);
+        // A title that shows nothing once drawn is none, so the step is never headed blank.
+        var title = Lenient.Text(preview, "card_title") is { } t && ServedWords.Shows(t) ? t : null;
+        return new(new(body, title, cards), null);
     }
 
     /// <summary>

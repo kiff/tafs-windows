@@ -28,6 +28,17 @@ public class SignCheckTests
         Assert.Equal(["Search your mail", "20 calls a day"], c.Cards.Single().Lines);
     }
 
+    /// <summary>A title of only characters that draw nothing is none: the step is never headed blank (table B, B2g/B2h).</summary>
+    [Fact]
+    public void A_title_that_draws_nothing_is_none()
+    {
+        var json = Preview().GetRawText().Replace("\"card_title\":\"Coach\"", "\"card_title\":\"\\u200B\\u2060\"");
+        Assert.Contains("\\u200B", json);
+        var c = SignCheck.Draft(Bytes(Body), Preview(json), "setup");
+        Assert.NotNull(c); // the draft still reads; only its title is none, and the app shows nothing with none
+        Assert.Null(c!.CardTitle);
+    }
+
     [Fact]
     public void KIFF_s_blank_lines_are_dropped_and_its_Cards_drawn_in_the_draft_s_order()
     {
