@@ -114,4 +114,32 @@ public class SignCheckTests
         Assert.Null(await SignCheck.StepAsync(step, (_, _) => Task.FromResult(new Tafs.Core.Taf.CloudRead(null, "offline"))));
         Assert.Null(await SignCheck.StepAsync(step, (_, _) => Task.FromResult(Tafs.Core.Taf.CloudRead.Of(Preview("""{"agent_id":"setup","cards":[{"id":"coach-sends","lines":["x"]}]}""")))));
     }
+
+    /// <summary>
+    /// Every row of the shared table every app's sign check reads (tafs's <c>vectors/sign-check.json</c>) comes out as it says:
+    /// signed with KIFF's lines Card by Card in the draft's order, as its exact bytes, or refused for the one reason it names.
+    /// </summary>
+    [Fact]
+    public void Every_row_of_the_shared_sign_check_table_comes_out_as_it_says()
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "sign-check.json")));
+        var rows = doc.RootElement.GetProperty("rows").EnumerateArray().ToList();
+        Assert.True(rows.Count >= 30);
+        foreach (var row in rows)
+        {
+            var name = row.GetProperty("name").GetString()!;
+            var draft = Bytes(row.GetProperty("draft").GetString()!);
+            var agent = row.GetProperty("agent").ValueKind == JsonValueKind.String ? row.GetProperty("agent").GetString()! : "";
+            var came = SignCheck.Check(draft, row.GetProperty("preview"), agent);
+            var outcome = row.GetProperty("out");
+            if (outcome.TryGetProperty("sign", out var sign))
+            {
+                Assert.True(came.Signed is not null, $"{name}: refused {came.Why}");
+                Assert.Equal(sign.EnumerateArray().Select(c => c.EnumerateArray().Select(l => l.GetString()!).ToList()).ToList(),
+                    came.Signed!.Cards.Select(c => c.Lines.ToList()).ToList());
+                Assert.Equal(draft, came.Signed.Body);
+            }
+            else Assert.True(outcome.GetProperty("refuse").GetString() == came.Why, $"{name}: {came.Why}");
+        }
+    }
 }
