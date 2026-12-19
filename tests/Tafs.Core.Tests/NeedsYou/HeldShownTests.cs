@@ -21,7 +21,37 @@ public class HeldShownTests
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "held-shown.json")));
         var rows = doc.RootElement.GetProperty("rows").EnumerateArray().ToList();
         Assert.True(rows.Count >= 13, "the table holds every row");
-        foreach (var row in rows)
+        foreach (var row in rows) Check(row);
+    }
+
+    /// <summary>
+    /// The two rows the table takes next (B1g and B2g, written to tafs's table and read here until the pin has them): U+2028
+    /// and U+2029 are one break on the card and a space on one line, and words made only of zero-width characters (U+200B,
+    /// U+2060, U+FEFF), alone or with spaces, direction marks or controls, are no words, so Refuse only. A zero-width
+    /// character inside real words is drawn as sent.
+    /// </summary>
+    [Fact]
+    public void Line_separators_break_the_card_and_invisible_words_are_no_words()
+    {
+        static string Row(string id, string why, string expect) => $$"""
+            {"id":"{{id}}","hold":{"id":"ce_{{id}}","subject":"setup-acme","action":"taf_results","created_at":"2026-10-30T22:50:00Z",
+              "can_approve_once":true,"breaches":[{"outcome":"limit_reached","quantity":"count","limit":20,"used":20,"draw":1,"window":"calendar_day"}],
+              "reason_text":{{why}}},"expect":{{expect}}}
+            """;
+        const string none = """{"outcome":"limit_reached","approve_once":false}""";
+        foreach (var row in new[]
+        {
+            Row("b1g", "\"Sends to:\u2028shop A\u2029shop B\"", """{"reason":"Sends to: shop A shop B","reason_lines":"Sends to:\nshop A\nshop B","approve_once":true}"""),
+            Row("b2g1", "\"\u200B\"", none),
+            Row("b2g2", "\"\u2060 \uFEFF\"", none),
+            Row("b2g3", "\"\u200E\u200B\\u0007  \uFEFF\"", none),
+            Row("b2g4", "\"Over\u200Bthe limit\"", """{"reason":"Over\u200Bthe limit","approve_once":true}"""),
+        })
+            Check(JsonDocument.Parse(row).RootElement);
+    }
+
+    static void Check(JsonElement row)
+    {
         {
             var id = row.GetProperty("id").GetString()!;
             var read = KiffHeld.ReadEach(JsonDocument.Parse("{\"exceptions\":[" + Served(row.GetProperty("hold")) + "]}").RootElement)!;

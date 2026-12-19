@@ -49,10 +49,11 @@ Top to bottom, as on the iPad:
   migrations: always asks you", in the reader's language (`reason_text`); else what the outcome means ("Over the Card's
   total"), never KIFF's reason as sent. This PC words none itself. KIFF's words are drawn as the shared held-shown table
   says (tafs's `vectors/held-shown.json`, read row by row by `HeldShownTests`): direction marks dropped and KIFF's own
-  spaces as sent; on one line in lists (the sidebar row, the toast), each control character, a line break too, a space;
-  on the card with its line breaks, a CR LF or a lone CR one break. A hold with no `reason_text`, or one with nothing
-  left to show once drawn (blank, or only direction marks and control characters), is read only in part: the owner
-  can't read why, so Refuse only, as below and as on the Mac.
+  spaces as sent; on one line in lists (the sidebar row, the toast), each control character and line separator (a line
+  break, U+2028, U+2029) a space; on the card with its line breaks, a CR LF, a lone CR, U+2028 or U+2029 one break. A
+  hold with no `reason_text`, or one with nothing left to show once drawn (blank, or only direction marks, control
+  characters and zero-width ones: U+200B, U+2060, U+FEFF), is read only in part: the owner can't read why, so Refuse
+  only, as below and as on the Mac. A zero-width character inside real words is drawn as sent.
 - **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
   arguments; the iPad's `HeldMailView`, `HeldMail` and `HeldCallView.MailBlock` here): To, and Cc, Bcc and From when sent;
   the subject on one line; KIFF's flags as lines (replies in the thread, saves a draft, adds the signature); the body with

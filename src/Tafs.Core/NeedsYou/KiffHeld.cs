@@ -328,25 +328,31 @@ public static class KiffHeld
         Shown(e.ReasonText) is { } why ? AsDrawn(why) : OutcomeText(w, ReasonBreach(e)?.Outcome);
 
     /// <summary>
-    /// KIFF's words when something of them shows once drawn, else none: blank words, or only direction marks and control
-    /// characters, are no words, so the hold reads as having no reason and stays Refuse only (the held-shown table's B2 rows).
+    /// KIFF's words when something of them shows once drawn, else none: blank words, or only direction marks, control
+    /// characters and zero-width ones (U+200B, U+2060, U+FEFF), are no words, so the hold reads as having no reason and stays
+    /// Refuse only (the held-shown table's B2 rows). A zero-width character inside real words is still drawn as sent.
     /// </summary>
-    public static string? Shown(string? text) => text is not null && OneLine(text).Trim().Length > 0 ? text : null;
+    public static string? Shown(string? text) =>
+        text is not null && OneLine(text).Any(c => !char.IsWhiteSpace(c) && c is not ('\u200B' or '\u2060' or '\uFEFF')) ? text : null;
 
     /// <summary>
     /// KIFF's words on one line, as lists draw them (the held-shown table's <c>reason</c>): direction marks dropped, every
-    /// control character (a line break too) a space, and KIFF's own spaces as sent, none folded or trimmed.
+    /// control character and line separator (a line break, U+2028, U+2029) a space, and KIFF's own spaces as sent, none
+    /// folded or trimmed.
     /// </summary>
     public static string OneLine(string text) =>
-        new(text.Where(c => !DirectionMark(c)).Select(c => char.IsControl(c) ? ' ' : c).ToArray());
+        new(text.Where(c => !DirectionMark(c)).Select(c => char.IsControl(c) || LineSeparator(c) ? ' ' : c).ToArray());
 
     /// <summary>
     /// KIFF's words as the card draws them (the held-shown table's <c>reason_lines</c>): direction marks dropped, a line feed,
-    /// a CR LF or a lone CR one line break, any other control character a space, KIFF's own spaces as sent.
+    /// a CR LF, a lone CR, U+2028 or U+2029 one line break, any other control character a space, KIFF's own spaces as sent.
     /// </summary>
     public static string AsDrawn(string text) =>
         new(text.Replace("\r\n", "\n").Replace('\r', '\n').Where(c => !DirectionMark(c))
-            .Select(c => c == '\n' || !char.IsControl(c) ? c : ' ').ToArray());
+            .Select(c => LineSeparator(c) ? '\n' : c == '\n' || !char.IsControl(c) ? c : ' ').ToArray());
+
+    /// <summary>The Unicode line and paragraph separators, U+2028 and U+2029: a line break as drawn.</summary>
+    static bool LineSeparator(char c) => c is '\u2028' or '\u2029';
 
     /// <summary>The direction marks and embeddings drawn words never carry: U+200E, U+200F, U+061C, U+202A–U+202E, U+2066–U+2069.</summary>
     static bool DirectionMark(char c) => c is '\u200E' or '\u200F' or '\u061C' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
