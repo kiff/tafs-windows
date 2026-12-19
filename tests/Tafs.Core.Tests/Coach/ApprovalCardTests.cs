@@ -41,6 +41,9 @@ public class ApprovalCardTests
         Assert.True(c.Signs!.CardNext);
         var blank = Thread(Approval(more: """, "connection": {"done": true, "words": " "}, "signs": {"words": "  "}""")).Shown[0].Card;
         Assert.Equal((null, null), (blank.ConnectionDone, blank.Signs!.Words));
+        // Words that draw nothing are none (table B, B2g/B2h): never drawn or signed under as if present.
+        var unseen = Thread(Approval(more: """, "connection": {"done": true, "words": "\u200B"}, "signs": {"words": "\u2060\uFEFF \u200E"}, "wider": {"words": "\u200B"}""")).Shown[0].Card;
+        Assert.Equal((null, null, null), (unseen.ConnectionDone, unseen.Signs!.Words, unseen.Wider));
     }
 
     /// <summary>

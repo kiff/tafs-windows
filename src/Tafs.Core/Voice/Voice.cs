@@ -34,7 +34,7 @@ public sealed record VoiceConsentWords(string Lang, string Version, string Title
 
     /// <summary>Drawn only whole: every part there, and the served hash the hash of exactly these words.</summary>
     public bool Drawable =>
-        new[] { Version, Title, Body, Allow, NotNow }.All(s => !string.IsNullOrWhiteSpace(s)) && Sha256 == Hash();
+        new[] { Version, Title, Body, Allow, NotNow }.All(s => s is not null && ServedWords.Shows(s)) && Sha256 == Hash();
 
     /// <summary>The yes: the version and hash of the words on the screen, never others.</summary>
     public string Yes() => JsonSerializer.Serialize(new Dictionary<string, string> { ["version"] = Version, ["sha256"] = Sha256 });

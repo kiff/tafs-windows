@@ -179,7 +179,7 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     static DoorSettingWords? SettingWords(JsonElement? words, string name)
     {
         if (words is not { } w || Lenient.Field(w, name) is not { ValueKind: JsonValueKind.Object } o) return null;
-        string? T(string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
+        string? T(string n) => Lenient.Text(o, n) is { } t && ServedWords.Shows(t) ? t : null;
         return T("title") is { } title && T("line") is { } line && T("on_prompt") is { } prompt ? new(title, line, prompt, Sheet(o)) : null;
     }
 
@@ -193,7 +193,7 @@ public sealed record TafDoors(IReadOnlyList<Door> Doors, IReadOnlyList<DoorApp> 
     internal static DoorSettingSheet? WholeSheet(JsonElement sheet)
     {
         if (sheet.ValueKind != JsonValueKind.Object) return null;
-        static string? T(JsonElement o, string n) => Lenient.Text(o, n) is { } t && !string.IsNullOrWhiteSpace(t) ? t : null;
+        static string? T(JsonElement o, string n) => Lenient.Text(o, n) is { } t && ServedWords.Shows(t) ? t : null;
         if (T(sheet, "title") is not { } title || Lenient.Field(sheet, "sections") is not { ValueKind: JsonValueKind.Array } items) return null;
         var sections = new List<SheetSection>();
         foreach (var item in items.EnumerateArray())

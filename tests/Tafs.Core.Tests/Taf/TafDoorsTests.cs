@@ -158,6 +158,9 @@ public class TafDoorsTests
         // replies' on_prompt blank: only Answers any proven address is drawn.
         var blank = Answering("ask", true, repliesPrompt: " ");
         Assert.Equal([DoorAnswers.ProvenSenders], TafDoors.AnswerSettings(blank).Select(s => s.Which));
+        // An on_prompt that draws nothing is blank too (table B, B2g/B2h).
+        var unseen = Answering("ask", true, repliesPrompt: "\\u200B\\u2060");
+        Assert.Equal([DoorAnswers.ProvenSenders], TafDoors.AnswerSettings(unseen).Select(s => s.Which));
         Assert.Empty(TafDoors.AnswerSettings(Answering("ask", true, kind: "whatsapp")));
         // No words for either: nothing drawn, whatever the state.
         var none = TafDoors.Read(JsonDocument.Parse(Doors).RootElement)!.Doors[0];

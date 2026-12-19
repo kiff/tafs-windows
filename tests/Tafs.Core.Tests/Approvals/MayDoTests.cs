@@ -122,5 +122,8 @@ public class MayDoTests
             MayDo.Read(JsonDocument.Parse("{\"id\":\"d\",\"" + key + "\":" + line + "}").RootElement);
         Assert.Equal("Looks up the payments", Assert.Single(Of("category_lines")).Words);
         Assert.Empty(Of("lines"));
+        // A line whose words draw nothing is no line, so none are kept (table B, B2g/B2h).
+        var unseen = MayDo.Read(JsonDocument.Parse("{\"id\":\"d\",\"category_lines\":[{\"group\":\"goes_ahead\",\"category\":\"read\",\"words\":\"\\u200B\"}]}").RootElement);
+        Assert.Empty(unseen);
     }
 }

@@ -299,14 +299,14 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Rules = Lenient.Field(c, "rules") is { ValueKind: JsonValueKind.Array } rules ? rules.GetArrayLength() : null,
             Version = Lenient.Field(c, "version") is { } version && Shape.Int(version) ? (int)version.GetDouble() : null,
             ConnectionDone = Lenient.Field(c, "connection") is { } done && Lenient.Bool(done, "done") && Lenient.Text(done, "words") is { } line
-                && line.Trim().Length > 0 ? line : null,
+                && ServedWords.Shows(line) ? line : null,
             Signs = Lenient.Field(c, "signs") is { ValueKind: JsonValueKind.Object } s
                 ? new CardSigns(Lenient.Field(s, "card") is { ValueKind: JsonValueKind.True or JsonValueKind.False } card ? card.GetBoolean() : null,
-                    Lenient.Text(s, "words") is { } words && words.Trim().Length > 0 ? words : null, Lenient.Text(s, "takes"))
+                    Lenient.Text(s, "words") is { } words && ServedWords.Shows(words) ? words : null, Lenient.Text(s, "takes"))
                 : null,
             // Read leniently, as signs: another shape is no line, never the card.
             Wider = Lenient.Field(c, "wider") is { ValueKind: JsonValueKind.Object } wider && Lenient.Text(wider, "words") is { } said
-                && said.Trim().Length > 0 ? said.Trim() : null,
+                && ServedWords.Shows(said) ? said.Trim() : null,
         };
     }
 

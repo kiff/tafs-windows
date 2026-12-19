@@ -64,5 +64,8 @@ public class TafQuestionTests
     {
         var q = TafQuestion.Of(Thread(Ask.Replace("\"label\":\"Fnac\"", "\"label\":\" \"").Replace("\"value\":\"decathlon\"", "\"value\":\"\"")))[0];
         Assert.Empty(TafQuestion.Choices(q));
+        // A label that draws nothing is no label (table B, B2g/B2h).
+        var unseen = TafQuestion.Of(Thread(Ask.Replace("\"label\":\"Fnac\"", "\"label\":\"\\u200B\"")))[0];
+        Assert.Equal(["Decathlon"], TafQuestion.Choices(unseen).Select(c => c.Label));
     }
 }
