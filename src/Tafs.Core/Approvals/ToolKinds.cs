@@ -156,7 +156,7 @@ public static class ToolKinds
                 : Sureness.Unmarked;
             var title = g.Title?.Trim() is { Length: > 0 } t ? t : g.Action;
             var access = g.GateWhy == "access";
-            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Choices(floor, cls))
+            rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Served(g.KindChoices))
             {
                 // A gate_why this app doesn't read says the gate covers only some calls, in a way not drawn here: not known.
                 Gate = g.GateWhy is null || access ? GateOf(g.Gate) : Gate.Missing, GateWhen = g.GateWhen, Access = access,
@@ -170,18 +170,12 @@ public static class ToolKinds
     }
 
     /// <summary>
-    /// From the floor up to delete; money stays money. A read floor (a tool KIFF doesn't know that its app marks read-only) offers
-    /// "it only reads" or the tool's own class and stricter, never a change in between: KIFF refuses <c>write</c> there
-    /// (<c>kindBelowFloor</c>).
+    /// The kinds KIFF serves for the grant (<c>kind_choices</c>), each once, in KIFF's order: a name this app doesn't know isn't
+    /// offered, and none served offers nothing. Never worked out here from the floor and the class: KIFF's list is the one rule
+    /// with what it issues (<c>kindBelowFloor</c>).
     /// </summary>
-    public static IReadOnlyList<ToolKind> Choices(ToolKind floor, ToolKind toolClass)
-    {
-        if (toolClass == ToolKind.Money || floor == ToolKind.Money) return [ToolKind.Money];
-        IEnumerable<ToolKind> UpToDelete(ToolKind from) => All.Where(k => k >= from && k <= ToolKind.Delete);
-        return floor == ToolKind.Read && toolClass > ToolKind.Read
-            ? [ToolKind.Read, .. UpToDelete(toolClass)]
-            : UpToDelete(floor).ToList();
-    }
+    public static IReadOnlyList<ToolKind> Served(IReadOnlyList<string>? served) =>
+        (served ?? []).Select(Of).OfType<ToolKind>().Distinct().ToList();
 
     /// <summary>
     /// The person's picks after picking <paramref name="kind"/> for <paramref name="action"/>: only a kind the row offers; picking
@@ -347,13 +341,17 @@ public static class ToolKinds
     /// <summary>
     /// What a setup confirm of <paramref name="draft"/> carries (<c>kindsToConfirm</c>): <c>(true, null)</c> with no picks, the confirm
     /// as before; <c>(true, picked)</c> with a preview read for exactly these picks, at this draft's id and version, whose Cards carry
-    /// <c>kinds_said</c>; <c>(false, null)</c> otherwise: picks with no such preview are never signed unshown, and the Card is read again.
+    /// <c>kinds_said</c>, and every pick still one KIFF serves on this draft's grant (<c>kind_choices</c>); <c>(false, null)</c>
+    /// otherwise: picks with no such preview, or a pick the draft as read now doesn't offer, are never signed, and the Card is read
+    /// again.
     /// </summary>
     public static (bool Ok, KindsPicked? Picked) ToConfirm(AgentDraft draft, IReadOnlyDictionary<string, ToolKind>? picks,
         (IReadOnlyDictionary<string, ToolKind> ReadFor, AgentDraft Shown)? preview)
     {
         if (picks is not { Count: > 0 }) return (true, null);
         if (preview is not { } p || !SamePicks(p.ReadFor, picks) || PickKey(p.Shown) != PickKey(draft)) return (false, null);
+        // Each pick against the draft as read now: one its grant's kind_choices no longer lists is never signed (servedPicks).
+        if (!ServedPicks(draft, picks)) return (false, null);
         var said = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var c in p.Shown.Cards ?? [])
             if (c.Id is { } id && c.KindsSaid is { } k) said[id] = k;
@@ -361,6 +359,13 @@ public static class ToolKinds
         var kinds = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var (a, k) in picks) kinds[a] = Wire(k);
         return (true, new KindsPicked(kinds, said));
+    }
+
+    /// <summary>Whether every pick is one the draft's own grant serves (<c>kind_choices</c>), as read now.</summary>
+    public static bool ServedPicks(AgentDraft draft, IReadOnlyDictionary<string, ToolKind> picks)
+    {
+        var rows = Rows(draft.Cards);
+        return picks.All(p => rows.Any(r => r.Action == p.Key && r.Choices.Contains(p.Value)));
     }
 
     /// <summary>The same picks: each tool, each kind.</summary>

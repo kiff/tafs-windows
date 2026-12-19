@@ -13,7 +13,7 @@ public class TafCardsTests
 
     /// <summary>
     /// A taf with no KIFF Card listed shows one merged from its rules, as the iPad's shownCards: its name, its rules, its
-    /// first limit over a window with what was used (none when nothing's said, unknown only when KIFF couldn't read it).
+    /// first limit over a window with what was used (none when nothing is said or KIFF couldn't read it, never a zero worked out here).
     /// </summary>
     [Fact]
     public void A_taf_with_no_Card_listed_shows_one_merged_from_its_rules()
@@ -23,7 +23,7 @@ public class TafCardsTests
         var merged = Assert.Single(TafCards.Shown(En, Of($$"""{"cards": [], {{rules}}, "used": {"stripe_refund": {"minor": 20000, "unit": "EUR", "scale": 2} }, "active": true}"""), "Refunds"));
         Assert.Equal(("merged", "Refunds", "stripe_refund"), (merged.Id, merged.Title, merged.Rules[0].Action));
         Assert.Equal(20000, merged.Total!.Used!.Minor);
-        Assert.Equal(0, Assert.Single(TafCards.Shown(En, Of($$"""{ {{rules}} }"""), "Refunds")).Total!.Used!.Minor);
+        Assert.Null(Assert.Single(TafCards.Shown(En, Of($$"""{ {{rules}} }"""), "Refunds")).Total!.Used);
         Assert.Null(Assert.Single(TafCards.Shown(En, Of($$"""{ {{rules}}, "usage_unknown": ["stripe_refund"]}"""), "Refunds")).Total!.Used);
         Assert.False(Assert.Single(TafCards.Shown(En, Of("""{"active": false}"""), "Refunds")).Active);
         // KIFF's Cards listed: those, as they are.
@@ -101,6 +101,20 @@ public class TafCardsTests
         Assert.Equal(20, card.Calls?.Limit);
         Assert.Null(card.Calls?.Used);
         Assert.Equal("€800", card.Hero(En)?.Figure);
+    }
+
+    /// <summary>What's left is read from KIFF's <c>remaining</c> as served, never the limit minus the use: 500 here, not 1000 − 200.</summary>
+    [Fact]
+    public void What_s_left_is_read_from_remaining_never_the_limit_minus_the_use()
+    {
+        TafCard Read(string total, string calls) => Assert.Single(TafCards.Read(En, JsonDocument.Parse(
+            $$"""{"cards": [{"id": "c", "title": "Refunds", "rules": [], "total": {{total}}, "calls": {{calls}} }]}""").RootElement));
+        const string limit = "\"limit\": {\"minor\": 100000, \"unit\": \"EUR\", \"scale\": 2}, \"used\": {\"minor\": 20000, \"unit\": \"EUR\", \"scale\": 2}, \"window\": \"calendar_day\"";
+        Assert.Equal("€500", Read($$"""{ {{limit}}, "remaining": {"minor": 50000, "unit": "EUR", "scale": 2} }""", "null").Hero(En)?.Figure);
+        Assert.Equal("€1,000", Read($$"""{ {{limit}} }""", "null").Hero(En)?.Figure);
+        Assert.Equal("5", Read("null", """{"limit": 40, "used": 12, "remaining": 5, "window": "calendar_day"}""").Hero(En)?.Figure);
+        Assert.Equal("40", Read("null", """{"limit": 40, "used": 12, "window": "calendar_day"}""").Hero(En)?.Figure);
+        Assert.Equal("40", Read("null", """{"limit": 40, "used": 12, "remaining": -3, "window": "calendar_day"}""").Hero(En)?.Figure);
     }
 
     [Fact]

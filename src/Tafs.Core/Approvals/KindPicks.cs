@@ -69,6 +69,23 @@ public sealed class KindPicks
         why[key] = read is not null ? changed : refused ?? changed;
     }
 
+    /// <summary>
+    /// The draft read again (<c>readCardDraft</c>): a pick kept for it that its grant no longer serves (<c>kind_choices</c>) is dropped,
+    /// and with it the preview read for the picks, so the confirm never signs it.
+    /// </summary>
+    public void TookDraft(AgentDraft draft)
+    {
+        var key = ToolKinds.PickKey(draft);
+        if (!picks.TryGetValue(key, out var now)) return;
+        var rows = ToolKinds.Rows(draft.Cards);
+        var kept = now.Where(p => rows.Any(r => r.Action == p.Key && r.Choices.Contains(p.Value))).ToDictionary(p => p.Key, p => p.Value);
+        if (kept.Count == now.Count) return;
+        previews.Remove(key);
+        Seq++;
+        if (kept.Count == 0) picks.Remove(key);
+        else picks[key] = kept;
+    }
+
     /// <summary>The preview drawn for <paramref name="draft"/>: only one read for exactly the picks kept now.</summary>
     public AgentDraft? PreviewOf(AgentDraft draft)
     {
