@@ -14,7 +14,7 @@ public enum AudioTap
 {
     /// <summary>Before the call's outputs are read: nothing, as Android's before its audio says.</summary>
     Nothing,
-    /// <summary>One output only: <c>voice.call.only_output</c> under the buttons for a moment, read out.</summary>
+    /// <summary>One output only: <c>voice.call.only_output_headphones</c> under the buttons for a moment, read out.</summary>
     OnlyOne,
     /// <summary>More than one: the list of outputs, the one in use marked.</summary>
     List,
@@ -79,7 +79,7 @@ public static class CallOutputs
 
     /// <summary>The line a tap with one output shows, naming it as Audio's label does.</summary>
     public static string OnlyOneLine(WordBook w, AudioOutput? current) =>
-        w.Get("voice.call.only_output", ("output", Label(w, current)));
+        w.Get("voice.call.only_output_headphones", ("output", Label(w, current)));
 
     /// <summary>The list's rows, in the system's order: each output's drawn name (Audio for one with none) and whether it's in use.</summary>
     public static IReadOnlyList<(AudioOutput Output, string Name, bool InUse)> Rows(WordBook w, IReadOnlyList<AudioOutput> outputs, AudioOutput? current) =>

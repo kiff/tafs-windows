@@ -160,7 +160,7 @@ public sealed partial class TafPage
             CallOutputLine.Visibility = Visibility.Visible;
             // Read out as a notification: a live region shown in the same tick it becomes visible isn't always heard.
             FrameworkElementAutomationPeer.CreatePeerForElement(CallOutputLine)?.RaiseNotificationEvent(
-                AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, line, "voice.call.only_output");
+                AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, line, "voice.call.only_output_headphones");
             outputLineTimer ??= new DispatcherTimer { Interval = CallOutputs.OnlyOneShown };
             outputLineTimer.Tick -= OnOutputLineTick;
             outputLineTimer.Tick += OnOutputLineTick;
