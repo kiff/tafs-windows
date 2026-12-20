@@ -1391,9 +1391,9 @@ public sealed partial class CoachPanel : UserControl
         // A no-app card draws its words above and no Card, as the iPhone's: never lines its words don't say.
         var next = c.Signs?.CardNext == true;
         // tafs cloud's words for the Card signed now, above it and outside its box, read before Approve.
-        if (!noApp && draft?.Cards is not null && ApprovalCard.CardNowWords(c) is { } said)
+        if (!noApp && draft?.Cards is not null && ApprovalCard.CardNowWords(c) is { } cardNow)
         {
-            var nowWords = Words(said, 13, "TafsSoftText");
+            var nowWords = Words(cardNow, 13, "TafsSoftText");
             AutomationProperties.SetAutomationId(nowWords, "approval.card-words");
             box.Children.Add(nowWords);
         }

@@ -178,7 +178,7 @@ public class ApprovalCardTests
         Assert.Equal(ApprovalCard.CardNowWordsCap, ApprovalCard.CardNowWords(Card($$""", "draft": "d", "signs": {"card": true, "words": "{{long_}}"}"""))!.Length);
         // Above the Card and outside its box, before the Card's panel is made; nothing signed reads it.
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).ReplaceLineEndings("\n");
-        var words = panel.IndexOf("ApprovalCard.CardNowWords(c) is { } said", StringComparison.Ordinal);
+        var words = panel.IndexOf("ApprovalCard.CardNowWords(c) is { } cardNow", StringComparison.Ordinal);
         var card = panel.IndexOf("var card = new StackPanel { Spacing = 6 };", StringComparison.Ordinal);
         Assert.True(words > 0 && words < card, "drawn before the Card's panel");
         Assert.Contains("box.Children.Add(nowWords);", panel[words..card]);
