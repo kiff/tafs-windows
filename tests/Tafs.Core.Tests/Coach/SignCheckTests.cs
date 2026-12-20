@@ -49,6 +49,34 @@ public class SignCheckTests
         Assert.Equal(["A", "B"], d!.Cards.Select(x => x.Lines.Single()));
     }
 
+    /// <summary>
+    /// A draft that replaces the one the card shows is signed only when <c>replaces</c> is exactly <c>{draft, version}</c>, both
+    /// non-empty strings, naming the card's own draft at the version it showed; anything else refuses "replaces".
+    /// </summary>
+    [Fact]
+    public void A_replace_is_signed_only_as_the_card_s_own_draft_at_the_version_shown()
+    {
+        Assert.EndsWith("}", Body);
+        Assert.DoesNotContain("\"replaces\"", Body);
+        // `replaces` sorts after every other key of a draft, so the body stays its own canonical JSON.
+        SignCheck.Out With(string replaces, string? card = "drf_coach", string? version = "v3") =>
+            SignCheck.Check(Bytes(Body[..^1] + ",\"replaces\":" + replaces + "}"), Preview(), "setup", card, version);
+        const string mine = """{"draft":"drf_coach","version":"v3"}""";
+        Assert.Null(With(mine).Why);
+        Assert.Equal(["Search your mail", "20 calls a day"], With(mine).Signed!.Cards.Single().Lines);
+        Assert.Equal("replaces", With("""{"draft":"drf_other","version":"v3"}""").Why);
+        Assert.Equal("replaces", With("""{"draft":"drf_coach","version":"v2"}""").Why);
+        Assert.Equal("replaces", With("""{"agent":"x","draft":"drf_coach","version":"v3"}""").Why);
+        Assert.Equal("replaces", With("""{"draft":"drf_coach"}""").Why);
+        Assert.Equal("replaces", With("""{"draft":"drf_coach","version":3}""").Why);
+        Assert.Equal("replaces", With("""["drf_coach","v3"]""").Why);
+        Assert.Equal("replaces", With("""{"draft":"","version":""}""", "", "").Why);
+        Assert.Equal("replaces", With(mine, null, null).Why);
+        Assert.Equal("replaces", With(mine, version: null).Why);
+        // Without a replace, the card's draft changes nothing.
+        Assert.Null(SignCheck.Check(Bytes(Body), Preview(), "setup", "drf_coach", "v3").Why);
+    }
+
     [Fact]
     public void Coach_with_no_tools_is_signed_with_no_Card()
     {
@@ -143,7 +171,8 @@ public class SignCheckTests
             var name = row.GetProperty("name").GetString()!;
             var draft = Bytes(row.GetProperty("draft").GetString()!);
             var agent = row.GetProperty("agent").ValueKind == JsonValueKind.String ? row.GetProperty("agent").GetString()! : "";
-            var came = SignCheck.Check(draft, row.GetProperty("preview"), agent);
+            static string? Text(JsonElement row, string key) => row.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var came = SignCheck.Check(draft, row.GetProperty("preview"), agent, Text(row, "card_draft"), Text(row, "card_version"));
             var outcome = row.GetProperty("out");
             if (outcome.TryGetProperty("sign", out var sign))
             {
