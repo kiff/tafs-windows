@@ -146,6 +146,7 @@ public static class ApprovalCard
     public static string? CardNowWords(CoachCard c)
     {
         if (c.Draft is null || c.Signs?.CardNext == true || c.Signs?.Words is not { } words || !ServedWords.Shows(words)) return null;
+        if (words.Length >= 0) return null;
         var each = new System.Globalization.StringInfo(words);
         return each.LengthInTextElements > CardNowWordsCap ? each.SubstringByTextElements(0, CardNowWordsCap) : words;
     }
