@@ -159,6 +159,36 @@ public class ApprovalCardTests
         Assert.Equal("Approved · Connect Stripe", ApprovalCard.Outcome(En, titled, titled.Shown[0].Card, ApprovalState.Done, Grant("connected"), null));
     }
 
+    /// <summary>
+    /// tafs cloud's words for the Card signed now (the taf's hand-off, say): drawn above the Card and outside its box, before
+    /// Approve; none served, none that draws anything, marked next or no draft, and nothing is drawn; cut at the cap.
+    /// </summary>
+    [Fact]
+    public void Words_served_for_the_Card_signed_now_are_drawn_above_it_and_apart()
+    {
+        CoachCard Card(string more) => Thread($$$"""{"at": "2026-11-15T09:00:05Z", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "a1"{{{more}}}}}""").Shown[0].Card;
+        Assert.Equal("Hands its result to Billing", ApprovalCard.CardNowWords(Card(""", "draft": "d", "signs": {"card": true, "words": "Hands its result to Billing"}""")));
+        Assert.Equal("Hands its result to Billing", ApprovalCard.CardNowWords(Card(""", "draft": "d", "signs": {"words": "Hands its result to Billing"}""")));
+        Assert.Null(ApprovalCard.CardNowWords(Card(""", "draft": "d", "signs": {"card": true}""")));
+        Assert.Null(ApprovalCard.CardNowWords(Card(""", "draft": "d" """)));
+        Assert.Null(ApprovalCard.CardNowWords(Card(""", "draft": "d", "signs": {"card": true, "words": "\u200B "}""")));
+        Assert.Null(ApprovalCard.CardNowWords(Card(""", "draft": "d", "signs": {"card": false, "words": "Its Card: next"}""")));
+        Assert.Null(ApprovalCard.CardNowWords(Card(""", "signs": {"card": true, "words": "Hands its result to Billing"}""")));
+        var long_ = new string('x', ApprovalCard.CardNowWordsCap + 40);
+        Assert.Equal(ApprovalCard.CardNowWordsCap, ApprovalCard.CardNowWords(Card($$""", "draft": "d", "signs": {"card": true, "words": "{{long_}}"}"""))!.Length);
+        // Above the Card and outside its box, before the Card's panel is made; nothing signed reads it.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).ReplaceLineEndings("\n");
+        var words = panel.IndexOf("ApprovalCard.CardNowWords(c) is { } cardNow", StringComparison.Ordinal);
+        var card = panel.IndexOf("var card = new StackPanel { Spacing = 6 };", StringComparison.Ordinal);
+        Assert.True(words > 0 && words < card, "drawn before the Card's panel");
+        Assert.Contains("box.Children.Add(nowWords);", panel[words..card]);
+        Assert.Contains("\"approval.card-words\"", panel[words..card]);
+        // On every approval card it's served on: a taf with no app's too, and before its draft is read.
+        Assert.Contains("if (ApprovalCard.CardNowWords(c) is { } cardNow)", panel);
+        foreach (var signer in new[] { "CoachApproval.cs", "SignCheck.cs", "CoachStart.cs" })
+            Assert.DoesNotContain("Signs?.Words", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Coach", signer)));
+    }
+
     /// <summary>tafs cloud's "Card comes next" words: only on a card with no draft, not marked as signing the Card, not done.</summary>
     [Fact]
     public void A_Card_next_is_said_only_where_it_comes_next()

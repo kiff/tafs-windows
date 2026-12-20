@@ -252,6 +252,9 @@ work, where the iPad's decoder fails the thread.
       buttons, as the iPad's `requestRefused`; the refused digests it keeps aren't on this PC yet.
     - **One approval at a time:** while one goes through, every approval card's buttons are off, as the iPad's
       `connecting`.
+    - **tafs cloud's words for the Card signed now** (`signs.words` on a card whose Card isn't marked next, such as what
+      the taf hands its result to) show above the Card and outside its box (`ApprovalCard.CardNowWords`), as the iPhone's
+      `cardNowWords`: plain text, cut at 160 characters, never one of KIFF's lines and never in what's signed.
     - **A sign-in wider than the job**: where tafs cloud marks the card `wider: {words}` (planque couldn't
       narrow the sign-in, `usual_access`), its words show in amber after a warning mark, above the buttons, so they're read
       before anyone approves. Blank, or of another shape, is no line. tafs cloud marks it only on a conversation read that

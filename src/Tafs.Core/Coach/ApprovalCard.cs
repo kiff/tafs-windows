@@ -134,6 +134,22 @@ public static class ApprovalCard
     public static string? CardNextWords(CoachCard c) =>
         c.Draft is null && c.Signs?.Card != true && c.ConnectionDone is null ? c.Signs?.Words : null;
 
+    /// <summary>The most of tafs cloud's words drawn above a Card: past it they're cut, never wrapped into the Card.</summary>
+    public const int CardNowWordsCap = 160;
+
+    /// <summary>
+    /// tafs cloud's words for the Card this approval signs now (what the taf hands its result to, say), drawn above the Card and
+    /// outside it, as the iPhone's <c>cardNowWords</c>, so they're read before signing and never taken for one of KIFF's lines:
+    /// only on a card with a draft not marked next (that one's words stand in for its title), none that draws nothing, cut at
+    /// <see cref="CardNowWordsCap"/> characters. Plain text; nothing signed reads it.
+    /// </summary>
+    public static string? CardNowWords(CoachCard c)
+    {
+        if (c.Draft is null || c.Signs?.CardNext == true || c.Signs?.Words is not { } words || !ServedWords.Shows(words)) return null;
+        var each = new System.Globalization.StringInfo(words);
+        return each.LengthInTextElements > CardNowWordsCap ? each.SubstringByTextElements(0, CardNowWordsCap) : words;
+    }
+
     /// <summary>A vendor's host in words, as the iPad's <c>vendorWords</c>: "mcp.stripe.com" reads "Stripe".</summary>
     /// <summary>The vendor's words, or "the vendor" with none to name (`coach.the_vendor`).</summary>
     public static string VendorOrThe(WordBook w, string? vendor) => vendor is { } v ? VendorWords(v) : w.Get("coach.the_vendor");
