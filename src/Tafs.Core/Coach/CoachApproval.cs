@@ -314,7 +314,7 @@ public static class CoachApproval
         if (grant is null && ask.Step != "cards") return new(w.Get("coach.ask_not_this_cards"));
         // tafs cloud's built set, only where this PC said it signs it: KIFF's words for exactly its bytes, then the passkey.
         if (ask.Step == BuiltCards)
-            return can is not null && calls.Built is { } built ? await BuiltCardsAsync(w, coach, card, tenant, session, ask, calls, built)
+            return can is not null && calls.Built is { } built ? await BuiltCardsAsync(w, coach, card, tenant, session, shownDraft, ask, calls, built)
                 : new(w.Get("coach.ask_not_this_cards"));
         // The last check, not a signing service: only the message this card implies, rebuilt from what this PC holds.
         if (ask.Step is "cards" or "connect" && ask.Message != ExpectedMessage(ask, grant, card.Draft, tenant, shownDigest, shownDraft))
@@ -371,11 +371,12 @@ public static class CoachApproval
     /// <summary>
     /// The Cards tafs cloud built from the agreed rules, in place of Coach's (<c>built_cards</c>), as the phones sign them: the ask
     /// read whole (<c>kiff.request.v1</c>, no message, KIFF's draft route); the card's own draft's agent, read from KIFF; the body
-    /// as its canonical bytes, previewed by KIFF for this PC's session and held to that preview (<see cref="SignCheck.Draft"/>);
+    /// as its canonical bytes, previewed by KIFF for this PC's session and held to that preview (<see cref="SignCheck.Draft"/>),
+    /// a <c>replaces</c> naming the card's own draft at the version shown;
     /// KIFF's title and lines alone, on their own screen; on its Approve one Windows Hello, this PC's passkey asserting the
     /// request over exactly those bytes; then the bytes to KIFF, and the draft KIFF made reported. Cancel sends and reports nothing.
     /// </summary>
-    static async Task<ApproveResult> BuiltCardsAsync(WordBook w, string coach, CoachCard card, string tenant, string? session, ApprovalAsk ask,
+    static async Task<ApproveResult> BuiltCardsAsync(WordBook w, string coach, CoachCard card, string tenant, string? session, string? shownDraft, ApprovalAsk ask,
         ApproveCalls calls, BuiltCardsCalls built)
     {
         var notThis = new ApproveResult(w.Get("coach.ask_not_this_cards"));
@@ -391,7 +392,8 @@ public static class CoachApproval
         if (!calls.Current()) return ApproveResult.Stopped;
         if (previewed.Answer is not { } preview) return new(w.Get("connect.approve_not_read", ("why", previewed.Why ?? "")));
         // KIFF's own title heads them: with none, the screen would be headed in tafs cloud's words, so nothing is shown.
-        if (SignCheck.Draft(bytes, preview, agent) is not { } shown || shown.CardTitle is not { } title || title.Trim().Length == 0) return notThis;
+        // A replace names the card's own draft at the version this PC showed (shownDraft), or nothing is signed.
+        if (SignCheck.Draft(bytes, preview, agent, draftId, shownDraft) is not { } shown || shown.CardTitle is not { } title || title.Trim().Length == 0) return notThis;
         bool approved;
         try { approved = await built.Show(title, shown.Cards); }
         catch (OperationCanceledException) { approved = false; }
