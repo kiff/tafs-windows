@@ -183,6 +183,8 @@ public class ApprovalCardTests
         Assert.True(words > 0 && words < card, "drawn before the Card's panel");
         Assert.Contains("box.Children.Add(nowWords);", panel[words..card]);
         Assert.Contains("\"approval.card-words\"", panel[words..card]);
+        // On every approval card it's served on: a taf with no app's too, and before its draft is read.
+        Assert.Contains("if (ApprovalCard.CardNowWords(c) is { } cardNow)", panel);
         foreach (var signer in new[] { "CoachApproval.cs", "SignCheck.cs", "CoachStart.cs" })
             Assert.DoesNotContain("Signs?.Words", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Coach", signer)));
     }
