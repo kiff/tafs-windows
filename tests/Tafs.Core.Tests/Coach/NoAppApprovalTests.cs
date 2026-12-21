@@ -265,4 +265,34 @@ public class NoAppApprovalTests
         }
         Assert.Equal(1, approved);
     }
+
+    /// <summary>
+    /// Only a draft that's still a draft, as tafs cloud takes it (status "draft"): the table's approving row with its draft
+    /// discarded, confirming, failed, rolling back or of a status this PC doesn't know offers no Approve.
+    /// </summary>
+    [Theory]
+    [InlineData("discarded")]
+    [InlineData("confirming")]
+    [InlineData("failed")]
+    [InlineData("rolling_back")]
+    [InlineData("something_new")]
+    public void A_no_app_draft_that_is_no_longer_a_draft_offers_nothing(string status)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "approve-offered.json")));
+        var row = doc.RootElement.GetProperty("rows").EnumerateArray().First(r => r.GetProperty("no_app_approve").GetBoolean());
+        var thread = new JsonObject
+        {
+            ["messages"] = new JsonArray(new JsonObject { ["at"] = "2026-12-08T09:00:00Z", ["from"] = "owner", ["text"] = "Set it up", ["session"] = "s1" }),
+            ["components"] = new JsonArray(new JsonObject
+            {
+                ["at"] = "2026-12-08T09:00:05Z", ["session"] = "s1", ["run"] = "r1",
+                ["component"] = JsonNode.Parse(row.GetProperty("card").GetRawText()),
+            }),
+        };
+        var card = CoachThread.Read(JsonDocument.Parse(thread.ToJsonString()).RootElement)!.Shown[0].Card;
+        var draftJson = JsonNode.Parse(row.GetProperty("draft").GetRawText())!.AsObject();
+        draftJson["status"] = status;
+        var draft = KiffDrafts.Read(JsonDocument.Parse(draftJson.ToJsonString()).RootElement);
+        Assert.Null(card.NoAppApprovable(draft));
+    }
 }

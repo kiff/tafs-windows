@@ -96,13 +96,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
 
     /// <summary>
     /// The words a no-app card may be approved under: tafs cloud's checked words, and this PC's own read of KIFF's draft agreeing
-    /// with them: the card's draft, unsigned, at the very version the words were read at, holding no Card or only tafs cloud's
+    /// with them: the card's draft, still a draft (`status` "draft", as tafs cloud takes it), at the very version the words were read at, holding no Card or only tafs cloud's
     /// item Cards, each exactly as tafs cloud gives it, for the draft's own agent (<see cref="ItemCards"/>, judged on every key
     /// KIFF sent). Two sources, so what this PC approves with no app is never vouched for by tafs cloud alone. None, and no
     /// Approve. As the iPad's <c>noAppApprovable</c>.
     /// </summary>
     public NoAppWords? NoAppApprovable(Tafs.Core.Approvals.AgentDraft? draft) =>
-        NoAppWords is { } words && draft is not null && draft.Id == Draft && !draft.Signed && draft.Version == words.DraftVersion
+        NoAppWords is { } words && draft is not null && draft.Id == Draft && draft.Status == "draft" && draft.Version == words.DraftVersion
         && CardsRefusal(draft) is null ? words : null;
 
     /// <summary>
