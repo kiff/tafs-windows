@@ -447,7 +447,11 @@ public sealed partial class CoachPanel
     async Task SendFromAsync(CoachBox from, string text)
     {
         Pinner.Next(text);
-        if (await SendCoachAsync(from, text) is not null) return;
+        // Edited and sent as it was, it's the message sent before, under its id.
+        var files = from.Files.Ready;
+        var before = from.Now.Before.Take(text, files);
+        if (await SendCoachAsync(from, text, before) is not null) return;
+        from.Now.Before.Keep(text, before, files);
         if (from.Now == Box) Pinner.Clear();
         GiveBack(from, text);
     }
@@ -496,7 +500,7 @@ public sealed partial class CoachPanel
                 return;
             }
             boxes.NotSent(from);
-            if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid));
+            if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid, files));
         });
         if (mine != conversationGen)
         {
@@ -762,7 +766,7 @@ public sealed partial class CoachPanel
         var from = Box;
         (from.Unsent, var at) = Unsent.Take(from.Unsent, m.Id);
         // Under the id it was sent under: if the first send reached tafs cloud after all, it's that message, not a second.
-        if (await SendCoachAsync(from, m.Text, m.MessageId) is null) from.Now.Unsent = Unsent.PutBack(from.Now.Unsent, m, at);
+        if (await SendCoachAsync(from, m.Text, m.IdWith(from.Files.Ready)) is null) from.Now.Unsent = Unsent.PutBack(from.Now.Unsent, m, at);
         if (from.Now == Box) ShowConversation();
     }
 
@@ -771,6 +775,7 @@ public sealed partial class CoachPanel
     {
         Box.Unsent = Unsent.Take(Box.Unsent, m.Id).Left;
         GiveBack(Box, m.Text);
+        Box.Before.Keep(m.Text, m.MessageId, m.Files);
         CoachDraft.Focus(FocusState.Programmatic);
         CoachDraft.SelectionStart = CoachDraft.Text.Length;
         ShowConversation(toEnd: false);

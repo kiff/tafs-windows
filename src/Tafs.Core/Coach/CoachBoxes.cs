@@ -36,6 +36,9 @@ public sealed class CoachBox
     /// <summary>Messages tafs cloud didn't take, kept after the thread until Retry, Edit or Delete takes them.</summary>
     public List<UnsentMessage> Unsent = [];
 
+    /// <summary>The message Edit put back in the words.</summary>
+    public SentBefore Before { get; } = new();
+
     /// <summary>The box this one is now, once joined with another.</summary>
     public CoachBox Now => joined is { } to ? to.Now : this;
 
@@ -50,6 +53,7 @@ public sealed class CoachBox
             : (Both(to.Words, Words), Either(to.Queued, Queued));
         to.Unsent = writtenFirst ? [.. Unsent, .. to.Unsent] : [.. to.Unsent, .. Unsent];
         Files.Join(to.Files, writtenFirst);
+        to.Before.Join(Before);
         (Words, Queued, Unsent, joined) = ("", null, [], to);
     }
 
