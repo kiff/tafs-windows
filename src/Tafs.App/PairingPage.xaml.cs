@@ -36,8 +36,11 @@ public sealed partial class PairingPage : Page
     /// <summary>KIFF handed over this PC's session. It's kept in memory for now.</summary>
     public static event Action<PairedSession>? Paired;
 
-    /// <summary>The terms version the welcome's tick agreed to, sent with the claim (the iPad's <c>pairingTermsVersion</c>); null outside the welcome.</summary>
-    public static string? TermsVersion { get; set; }
+    /// <summary>What the welcome opens this page with: the terms version its tick agreed to (the iPad's <c>pairingTermsVersion</c>).</summary>
+    public sealed record Ticked(string TermsVersion);
+
+    /// <summary>The version this pairing was opened with, sent with its claim; null outside the welcome, and never a later tick's.</summary>
+    string? terms;
 
     /// <summary>KIFF said the terms changed since the tick (409 <c>terms_outdated</c>): the welcome unticks its box and says why.</summary>
     public static event Action? TermsOutdated;
@@ -88,6 +91,7 @@ public sealed partial class PairingPage : Page
     {
         // "why": the card for a screenshot (--page pair-why), offline as every screenshot is.
         offline = e.Parameter is true or "why";
+        terms = (e.Parameter as Ticked)?.TermsVersion;
         // First, why: the card says what the passkey is for, and its button asks Windows Hello. Never a prompt out of nowhere.
         if (e.Parameter is "why" || PairingScreen.AsksWhyFirst(App.Sessions.Kept(), WindowsHello.IsAvailable(), offline))
         {
@@ -161,10 +165,11 @@ public sealed partial class PairingPage : Page
                 return;
             }
             // No code for a first sign-in the terms weren't ticked for: the signed-out window opens, and asks for the tick.
-            if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, TermsVersion)) { SignInNeeded?.Invoke(); return; }
+            if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, terms)) { SignInNeeded?.Invoke(); return; }
             // A store that refuses stops the pairing before the code: a session KIFF hands over must be kept.
             App.Sessions.CheckWritable();
-            var replaces = App.Sessions.Kept() is not null;
+            // The session this PC is signed in with, which the new one replaces, and which this pairing rests on.
+            var replaces = App.Sessions.Kept()?.AccessToken;
             deviceKeyName ??= TpmKey.NewPairingKeyName();
             deviceKey ??= TpmKey.OpenOrCreate(deviceKeyName);
             MakePasskey? make = withPasskey && WindowsHello.IsAvailable()
@@ -179,7 +184,7 @@ public sealed partial class PairingPage : Page
             await ShowQrAsync();
 
             var result = await PairingClaim.PollAsync(offer, deviceKey,
-                body => KiffHttp.PostAsync(PairingClaim.Path, body), () => DateTimeOffset.UtcNow, Task.Delay, token, TermsVersion);
+                body => KiffHttp.PostAsync(PairingClaim.Path, body), () => DateTimeOffset.UtcNow, Task.Delay, token, terms);
             // Stopped while KIFF answered no: nothing is said, on this page or the welcome.
             if (result.Session is null && token.IsCancellationRequested) return;
             if (result.Status == ClaimStatus.TermsOutdated) TermsOutdated?.Invoke();
@@ -210,9 +215,10 @@ public sealed partial class PairingPage : Page
                     if (kept) PairingAttempt.Discard(offered.Current, WindowsHello.DeletePlatformCredential);
                 },
                 // A PC that was signed in already has let its older session go once this one is kept, so this one stays.
-                () => token.IsCancellationRequested && !(kept && replaces));
+                () => kept && replaces is not null ? false
+                    : token.IsCancellationRequested || (!kept && !PairingClaim.Stands(replaces, App.Sessions.Kept()?.AccessToken)));
                 if (!stays) return;
-                TermsKept.Remember(TermsVersion);
+                TermsKept.Remember(terms);
                 Paired?.Invoke(session);
             }
             var step = PairingScreen.After(result.Status);

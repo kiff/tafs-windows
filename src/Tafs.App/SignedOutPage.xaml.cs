@@ -32,7 +32,6 @@ public sealed partial class SignedOutPage : Page
         Unloaded += (_, _) =>
         {
             PairingPage.TermsOutdated -= OnTermsOutdated;
-            PairingPage.TermsVersion = null;
             // The welcome is gone: its attempt's link back is never used.
             AppSignInFlow.Forget();
         };
@@ -229,10 +228,9 @@ public sealed partial class SignedOutPage : Page
         // One at a time: KIFF's sign-in in the browser is forgotten, so two sign-ins never land together.
         AppSignInFlow.Forget();
         Busy(false);
-        PairingPage.TermsVersion = agreed;
         RightIntro.Visibility = Visibility.Collapsed;
         RightFrame.Visibility = Visibility.Visible;
-        RightFrame.Navigate(typeof(PairingPage));
+        RightFrame.Navigate(typeof(PairingPage), new PairingPage.Ticked(agreed));
     }
 
     /// <summary>A half back to its start: its page goes (it cancels what it was waiting for as it unloads), and its button shows again.</summary>

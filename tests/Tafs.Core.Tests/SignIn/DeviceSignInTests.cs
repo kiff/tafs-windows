@@ -87,10 +87,34 @@ public class DeviceSignInTests
         var root = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
         var page = File.ReadAllText(Path.Combine(root, "src", "Tafs.App", "PairingPage.xaml.cs"));
-        var asked = page.IndexOf("if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, TermsVersion))", StringComparison.Ordinal);
+        var asked = page.IndexOf("if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, terms))", StringComparison.Ordinal);
         Assert.True(asked > 0);
         Assert.True(asked < page.IndexOf("PairingAttempt.OfferAsync(", StringComparison.Ordinal));
         Assert.True(asked < page.IndexOf("PairingClaim.PollAsync(", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Added with the phone while signed in: once that session ended, or another took its place, the pairing is a first sign-in
+    /// nobody ticked the terms for. The window stops it as it forgets the session, and it's read again as the new one lands.
+    /// </summary>
+    [Fact]
+    public void Adding_this_PC_ends_with_the_session_it_was_started_on()
+    {
+        Assert.True(Tafs.Core.Pairing.PairingClaim.Stands(null, null));
+        Assert.True(Tafs.Core.Pairing.PairingClaim.Stands("a", "a"));
+        Assert.False(Tafs.Core.Pairing.PairingClaim.Stands("a", null));
+        Assert.False(Tafs.Core.Pairing.PairingClaim.Stands("a", "b"));
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        string Line(string file) => string.Join(' ', File.ReadAllText(Path.Combine(root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var window = Line("MainWindow.xaml.cs");
+        var forgets = window[window.IndexOf("void ForgetSession() {", StringComparison.Ordinal)..];
+        Assert.Contains("(Pages.Content as PairingPage)?.StopClaim(); readyList = null;", forgets);
+        var page = Line("PairingPage.xaml.cs");
+        Assert.Contains("|| (!kept && !PairingClaim.Stands(replaces, App.Sessions.Kept()?.AccessToken))", page);
+        // The version is the one this pairing was opened with, never one a later tick set.
+        Assert.DoesNotContain("static string? TermsVersion", page);
+        Assert.Contains("terms = (e.Parameter as Ticked)?.TermsVersion;", page);
     }
 
     /// <summary>
@@ -111,7 +135,7 @@ public class DeviceSignInTests
         // The pairing page opens from there, and from the signed-out window's own half, and nowhere else but a screenshot's.
         var opens = Directory.EnumerateFiles(app, "*.cs").SelectMany(File.ReadLines).Where(l => l.Contains("typeof(PairingPage)")).ToList();
         Assert.Equal(3, opens.Count);
-        Assert.Contains("TermsVersion)) { SignInNeeded?.Invoke(); return; }", File.ReadAllText(Path.Combine(app, "PairingPage.xaml.cs")));
+        Assert.Contains("terms)) { SignInNeeded?.Invoke(); return; }", File.ReadAllText(Path.Combine(app, "PairingPage.xaml.cs")));
     }
 
     /// <summary>

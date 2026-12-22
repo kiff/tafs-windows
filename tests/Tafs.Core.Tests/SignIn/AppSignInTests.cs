@@ -165,7 +165,7 @@ public class AppSignInTests
         Assert.Single(page.Split("termsVersion ??=").Skip(1));
         Assert.Contains("Stop(RightFrame, RightIntro); AppSignInFlow.Stop(); Busy(false); } Gate();", page);
         Assert.Contains("BeginAsync(App.Words.Language, agreed,", page);
-        Assert.Contains("PairingPage.TermsVersion = agreed;", page);
+        Assert.Contains("RightFrame.Navigate(typeof(PairingPage), new PairingPage.Ticked(agreed));", page);
         var flow = Line("AppSignInFlow.cs");
         Assert.Contains("public static void Stop() { stop.Cancel(); waiting = null; }", flow);
         Assert.Contains("s => EndAsync(s.AccessToken), () => stopping.IsCancellationRequested)", flow);
@@ -174,7 +174,7 @@ public class AppSignInTests
         var pairing = Line("PairingPage.xaml.cs");
         Assert.Contains("public void StopClaim() => cancel.Cancel();", pairing);
         Assert.True(pairing.IndexOf("await SessionLanding.KeepAsync(", StringComparison.Ordinal) < pairing.IndexOf("App.Sessions.KeepAsync(", StringComparison.Ordinal));
-        Assert.Contains("if (!stays) return; TermsKept.Remember(TermsVersion); Paired?.Invoke(session);", pairing);
+        Assert.Contains("if (!stays) return; TermsKept.Remember(terms); Paired?.Invoke(session);", pairing);
         Assert.Single(flow.Split("AppSignIn.TokenPath").Skip(1));
     }
 }

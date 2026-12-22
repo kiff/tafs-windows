@@ -37,6 +37,13 @@ public static class PairingClaim
     /// </summary>
     public static bool MayClaim(bool replacesASession, string? terms) => replacesASession || !string.IsNullOrWhiteSpace(terms);
 
+    /// <summary>
+    /// Whether a pairing still stands as its session lands. One started signed in already rests on the session it replaces, by its
+    /// token: once that one is no longer the kept one (signed out here, or ended by KIFF), it would be a first sign-in, with no
+    /// terms ticked for it. One started under the tick rests on that alone.
+    /// </summary>
+    public static bool Stands(string? replaced, string? kept) => replaced is null || replaced == kept;
+
     /// <summary>kiff.pair.claim.v1: nonce, then sha256(pub DER) hex.</summary>
     public static byte[] ProofMessage(string nonce, byte[] pubDer) =>
         KiffSigning.Message("kiff.pair.claim.v1", nonce, KiffSigning.Sha256Hex(pubDer));

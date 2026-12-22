@@ -1532,6 +1532,8 @@ public sealed partial class MainWindow : Window
         var ended = sessionEnds;
         sessionEnds = new();
         ended.Cancel();
+        // So does adding this PC with the phone, started on that session: without it, it would be a first sign-in with no tick.
+        (Pages.Content as PairingPage)?.StopClaim();
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
