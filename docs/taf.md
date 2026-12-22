@@ -377,8 +377,10 @@ rules and totals.
 **Writing to the taf** (`TafChatSend`, ported from the iPad's `sendChat`, `SentMessages` and `stopChat`):
 - **The composer** sits under the thread for a taf tafs cloud runs: "Message Refunds", or "Send to Refunds while it
   works" while a run of its is at work. Enter sends; Shift+Enter is a new line.
-- **Sending:** an empty message sends nothing and says nothing; one over 2000 characters says "That's longer than 2000
-  characters…" and sends nothing. Otherwise it shows at once, never above the thread's latest, and goes to tafs cloud
+- **Sending:** an empty message sends nothing and says nothing; one longer than tafs cloud takes says "That's longer than
+  2000 characters…" and sends nothing. The figure is the one Home serves (`limits.text`), never one of the app's, and the
+  length is counted as tafs cloud counts it, an emoji as two or more; with no figure read, tafs cloud's own check decides.
+  Otherwise it shows at once, never above the thread's latest, and goes to tafs cloud
   (`POST /v1/tafs/{id}/messages`, `{text}`). One at a time: Send is off while it goes.
 - **Until the thread has it,** it stays on screen after the thread, matched once by its id, else its words, for two
   minutes at most.

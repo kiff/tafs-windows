@@ -532,7 +532,7 @@ public sealed partial class TafPage : Page
     {
         // Send waits while a file is going up; a message may be words, files, or both.
         if (FilesUploading) return;
-        var (text, why) = TafChatSend.Check(App.Words, Draft.Text);
+        var (text, why) = TafChatSend.Check(App.Words, Draft.Text, App.MessageLimit);
         if (text is null && Draft.Text.Trim().Length == 0 && ReadyFiles().Count > 0) (text, why) = ("", null);
         if (text is null)
         {

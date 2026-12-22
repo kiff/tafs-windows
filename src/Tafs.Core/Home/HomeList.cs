@@ -46,10 +46,11 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
 
 /// <summary>
 /// Home's answer: the tafs, its headline ("2 tafs working."), counted by tafs cloud, never here, the account's labels
-/// (none when no taf is labelled), and the tafs whose setup stopped partway.
+/// (none when no taf is labelled), the tafs whose setup stopped partway, and the longest message tafs cloud takes
+/// (<c>limits.text</c>), none when it doesn't say.
 /// </summary>
 public sealed record HomeAnswer(IReadOnlyList<HomeTaf> Tafs, string? Headline, HomeLabels? LabelList = null,
-    IReadOnlyList<SettingUp>? SettingUpList = null)
+    IReadOnlyList<SettingUp>? SettingUpList = null, int? MessageLimit = null)
 {
     public HomeLabels Labels => LabelList ?? HomeLabels.None;
 
@@ -95,7 +96,8 @@ public static class HomeList
             .Select(t => Taf(w, t, zone)).ToList(),
         Lenient.Field(answer, "headline") is { } h && Lenient.Text(h, "words") is { Length: > 0 } words ? words : null,
         LabelChips.Read(answer),
-        Lenient.Field(answer, "setting_up") is { ValueKind: JsonValueKind.Array } half ? SettingUps(half) : null);
+        Lenient.Field(answer, "setting_up") is { ValueKind: JsonValueKind.Array } half ? SettingUps(half) : null,
+        Lenient.Field(answer, "limits") is { } limits && Lenient.Int(limits, "text") is { } longest and > 0 ? longest : null);
 
     /// <summary>
     /// The tafs being set up, as the iPad reads them: one with no name is left out; a finish or Discard it can't draw (no

@@ -422,7 +422,7 @@ public sealed partial class CoachPanel
     {
         // Send waits while a file is going up; a message may be words, files, or both.
         if (Box.Files.Uploading) return;
-        var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text);
+        var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text, App.MessageLimit);
         if (text is null && CoachDraft.Text.Trim().Length == 0 && Box.Files.Ready.Count > 0) (text, why) = ("", null);
         if (text is null)
         {

@@ -12,9 +12,6 @@ namespace Tafs.Core.Taf;
 /// </summary>
 public static class TafChatSend
 {
-    /// <summary>The longest message, as the iPad's <c>chatLimit</c>.</summary>
-    public const int Limit = 2000;
-
     /// <summary>How long a sent message waits on screen for the thread to have it, as the iPad's <c>SentMessages.kept</c>.</summary>
     public static readonly TimeSpan Kept = TimeSpan.FromSeconds(120);
 
@@ -51,14 +48,14 @@ public static class TafChatSend
 
     /// <summary>
     /// Why a message isn't sent before anything goes: none when it's empty (nothing to send, nothing said), and "That's longer
-    /// than 2000 characters…" past the limit, counted as the person sees characters.
+    /// than 2000 characters…" past <paramref name="limit"/>, the one tafs cloud serves on Home, counted as tafs cloud counts it
+    /// (an emoji is two or more). With none read, the message goes, and tafs cloud's own check decides.
     /// </summary>
-    public static (string? Text, string? Why) Check(WordBook w, string typed)
+    public static (string? Text, string? Why) Check(WordBook w, string typed, int? limit)
     {
         var text = typed.Trim();
         if (text.Length == 0) return (null, null);
-        if (new System.Globalization.StringInfo(text).LengthInTextElements > Limit)
-            return (null, w.Count("chat.too_long", Limit));
+        if (limit is { } most && text.Length > most) return (null, w.Count("chat.too_long", most));
         return (text, null);
     }
 

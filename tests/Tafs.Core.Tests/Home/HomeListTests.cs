@@ -32,6 +32,16 @@ public class HomeListTests
 
     static HomeAnswer Home(string json, TimeZoneInfo zone) => HomeList.Read(En, JsonDocument.Parse(json).RootElement, zone);
 
+    /// <summary>The longest message is the figure tafs cloud serves with Home; one it doesn't say, or can't be, is none.</summary>
+    [Fact]
+    public void The_longest_message_is_tafs_cloud_s_figure()
+    {
+        Assert.Equal(2000, Home("home.json").MessageLimit);
+        Assert.Equal(500, Home("""{"tafs": [], "limits": {"text": 500}}""", TimeZoneInfo.Utc).MessageLimit);
+        foreach (var none in new[] { """{"tafs": []}""", """{"tafs": [], "limits": {}}""", """{"tafs": [], "limits": {"text": 0}}""", """{"tafs": [], "limits": []}""" })
+            Assert.Null(Home(none, TimeZoneInfo.Utc).MessageLimit);
+    }
+
     [Fact]
     public void A_live_taf_reads_with_its_next_run_its_Card_and_what_went_wrong()
     {

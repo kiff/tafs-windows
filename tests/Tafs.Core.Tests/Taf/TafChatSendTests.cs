@@ -17,17 +17,22 @@ public class TafChatSendTests
     static ChatMessage Owner(string text, DateTimeOffset at, string? id = null) => new(at, ChatFrom.Owner, false, text, "s1", ServerId: id);
     static ChatMessage Taf(string text, DateTimeOffset at) => new(at, ChatFrom.Taf, false, text, "s1");
 
-    /// <summary>An empty message sends nothing and says nothing; one past 2000 characters says so; the rest goes trimmed.</summary>
+    /// <summary>An empty message sends nothing and says nothing; one past the limit tafs cloud serves says so; the rest goes trimmed.</summary>
     [Fact]
     public void A_message_is_checked_before_anything_is_sent()
     {
-        Assert.Equal((null, null), TafChatSend.Check(En, "   \n "));
-        Assert.Equal(("Refund order 42", null), TafChatSend.Check(En, "  Refund order 42 \n"));
-        var (text, why) = TafChatSend.Check(En, new string('a', 2001));
+        Assert.Equal((null, null), TafChatSend.Check(En, "   \n ", 2000));
+        Assert.Equal(("Refund order 42", null), TafChatSend.Check(En, "  Refund order 42 \n", 2000));
+        var (text, why) = TafChatSend.Check(En, new string('a', 2001), 2000);
         Assert.Null(text);
         Assert.Equal("That's longer than 2000 characters. Say it in fewer words.", why);
-        // Characters as the person sees them: 2000 emoji are within the limit.
-        Assert.NotNull(TafChatSend.Check(En, string.Concat(Enumerable.Repeat("👍", 2000))).Text);
+        Assert.NotNull(TafChatSend.Check(En, new string('a', 2000), 2000).Text);
+        // Counted as tafs cloud counts it, an emoji as two: 1000 are within its 2000, and one more isn't.
+        Assert.NotNull(TafChatSend.Check(En, string.Concat(Enumerable.Repeat("👍", 1000)), 2000).Text);
+        Assert.Null(TafChatSend.Check(En, string.Concat(Enumerable.Repeat("👍", 1001)), 2000).Text);
+        // Its figure, never one of the app's; with none read, tafs cloud's own check decides.
+        Assert.Contains("50", TafChatSend.Check(En, new string('a', 51), 50).Why);
+        Assert.NotNull(TafChatSend.Check(En, new string('a', 2001), null).Text);
     }
 
     /// <summary>A message sent shows after the thread's latest, even with this PC's clock behind tafs cloud's.</summary>

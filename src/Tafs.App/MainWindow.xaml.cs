@@ -2468,6 +2468,7 @@ public sealed partial class MainWindow : Window
     {
         var w = App.Words;
         home = read;
+        App.MessageLimit = read.MessageLimit;
         overviewRows = WithUsedBy(HomeList.Rows(w, home, TimeZoneInfo.Local));
         // In their order and sections (MainWindow.Order.cs). As the iPad's sidebar: the line for no tafs only with none at
         // all, and with tafs but none relevant now, no Your tafs: they're all on the Overview.

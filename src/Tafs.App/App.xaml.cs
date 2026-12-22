@@ -18,6 +18,9 @@ public partial class App : Application
     /// <summary>The words in the person's language, read from the pinned files beside the app.</summary>
     public static WordBook Words { get; private set; } = null!;
 
+    /// <summary>The longest message tafs cloud takes, from Home's last answer, for a taf's chat and Coach's; none until it's read.</summary>
+    public static int? MessageLimit { get; set; }
+
     /// <summary>The window Windows Hello opens over.</summary>
     public static IntPtr WindowHandle { get; private set; }
 
