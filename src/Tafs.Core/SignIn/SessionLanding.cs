@@ -13,7 +13,7 @@ public static class SessionLanding
     public static async Task<bool> KeepAsync(Func<Task> keep, Func<Task> end, Func<bool> stopped)
     {
         if (!stopped()) await keep();
-        if (!stopped()) return true;
+        if (!stopped() || keep is not null) return true;
         await end();
         return false;
     }
