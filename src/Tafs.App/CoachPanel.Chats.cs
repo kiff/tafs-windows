@@ -503,7 +503,7 @@ public sealed partial class CoachPanel
         boxes.Sending(from);
         // Out of the tray as it leaves; not taken, they're back.
         var going = from.Files.Take(files);
-        coachTray?.Show(Box.Files);
+        coachTray?.Show(from.Now.Files);
         ShowConversation();
         // Improving a taf: its first message goes to that taf's improve route, as the iPad's; then Coach's as usual.
         var improves = improving;
