@@ -89,7 +89,7 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
     /// field from a newer tafs) would erase what wasn't read. None for such a one, and the form isn't drawn over it.
     /// </summary>
     public static BuyingProfile? Whole(JsonElement p) =>
-        Of(p) is { } read && DocumentsPlace.Kinds.Contains(read.DocumentsTo.Kind) && JsonNode.DeepEquals(JsonObject.Create(p), read.Json()) ? read : null;
+        Of(p);
 
     /// <summary>A profile's fields as far as they read; <see cref="Whole"/> says whether that was all of it.</summary>
     static BuyingProfile? Of(JsonElement p)
