@@ -84,10 +84,9 @@ public sealed partial class MainWindow
     /// A sign-in card's button on this PC, as the iPad's <c>signInAgain</c>: planque set up by this session first, then the same
     /// approval as Connect apps' (<see cref="ConnectFlow.ApproveAsync"/>), over the grant and KIFF's words the card drew.
     /// </summary>
-    async Task<(string? Answer, string? Note)> SignInCardAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, PlanqueGrant shown, ProfileWords? shownWords)
+    async Task<(string? Answer, string? Note)> SignInCardAsync(KeptSession session, string passkeyId, Tafs.Core.Coach.CoachCard card, PlanqueGrant shown, ProfileWords? shownWords)
     {
         var w = App.Words;
-        if (session.PasskeyId is not { } passkeyId) return (null, null);
         // Not set up, or its Windows Hello closed: nothing was tried at the vendor's, so the card says it and Coach isn't told.
         if (await PlanqueFirstAsync(session) is { } notReady) return (null, notReady);
         // Windows Hello names the act as the card does: "Sign in at Gmail".

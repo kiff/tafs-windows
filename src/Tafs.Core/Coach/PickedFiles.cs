@@ -13,6 +13,9 @@ public sealed class PickedFile(string name)
 
     /// <summary>It didn't go up, and may yet: Retry, or the network coming back.</summary>
     public bool CanRetry => Why is not null && Up is not null;
+
+    /// <summary>The network came back while it was going up: if that fails, it goes once more.</summary>
+    internal bool Again;
 }
 
 /// <summary>
@@ -53,16 +56,27 @@ public sealed class PickedFiles
     public async Task SendUpAsync(PickedFile file)
     {
         if (Now.Gone || file.Up is not { } up) return;
-        file.Why = null;
-        Tell();
-        (file.Ready, file.Why) = await up();
+        do
+        {
+            (file.Again, file.Why) = (false, null);
+            Tell();
+            (file.Ready, file.Why) = await up();
+        }
+        while (file.Ready is null && file.Again && Now.files.Contains(file));
         // There: its bytes are let go.
         if (file.Ready is not null) file.Up = null;
         Tell();
     }
 
-    /// <summary>Every one that didn't go up and may yet, once more.</summary>
-    public Task RetryAsync() => Task.WhenAll(All.Where(f => f.CanRetry).ToList().Select(SendUpAsync));
+    /// <summary>
+    /// The network is back: every one that didn't go up and may yet goes once more. One still going up may have started without
+    /// a network, and no other change will say so: if it fails, it goes once more too.
+    /// </summary>
+    public Task RetryAsync()
+    {
+        foreach (var going in All.Where(f => f is { Ready: null, Why: null, Up: not null })) going.Again = true;
+        return Task.WhenAll(All.Where(f => f.CanRetry).ToList().Select(SendUpAsync));
+    }
 
     public int Room => Now.Gone ? 0 : FilePrep.Room(All.Count);
 

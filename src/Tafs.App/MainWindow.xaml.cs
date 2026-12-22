@@ -1870,9 +1870,9 @@ public sealed partial class MainWindow : Window
         // And asks Coach to add a refused fill and click to its taf's Card.
         ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
-        if (Tafs.Core.Coach.CoachStart.MayStart(session))
+        if (Tafs.Core.Coach.CoachStart.MayStart(session) && session.PasskeyId is { } ownPasskey)
         {
-            CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);
+            CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
