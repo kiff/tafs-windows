@@ -412,7 +412,9 @@ work, where the iPad's decoder fails the thread.
   (`cardRef`), every card under it busy meanwhile. Sent only when tafs cloud answers its session, run and status.
   Signing out drops the thread, what was answered and an answer in flight. Sent, the thread is read again; a 409
   (the card doesn't wait any more) reads it again too; refused for want of the AI-data consent (`ai_consent_required`), the
-  card stays as chosen and the consent's screen says why (Account's `ConsentDialog`); anything else says "Your answer didn't reach Setup. Tap it again." under the card.
+  card stays as chosen and the consent's screen says why (Account's `ConsentDialog`). Any other refusal says why under the
+  card in tafs cloud's words (`CoachChat.NotTaken`), a 409's too: a taf's Start with no plan, on a taf that changed, or on a
+  PC that only views. With no words, and when it wasn't reached: "Your answer didn't reach Setup. Tap it again."
 - `--home` with `--page coach` reads tafs cloud's contracts beside the Home file: `setup-coach.json`, `coach-chats.json`
   and `coach-conversation.json`. CI saves Coach's thread that way (`coach-home`), and `CoachContractTests` read them.
 - **A card this app can't draw** (`OtherDeviceCard`, `CoachPanel.OtherDevice`), as Android's `UnknownCard` (tafs#3607) and the

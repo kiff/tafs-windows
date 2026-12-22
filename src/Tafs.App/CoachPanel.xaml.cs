@@ -1606,7 +1606,8 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// A card's answer, as the iPad's <c>answer(_:_:)</c>: sent as data, the card busy meanwhile. Sent, the thread is read
     /// again (the iPad then follows the run's stream, which comes with writing to Coach); a card that doesn't wait any more
-    /// (409) is read again; refused for want of the AI-data consent, the card stays as chosen; else it says it didn't reach.
+    /// (409) is read again; refused for want of the AI-data consent, the card stays as chosen. Not taken, the card says why
+    /// (<see cref="CoachChat.NotTaken"/>).
     /// </summary>
     async Task AnswerAsync(CoachThread thread, string id, string text, string? rowsDigest = null)
     {
@@ -1621,13 +1622,14 @@ public sealed partial class CoachPanel : UserControl
         // An Agree over KIFF's rows goes with a fresh planque read proof (AgreeSigned), from which tafs cloud builds the rows
         // again; without one, tafs cloud answers 409 rows_none and the thread is read again.
         var withRows = rowsDigest is not null && AgreeSigned is { } signed ? signed : post;
-        var sent = CoachChat.Sent(await withRows(request.Path, request.Body));
+        var came = await withRows(request.Path, request.Body);
+        var sent = CoachChat.Sent(came);
         if (gen != generation) return;
         if (sent != CardSent.Sent) answered.Remove(shown.Ref);
         // A sign-in that happened is never lost with the answer that says so.
         if (shown.Card.Kind == "sign_in" && text != "not now" && sent is not (CardSent.Sent or CardSent.ReadAgain)) unsaid[shown.Ref] = text;
         else unsaid.Remove(shown.Ref);
-        if (sent == CardSent.NotReached) notes[id] = App.Words.Get("coach.answer_did_not_reach_setup");
+        if (CoachChat.NotTaken(App.Words, came) is { } why) notes[id] = why;
         if (sent is CardSent.Sent or CardSent.ReadAgain) await LoadThreadAsync();
         else Redraw();
     }
