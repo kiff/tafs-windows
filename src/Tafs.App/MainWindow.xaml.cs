@@ -953,7 +953,7 @@ public sealed partial class MainWindow : Window
             call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf),
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
-                ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask : null)
+                ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask.State : null)
                 : null);
     }
 
@@ -1490,15 +1490,10 @@ public sealed partial class MainWindow : Window
         CoachMode.TalkFirst = () => StartCoachAsync(session, talksFirstOnly: true);
         // Coach's tools still to give, given from its row (P8): only a session that signs with this PC's passkey.
         CoachMode.GiveTools = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => GiveToolsAsync(session, shown) : null;
-        // Coach's tools another device's to give: a session that may ask its phone asks for the batch (3.1), signed by its TPM key.
+        // Coach's tools another device's to give, and a connection's approval card this PC doesn't approve: a session that may ask
+        // its phone asks for them (3.1), signed by its TPM key.
         var mayAsk = Tafs.Core.Kiff.Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
-        CoachMode.AskPhoneTools = mayAsk ? batch => AskPhoneForToolsAsync(session, batch) : null;
-        CoachMode.ReadToolsAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
-        CoachMode.CancelToolsAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
-        // A connection's approval card this PC doesn't approve: the same session asks its phone for planque's approve of the grant.
-        CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;
-        CoachMode.ReadGrantAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
-        CoachMode.CancelGrantAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
@@ -1651,12 +1646,7 @@ public sealed partial class MainWindow : Window
         CoachMode.StartCoach = null;
         CoachMode.TalkFirst = null;
         CoachMode.GiveTools = null;
-        CoachMode.AskPhoneTools = null;
-        CoachMode.ReadToolsAsk = null;
-        CoachMode.CancelToolsAsk = null;
-        CoachMode.AskPhoneGrant = null;
-        CoachMode.ReadGrantAsk = null;
-        CoachMode.CancelGrantAsk = null;
+        CoachMode.AskPhone = null;
         CoachMode.AskTenant = "";
         CoachMode.StartGate = false;
         planqueReady = false;

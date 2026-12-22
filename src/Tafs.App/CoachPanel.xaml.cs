@@ -1141,7 +1141,7 @@ public sealed partial class CoachPanel : UserControl
         box.Children.Add(Words(w.Get("coach.sign_in_note"), 14, "TafsSoftText"));
         // A sign-in wider than the job, in tafs cloud's words, before the button.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
-        var press = SignInCard.Press(thread, c, grant, Approves, AskPhoneGrant is null ? null : AskTenant);
+        var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant);
         var busy = approving is not null || (answered.Contains(thread.CardRef(c.Id)) && !failed);
         if (press == SignInPress.Here && grant is { } signs)
         {

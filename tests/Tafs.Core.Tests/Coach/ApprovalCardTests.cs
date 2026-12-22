@@ -336,16 +336,16 @@ public class ApprovalCardTests
         var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
         Assert.True(gate > page.IndexOf("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
         // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
-        Assert.Contains("var ask = AskPhoneGrant is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
-        Assert.Contains("CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;", window);
+        Assert.Contains("var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
+        Assert.Contains("CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, \"POST\", path, body) : null;", window);
         Assert.Contains("CoachMode.AskTenant = mayAsk ? session.Tenant : \"\";", window);
-        // Sign-out drops the ask and its funcs; an ask that reached the phone after a sign-out is cancelled at once.
-        Assert.Contains("CoachMode.AskPhoneGrant = null;", window);
+        // Sign-out drops the ask and what sends it; one that reaches the phone after a sign-out is PhoneAsk's to cancel, by Here.
+        Assert.Contains("CoachMode.AskPhone = null;", window);
         var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
         Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
-        Assert.Contains("if (sent is { Kind: SentKind.Asked, Asked: { } late } && CancelGrantAsk is { } cancelLate) _ = cancelLate(late);", ask);
+        Assert.Contains("bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;", ask);
         // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
-        var done = ask[ask.IndexOf("if (asked.Status == AskStatus.Done)", StringComparison.Ordinal)..];
-        Assert.Contains("await LoadThreadAsync();", done[..done.IndexOf("return;", StringComparison.Ordinal)]);
+        var sent = ask.IndexOf("if (await ask.AskAsync() != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
+        Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", StringComparison.Ordinal) > sent);
     }
 }
