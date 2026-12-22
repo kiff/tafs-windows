@@ -224,6 +224,25 @@ public sealed class ChatBoxesTests
         Assert.Equal(4, tries);
     }
 
+    /// <summary>The network back while a file is still going up: if it fails then, it goes once more by itself, and only once.</summary>
+    [Fact]
+    public async Task A_file_going_up_as_the_network_comes_back_goes_once_more_if_it_fails()
+    {
+        var files = boxes.Open(ChatPlace.New).Files;
+        var photo = files.Add("photo.jpg");
+        var tries = new List<TaskCompletionSource<(ChatFile?, string?)>>();
+        photo.Up = () => { tries.Add(new()); return tries[^1].Task; };
+        var up = files.SendUpAsync(photo);
+        await boxes.RetryFilesAsync();
+        Assert.Single(tries);
+        tries[0].SetResult((null, "It didn't reach the server."));
+        Assert.Equal(2, tries.Count);
+        tries[1].SetResult((null, "It didn't reach the server."));
+        await up;
+        Assert.Equal(2, tries.Count);
+        Assert.True(photo.CanRetry);
+    }
+
     /// <summary>One tafs doesn't take can't go up again: Send waits until the person takes it away. Signed out, nothing goes up.</summary>
     [Fact]
     public async Task A_file_that_can_never_go_holds_Send_until_its_taken_away_and_nothing_goes_after_a_sign_out()

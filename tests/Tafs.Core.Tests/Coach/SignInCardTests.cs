@@ -155,7 +155,7 @@ public class SignInCardTests
         var page = Source("CoachPanel.xaml.cs");
         Assert.Contains("SignInCard.Press(thread, c, grant, Approves, AskPhoneGrant is null ? null : AskTenant)", page);
         Assert.Contains("open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);", page);
-        Assert.Contains("CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);", Source("MainWindow.xaml.cs"));
+        Assert.Contains("CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);", Source("MainWindow.xaml.cs"));
         Assert.Contains("CoachMode.SignInHere = null;", Source("MainWindow.xaml.cs"));
     }
 
