@@ -116,7 +116,8 @@ public static class ApprovalCard
         var signed = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft.CardTitle(w) : null;
         var title = c.Title?.Trim() is { Length: > 0 } t ? t : null;
         var vendor = VendorOrThe(w, grant?.Vendor ?? c.Service);
-        if (state == ApprovalState.Done && thread.AnswerTo(c.Id)?.Text.StartsWith("already approved", StringComparison.Ordinal) == true)
+        if (state == ApprovalState.Done && thread.AnswerTo(c.Id)?.Text.StartsWith("already approved", StringComparison.Ordinal) == true
+            && !(c.IsNoApp && signed is null && title is null))
             return $"{w.Get("coach.already_approved")} · {signed ?? title ?? vendor}";
         if (signed is not null) return w.Get("coach.answer.approved_title", ("title", signed));
         // Approved words only for an approved card: any other state reads as not approved, never by default.
@@ -124,6 +125,8 @@ public static class ApprovalCard
         string Titled(string what) => w.Get(declined ? "coach.answer.declined_title" : "coach.answer.approved_title", ("title", what));
         if (title is not null) return Titled(title);
         if (draft is { NoTools: not true }) return Titled(draft.CardTitle(w));
+        // A taf with no app has no vendor: what was answered, alone.
+        if (c.IsNoApp) return w.Get(declined ? "coach.answer.declined_short" : "coach.answer.approved_short");
         if (declined) return Titled(vendor);
         return grant?.Connected == true ? w.Get("coach.answer.approved_connected", ("vendor", vendor)) : w.Get("coach.approved_signed", ("vendor", vendor));
     }

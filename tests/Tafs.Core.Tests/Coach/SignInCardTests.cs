@@ -123,6 +123,24 @@ public class SignInCardTests
         Assert.Null(CoachChat.AnswerRequest("tf_coach", shown, "approved"));
     }
 
+    /// <summary>A taf with no app: its plan and its outcome never name a connection or a vendor it doesn't have.</summary>
+    [Fact]
+    public void A_taf_with_no_app_names_no_vendor()
+    {
+        static CoachThread NoApp(string more) => CoachThread.Read(JsonDocument.Parse($$$"""
+            {"messages": [], "components": [{"at": "2026-11-15T09:00:05Z", "session": "s1", "run": "r1",
+              "component": {"type": "approval", "id": "a1", "waits": "owner", "draft": "drf_1"{{{more}}}}}]}
+            """).RootElement)!;
+        var bare = NoApp("");
+        Assert.True(Card(bare).IsNoApp);
+        Assert.Equal("Approve", Assert.Single(CoachShape.Of(En, bare, [], new Dictionary<string, Tafs.Core.Approvals.AgentDraft>()).Steps).Label);
+        Assert.Equal("Approved", ApprovalCard.Outcome(En, bare, Card(bare), ApprovalState.Done, null, null));
+        Assert.Equal("Declined", ApprovalCard.Outcome(En, bare, Card(bare), ApprovalState.Declined, null, null));
+        var titled = NoApp(""", "title": "Set up Action items" """);
+        Assert.Equal("Set up Action items", Assert.Single(CoachShape.Of(En, titled, [], new Dictionary<string, Tafs.Core.Approvals.AgentDraft>()).Steps).Label);
+        Assert.Equal("Approved · Set up Action items", ApprovalCard.Outcome(En, titled, Card(titled), ApprovalState.Done, null, null));
+    }
+
     static string Source(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
 
     /// <summary>The page draws the button from the one decision, with its press wired to the sign-in.</summary>
