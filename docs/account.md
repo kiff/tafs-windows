@@ -127,6 +127,10 @@ what a buying taf's Card is drafted from, and it gives no taf anything on its ow
 **Who.** Only whoever manages billing (`billing.manage`) gets the form. Anyone else, and a 403 from tafs cloud, reads
 why (`buying.error.forbidden`).
 
+**A profile kept by a newer tafs.** A Save sends the whole profile, so the form is drawn only over one this app reads whole:
+sent back unchanged, it's the same, field for field (`BuyingProfile.Whole`). With an address, a place or a field it can't
+read, the page says a newer tafs is needed (`coach.card_other_device`) and draws no form, so nothing unread is erased.
+
 **Saving.** Save checks the whole profile first, as tafs cloud does: every case of kiff/tafs
 `vectors/buying-profile.json` is walked by the tests. A refusal shows in the app's words (`buying.error.<code>`). The
 `PUT` carries the version the form was read at. A change drafted on an older version is refused (409 `stale`): the form

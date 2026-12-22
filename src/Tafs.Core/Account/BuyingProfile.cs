@@ -37,6 +37,9 @@ public sealed record BuyingAddress(string Line1, string PostalCode, string City,
 /// <summary>Where the shop's documents go: the taf's own Files, a drive folder, an accounting app, or another taf.</summary>
 public sealed record DocumentsPlace(string Kind, string? Connection = null, string? Folder = null, string? Taf = null)
 {
+    /// <summary>The kinds the form offers, in its order.</summary>
+    public static readonly IReadOnlyList<string> Kinds = ["files", "drive", "accounting", "taf"];
+
     public JsonObject Json()
     {
         var o = new JsonObject { ["kind"] = Kind };
@@ -80,8 +83,16 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
     public byte[] Body(long version) =>
         JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["profile"] = Json(), ["version"] = version });
 
-    /// <summary>A kept profile read leniently for the form; one that can't be read is none, so the form starts empty.</summary>
-    public static BuyingProfile? Of(JsonElement p)
+    /// <summary>
+    /// A kept profile, only when this app reads the whole of it: sent back unchanged it's the same, field for field, and the form
+    /// has its documents place. A Save sends the whole profile, so one read in part (an address with a field missing, a place or a
+    /// field from a newer tafs) would erase what wasn't read. None for such a one, and the form isn't drawn over it.
+    /// </summary>
+    public static BuyingProfile? Whole(JsonElement p) =>
+        Of(p) is { } read && DocumentsPlace.Kinds.Contains(read.DocumentsTo.Kind) && JsonNode.DeepEquals(JsonObject.Create(p), read.Json()) ? read : null;
+
+    /// <summary>A profile's fields as far as they read; <see cref="Whole"/> says whether that was all of it.</summary>
+    static BuyingProfile? Of(JsonElement p)
     {
         if (p.ValueKind != JsonValueKind.Object || !p.TryGetProperty("buyer", out var b) || b.ValueKind != JsonValueKind.Object) return null;
         string? S(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
@@ -233,17 +244,19 @@ public sealed record BuyingProfile(string BuyerName, string BuyerEmail, string? 
 
 /// <summary>
 /// <c>GET /v1/me/buying</c>'s answer, and the 409 <c>stale</c> answer's <c>buying</c>: the profile as kept (none until the
-/// first change), the version a change is drafted on, and who changed it last and when.
+/// first change), the version a change is drafted on, and who changed it last and when. <see cref="NeedsNewer"/>: one is kept
+/// that this app can't read whole (<see cref="BuyingProfile.Whole"/>), so it's neither shown as empty nor saved over.
 /// </summary>
-public sealed record KeptBuying(BuyingProfile? Profile, long Version, string? By, string? At)
+public sealed record KeptBuying(BuyingProfile? Profile, long Version, string? By, string? At, bool NeedsNewer = false)
 {
     public static KeptBuying? Of(JsonElement answer)
     {
         if (answer.ValueKind != JsonValueKind.Object || !answer.TryGetProperty("buying", out var b) || b.ValueKind != JsonValueKind.Object
             || !b.TryGetProperty("version", out var v) || !v.TryGetInt64(out var version) || version < 0) return null;
         string? S(string k) => b.TryGetProperty(k, out var x) && x.ValueKind == JsonValueKind.String ? x.GetString() : null;
-        var profile = b.TryGetProperty("profile", out var p) ? BuyingProfile.Of(p) : null;
-        return new KeptBuying(profile, version, S("by"), S("at"));
+        var has = b.TryGetProperty("profile", out var p) && p.ValueKind != JsonValueKind.Null;
+        var profile = has ? BuyingProfile.Whole(p) : null;
+        return new KeptBuying(profile, version, S("by"), S("at"), NeedsNewer: has && profile is null);
     }
 
     /// <summary>A refused change's code from tafs cloud's 400 or 409 answer (<c>stale</c> on a 409), if it says one.</summary>

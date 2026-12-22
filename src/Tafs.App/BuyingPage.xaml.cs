@@ -51,8 +51,6 @@ public sealed partial class BuyingPage : Page
     readonly ComboBox documentsTaf = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button save = new();
 
-    static readonly string[] Kinds = ["files", "drive", "accounting", "taf"];
-
     public BuyingPage() => InitializeComponent();
 
     static Style Look(string key) => (Style)Application.Current.Resources[key];
@@ -119,6 +117,12 @@ public sealed partial class BuyingPage : Page
             Show(w.Get("common.could_not_read_why", ("what", w.Get("buying.title")), ("why", answer.Why ?? w.Get("error.ours"))), no: true);
             return;
         }
+        // Kept by a newer tafs, in part unread here: said, and no form, since a Save would erase what this app can't read.
+        if (kept.NeedsNewer)
+        {
+            Show(w.Get("coach.card_other_device"), no: true);
+            return;
+        }
         DrawForm(w, kept.Profile);
         Show(say, no: say is not null && say != w.Get("buying.saved"));
     }
@@ -167,9 +171,9 @@ public sealed partial class BuyingPage : Page
             invoiceName, invoiceSame, invoiceAddress.Panel, invoiceVat));
 
         documents.Items.Clear();
-        foreach (var kind in Kinds) documents.Items.Add(w.Get("buying.documents_" + kind));
+        foreach (var kind in DocumentsPlace.Kinds) documents.Items.Add(w.Get("buying.documents_" + kind));
         var place = p?.DocumentsTo ?? new DocumentsPlace(company ? "drive" : "files");
-        documents.SelectedIndex = Math.Max(0, Array.IndexOf(Kinds, place.Kind));
+        documents.SelectedIndex = DocumentsPlace.Kinds.ToList().IndexOf(place.Kind);
         documentsFolder.Text = place.Folder ?? "";
         // The connected app: one list under both a drive and an accounting app, by grant id. None read is said, never shown
         // as an account with none; an empty list says how to get one.
@@ -265,7 +269,7 @@ public sealed partial class BuyingPage : Page
 
     void ShowDocumentFields()
     {
-        var kind = Kinds[Math.Max(0, documents.SelectedIndex)];
+        var kind = DocumentsPlace.Kinds[Math.Max(0, documents.SelectedIndex)];
         documentsConnection.Visibility = Seen(kind is "drive" or "accounting");
         documentsConnectionNone.Visibility = Seen(kind is "drive" or "accounting" && documentsConnection.Items.Count == 0);
         documentsFolder.Visibility = Seen(kind == "drive");
@@ -287,7 +291,7 @@ public sealed partial class BuyingPage : Page
             var address = invoiceSame.IsChecked == true && to.Count > 0 ? to[0] : invoiceAddress.Address();
             invoice = new BuyingInvoice(invoiceName.Text, address, Optional(invoiceVat.Text.Trim()));
         }
-        var kind = Kinds[Math.Max(0, documents.SelectedIndex)];
+        var kind = DocumentsPlace.Kinds[Math.Max(0, documents.SelectedIndex)];
         var place = kind switch
         {
             "drive" => new DocumentsPlace(kind, Grant(kind), documentsFolder.Text),
@@ -312,7 +316,7 @@ public sealed partial class BuyingPage : Page
     async void OnSave(object sender, RoutedEventArgs e)
     {
         var w = App.Words;
-        if (busy || kept is not { } on || Put is not { } put) return;
+        if (busy || kept is not { NeedsNewer: false } on || Put is not { } put) return;
         if (Typed().Any(BuyingProfile.HasHidden))
         {
             Show(w.Get("buying.error.hidden"), no: true);
