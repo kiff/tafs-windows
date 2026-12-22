@@ -154,7 +154,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The view the Calendar opens on: Week; Day or Month for `--page calendar` or `calendar-month`.</summary>
     CalendarMode calendarOpensOn = CalendarMode.Week;
 
-    /// <param name="page">A screen to open first: "pair" for Add this computer, "sign-in", "needs-you", "needs-you-refusal" (with --home), "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
+    /// <param name="page">A screen to open first: "pair" for Add this computer, "needs-you", "needs-you-refusal" (with --home), "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
     /// <param name="viewOnly">The session can't approve yet: show the View only notice above every screen.</param>
     /// <param name="sample">Show the iPad's sample held calls and Record: for screenshots.</param>
     /// <param name="homeFile">Home's list from a contract file (contracts/home.json) in place of tafs cloud: for screenshots.</param>
@@ -410,8 +410,9 @@ public sealed partial class MainWindow : Window
             Root.RequestedTheme = chosen;
             if (screenshot is null) Keep(chosen);
         };
-        // Sign in, in the sample: it's left, and the signed-out window is the one place to sign in, with its one tick.
-        AccountPage.SignInChosen += LeaveSample;
+        AccountPage.SignInChosen += SignIn;
+        // The phone's code refused for a first sign-in with no ticked terms: the window that asks for the tick opens.
+        PairingPage.SignInNeeded += SignIn;
         // The choices only for a KIFF account, as the iPad's mode == .kiff: never over the sample.
         AccountPage.AlertsChosen += () => OpenBeside(typeof(AlertsPage), new AlertsOpening(sample ? null : App.Sessions.Kept()?.Tenant));
         AccountPage.DevicesChosen += () => OpenBeside(typeof(DevicesPage), new DevicesOpening(kiffRead, DevicesSigning()));
@@ -3240,7 +3241,19 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Add this computer with your phone. It isn't a sidebar item: it opens from the notice, and from sign-in.</summary>
     /// For a screenshot, it stays offline: no TPM key, no Windows Hello, no claim.
-    void OpenPairing() => OpenBeside(typeof(PairingPage), screenshot is not null);
+    /// With no session kept it's a first sign-in, so the signed-out window opens, whose tick the phone's code waits on.
+    void OpenPairing()
+    {
+        if (screenshot is null && App.Sessions.Kept() is null) SignIn();
+        else OpenBeside(typeof(PairingPage), screenshot is not null);
+    }
+
+    /// <summary>Signing in: the signed-out window, the one place to, with its one tick. The sample is left for it.</summary>
+    void SignIn()
+    {
+        if (sample) LeaveSample();
+        else ShowGate(typeof(SignedOutPage));
+    }
 
     readonly string? screenshot;
 

@@ -2,7 +2,8 @@
 
 One signed-out window, as the Mac's: **Sign in with KIFF** in the person's browser (`AppSignIn`, `AppSignInFlow`), and
 **Sign in with your phone** ([pairing](pairing.md)), both behind one tick for the terms (`SignedOutPage`). It's the only
-place a sign-in starts: Account › Sign in with KIFF, in the sample, leaves the sample and opens it.
+place a sign-in starts: Account › Sign in with KIFF, in the sample, leaves the sample and opens it, and so does adding this PC
+with a phone while no session is kept (`MainWindow.SignIn`).
 
 ## No sign-in without the tick
 

@@ -42,6 +42,9 @@ public sealed partial class PairingPage : Page
     /// <summary>KIFF said the terms changed since the tick (409 <c>terms_outdated</c>): the welcome unticks its box and says why.</summary>
     public static event Action? TermsOutdated;
 
+    /// <summary>A first sign-in with no ticked terms asked for a code: none is made, and the window opens where the tick is.</summary>
+    public static event Action? SignInNeeded;
+
     public PairingPage()
     {
         InitializeComponent();
@@ -154,8 +157,8 @@ public sealed partial class PairingPage : Page
                 Show(PairingStep.Added);
                 return;
             }
-            // No code for a first sign-in the terms weren't ticked for: the signed-out window asks for the tick.
-            if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, TermsVersion)) { TermsOutdated?.Invoke(); return; }
+            // No code for a first sign-in the terms weren't ticked for: the signed-out window opens, and asks for the tick.
+            if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, TermsVersion)) { SignInNeeded?.Invoke(); return; }
             // A store that refuses stops the pairing before the code: a session KIFF hands over must be kept.
             App.Sessions.CheckWritable();
             deviceKeyName ??= TpmKey.NewPairingKeyName();

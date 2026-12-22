@@ -94,6 +94,27 @@ public class DeviceSignInTests
     }
 
     /// <summary>
+    /// Every way to sign in leads to the signed-out window: Account's Sign in, in the sample or out of it, pairing asked for
+    /// with no session kept, and the phone's code refused for want of the tick. None opens a page that stops without a word.
+    /// </summary>
+    [Fact]
+    public void Every_way_to_sign_in_opens_the_signed_out_window()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        var app = Path.Combine(root, "src", "Tafs.App");
+        var window = string.Join(' ', File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("AccountPage.SignInChosen += SignIn;", window);
+        Assert.Contains("PairingPage.SignInNeeded += SignIn;", window);
+        Assert.Contains("void SignIn() { if (sample) LeaveSample(); else ShowGate(typeof(SignedOutPage)); }", window);
+        Assert.Contains("void OpenPairing() { if (screenshot is null && App.Sessions.Kept() is null) SignIn(); else OpenBeside(typeof(PairingPage)", window);
+        // The pairing page opens from there, and from the signed-out window's own half, and nowhere else but a screenshot's.
+        var opens = Directory.EnumerateFiles(app, "*.cs").SelectMany(File.ReadLines).Where(l => l.Contains("typeof(PairingPage)")).ToList();
+        Assert.Equal(3, opens.Count);
+        Assert.Contains("TermsVersion)) { SignInNeeded?.Invoke(); return; }", File.ReadAllText(Path.Combine(app, "PairingPage.xaml.cs")));
+    }
+
+    /// <summary>
     /// A session is minted only by the two ways that carry the terms version the person ticked: the app token
     /// (<see cref="AppSignIn"/>) and the pairing claim. KIFF's device-code routes record no consent, so nothing in the app
     /// names them.
