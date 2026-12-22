@@ -189,6 +189,10 @@ public sealed partial class CoachPanel
         {
             ThreadItems.Children.Clear();
             PlanHost.Visibility = Visibility.Collapsed;
+            // Nothing of the conversation shown before: not what it made, nor the card it waited on.
+            (waitingCard, waitingElement) = (null, null);
+            ShowShape(thread);
+            ShowNeedsYouPill();
             if (coachSent.Count == 0 && Box.Unsent.Count == 0)
             {
                 var w = App.Words;

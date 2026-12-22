@@ -41,12 +41,13 @@ public sealed partial class CoachPanel
         if (shaped && thread is not null) ShowShape(thread);
     }
 
-    void ShowShape(CoachThread thread)
+    /// <summary>What this conversation has made; with no thread, nothing: never what the last conversation left.</summary>
+    void ShowShape(CoachThread? thread)
     {
         shaped = Shaping;
         ShapeView.Visibility = shaped ? Visibility.Visible : Visibility.Collapsed;
         ShapeItems.Children.Clear();
-        if (!shaped) return;
+        if (!shaped || thread is null) return;
         var w = App.Words;
         var shape = CoachShape.Of(w, thread, grants ?? [], drafts);
 
