@@ -7,15 +7,6 @@ namespace Tafs.Core.Tests.SignIn;
 [Part("pairing")]
 public class DeviceSignInTests
 {
-    static readonly DateTimeOffset Now = new(2026, 11, 14, 22, 0, 0, TimeSpan.Zero);
-
-    const string Start = """
-        {"device_code":"dc-secret","user_code":"ABCD-EFGH","verification_uri":"https://app.kiff.dev/auth/device",
-         "verification_uri_complete":"https://app.kiff.dev/auth/device?code=ABCD-EFGH","expires_in":600,"interval":5}
-        """;
-
-    static SignInCode Code() => DeviceSignIn.ReadStart(200, Start, Now)!;
-
     [Fact]
     public void The_start_sends_both_keys_in_standard_base64_as_a_windows_computer()
     {
@@ -51,64 +42,15 @@ public class DeviceSignInTests
         Assert.Throws<ArgumentException>(() => DeviceSignIn.StartBody(device.PublicKeyDer, null, new string('a', 65)));
     }
 
-    [Fact]
-    public void The_answer_gives_the_code_the_link_and_when_it_expires()
+    [Theory]
+    [InlineData(400, """{"error":"invalid_grant"}""")]
+    [InlineData(403, """{"error":"access_denied"}""")]
+    public void A_refused_answer_is_no_session(int status, string body)
     {
-        var code = Code();
-        Assert.Equal("ABCD-EFGH", code.UserCode);
-        Assert.Equal("https://app.kiff.dev/auth/device?code=ABCD-EFGH", code.VerificationUriComplete.AbsoluteUri);
-        Assert.Equal(Now.AddMinutes(10), code.Expires);
-        Assert.Equal(TimeSpan.FromSeconds(5), code.Interval);
-        Assert.DoesNotContain("dc-secret", code.ToString());
+        var read = DeviceSignIn.ReadToken(status, body);
+        Assert.Equal(SignInStatus.Failed, read.Status);
+        Assert.Null(read.Session);
     }
-
-    [Theory]
-    [InlineData("http://kiff.dev/device")]
-    [InlineData("file:///C:/Windows/System32/calc.exe")]
-    [InlineData("ms-settings:privacy")]
-    [InlineData("https://kiff.dev.example.com/device")]
-    [InlineData("https://example.com/device?code=ABCD-EFGH")]
-    [InlineData("https://evilkiff.dev/device")]
-    [InlineData("https://app.kiff.dev:8443/auth/device")]
-    [InlineData("https://someone@kiff.dev/device")]
-    [InlineData("https://docs.kiff.dev/device")] // an exact list: no other subdomain
-    public void A_link_that_isn_t_https_on_KIFF_s_host_is_never_opened(string link) =>
-        Assert.Null(DeviceSignIn.ReadStart(200, Start.Replace("https://app.kiff.dev/auth/device?code=ABCD-EFGH", link), Now));
-
-    [Theory]
-    [InlineData("https://app.kiff.dev/auth/device?code=9VB4-WFRW")] // KIFF's answer on 14 Nov 2026
-    [InlineData("https://api.kiff.dev/device")]
-    [InlineData("https://kiff.dev/device")]
-    [InlineData("https://KIFF.dev/device")]
-    public void KIFF_s_own_hosts_are_opened(string link) =>
-        Assert.True(DeviceSignIn.IsKiffLink(new Uri(link), DeviceSignIn.Api));
-
-    [Theory]
-    [InlineData(400, """{"error":"invalid_device_name"}""", "400 invalid_device_name")]
-    [InlineData(429, """{"error":"Too many: see <a href=x>"}""", "429")]
-    [InlineData(500, "not json", "500")]
-    [InlineData(400, "[1]", "400")]
-    public void A_refused_start_says_KIFF_s_status_and_code_only(int status, string body, string expected) =>
-        Assert.Equal(expected, DeviceSignIn.StartRefusal(status, body));
-
-    [Theory]
-    [InlineData(400, """{"error":"invalid_request"}""")]
-    [InlineData(200, """{"user_code":"ABCD"}""")]
-    [InlineData(200, "not json")]
-    public void An_answer_that_can_t_be_used_is_null(int status, string body) =>
-        Assert.Null(DeviceSignIn.ReadStart(status, body, Now));
-
-    [Fact]
-    public void A_short_interval_is_raised_to_five_seconds() =>
-        Assert.Equal(TimeSpan.FromSeconds(5), DeviceSignIn.ReadStart(200, Start.Replace("\"interval\":5", "\"interval\":1"), Now)!.Interval);
-
-    [Theory]
-    [InlineData(400, """{"error":"authorization_pending"}""", SignInStatus.Pending)]
-    [InlineData(400, """{"error":"slow_down"}""", SignInStatus.SlowDown)]
-    [InlineData(400, """{"error":"expired_token"}""", SignInStatus.Expired)]
-    [InlineData(403, """{"error":"access_denied"}""", SignInStatus.Failed)]
-    public void Each_token_answer_is_read(int status, string body, SignInStatus expected) =>
-        Assert.Equal(expected, DeviceSignIn.ReadToken(status, body).Status);
 
     [Fact]
     public void The_session_is_handed_over_and_its_token_never_printed()
@@ -130,35 +72,87 @@ public class DeviceSignInTests
         Assert.DoesNotContain("tok-secret", result.Detail);
     }
 
-    [Fact]
-    public async Task It_polls_at_KIFF_s_interval_slows_down_and_stops_signed_in()
-    {
-        var answers = new Queue<(int, string)>(new[]
-        {
-            (400, """{"error":"authorization_pending"}"""),
-            (400, """{"error":"slow_down"}"""),
-            (400, """{"error":"authorization_pending"}"""),
-            (200, """{"access_token":"a","expires_in":3600,"tenant":"t","subject":"s"}"""),
-        });
-        var waits = new List<TimeSpan>();
-        var sent = new List<string>();
-        var result = await DeviceSignIn.PollAsync(Code(),
-            (body, _) => { sent.Add(System.Text.Encoding.UTF8.GetString(body)); return Task.FromResult(answers.Dequeue()); },
-            () => Now, (d, _) => { waits.Add(d); return Task.CompletedTask; });
+    [Theory]
+    [InlineData(false, "2026-12-13", true)]
+    [InlineData(false, null, false)]
+    [InlineData(false, " ", false)]
+    [InlineData(true, null, true)]
+    public void A_first_sign_in_makes_no_claim_without_the_terms_version(bool replaces, string? terms, bool may) =>
+        Assert.Equal(may, Tafs.Core.Pairing.PairingClaim.MayClaim(replaces, terms));
 
-        Assert.Equal(SignInStatus.SignedIn, result.Status);
-        Assert.Equal(new[] { 5, 5, 10, 10 }, waits.Select(w => (int)w.TotalSeconds));
-        Assert.All(sent, b => Assert.Equal("""{"device_code":"dc-secret"}""", b));
+    /// <summary>The phone's code asks the rule before it makes a key or a code.</summary>
+    [Fact]
+    public void A_code_starts_only_where_a_claim_may_be_made()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        var page = File.ReadAllText(Path.Combine(root, "src", "Tafs.App", "PairingPage.xaml.cs"));
+        var asked = page.IndexOf("if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, terms))", StringComparison.Ordinal);
+        Assert.True(asked > 0);
+        Assert.True(asked < page.IndexOf("PairingAttempt.OfferAsync(", StringComparison.Ordinal));
+        Assert.True(asked < page.IndexOf("PairingClaim.PollAsync(", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// Added with the phone while signed in: once that session ended, or another took its place, the pairing is a first sign-in
+    /// nobody ticked the terms for. The window stops it as it forgets the session, and it's read again as the new one lands.
+    /// </summary>
     [Fact]
-    public async Task It_stops_once_the_code_expires_without_asking_again()
+    public void Adding_this_PC_ends_with_the_session_it_was_started_on()
     {
-        var asked = 0;
-        var result = await DeviceSignIn.PollAsync(Code(),
-            (_, _) => { asked++; return Task.FromResult((400, """{"error":"authorization_pending"}""")); },
-            () => Now.AddMinutes(11), (_, _) => Task.CompletedTask);
-        Assert.Equal(SignInStatus.Expired, result.Status);
-        Assert.Equal(0, asked);
+        Assert.True(Tafs.Core.Pairing.PairingClaim.Stands(null, null));
+        Assert.True(Tafs.Core.Pairing.PairingClaim.Stands("a", "a"));
+        Assert.False(Tafs.Core.Pairing.PairingClaim.Stands("a", null));
+        Assert.False(Tafs.Core.Pairing.PairingClaim.Stands("a", "b"));
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        string Line(string file) => string.Join(' ', File.ReadAllText(Path.Combine(root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var window = Line("MainWindow.xaml.cs");
+        var forgets = window[window.IndexOf("void ForgetSession() {", StringComparison.Ordinal)..];
+        Assert.Contains("(Pages.Content as PairingPage)?.StopClaim(); readyList = null;", forgets);
+        var page = Line("PairingPage.xaml.cs");
+        Assert.Contains("|| (!kept && !PairingClaim.Stands(replaces, App.Sessions.Kept()?.AccessToken))", page);
+        // The version is the one this pairing was opened with, never one a later tick set.
+        Assert.DoesNotContain("static string? TermsVersion", page);
+        Assert.Contains("terms = (e.Parameter as Ticked)?.TermsVersion;", page);
+    }
+
+    /// <summary>
+    /// Every way to sign in leads to the signed-out window: Account's Sign in, in the sample or out of it, pairing asked for
+    /// with no session kept, and the phone's code refused for want of the tick. None opens a page that stops without a word.
+    /// </summary>
+    [Fact]
+    public void Every_way_to_sign_in_opens_the_signed_out_window()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        var app = Path.Combine(root, "src", "Tafs.App");
+        var window = string.Join(' ', File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("AccountPage.SignInChosen += SignIn;", window);
+        Assert.Contains("PairingPage.SignInNeeded += SignIn;", window);
+        Assert.Contains("void SignIn() { if (sample) LeaveSample(); else ShowGate(typeof(SignedOutPage)); }", window);
+        Assert.Contains("void OpenPairing() { if (screenshot is null && App.Sessions.Kept() is null) SignIn(); else OpenBeside(typeof(PairingPage)", window);
+        // The pairing page opens from there, and from the signed-out window's own half, and nowhere else but a screenshot's.
+        var opens = Directory.EnumerateFiles(app, "*.cs").SelectMany(File.ReadLines).Where(l => l.Contains("typeof(PairingPage)")).ToList();
+        Assert.Equal(3, opens.Count);
+        Assert.Contains("terms)) { SignInNeeded?.Invoke(); return; }", File.ReadAllText(Path.Combine(app, "PairingPage.xaml.cs")));
+    }
+
+    /// <summary>
+    /// A session is minted only by the two ways that carry the terms version the person ticked: the app token
+    /// (<see cref="AppSignIn"/>) and the pairing claim. KIFF's device-code routes record no consent, so nothing in the app
+    /// names them.
+    /// </summary>
+    [Fact]
+    public void No_way_in_goes_round_the_terms_tick()
+    {
+        // Its sign-out (/v1/auth/device/logout) ends a session, and stays.
+        string[] routes = ["/v1/auth/device/" + "start", "/v1/auth/device/" + "token"];
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        var files = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(d => d is "obj" or "bin")).ToList();
+        Assert.True(files.Count > 100, $"both projects' files were read: {files.Count}");
+        Assert.All(files, f => { var code = File.ReadAllText(f); Assert.All(routes, r => Assert.DoesNotContain(r, code)); });
     }
 }

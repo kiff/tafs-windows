@@ -32,7 +32,6 @@ public sealed partial class SignedOutPage : Page
         Unloaded += (_, _) =>
         {
             PairingPage.TermsOutdated -= OnTermsOutdated;
-            PairingPage.TermsVersion = null;
             // The welcome is gone: its attempt's link back is never used.
             AppSignInFlow.Forget();
         };
@@ -101,7 +100,13 @@ public sealed partial class SignedOutPage : Page
     {
         var ticked = Tick.IsChecked == true;
         if (ticked) { TermsChanged.Visibility = Visibility.Collapsed; TickTip.IsOpen = false; }
-        else Stop(RightFrame, RightIntro);
+        else
+        {
+            // Taken back: neither way in goes on with terms no longer agreed to.
+            Stop(RightFrame, RightIntro);
+            AppSignInFlow.Stop();
+            Busy(false);
+        }
         Gate();
     }
 
@@ -129,17 +134,28 @@ public sealed partial class SignedOutPage : Page
         Stop(RightFrame, RightIntro);
         Problem.Visibility = Visibility.Collapsed;
         TermsChanged.Visibility = Visibility.Collapsed;
-        termsVersion ??= await AppSignInFlow.TermsAsync();
-        // Without the version in force nothing is sent: consent is never skipped.
-        if (termsVersion is null) { Say(App.Words.Get("sign_in.didnt_work")); return; }
+        if (await AgreedAsync() is not { } agreed || signingIn) return;
         Busy(true);
-        await AppSignInFlow.BeginAsync(App.Words.Language, termsVersion, ended => DispatcherQueue.TryEnqueue(() => OnEnded(ended)));
+        await AppSignInFlow.BeginAsync(App.Words.Language, agreed, ended => DispatcherQueue.TryEnqueue(() => OnEnded(ended)));
+    }
+
+    /// <summary>
+    /// The terms version the person agrees to now, which both ways in take from here: the version in force, read if it couldn't
+    /// be when the welcome showed, and then the tick itself, after that wait. None while the box is unticked, or with no version
+    /// (which is said): consent is never skipped, nor taken from a tick since taken back.
+    /// </summary>
+    async Task<string?> AgreedAsync()
+    {
+        termsVersion ??= await AppSignInFlow.TermsAsync();
+        if (Tick.IsChecked != true) return null;
+        if (termsVersion is null) Say(App.Words.Get("sign_in.didnt_work"));
+        return termsVersion;
     }
 
     async void OnEnded(AppSignInFlow.Ended ended)
     {
         Busy(false);
-        if (ended.Session is { } session) { TermsKept.Remember(termsVersion); SignInPage.Announce(session); return; }
+        if (ended.Session is { } session) { TermsKept.Remember(termsVersion); AppSignInFlow.Announce(session); return; }
         switch (ended.Outcome)
         {
             case Tafs.Core.SignIn.AppSignIn.Outcome.Declined: break;
@@ -208,22 +224,20 @@ public sealed partial class SignedOutPage : Page
     {
         if (Tick.IsChecked != true) { AskTick(); return; }
         Problem.Visibility = Visibility.Collapsed;
-        termsVersion ??= await AppSignInFlow.TermsAsync();
-        if (termsVersion is null) { Say(App.Words.Get("sign_in.didnt_work")); return; }
+        if (await AgreedAsync() is not { } agreed) return;
         // One at a time: KIFF's sign-in in the browser is forgotten, so two sign-ins never land together.
         AppSignInFlow.Forget();
         Busy(false);
-        PairingPage.TermsVersion = termsVersion;
-        Stop(LeftFrame, LeftIntro);
         RightIntro.Visibility = Visibility.Collapsed;
         RightFrame.Visibility = Visibility.Visible;
-        RightFrame.Navigate(typeof(PairingPage));
+        RightFrame.Navigate(typeof(PairingPage), new PairingPage.Ticked(agreed));
     }
 
     /// <summary>A half back to its start: its page goes (it cancels what it was waiting for as it unloads), and its button shows again.</summary>
     static void Stop(Frame half, UIElement intro)
     {
         if (half.Content is null) return;
+        (half.Content as PairingPage)?.StopClaim();
         half.Content = null;
         half.BackStack.Clear();
         half.Visibility = Visibility.Collapsed;

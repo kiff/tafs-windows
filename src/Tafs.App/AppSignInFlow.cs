@@ -19,9 +19,11 @@ static class AppSignInFlow
     /// <summary>How Continue ended: signed in (the session, kept), or why not.</summary>
     public sealed record Ended(SignedInSession? Session, AppSignIn.Outcome Outcome, string? Words);
 
-    sealed record Waiting(AppSignIn.Attempt Attempt, string Terms, Action<Ended> Done);
+    sealed record Waiting(AppSignIn.Attempt Attempt, string Terms, Action<Ended> Done, CancellationTokenSource Stopping);
 
     static Waiting? waiting;
+    /// <summary>The latest attempt's stop, still its own once its link is back and nothing waits.</summary>
+    static CancellationTokenSource stop = new();
     static AppSignIn.Kept? kept;
 
     /// <summary>
@@ -31,19 +33,21 @@ static class AppSignInFlow
     /// </summary>
     public static async Task BeginAsync(string language, string terms, Action<Ended> done)
     {
+        Stop();
+        var mine = stop = new CancellationTokenSource();
         if (AppSignIn.StillGood(kept, DateTimeOffset.UtcNow) && kept is { } k)
         {
             kept = null;
-            done(await RedeemAsync(k.Attempt, k.Code, terms));
+            if (await RedeemAsync(k.Attempt, k.Code, terms, mine) is { } again) done(again);
             return;
         }
         kept = null;
         var attempt = AppSignIn.Attempt.New();
-        waiting = new Waiting(attempt, terms, done);
+        waiting = new Waiting(attempt, terms, done, mine);
         if (!await Windows.System.Launcher.LaunchUriAsync(attempt.AuthorizeLink(language)))
         {
             waiting = null;
-            done(new Ended(null, AppSignIn.Outcome.Failed, null));
+            if (!mine.IsCancellationRequested) done(new Ended(null, AppSignIn.Outcome.Failed, null));
         }
     }
 
@@ -54,10 +58,20 @@ static class AppSignInFlow
     public static async Task<bool> OpenAgainAsync(string language) =>
         waiting is { } w && await Windows.System.Launcher.LaunchUriAsync(w.Attempt.AuthorizeLink(language));
 
-    /// <summary>The welcome is gone, or the person started over: the attempt's link back is never used.</summary>
+    /// <summary>
+    /// The tick taken back: the attempt stops wherever it is. Its link back is never used, a code on its way isn't sent, and a
+    /// session KIFF hands over meanwhile is ended, never kept. A code kept because the terms changed stays, for the new tick.
+    /// </summary>
+    public static void Stop()
+    {
+        stop.Cancel();
+        waiting = null;
+    }
+
+    /// <summary>The welcome is gone, or the person started over: the attempt stops, and no code is kept.</summary>
     public static void Forget()
     {
-        waiting = null;
+        Stop();
         kept = null;
     }
 
@@ -77,7 +91,7 @@ static class AppSignInFlow
                 w.Done(new Ended(null, AppSignIn.BackRefused(r.Error), null));
                 break;
             case AppSignIn.Back.Code c:
-                var ended = await RedeemAsync(w.Attempt, c.Value, w.Terms);
+                if (await RedeemAsync(w.Attempt, c.Value, w.Terms, w.Stopping) is not { } ended) break;
                 if (ended.Outcome == AppSignIn.Outcome.TermsChanged && ended.Session is null)
                     kept = new AppSignIn.Kept(w.Attempt, c.Value, DateTimeOffset.UtcNow);
                 w.Done(ended);
@@ -85,26 +99,40 @@ static class AppSignInFlow
         }
     }
 
-    /// <summary>The code, with this attempt's verifier and the ticked terms, for a session kept on this PC.</summary>
-    static async Task<Ended> RedeemAsync(AppSignIn.Attempt attempt, string code, string terms)
+    /// <summary>The person signed in with KIFF in the browser: the window opens tafs.</summary>
+    public static event Action<SignedInSession>? SignedIn;
+
+    /// <summary>The signed-out window's Continue ended in a session, kept on this PC.</summary>
+    public static void Announce(SignedInSession session) => SignedIn?.Invoke(session);
+
+    /// <summary>The code, with this attempt's verifier and the ticked terms, for a session kept on this PC; null when the person stopped it.</summary>
+    static async Task<Ended?> RedeemAsync(AppSignIn.Attempt attempt, string code, string terms, CancellationTokenSource stopping)
     {
         try
         {
             byte[] devicePub;
             using (var key = TpmKey.OpenOrCreate()) devicePub = key.PublicKeyDer;
             var device = DeviceSignIn.StartBody(devicePub, approvalPub: null, PairingScreen.DeviceName(App.Words));
-            var (status, answer) = await KiffHttp.PostAsync(AppSignIn.TokenPath, attempt.TokenBody(code, terms, device), CancellationToken.None);
-            var (session, outcome, words) = AppSignIn.ReadToken(status, answer);
-            if (session is null) return new Ended(null, outcome, words);
-            // Kept across launches; a session it replaces is signed out.
-            await App.Sessions.KeepAsync(KeptSession.Of(DeviceSignIn.Api, session.AccessToken, session.Tenant, session.Subject, null,
-                session.Mode, session.ExpiresIn, DateTimeOffset.UtcNow, TpmKey.DeviceKeyName));
-            return new Ended(session, AppSignIn.Outcome.Failed, null);
+            var traded = await AppSignIn.TradeAsync(
+                () => KiffHttp.PostAsync(AppSignIn.TokenPath, attempt.TokenBody(code, terms, device), CancellationToken.None),
+                // Kept across launches; a session it replaces is signed out.
+                s => App.Sessions.KeepAsync(KeptSession.Of(DeviceSignIn.Api, s.AccessToken, s.Tenant, s.Subject, null,
+                    s.Mode, s.ExpiresIn, DateTimeOffset.UtcNow, TpmKey.DeviceKeyName)),
+                s => EndAsync(s.AccessToken), () => stopping.IsCancellationRequested);
+            return traded.Stopped ? null : new Ended(traded.Session, traded.Outcome, traded.Words);
         }
         catch (Exception e) when (e is HttpRequestException or CryptographicException or IOException or UnauthorizedAccessException)
         {
-            return new Ended(null, AppSignIn.Outcome.Failed, null);
+            return stopping.IsCancellationRequested ? null : new Ended(null, AppSignIn.Outcome.Failed, null);
         }
+    }
+
+    /// <summary>A session that landed after the person stopped: ended at KIFF, and forgotten here when it was already kept.</summary>
+    public static async Task EndAsync(string accessToken)
+    {
+        if (App.Sessions.Kept()?.AccessToken == accessToken) { await App.Sessions.SignOutAsync(SessionEnd.Refused); return; }
+        try { await KiffHttp.PostAsync(KeptSessions.LogoutPath, "{}"u8.ToArray(), bearer: accessToken); }
+        catch (HttpRequestException) { } // offline: it ends with its 90 days, or from Devices on the phone
     }
 
     /// <summary>The terms version in force, read as the welcome shows its tick; null when KIFF couldn't be read.</summary>

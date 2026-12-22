@@ -126,4 +126,55 @@ public class AppSignInTests
         Assert.False(AppSignIn.StillGood(null, at));
         Assert.Equal("Kept(…)", kept.ToString());
     }
+
+    /// <summary>
+    /// Stopped at each wait: before the code is sent, nothing goes; while KIFF answers, or as the session is kept, that session is
+    /// ended and none comes back; a refusal then says nothing. Not stopped, it's kept and given back.
+    /// </summary>
+    [Theory]
+    [InlineData("before", 200, 0, 0, 0, false)]
+    [InlineData("sending", 200, 1, 0, 1, false)]
+    [InlineData("sending", 409, 1, 0, 0, false)]
+    [InlineData("keeping", 200, 1, 1, 1, false)]
+    [InlineData("never", 200, 1, 1, 0, true)]
+    public async Task A_stopped_attempt_sends_nothing_or_ends_the_session_it_was_given(string when, int status, int sent, int kept, int ended, bool back)
+    {
+        var stopped = when == "before";
+        var (sends, keeps, ends) = (0, 0, 0);
+        var body = status == 200
+            ? """{"access_token":"tok","token_type":"Bearer","expires_in":3600,"tenant":"t1","subject":"s1"}""" : """{"error":"terms_outdated"}""";
+        var got = await AppSignIn.TradeAsync(
+            () => { sends++; stopped |= when == "sending"; return Task.FromResult((status, body)); },
+            s => { keeps++; stopped |= when == "keeping"; return Task.CompletedTask; },
+            s => { Assert.Equal("tok", s.AccessToken); ends++; return Task.CompletedTask; },
+            () => stopped);
+        Assert.Equal((sent, kept, ended, back, !back), (sends, keeps, ends, got.Session is not null, got.Stopped));
+    }
+
+    /// <summary>Both ways in take the version from one method, which reads the tick after its last wait; taking it back stops both.</summary>
+    [Fact]
+    public void Taking_the_tick_back_stops_both_ways_in()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "Tafs.App"))) root = Path.GetDirectoryName(root)!;
+        string Line(string file) => string.Join(' ', File.ReadAllText(Path.Combine(root, "src", "Tafs.App", file))
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var page = Line("SignedOutPage.xaml.cs");
+        Assert.Contains("termsVersion ??= await AppSignInFlow.TermsAsync(); if (Tick.IsChecked != true) return null;", page);
+        Assert.Equal(3, page.Split("await AgreedAsync() is not { } agreed").Length);
+        Assert.Single(page.Split("termsVersion ??=").Skip(1));
+        Assert.Contains("Stop(RightFrame, RightIntro); AppSignInFlow.Stop(); Busy(false); } Gate();", page);
+        Assert.Contains("BeginAsync(App.Words.Language, agreed,", page);
+        Assert.Contains("RightFrame.Navigate(typeof(PairingPage), new PairingPage.Ticked(agreed));", page);
+        var flow = Line("AppSignInFlow.cs");
+        Assert.Contains("public static void Stop() { stop.Cancel(); waiting = null; }", flow);
+        Assert.Contains("s => EndAsync(s.AccessToken), () => stopping.IsCancellationRequested)", flow);
+        // The phone's way: stopped at once, and its session kept only through the step both ways share.
+        Assert.Contains("(half.Content as PairingPage)?.StopClaim();", page);
+        var pairing = Line("PairingPage.xaml.cs");
+        Assert.Contains("public void StopClaim() => cancel.Cancel();", pairing);
+        Assert.True(pairing.IndexOf("await SessionLanding.KeepAsync(", StringComparison.Ordinal) < pairing.IndexOf("App.Sessions.KeepAsync(", StringComparison.Ordinal));
+        Assert.Contains("if (!stays) return; TermsKept.Remember(terms); Paired?.Invoke(session);", pairing);
+        Assert.Single(flow.Split("AppSignIn.TokenPath").Skip(1));
+    }
 }

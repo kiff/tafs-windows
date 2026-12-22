@@ -1,44 +1,29 @@
 # Signing this computer in
 
-The same device authorization flow the phones use (KIFF's desktop client contract, §1.1). The core is
-in `Tafs.Core/SignIn`, and the page is `SignInPage` in the app.
+One signed-out window, as the Mac's: **Sign in with KIFF** in the person's browser (`AppSignIn`, `AppSignInFlow`), and
+**Sign in with your phone** ([pairing](pairing.md)), both behind one tick for the terms (`SignedOutPage`). It's the only
+place a sign-in starts: Account › Sign in with KIFF, in the sample, leaves the sample and opens it, and so does adding this PC
+with a phone while no session is kept (`MainWindow.SignIn`).
 
-## The flow (`DeviceSignIn`)
+## No sign-in without the tick
 
-1. **Start.** `StartBody` → `POST /v1/auth/device/start`, no auth:
-   - the device key and the approval key, both standard base64 of SPKI DER;
-   - the name, "tafs on this Windows PC" in the person's language;
-   - `platform: windows`, `kind: other`.
+KIFF records a person's consent from the terms version a sign-in carries, so each way carries the one ticked: the app
+token's body takes it (`AppSignIn.Attempt.TokenBody`), and the phone's makes no
+claim for a first sign-in with no version (`PairingClaim.MayClaim`). KIFF's device code, a code checked on
+KIFF's page, records no consent, so this app has no such way in, and a test
+(`No_way_in_goes_round_the_terms_tick`) refuses one coming back.
 
-   With no approval key, it sends `"approval": "passkey"` instead, and `"key_store": "software"` when
-   the device key isn't in hardware. It checks the same rules as the pairing offer: P-256, two
-   different keys, and a name of 1 to 64 characters.
-2. **The code.** `ReadStart` returns the user code, the link and when it expires:
-   - **The app opens only an `https` link on KIFF's own domain**: `kiff.dev`, or a host under it (the sign-in page is on `app.kiff.dev`), on the default port and with no user info. Anything else (`http`, `file:`, another app's scheme, `evilkiff.dev`) refuses the whole answer.
-   - The device code is a secret until it's used, so it's never printed.
-   - The interval is at least 5 s.
-3. **The browser.** The person opens the link, signs in to KIFF, checks the code and approves.
-4. **The session.** `PollAsync` → `POST /v1/auth/device/token` with the device code:
-   - it waits the interval before each try, and adds 5 s on `slow_down`;
-   - it stops on expiry, on `expired_token`, on a refusal, or with the session.
+Both ways take the version from one method, which reads the tick after its last wait (`SignedOutPage.AgreedAsync`). Taking the
+tick back, or Cancel, stops the attempt wherever it is: a code isn't sent, and a session KIFF hands over meanwhile is ended,
+never kept. Both ways end in the same step (`SessionLanding.KeepAsync`), and a claim already sent is heard to its end.
+Adding this PC with the phone rests on the session it was started on: it stops with it (`ForgetSession`), and that's read again as
+its own session lands (`PairingClaim.Stands`).
 
-   The session is handed over once. Its `ToString()` never shows the token, and an unreadable answer is never echoed.
-
-Once an account has an approval device, this session is **view-only**: it holds the device key but no
-approval authority. The computer gains approval authority only by [pairing](pairing.md) with a device
-that can already approve.
-
-## The screen (`SignInScreen`)
-
-| Step | Shows |
-| :- | :- |
-| Welcome | what tafs is, Sign in with KIFF, or "Already use tafs on your phone? Add this Windows PC with it." |
-| Waiting | the code to check, Open KIFF to approve, and the link for another browser, in mono, with Copy beside it ("Copied" with a check once copied; kept out of clipboard history and never synced to other devices) |
-| Couldn't start / Couldn't finish | why, as KIFF's status only, and Sign in with KIFF again |
-| Expired | the code expired, and Sign in with KIFF again |
-
-Every line comes from the pinned words, and is tested in every shipped language. The tests run with
-the `pairing` part.
+What both ways send and read is in `Tafs.Core/SignIn/DeviceSignIn.cs`: KIFF's address, this PC's key and name (the device key
+as standard base64 of SPKI DER, "tafs on this Windows PC" in the person's language, `platform: windows`, `kind: other`,
+`"approval": "passkey"` with no approval key, `"key_store": "software"` when the device key isn't in hardware) and the
+session's answer, whose token is never printed. Once an account has an approval device, a browser sign-in is **view-only**:
+the PC gains approval authority only by [pairing](pairing.md) with a device that can already approve.
 
 ## Signed out, the whole window (`SignedOut`, `SignedOutPage`, `ConnectedPage`)
 
@@ -48,8 +33,7 @@ Mac's `SignInView`, on tafs's shared words.
 - **When:** with no session at launch, and after a sign-out, the whole window signs in, over the app; never the app with
   nothing in it. Not over the sample, nor a screenshot of another screen (`SignedOut.AtLaunch`).
 - **Two halves,** side by side, stacked under 860 wide:
-  - **Sign in with KIFF,** with **Continue**: KIFF's device code, checked in the browser, in this half (the sign-in page
-    below, with no welcome and no "with your phone", which the other half is).
+  - **Sign in with KIFF,** with **Continue**: KIFF's sign-in in the person's browser (below).
   - **Sign in with your phone,** with **Show the code** and "Scan with tafs". Windows only: the code waits for this tap, so
     Windows Hello asks for this PC's passkey then, never as the window opens. The tap opens the pairing page in this half
     ([pairing](pairing.md)): one Windows Hello, then the QR and its check code. A new code is a tap too.
@@ -62,19 +46,9 @@ Mac's `SignInView`, on tafs's shared words.
   and **Let's go**, which opens the app on its Overview. Never over the sample.
 - `--page signed-out` and `--page connected` open them for screenshots.
 
-## The page (`SignInPage`)
+## The legal pages (`SignInScreen`)
 
-- **Start:**
-  - it opens the device key in the TPM ([keys](keys.md)), or makes it the first time;
-  - it asks for a passkey-only session, because on Windows the approval key is a Windows Hello passkey (`Features.WindowsPasskeyApprovals`). The button shows only with that flag on.
-- **A refused start** shows KIFF's status and error code only (`KIFF answered 400 invalid_device_name`), never free text from the answer.
-- **The code:** the browser opens on the link, the code is shown to check, and Open KIFF to approve opens it again.
-- **The terms line** links tafs's Terms and Privacy policy in the app's language where kiff.dev has it, under KIFF's code (`kiff.dev/<code>/tafs/terms`; zh-Hant is `zh`, sr-Latn `sr`; pt-BR has its own lower-case `pt-br` pages, plain pt stays on `pt`; 40 codes, `SignInScreen.LegalCode`), and in English otherwise (`kiff.dev/tafs/terms`).
-- **Signed in:**
-  - the window opens the Overview, with the view-only notice when `approval_mode` says view (or says nothing it knows);
-  - **the session is kept** across launches, sealed for this Windows user ([the session](session.md)). A session it replaces is signed out at KIFF.
-- **The link opened** is https on one of KIFF's own hosts, exactly: `kiff.dev`, `app.kiff.dev` or the API's.
-- **Tests:** checks that create state never run against KIFF's production API. They run against a local or CI KIFF.
+tafs's Terms and Privacy policy open in the app's language where kiff.dev has it, under KIFF's code (`kiff.dev/<code>/tafs/terms`; zh-Hant is `zh`, sr-Latn `sr`; pt-BR has its own lower-case `pt-br` pages, plain pt stays on `pt`; 40 codes, `SignInScreen.LegalCode`), and in English otherwise (`kiff.dev/tafs/terms`).
 
 ## The welcome's consent (`Onboarding`, `SignedOutPage`)
 
@@ -93,7 +67,7 @@ Continue opens KIFF's sign-in in the person's browser, as tafs-linux does (kiff/
 
 1. **The link:** `https://api.kiff.dev/oauth/authorize` with `client_id=tafs-app`, `redirect_uri=dev.kiff.tafs:/oauth`, a PKCE S256 challenge (a 43-character verifier from `RandomNumberGenerator`, checked against RFC 7636's vector), a fresh 256-bit `state`, and `ui_locales` where KIFF's page speaks the app's language. Neither the verifier nor the state is ever printed.
 2. **The way back:** tafs registers `dev.kiff.tafs` with Windows (`RegisterForProtocolActivation`, as for planque's `tafs:`). The browser's launch is handed to the running tafs (`RedirectActivationToAsync`). That launch first lets the running tafs take the front (`AllowSetForegroundWindow` with its process id: only the process the person last used may), and the running tafs then restores its window if minimised and raises it (`Foreground.Bring`), so the sign-in ends in tafs, not behind the browser. It raises only for what it acts on: the waiting attempt's way back (`AppSignInFlow.Takes`), a door's link, a notification. A link it drops (a stale sign-in, a page opening `dev.kiff.tafs:` by itself) raises nothing. Only the waiting attempt's link is taken: `dev.kiff.tafs:/oauth` exactly, no host, no fragment, its `state`, each field once. Anything else is dropped, not even read as a refusal. Another app could register the scheme too; PKCE makes a code useless without this attempt's verifier.
-3. **The token:** `POST /v1/auth/app/token` with the code, the verifier, the ticked terms version and the device exactly as `/v1/auth/device/start` sends it (this PC's TPM key). The OAuth fields are written last, so no device field can stand in for one. The session is kept as the device sign-in keeps one, and the window celebrates.
+3. **The token:** `POST /v1/auth/app/token` with the code, the verifier, the ticked terms version and this PC's key and name (`DeviceSignIn.StartBody`, its TPM key). The OAuth fields are written last, so no device field can stand in for one. The session is kept as the device sign-in keeps one, and the window celebrates.
 4. **While it waits:** the KIFF half says "Waiting for your browser…" (`needs_you.waiting_for_browser`) with **Open the browser again** (`connect.open_browser_again`: the same attempt's page, for a browser that opened it out of sight, such as Chrome's profile picker behind tafs) and **Cancel** (`common.cancel`: the attempt is dropped, its link back never used, and the welcome is as it was, so Show the code is free again). An expired attempt's page links back with no `state` this attempt knows, so that link is dropped as any other, and Cancel is the way out.
 5. **How it ends otherwise:** declined on KIFF's page, nothing is said; `unsupported_client`, KIFF's words or "isn't on yet"; `terms_outdated`, unticked and the code kept 50 of its 60 seconds for the new tick; anything else, "Signing in didn't work.", the tick kept.
 

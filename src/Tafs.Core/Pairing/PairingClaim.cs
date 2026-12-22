@@ -31,6 +31,19 @@ public static class PairingClaim
     public const string Path = "/v1/pair/claim";
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// Whether a claim may be made: with the terms version the person ticked, or for a PC that's signed in already and replaces
+    /// its own session. A first sign-in with no version makes none, so no screen can leave the tick out.
+    /// </summary>
+    public static bool MayClaim(bool replacesASession, string? terms) => replacesASession || !string.IsNullOrWhiteSpace(terms);
+
+    /// <summary>
+    /// Whether a pairing still stands as its session lands. One started signed in already rests on the session it replaces, by its
+    /// token: once that one is no longer the kept one (signed out here, or ended by KIFF), it would be a first sign-in, with no
+    /// terms ticked for it. One started under the tick rests on that alone.
+    /// </summary>
+    public static bool Stands(string? replaced, string? kept) => replaced is null || replaced == kept;
+
     /// <summary>kiff.pair.claim.v1: nonce, then sha256(pub DER) hex.</summary>
     public static byte[] ProofMessage(string nonce, byte[] pubDer) =>
         KiffSigning.Message("kiff.pair.claim.v1", nonce, KiffSigning.Sha256Hex(pubDer));
@@ -121,11 +134,12 @@ public static class PairingClaim
     /// <summary>
     /// Polls until the phone approves, the offer expires, or KIFF refuses. Every 3 s or more; a slow_down
     /// adds 3 s. Transport is the caller's: post sends the body to <see cref="Path"/> and returns status and body.
+    /// Cancelled, no other claim is sent; one already sent is heard to its end, so a session KIFF gave for it is never lost.
     /// </summary>
     public static async Task<ClaimResult> PollAsync(
         PairingOffer offer,
         IKiffSigner deviceKey,
-        Func<byte[], CancellationToken, Task<(int Status, string Body)>> post,
+        Func<byte[], Task<(int Status, string Body)>> post,
         Func<DateTimeOffset> now,
         Func<TimeSpan, CancellationToken, Task> delay,
         CancellationToken cancel = default,
@@ -135,7 +149,9 @@ public static class PairingClaim
         while (true)
         {
             if (offer.IsExpired(now())) return new ClaimResult(ClaimStatus.Expired);
-            var (status, body) = await post(await BodyAsync(offer, deviceKey, cancel, Features.PairingPasskeyProof, termsVersion), cancel);
+            var claim = await BodyAsync(offer, deviceKey, cancel, Features.PairingPasskeyProof, termsVersion);
+            cancel.ThrowIfCancellationRequested();
+            var (status, body) = await post(claim);
             var result = Read(status, body);
             switch (result.Status)
             {

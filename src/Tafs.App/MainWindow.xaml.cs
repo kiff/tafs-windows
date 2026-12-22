@@ -154,7 +154,7 @@ public sealed partial class MainWindow : Window
     /// <summary>The view the Calendar opens on: Week; Day or Month for `--page calendar` or `calendar-month`.</summary>
     CalendarMode calendarOpensOn = CalendarMode.Week;
 
-    /// <param name="page">A screen to open first: "pair" for Add this computer, "sign-in", "needs-you", "needs-you-refusal" (with --home), "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
+    /// <param name="page">A screen to open first: "pair" for Add this computer, "needs-you", "needs-you-refusal" (with --home), "record", "calendar" (Day), "calendar-week", "calendar-month", "usage", "connect-apps", "account", "coach", or "taf" / "taf-setup" / "taf-card" (the sample's Refunds on its Activity, Setup or Card, with --sample). Otherwise the Overview.</param>
     /// <param name="viewOnly">The session can't approve yet: show the View only notice above every screen.</param>
     /// <param name="sample">Show the iPad's sample held calls and Record: for screenshots.</param>
     /// <param name="homeFile">Home's list from a contract file (contracts/home.json) in place of tafs cloud: for screenshots.</param>
@@ -250,7 +250,6 @@ public sealed partial class MainWindow : Window
         // A kept session says how this PC approves: the notice shows exactly when it's view.
         ViewOnly.IsOpen = viewOnly || (screenshot is null && App.Sessions.Kept() is { } viewKept && viewKept.Mode.IsViewOnly());
 
-        SignInPage.PairInsteadChosen += OpenPairing;
         NeedsYouPage.AddThisDeviceChosen += OpenPairing;
         NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
@@ -377,7 +376,7 @@ public sealed partial class MainWindow : Window
         UsagePage.PlansChosen += () => OpenBeside(typeof(PlansPage));
         // Get tafs ready's steps, and the checklist read again as Home shows.
         ListenForReady();
-        SignInPage.SignedIn += session =>
+        AppSignInFlow.SignedIn += session =>
         {
             ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Nav.SelectedItem = BrandItem;
@@ -411,7 +410,9 @@ public sealed partial class MainWindow : Window
             Root.RequestedTheme = chosen;
             if (screenshot is null) Keep(chosen);
         };
-        AccountPage.SignInChosen += OpenSignIn;
+        AccountPage.SignInChosen += SignIn;
+        // The phone's code refused for a first sign-in with no ticked terms: the window that asks for the tick opens.
+        PairingPage.SignInNeeded += SignIn;
         // The choices only for a KIFF account, as the iPad's mode == .kiff: never over the sample.
         AccountPage.AlertsChosen += () => OpenBeside(typeof(AlertsPage), new AlertsOpening(sample ? null : App.Sessions.Kept()?.Tenant));
         AccountPage.DevicesChosen += () => OpenBeside(typeof(DevicesPage), new DevicesOpening(kiffRead, DevicesSigning()));
@@ -442,9 +443,7 @@ public sealed partial class MainWindow : Window
             // Signed out: the whole window is signing in again, as the iPad's.
             ShowGate(typeof(SignedOutPage));
         };
-        // Leaving the sample: the app starts again without it, as the iPad's Clear the sample leaves it.
-        AccountPage.ClearSampleChosen += () => Microsoft.Windows.AppLifecycle.AppInstance.Restart(
-            string.Join(' ', Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--sample")));
+        AccountPage.ClearSampleChosen += LeaveSample;
 
         // The Record's search from record-search.json (and a case from record-case.json) beside the Home file, given before
         // the Record opens; --page record-search opens it with a search typed, for a screenshot. Export receipts from a
@@ -493,7 +492,6 @@ public sealed partial class MainWindow : Window
         if (page == "pair") OpenPairing();
         else if (page == "pair-why") OpenBeside(typeof(PairingPage), "why");
         else if (page == "account" || dataExportShown is not null) OnAccount(this, new RoutedEventArgs());
-        else if (page == "sign-in") OpenSignIn();
         else if (page is "calendar" or "calendar-week" or "calendar-month")
         {
             // The reference set's two Calendar screenshots: Day, and Week (what the Calendar opens on).
@@ -1534,6 +1532,8 @@ public sealed partial class MainWindow : Window
         var ended = sessionEnds;
         sessionEnds = new();
         ended.Cancel();
+        // So does adding this PC with the phone, started on that session: without it, it would be a first sign-in with no tick.
+        (Pages.Content as PairingPage)?.StopClaim();
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
@@ -3243,12 +3243,25 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Add this computer with your phone. It isn't a sidebar item: it opens from the notice, and from sign-in.</summary>
     /// For a screenshot, it stays offline: no TPM key, no Windows Hello, no claim.
-    void OpenPairing() => OpenBeside(typeof(PairingPage), screenshot is not null);
+    /// With no session kept it's a first sign-in, so the signed-out window opens, whose tick the phone's code waits on.
+    void OpenPairing()
+    {
+        if (screenshot is null && App.Sessions.Kept() is null) SignIn();
+        else OpenBeside(typeof(PairingPage), screenshot is not null);
+    }
+
+    /// <summary>Signing in: the signed-out window, the one place to, with its one tick. The sample is left for it.</summary>
+    void SignIn()
+    {
+        if (sample) LeaveSample();
+        else ShowGate(typeof(SignedOutPage));
+    }
 
     readonly string? screenshot;
 
-    /// <summary>Sign in with KIFF: the first screen of a PC with no session.</summary>
-    void OpenSignIn() => OpenBeside(typeof(SignInPage));
+    /// <summary>Leaving the sample: the app starts again without it, on the signed-out window, as the iPad's Clear the sample leaves it.</summary>
+    static void LeaveSample() => Microsoft.Windows.AppLifecycle.AppInstance.Restart(
+        string.Join(' ', Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--sample")));
 
     /// <summary>Saves the window as a PNG and quits: the screenshots posted with each PR that changes a screen.</summary>
     async Task SaveAndQuitAsync(string file)

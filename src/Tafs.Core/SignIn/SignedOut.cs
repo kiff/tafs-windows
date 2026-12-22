@@ -22,6 +22,6 @@ public static class SignedOut
         _ => Opening.App,
     };
 
-    /// <summary>After signing in, with the device code or the phone: the celebration, except over the sample.</summary>
+    /// <summary>After signing in, in the browser or with the phone: the celebration, except over the sample.</summary>
     public static Opening AfterSignIn(bool sample) => sample ? Opening.App : Opening.Connected;
 }

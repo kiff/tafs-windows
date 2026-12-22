@@ -116,7 +116,7 @@ public static class AppSignIn
 
         /// <summary>
         /// <c>POST /v1/auth/app/token</c>'s body: the code, this attempt's verifier, the terms version the tick agreed to,
-        /// and the device exactly as <c>/v1/auth/device/start</c> sends it (<see cref="DeviceSignIn.StartBody"/>). The
+        /// and this PC's key and name (<see cref="DeviceSignIn.StartBody"/>). The
         /// OAuth fields are written last, so no device field can stand in for one.
         /// </summary>
         public byte[] TokenBody(string code, string termsVersion, byte[] deviceStartBody)
@@ -187,6 +187,25 @@ public static class AppSignIn
             (_, "unsupported_client") => (null, Outcome.NotOn, string.IsNullOrWhiteSpace(words) ? null : words),
             _ => (null, Outcome.Failed, null),
         };
+    }
+
+    /// <summary>How a trade ended: the session, or why not; <paramref name="Stopped"/>, and then neither, and nothing is said.</summary>
+    public sealed record Traded(SignedInSession? Session, Outcome Outcome, string? Words, bool Stopped = false);
+
+    /// <summary>
+    /// The code traded for a session and kept, unless the person stopped this attempt (the tick taken back, Cancel, the window
+    /// gone). Stopped before it's sent, nothing goes; stopped while KIFF answers, or as the session is kept, that session is
+    /// ended (<paramref name="end"/>), never left behind.
+    /// </summary>
+    public static async Task<Traded> TradeAsync(Func<Task<(int Status, string Body)>> send, Func<SignedInSession, Task> keep,
+        Func<SignedInSession, Task> end, Func<bool> stopped)
+    {
+        var nothing = new Traded(null, Outcome.Declined, null, Stopped: true);
+        if (stopped()) return nothing;
+        var (status, body) = await send();
+        var (session, outcome, words) = ReadToken(status, body);
+        if (session is null) return stopped() ? nothing : new(null, outcome, words);
+        return await SessionLanding.KeepAsync(() => keep(session), () => end(session), stopped) ? new(session, outcome, words) : nothing;
     }
 
     /// <summary><c>GET /v1/auth/app/terms</c>, read: the terms version in force; null when it can't be read.</summary>
