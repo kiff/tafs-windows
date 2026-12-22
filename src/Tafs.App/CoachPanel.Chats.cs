@@ -81,13 +81,13 @@ public sealed partial class CoachPanel
         ShowFull();
     }
 
-    /// <summary>What was written and picked in each conversation while the app runs (<see cref="CoachBoxes"/>).</summary>
-    readonly CoachBoxes boxes = new();
+    /// <summary>What was written and picked in each conversation while the app runs (<see cref="ChatBoxes"/>).</summary>
+    static ChatBoxes boxes => App.Boxes;
 
-    CoachBox? shownBox;
+    ChatBox? shownBox;
 
     /// <summary>The box of the conversation shown.</summary>
-    CoachBox Box => (shownBox ??= boxes.Open(CoachPlace.Latest)).Now;
+    ChatBox Box => (shownBox ??= boxes.Open(ChatPlace.Latest)).Now;
 
     /// <summary>
     /// A change to what's kept, on screen or not: what's typed is kept first, and the box and its files are drawn after as they're
@@ -107,7 +107,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>The conversation shown changed by the person's choice: its own box, as it was left.</summary>
-    void OpenBox(CoachPlace place) => ChangeBoxes(() =>
+    void OpenBox(ChatPlace place) => ChangeBoxes(() =>
     {
         var left = Box;
         boxes.Leave(left);
@@ -122,7 +122,7 @@ public sealed partial class CoachPanel
         conversationGen++;
         (conversation, session, thread, chatError, coachSending, drawnOrder) = (to, to.Session, null, null, false, null);
         coachSent.Clear();
-        OpenBox(to.Session is { } chat ? CoachPlace.Chat(chat) : CoachPlace.New);
+        OpenBox(to.Session is { } chat ? ChatPlace.Chat(chat) : ChatPlace.New);
     }
 
     /// <summary>Signed out: back to the newest conversation, with nothing sent or chosen here.</summary>
@@ -334,7 +334,7 @@ public sealed partial class CoachPanel
         if (empty)
         {
             pinner?.Clear();
-            OpenBox(CoachPlace.New);
+            OpenBox(ChatPlace.New);
         }
         else
         {
@@ -456,7 +456,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>Sent from <paramref name="from"/>, and to the top; not tried at all, back in that box, on screen or not, and nothing pinned.</summary>
-    async Task SendFromAsync(CoachBox from, string text)
+    async Task SendFromAsync(ChatBox from, string text)
     {
         Pinner.Next(text);
         // Edited and sent as it was, it's the message sent before, under its id.
@@ -468,7 +468,7 @@ public sealed partial class CoachPanel
         GiveBack(from, text);
     }
 
-    void GiveBack(CoachBox from, string words) => ChangeBoxes(() => from.GiveBack(words));
+    void GiveBack(ChatBox from, string words) => ChangeBoxes(() => from.GiveBack(words));
 
     /// <summary>
     /// A message to Coach, from the box it was written in: null when it wasn't tried (already sending, no Coach to send it to, or
@@ -477,7 +477,7 @@ public sealed partial class CoachPanel
     /// what's drawn.
     /// </summary>
     /// <param name="messageId">The id it was sent under before (Retry); none for a new message, which gets its own.</param>
-    async Task<bool?> SendCoachAsync(CoachBox from, string text, string? messageId = null)
+    async Task<bool?> SendCoachAsync(ChatBox from, string text, string? messageId = null)
     {
         if (coachSending) return null;
         // Its files are the ones there at the tap, as its box is: one picked while Coach starts is the next message's.
@@ -713,7 +713,7 @@ public sealed partial class CoachPanel
         {
             improving = null;
             ShowImproving();
-            OpenBox(CoachPlace.New);
+            OpenBox(ChatPlace.New);
             ShowConversation();
         }));
         row.Children.Add(Choice(w.Get("coach.improve_taf", ("taf", taf.Name)), improving is not null, () => Improve(taf.Id, taf.Name)));
@@ -755,7 +755,7 @@ public sealed partial class CoachPanel
         Open();
         StartNewConversation();
         improving = (taf, name);
-        OpenBox(CoachPlace.Improving(taf));
+        OpenBox(ChatPlace.Improving(taf));
         _ = LoadThreadAsync();
         ShowImproving();
         DispatcherQueue.TryEnqueue(() => CoachDraft.Focus(FocusState.Programmatic));

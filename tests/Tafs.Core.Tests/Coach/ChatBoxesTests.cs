@@ -3,16 +3,16 @@ using Tafs.Core.Taf;
 
 namespace Tafs.Core.Tests.Coach;
 
-/// <summary>What a person writes to Coach stays with the conversation they wrote it in (<see cref="CoachBoxes"/>).</summary>
+/// <summary>What a person writes to Coach, or to a taf, stays with the conversation they wrote it in (<see cref="ChatBoxes"/>).</summary>
 [Part("coach")]
-public sealed class CoachBoxesTests
+public sealed class ChatBoxesTests
 {
-    readonly CoachBoxes boxes = new();
+    readonly ChatBoxes boxes = new();
 
-    static readonly CoachPlace Bookings = CoachPlace.Improving("bookings");
-    static CoachPlace Chat(string id) => CoachPlace.Chat(id);
+    static readonly ChatPlace Bookings = ChatPlace.Improving("bookings");
+    static ChatPlace Chat(string id) => ChatPlace.Chat(id);
 
-    CoachBox Written(CoachPlace place, string words)
+    ChatBox Written(ChatPlace place, string words)
     {
         var box = boxes.Open(place);
         box.Words = words;
@@ -21,7 +21,7 @@ public sealed class CoachBoxesTests
 
     static UnsentMessage NotSent(string text) => UnsentMessage.Of(text, "Too busy.", DateTimeOffset.UnixEpoch);
 
-    static PickedFile Picked(CoachBox box, string id)
+    static PickedFile Picked(ChatBox box, string id)
     {
         var file = box.Files.Add(id + ".jpg");
         file.Ready = new ChatFile(id, "image", "image/jpeg", id + ".jpg", 1);
@@ -31,28 +31,28 @@ public sealed class CoachBoxesTests
     [Fact]
     public void Each_conversation_keeps_its_own_words_and_files()
     {
-        Picked(Written(CoachPlace.New, "Chase late invoices."), "f1");
+        Picked(Written(ChatPlace.New, "Chase late invoices."), "f1");
         Written(Bookings, "Ask me first.");
         Assert.Equal("", boxes.Open(Chat("s1")).Words);
         Assert.Empty(boxes.Open(Chat("s1")).Files.All);
         Assert.Equal("Ask me first.", boxes.Open(Bookings).Words);
-        Assert.Equal("Chase late invoices.", boxes.Open(CoachPlace.New).Words);
-        Assert.Equal(["f1"], boxes.Open(CoachPlace.New).Files.Ready);
+        Assert.Equal("Chase late invoices.", boxes.Open(ChatPlace.New).Words);
+        Assert.Equal(["f1"], boxes.Open(ChatPlace.New).Files.Ready);
     }
 
     [Fact]
     public void A_late_answer_names_the_box_its_message_left_and_not_the_one_opened_since()
     {
-        var first = boxes.Open(CoachPlace.New);
+        var first = boxes.Open(ChatPlace.New);
         boxes.Sending(first);
         first.Words = "only up to €50";
         // Another new conversation, before the first is answered.
         boxes.Leave(first);
-        var second = Written(CoachPlace.New, "Book the van.");
+        var second = Written(ChatPlace.New, "Book the van.");
         Assert.NotSame(first, second);
         boxes.Named(first, "s1");
         Assert.Equal("Book the van.", second.Now.Words);
-        Assert.Same(second, boxes.Open(CoachPlace.New));
+        Assert.Same(second, boxes.Open(ChatPlace.New));
         Assert.Equal("only up to €50", boxes.Open(Chat("s1")).Words);
     }
 
@@ -74,11 +74,11 @@ public sealed class CoachBoxesTests
     [Fact]
     public void A_new_conversation_that_was_never_made_joins_the_one_opened_since_with_all_it_held()
     {
-        var first = boxes.Open(CoachPlace.New);
+        var first = boxes.Open(ChatPlace.New);
         boxes.Sending(first);
         first.Words = "only up to €50";
         Picked(first, "f1");
-        var second = Written(CoachPlace.New, "Book the van.");
+        var second = Written(ChatPlace.New, "Book the van.");
         second.Unsent.Add(NotSent("later"));
         Picked(second, "f2");
         boxes.NotSent(first);
@@ -97,7 +97,7 @@ public sealed class CoachBoxesTests
     public void The_newest_chat_keeps_its_older_box_and_what_was_typed_while_it_was_read(string older, string typed, string shows)
     {
         var noted = Written(Chat("s1"), older);
-        var newest = Written(CoachPlace.Latest, typed);
+        var newest = Written(ChatPlace.Latest, typed);
         boxes.Named(newest, "s1");
         Assert.Same(noted, newest.Now);
         Assert.Equal(shows, newest.Now.Words);
@@ -108,9 +108,9 @@ public sealed class CoachBoxesTests
     [Fact]
     public void Words_written_before_the_newest_chat_was_named_go_on_in_the_new_conversation()
     {
-        var newest = Written(CoachPlace.Latest, "Set up refunds");
+        var newest = Written(ChatPlace.Latest, "Set up refunds");
         boxes.Leave(newest);
-        Assert.Equal("Set up refunds", boxes.Open(CoachPlace.New).Words);
+        Assert.Equal("Set up refunds", boxes.Open(ChatPlace.New).Words);
     }
 
     [Fact]
@@ -126,10 +126,10 @@ public sealed class CoachBoxesTests
     [Fact]
     public void An_ended_chats_words_go_on_in_the_new_conversation_and_a_deleted_ones_go()
     {
-        Written(CoachPlace.New, "Book the van.");
+        Written(ChatPlace.New, "Book the van.");
         var ended = Written(Chat("s1"), "Pause it");
         boxes.Ended(ended);
-        Assert.Equal("Pause it\nBook the van.", boxes.Open(CoachPlace.New).Words);
+        Assert.Equal("Pause it\nBook the van.", boxes.Open(ChatPlace.New).Words);
         Assert.Equal("", boxes.Open(Chat("s1")).Words);
         Written(Chat("s2"), "secret");
         boxes.Deleted("s2");
@@ -139,10 +139,10 @@ public sealed class CoachBoxesTests
     [Fact]
     public void Nothing_of_one_account_reaches_the_next()
     {
-        var from = Written(CoachPlace.New, "typed since");
+        var from = Written(ChatPlace.New, "typed since");
         boxes.Sending(from);
         boxes.Forget();
-        var next = boxes.Open(CoachPlace.New);
+        var next = boxes.Open(ChatPlace.New);
         // The last account's send ends after the next one signed in.
         boxes.NotSent(from);
         from.GiveBack("Set up refunds");
@@ -158,7 +158,7 @@ public sealed class CoachBoxesTests
     public void An_upload_ends_on_its_own_file_wherever_it_went()
     {
         var kept = boxes.Open(Chat("s1"));
-        var newest = boxes.Open(CoachPlace.Latest);
+        var newest = boxes.Open(ChatPlace.Latest);
         var (invoice, photo) = (kept.Files.Add("invoice.pdf"), newest.Files.Add("photo.jpg"));
         boxes.Named(newest, "s1");
         Assert.True(kept.Files.Uploading);
@@ -173,7 +173,7 @@ public sealed class CoachBoxesTests
     public void A_message_carries_five_files_and_the_rest_wait_for_the_next()
     {
         var kept = boxes.Open(Chat("s1"));
-        var newest = boxes.Open(CoachPlace.Latest);
+        var newest = boxes.Open(ChatPlace.Latest);
         foreach (var id in new[] { "f1", "f2", "f3" }) Picked(kept, id);
         foreach (var id in new[] { "f4", "f5", "f6" }) Picked(newest, id);
         boxes.Named(newest, "s1");
@@ -181,6 +181,70 @@ public sealed class CoachBoxesTests
         Assert.Equal(0, kept.Files.Room);
         kept.Files.Sent(kept.Files.Ready);
         Assert.Equal(["f6"], kept.Files.Ready);
+    }
+
+    /// <summary>A taf's chat keeps what's typed as Coach's does: another taf's is another box, and so is the trial's of the same taf.</summary>
+    [Fact]
+    public void A_tafs_chat_keeps_its_own_words_and_files()
+    {
+        Picked(Written(ChatPlace.WithTaf("refunds", trial: false), "And the one from"), "f1");
+        Written(ChatPlace.WithTaf("refunds", trial: true), "Try a refund.");
+        Assert.Equal("", boxes.Open(ChatPlace.WithTaf("inbox", trial: false)).Words);
+        Assert.Equal("Try a refund.", boxes.Open(ChatPlace.WithTaf("refunds", trial: true)).Words);
+        var back = boxes.Open(ChatPlace.WithTaf("refunds", trial: false));
+        Assert.Equal("And the one from", back.Words);
+        Assert.Equal(["f1"], back.Files.Ready);
+        boxes.Forget();
+        Assert.Equal("", boxes.Open(ChatPlace.WithTaf("refunds", trial: false)).Words);
+    }
+
+    /// <summary>A message that ends after its page went tells the page its chat is open on now.</summary>
+    [Fact]
+    public void What_ends_later_is_told_to_whoever_shows_the_box()
+    {
+        var left = boxes.Open(ChatPlace.WithTaf("refunds", trial: false));
+        var (words, files) = (0, 0);
+        var shown = boxes.Open(ChatPlace.WithTaf("refunds", trial: false));
+        shown.Words = "and then";
+        shown.Changed += () => words++;
+        shown.Files.Changed += () => files++;
+        left.GiveBack("First this");
+        left.Files.Tell();
+        Assert.Equal(("First this\nand then", 1, 1), (shown.Words, words, files));
+    }
+
+    /// <summary>
+    /// Every message box the app has, found by its look and not by name, so a new chat can't be left out: its words are written to a
+    /// box of the one store as they're typed, that box is opened there, and nothing not sent is kept by the page.
+    /// </summary>
+    [Fact]
+    public void Every_message_box_keeps_its_words_in_the_one_store()
+    {
+        var app = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
+        var found = new List<string>();
+        foreach (var xaml in Directory.GetFiles(app, "*.xaml").Where(f => Path.GetFileName(f) != "Theme.xaml"))
+        {
+            foreach (System.Text.RegularExpressions.Match box in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(xaml), "<TextBox [^>]*TafsComposerField[^>]*>"))
+            {
+                var name = System.Text.RegularExpressions.Regex.Match(box.Value, "x:Name=\"(\\w+)\"").Groups[1].Value;
+                var page = Path.GetFileNameWithoutExtension(xaml);
+                found.Add($"{page}.{name}");
+                var code = string.Concat(Directory.GetFiles(app, page + "*.cs").Select(File.ReadAllText));
+                Assert.Contains($"Box.Words = {name}.Text;", code);
+                Assert.Matches(@"(App\.Boxes|\bboxes)\.Open\(", code);
+                Assert.DoesNotContain("new ChatBoxes()", code);
+                Assert.DoesNotContain("List<UnsentMessage> ", code);
+                Assert.DoesNotContain("new SentBefore()", code);
+                Assert.DoesNotContain("SentBefore sentBefore", code);
+                Assert.DoesNotContain($"{name}.Text.Length == 0) {name}.Text =", code);
+            }
+        }
+        Assert.Equal(["CoachPanel.CoachDraft", "TafPage.Draft"], found.Order());
+        // The taf's page: kept as it's typed and when it's left, and opened with its taf.
+        var taf = string.Concat(Directory.GetFiles(app, "TafPage*.cs").Select(File.ReadAllText)).ReplaceLineEndings("\n");
+        Assert.Contains("if (boxShown) Box.Words = Draft.Text;\n        ShowSend();", taf);
+        Assert.Contains("protected override void OnNavigatedFrom(NavigationEventArgs e) => LeaveBox();", taf);
+        Assert.Contains("if (opening is null) return;\n        OpenBox(opening);", taf);
     }
 
     /// <summary>The panel, which only a Windows app build runs: a send holds the box it left, and its answer alone says what was taken.</summary>
@@ -194,19 +258,19 @@ public sealed class CoachBoxesTests
         int At(string s) => send.IndexOf(s, StringComparison.Ordinal);
         // Coach may be started first, and another conversation opened while it is: the box is compared before anything of the
         // conversation on screen is read, and never taken from the screen.
-        Assert.StartsWith("async Task<bool?> SendCoachAsync(CoachBox from, ", send);
+        Assert.StartsWith("async Task<bool?> SendCoachAsync(ChatBox from, ", send);
         Assert.True(At("var files = from.Files.Ready;") is > 0 and var taken && taken < At("await TalkFirstAsync()"));
         Assert.True(At("await TalkFirstAsync()") < At("if (from.Now != Box) return null;"));
         Assert.True(At("if (from.Now != Box) return null;") is > 0 and var compared && compared < At("conversationGen") && compared < At("improving"));
-        Assert.DoesNotContain("Box", send.Replace("CoachBox from", "").Replace("from.Now != Box", "").Replace("from.Now == Box", "").Replace("ChangeBoxes", ""));
+        Assert.DoesNotContain("Box", send.Replace("ChatBox from", "").Replace("from.Now != Box", "").Replace("from.Now == Box", "").Replace("ChangeBoxes", ""));
         // Signed out first; then what the answer says of the box it came from; then what's on screen.
         Assert.True(At("if (gen != generation) return null;") < At("boxes.Named(from, into!);"));
         Assert.True(At("boxes.Named(from, into!);") < At("if (mine != conversationGen)"));
         Assert.True(At("boxes.NotSent(from);") < At("if (mine != conversationGen)"));
         Assert.Contains("return refused is null ? true : refused.Consent ? null : false;", send);
         // Every way to another conversation opens its box.
-        Assert.Contains("OpenBox(to.Session is { } chat ? CoachPlace.Chat(chat) : CoachPlace.New);", chats);
-        Assert.Contains("improving = (taf, name);\n        OpenBox(CoachPlace.Improving(taf));", chats);
+        Assert.Contains("OpenBox(to.Session is { } chat ? ChatPlace.Chat(chat) : ChatPlace.New);", chats);
+        Assert.Contains("improving = (taf, name);\n        OpenBox(ChatPlace.Improving(taf));", chats);
         Assert.Equal(1, chats.Split("conversationGen++;\n        (conversation, session, thread,").Length - 1);
     }
 }

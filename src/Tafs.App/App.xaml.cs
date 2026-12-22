@@ -21,6 +21,9 @@ public partial class App : Application
     /// <summary>The longest message tafs cloud takes, from Home's last answer, for a taf's chat and Coach's; none until it's read.</summary>
     public static int? MessageLimit { get; set; }
 
+    /// <summary>What's written and picked in every conversation, Coach's and each taf's, and not sent; emptied at sign-out.</summary>
+    internal static Tafs.Core.Coach.ChatBoxes Boxes { get; } = new();
+
     /// <summary>The window Windows Hello opens over.</summary>
     public static IntPtr WindowHandle { get; private set; }
 

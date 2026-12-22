@@ -230,6 +230,8 @@ public sealed partial class TafPage : Page
         };
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => LeaveBox();
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         // The last taf's stream picked back up ends here, and its result being read aloud.
@@ -242,6 +244,7 @@ public sealed partial class TafPage : Page
         // Another taf opens on its chat's thread, never the last one's list.
         (handlingOpen, handling, handlingWhy, handlingReading) = (false, null, null, false);
         if (opening is null) return;
+        OpenBox(opening);
         var head = opening.Head;
         var colour = RecordLineView.Colour(head.Colour);
         Avatar.Background = colour;
@@ -441,11 +444,12 @@ public sealed partial class TafPage : Page
     {
         if (failedRetried == again.Run) return;
         failedRetried = again.Run;
+        var from = Box;
         PinNext(again.Text);
         if (await SendTextAsync(again.Text) is null)
         {
             Unpin();
-            if (Draft.Text.Length == 0) Draft.Text = again.Text;
+            GiveBack(from, again.Text);
         }
     }
     DispatcherTimer chatClock = null!;
@@ -482,7 +486,11 @@ public sealed partial class TafPage : Page
         ShowTalk();
     }
 
-    void OnDraftChanged(object sender, TextChangedEventArgs e) => ShowSend();
+    void OnDraftChanged(object sender, TextChangedEventArgs e)
+    {
+        if (boxShown) Box.Words = Draft.Text;
+        ShowSend();
+    }
 
     /// <summary>Stop was pressed, and isn't answered yet.</summary>
     bool stopping;
@@ -523,14 +531,14 @@ public sealed partial class TafPage : Page
         var again = new MenuFlyoutItem { Text = w.Get("chat.send_again"), Icon = new SymbolIcon(Symbol.Refresh) };
         again.Click += (_, _) =>
         {
-            Draft.Text = text;
+            Write(text);
             if (ReadyFiles().Count == 0 && !FilesUploading) OnSend(again, new RoutedEventArgs());
             else Draft.Focus(FocusState.Programmatic);
         };
         var edit = new MenuFlyoutItem { Text = w.Get("chat.edit_and_send"), Icon = new SymbolIcon(Symbol.Edit) };
         edit.Click += (_, _) =>
         {
-            Draft.Text = text;
+            Write(text);
             Draft.SelectionStart = text.Length;
             Draft.Focus(FocusState.Programmatic);
         };
@@ -556,18 +564,19 @@ public sealed partial class TafPage : Page
             ShowChat();
             return;
         }
-        // Out of the box at once, as it shows in the thread, and to the top; not tried at all, back in the box unless something
-        // new is there, and nothing pinned.
-        Draft.Text = "";
+        // Out of the box at once, as it shows in the thread, and to the top; not tried at all, back in the box it left, before what's
+        // been written there since, and nothing pinned.
+        var from = Box;
+        Write("");
         PinNext(text);
         // Edited and sent as it was, it's the message sent before, under its id.
         var files = ReadyFiles();
-        var before = sentBefore.Take(text, files);
+        var before = from.Before.Take(text, files);
         if (await SendTextAsync(text, before) is null)
         {
-            sentBefore.Keep(text, before, files);
+            from.Before.Keep(text, before, files);
             Unpin();
-            if (Draft.Text.Length == 0) Draft.Text = text;
+            GiveBack(from, text);
         }
     }
 
@@ -583,6 +592,8 @@ public sealed partial class TafPage : Page
         // While it works, words alone go to the run at work, once (P34, the iPad's submitChat); files go on their own after.
         if (text.Trim().Length > 0 && ReadyFiles().Count == 0 && SteerRun() is { } run) return await SteerAsync(run, text, mid);
         if (sending || opening is not { CloudId: { } id, Send: { } send } mine) return null;
+        // The box it leaves: what the answer says is said there, whatever is on screen by then.
+        var from = Box;
         var w = App.Words;
         var pending = TafChatSend.Pending(text, chat?.Messages ?? [], DateTimeOffset.UtcNow);
         sent.Add(pending);
@@ -596,8 +607,13 @@ public sealed partial class TafPage : Page
         var refused = mine.InTrial is not null ? await TafChatSend.SendAsync(w, id, text, send, path: TafTrials.MessagesPath(id))
             : mine.Stream is { } stream ? await StreamAsync(w, id, text, stream, send, mine, files, mid)
             : await TafChatSend.SendAsync(w, id, text, send, files, messageId: mid);
-        if (refused is null && files.Count > 0) ClearSentFiles(files);
-        if (opening != mine) return null;
+        if (refused is null) from.Files.Sent(files);
+        else if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
+        if (opening != mine)
+        {
+            from.Tell();
+            return refused is null ? true : refused.Consent ? null : false;
+        }
         (sending, live) = (false, null);
         if (refused is { Consent: true })
         {
@@ -610,28 +626,25 @@ public sealed partial class TafPage : Page
         if (refused is not null)
         {
             sent.Remove(pending);
-            unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
             ShowChat();
+            from.Tell();
             return false;
         }
+        from.Tell();
         await LoadChatAsync();
         return true;
     }
-
-    /// <summary>Messages tafs cloud didn't take, kept after the thread until Retry, Edit or Delete takes them.</summary>
-    List<UnsentMessage> unsent = [];
-
-    /// <summary>The message Edit put back in the box.</summary>
-    readonly SentBefore sentBefore = new();
 
     /// <summary>Retry, as the iPad's <c>retryChat</c>: sent again once; not tried at all, it goes back in its place.</summary>
     async void RetryUnsent(UnsentMessage m)
     {
         if (sending) return;
-        (unsent, var at) = Unsent.Take(unsent, m.Id);
+        var from = Box;
+        (from.Unsent, var at) = Unsent.Take(from.Unsent, m.Id);
         // Under the id it was sent under: if the first send reached tafs cloud after all, it's that message, not a second.
-        if (await SendTextAsync(m.Text, m.IdWith(ReadyFiles())) is null) unsent = Unsent.PutBack(unsent, m, at);
+        if (await SendTextAsync(m.Text, m.IdWith(ReadyFiles())) is null) from.Now.Unsent = Unsent.PutBack(from.Now.Unsent, m, at);
         ShowChat();
+        from.Tell();
     }
 
     /// <summary>
@@ -649,10 +662,16 @@ public sealed partial class TafPage : Page
     async Task<bool?> SteerAsync(string run, string text, string? messageId = null)
     {
         if (opening is not { CloudId: { } id, Send: { } send } mine) return null;
+        var from = Box;
         var w = App.Words;
         chatNote = null;
         var steered = await TafSteer.SteerAsync(w, id, run, text, send, messageId);
-        if (opening != mine) return null;
+        if (steered is Steered.Refused { Why.Consent: false } not) from.Now.Unsent.Add(UnsentMessage.After(text, not.Why, DateTimeOffset.UtcNow, messageId));
+        if (opening != mine)
+        {
+            from.Tell();
+            return steered switch { Steered.Full or Steered.Refused { Why.Consent: true } => null, Steered.Refused => false, _ => true };
+        }
         switch (steered)
         {
             case Steered.Full full:
@@ -662,9 +681,9 @@ public sealed partial class TafPage : Page
             case Steered.Refused { Why.Consent: true }:
                 ShowChat();
                 return null;
-            case Steered.Refused refused:
-                unsent.Add(UnsentMessage.After(text, refused.Why, DateTimeOffset.UtcNow, messageId));
+            case Steered.Refused:
                 ShowChat();
+                from.Tell();
                 return false;
             default:
                 // Shown where the thread puts it once read: untaken under the run, or held for after.
@@ -709,9 +728,9 @@ public sealed partial class TafPage : Page
     /// <summary>Edit, as the iPad's <c>editUnsentChat</c>: out of the thread, its words in the box to change.</summary>
     void EditUnsent(UnsentMessage m)
     {
-        unsent = Unsent.Take(unsent, m.Id).Left;
-        Draft.Text = m.Text;
-        sentBefore.Keep(m.Text, m.MessageId, m.Files);
+        Box.Unsent = Unsent.Take(Box.Unsent, m.Id).Left;
+        Write(m.Text);
+        Box.Before.Keep(m.Text, m.MessageId, m.Files);
         Draft.Focus(FocusState.Programmatic);
         Draft.SelectionStart = Draft.Text.Length;
         ShowChat();
@@ -719,7 +738,7 @@ public sealed partial class TafPage : Page
 
     void DeleteUnsent(UnsentMessage m)
     {
-        unsent = Unsent.Take(unsent, m.Id).Left;
+        Box.Unsent = Unsent.Take(Box.Unsent, m.Id).Left;
         ShowChat();
     }
 
@@ -871,9 +890,9 @@ public sealed partial class TafPage : Page
         // What the person sent that the thread doesn't have yet, after it, in the order sent.
         if (sent.Count > 0) items = [.. items, .. sent.Select(m => new Tafs.Core.Coach.ThreadItem(m, null))];
         // Before a trial's first message, what it is and what to try.
-        if (items.Count == 0 && unsent.Count == 0 && opening?.InTrial is { } trial) AddTrialGuide(trial);
+        if (items.Count == 0 && Box.Unsent.Count == 0 && opening?.InTrial is { } trial) AddTrialGuide(trial);
         // A chat that holds only result cards isn't empty.
-        else if (items.Count == 0 && unsent.Count == 0 && (opening?.InTrial is not null || (chat?.Results.Count ?? 0) == 0))
+        else if (items.Count == 0 && Box.Unsent.Count == 0 && (opening?.InTrial is not null || (chat?.Results.Count ?? 0) == 0))
         {
             var empty = CoachPanel.Words(TafChat.Empty(w, opening?.Head.Name), 14, "TafsDimText", HorizontalAlignment.Center);
             empty.Margin = new Thickness(0, 30, 0, 30);
@@ -973,7 +992,7 @@ public sealed partial class TafPage : Page
         // Written while it works: what the run hasn't read, what waits for after, what a stopped run never read.
         AddSteering(Brush);
         // What tafs cloud didn't take, after the thread, where it was written.
-        foreach (var m in unsent)
+        foreach (var m in Box.Unsent)
             ChatPane.Children.Add(Own(ChatViews.UnsentBubble(w, m, Brush, sending, () => RetryUnsent(m), () => EditUnsent(m), () => DeleteUnsent(m),
                 // Refused for a halt: Resume opens the Halt screen that resumes it, the account's or this taf's.
                 Unsent.ResumesWith(m, inTafChat: true) switch

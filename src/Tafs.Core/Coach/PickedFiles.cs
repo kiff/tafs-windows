@@ -32,6 +32,11 @@ public sealed class PickedFiles
     /// <summary>Whether a file is still going up: Send waits, so a message never leaves one just attached behind.</summary>
     public bool Uploading => All.Any(f => f.Uploading);
 
+    /// <summary>A file went up, or couldn't: whichever tray shows these draws them again.</summary>
+    public event Action? Changed;
+
+    public void Tell() => Now.Changed?.Invoke();
+
     public int Room => Now.Gone ? 0 : FilePrep.Room(All.Count);
 
     public PickedFile Add(string name)

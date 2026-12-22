@@ -25,9 +25,14 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
     /// <summary>Another conversation's files, in place of the ones on screen, which it keeps.</summary>
     public void Show(PickedFiles of)
     {
+        Leave();
         files = of;
+        files.Changed += Show;
         Show();
     }
+
+    /// <summary>The page went: its files are the conversation's, and what becomes of them is drawn where it's opened next.</summary>
+    public void Leave() => files.Changed -= Show;
 
     /// <summary>
     /// The paperclip, as the iPad's <c>AttachButton</c>: with a camera on this PC, a menu of Take photo and Choose file; with none,
@@ -92,7 +97,7 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
             var w = App.Words;
             var added = held.Add(w.Get("attachment.photo"));
             Show();
-            await AttachAsync(added, photo, taf, send, named: w.Get("attachment.photo"));
+            await AttachAsync(held, added, photo, taf, send, named: w.Get("attachment.photo"));
         }
         finally
         {
@@ -114,11 +119,11 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         {
             var added = held.Add(file.Name);
             Show();
-            _ = AttachAsync(added, file, taf, send);
+            _ = AttachAsync(held, added, file, taf, send);
         }
     }
 
-    async Task AttachAsync(PickedFile added, Windows.Storage.StorageFile file, string taf, Func<string, byte[], Task<CloudRead>> send, string? named = null)
+    async Task AttachAsync(PickedFiles held, PickedFile added, Windows.Storage.StorageFile file, string taf, Func<string, byte[], Task<CloudRead>> send, string? named = null)
     {
         var w = App.Words;
         try
@@ -142,6 +147,7 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         finally
         {
             Show();
+            held.Tell();
         }
     }
 

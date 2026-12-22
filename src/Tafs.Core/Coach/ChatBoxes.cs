@@ -2,30 +2,39 @@ using Tafs.Core.Taf;
 
 namespace Tafs.Core.Coach;
 
-/// <summary>Where a conversation with Coach is: the newest, not read yet; a new one; a new one improving a taf; or a chat tafs cloud named.</summary>
-public sealed record CoachPlace(string? Session = null, string? Improves = null, bool Newest = false)
+/// <summary>
+/// Where a conversation is. With Coach: the newest, not read yet; a new one; a new one improving a taf; or a chat tafs cloud named.
+/// With a taf: its one chat, or the trial's of it, which is another.
+/// </summary>
+public sealed record ChatPlace(string? Session = null, string? Improves = null, bool Newest = false, string? Taf = null, bool Trial = false)
 {
-    public static readonly CoachPlace Latest = new(Newest: true);
-    public static readonly CoachPlace New = new();
-    public static CoachPlace Improving(string taf) => new(Improves: taf);
-    public static CoachPlace Chat(string session) => new(Session: session);
+    public static readonly ChatPlace Latest = new(Newest: true);
+    public static readonly ChatPlace New = new();
+    public static ChatPlace Improving(string taf) => new(Improves: taf);
+    public static ChatPlace Chat(string session) => new(Session: session);
+    public static ChatPlace WithTaf(string taf, bool trial) => new(Taf: taf, Trial: trial);
 }
 
 /// <summary>
-/// What a person wrote and picked in one conversation with Coach and tafs cloud doesn't have: the words in the box, the files in
+/// What a person wrote and picked in one conversation, with Coach or a taf, and tafs cloud doesn't have: the words in the box, the files in
 /// its tray, the message waiting for Coach to finish, and the ones that weren't taken. A page or a send holds the box itself,
 /// never "the one on screen": two that turn out to be the same chat's become one, and <see cref="Now"/> finds it.
 /// </summary>
-public sealed class CoachBox
+public sealed class ChatBox
 {
-    internal CoachBox(CoachPlace place) => Place = place;
+    internal ChatBox(ChatPlace place) => Place = place;
 
-    internal CoachPlace Place;
+    internal ChatPlace Place;
 
     /// <summary>A message is on its way in a conversation with no name yet: the next new one is another.</summary>
     internal bool Sending;
 
-    CoachBox? joined;
+    ChatBox? joined;
+
+    /// <summary>What it holds changed other than by the person's typing: the page showing it draws it again.</summary>
+    public event Action? Changed;
+
+    public void Tell() => Now.Changed?.Invoke();
 
     public string Words = "";
     public PickedFiles Files { get; } = new();
@@ -40,13 +49,17 @@ public sealed class CoachBox
     public SentBefore Before { get; } = new();
 
     /// <summary>The box this one is now, once joined with another.</summary>
-    public CoachBox Now => joined is { } to ? to.Now : this;
+    public ChatBox Now => joined is { } to ? to.Now : this;
 
     /// <summary>Words tafs cloud didn't take, back in the box they were written in, before what's been written there since.</summary>
-    public void GiveBack(string words) => Now.Words = Both(words, Now.Words);
+    public void GiveBack(string words)
+    {
+        Now.Words = Both(words, Now.Words);
+        Tell();
+    }
 
     /// <summary>This box is <paramref name="to"/> from now on: what it held goes with it, in the order it was written.</summary>
-    internal void Join(CoachBox to, bool writtenFirst)
+    internal void Join(ChatBox to, bool writtenFirst)
     {
         (to.Words, to.Queued) = writtenFirst
             ? (Both(Words, to.Words), Either(Queued, to.Queued))
@@ -65,18 +78,18 @@ public sealed class CoachBox
 }
 
 /// <summary>
-/// Coach's boxes while a person is signed in, one for each conversation, from the moment it's opened until it's left for good, as
+/// The boxes while a person is signed in, one for each conversation with Coach and with a taf, from the moment it's opened until it's left for good, as
 /// on every device. Naming a conversation never moves its box, so what's typed after Send stays; a sign-out ends them all.
 /// </summary>
-public sealed class CoachBoxes
+public sealed class ChatBoxes
 {
-    readonly List<CoachBox> kept = [];
+    readonly List<ChatBox> kept = [];
 
     /// <summary>The conversation opened at <paramref name="place"/>: its own box as it was left, or an empty one.</summary>
-    public CoachBox Open(CoachPlace place)
+    public ChatBox Open(ChatPlace place)
     {
         if (At(place) is { } there) return there;
-        var box = new CoachBox(place);
+        var box = new ChatBox(place);
         kept.Add(box);
         return box;
     }
@@ -86,7 +99,7 @@ public sealed class CoachBoxes
     /// The newest chat is opened by that name once, at launch: left before tafs cloud named it, what was written goes on in the
     /// new conversation, the one place it can still be found.
     /// </summary>
-    public void Leave(CoachBox box)
+    public void Leave(ChatBox box)
     {
         box = box.Now;
         if (box.Queued is { } queued)
@@ -94,27 +107,27 @@ public sealed class CoachBoxes
             box.Queued = null;
             box.GiveBack(queued);
         }
-        if (box.Place.Newest) Move(box, CoachPlace.New);
+        if (box.Place.Newest) Move(box, ChatPlace.New);
     }
 
     /// <summary>A message leaves <paramref name="box"/>: what's typed there now is this conversation's, and the next new one has its own.</summary>
-    public void Sending(CoachBox box) => box.Now.Sending = box.Now.Place.Session is null;
+    public void Sending(ChatBox box) => box.Now.Sending = box.Now.Place.Session is null;
 
     /// <summary>
     /// The conversation in <paramref name="box"/> is tafs cloud's chat <paramref name="session"/>. Where that chat has a box
     /// already, it's the one that stays, and what was written here since goes after what it held.
     /// </summary>
-    public void Named(CoachBox box, string session)
+    public void Named(ChatBox box, string session)
     {
         box = box.Now;
         if (!kept.Contains(box)) return;
-        var place = CoachPlace.Chat(session);
+        var place = ChatPlace.Chat(session);
         if (At(place) is { } noted && noted != box) Join(box, noted, writtenFirst: false);
         else (box.Place, box.Sending) = (place, false);
     }
 
     /// <summary>The message that left <paramref name="box"/> made no chat: the box is again where it was opened.</summary>
-    public void NotSent(CoachBox box)
+    public void NotSent(ChatBox box)
     {
         box = box.Now;
         if (!box.Sending) return;
@@ -123,10 +136,10 @@ public sealed class CoachBoxes
     }
 
     /// <summary>The chat <paramref name="box"/> is in has ended: what was written for it goes on in the new conversation.</summary>
-    public void Ended(CoachBox box) => Move(box.Now, CoachPlace.New);
+    public void Ended(ChatBox box) => Move(box.Now, ChatPlace.New);
 
     /// <summary>The chat was deleted for good, and what was written for it goes too.</summary>
-    public void Deleted(string session) => kept.RemoveAll(b => b.Place == CoachPlace.Chat(session));
+    public void Deleted(string session) => kept.RemoveAll(b => b.Place == ChatPlace.Chat(session));
 
     /// <summary>Signed out: nothing written for the last account stays, and a send of theirs that ends later finds no box here.</summary>
     public void Forget()
@@ -136,18 +149,18 @@ public sealed class CoachBoxes
     }
 
     /// <summary>Joined with the box already there, written first since it was left first; a box with a message on its way waits for its answer.</summary>
-    void Move(CoachBox box, CoachPlace place)
+    void Move(ChatBox box, ChatPlace place)
     {
         box.Place = place;
         if (box.Sending || !kept.Contains(box)) return;
         if (kept.Find(b => b != box && !b.Sending && b.Place == place) is { } there) Join(box, there, writtenFirst: true);
     }
 
-    void Join(CoachBox box, CoachBox to, bool writtenFirst)
+    void Join(ChatBox box, ChatBox to, bool writtenFirst)
     {
         box.Join(to, writtenFirst);
         kept.Remove(box);
     }
 
-    CoachBox? At(CoachPlace place) => kept.Find(b => !b.Sending && b.Place == place);
+    ChatBox? At(ChatPlace place) => kept.Find(b => !b.Sending && b.Place == place);
 }

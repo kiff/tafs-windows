@@ -456,7 +456,7 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   taf, connect an app, or change how one works."
 - **New conversation (✎),** as the iPad's `newConversation`: an empty one, its cards' state left behind. One that's already
   empty stays, with what's typed. Focus goes to the box.
-- **Each conversation has its own box** (`CoachBoxes`), as on every device: its words, its files, the message waiting for
+- **Each conversation has its own box** (`ChatBoxes`), as on every device: its words, its files, the message waiting for
   Coach and the ones not sent, kept while the app runs and gone at sign-out.
   - **A send holds the box it left.** tafs cloud's answer alone says whether the message was taken; the conversation on
     screen by then decides only what's drawn. Words not taken go back in the box they came from, before what's been written

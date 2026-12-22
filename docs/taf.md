@@ -399,6 +399,10 @@ rules and totals.
   (Activity's line for that run), the last line of a taf's chat, in the soft colour, with nothing to press. Not while
   `failed` is served, the taf is at work, a message is sending or a run is followed live, nor twice when the live end
   already said them. None without its `run` or its `words`.
+- **Each chat has its own box** (`ChatBoxes`, the one store Coach's conversations are in): what's typed, its files, the messages
+  not sent and the one being edited, kept while the app runs and gone at sign-out. A trial's chat is another than its taf's. The
+  page keeps none of them, so another taf or page opened in the middle of a sentence loses nothing. A send that ends after its
+  page went ends in the box it left.
 - **Not taken:** it stays in the thread where it was written, as the iPad's `UnsentBubble` (`Unsent`): the bubble faded,
   "Not sent · Too busy." in red under it (tafs cloud's words for why, else not reached), then **Edit**, which puts its
   words back in the box and takes it out of the thread, and **Retry**, which sends it again once. Its menu has Copy and
