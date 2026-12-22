@@ -13,6 +13,10 @@ claim for a first sign-in with no version (`PairingClaim.MayClaim`). KIFF's devi
 KIFF's page, records no consent, so this app has no such way in, and a test
 (`No_way_in_goes_round_the_terms_tick`) refuses one coming back.
 
+Both ways take the version from one method, which reads the tick after its last wait (`SignedOutPage.AgreedAsync`). Taking the
+tick back, or Cancel, stops the attempt wherever it is: a code isn't sent, and a session KIFF hands over meanwhile is ended,
+never kept (`AppSignIn.TradeAsync`).
+
 What both ways send and read is in `Tafs.Core/SignIn/DeviceSignIn.cs`: KIFF's address, this PC's key and name (the device key
 as standard base64 of SPKI DER, "tafs on this Windows PC" in the person's language, `platform: windows`, `kind: other`,
 `"approval": "passkey"` with no approval key, `"key_store": "software"` when the device key isn't in hardware) and the

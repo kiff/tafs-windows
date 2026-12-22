@@ -101,7 +101,13 @@ public sealed partial class SignedOutPage : Page
     {
         var ticked = Tick.IsChecked == true;
         if (ticked) { TermsChanged.Visibility = Visibility.Collapsed; TickTip.IsOpen = false; }
-        else Stop(RightFrame, RightIntro);
+        else
+        {
+            // Taken back: neither way in goes on with terms no longer agreed to.
+            Stop(RightFrame, RightIntro);
+            AppSignInFlow.Stop();
+            Busy(false);
+        }
         Gate();
     }
 
@@ -129,11 +135,22 @@ public sealed partial class SignedOutPage : Page
         Stop(RightFrame, RightIntro);
         Problem.Visibility = Visibility.Collapsed;
         TermsChanged.Visibility = Visibility.Collapsed;
-        termsVersion ??= await AppSignInFlow.TermsAsync();
-        // Without the version in force nothing is sent: consent is never skipped.
-        if (termsVersion is null) { Say(App.Words.Get("sign_in.didnt_work")); return; }
+        if (await AgreedAsync() is not { } agreed || signingIn) return;
         Busy(true);
-        await AppSignInFlow.BeginAsync(App.Words.Language, termsVersion, ended => DispatcherQueue.TryEnqueue(() => OnEnded(ended)));
+        await AppSignInFlow.BeginAsync(App.Words.Language, agreed, ended => DispatcherQueue.TryEnqueue(() => OnEnded(ended)));
+    }
+
+    /// <summary>
+    /// The terms version the person agrees to now, which both ways in take from here: the version in force, read if it couldn't
+    /// be when the welcome showed, and then the tick itself, after that wait. None while the box is unticked, or with no version
+    /// (which is said): consent is never skipped, nor taken from a tick since taken back.
+    /// </summary>
+    async Task<string?> AgreedAsync()
+    {
+        termsVersion ??= await AppSignInFlow.TermsAsync();
+        if (Tick.IsChecked != true) return null;
+        if (termsVersion is null) Say(App.Words.Get("sign_in.didnt_work"));
+        return termsVersion;
     }
 
     async void OnEnded(AppSignInFlow.Ended ended)
@@ -208,12 +225,11 @@ public sealed partial class SignedOutPage : Page
     {
         if (Tick.IsChecked != true) { AskTick(); return; }
         Problem.Visibility = Visibility.Collapsed;
-        termsVersion ??= await AppSignInFlow.TermsAsync();
-        if (termsVersion is null) { Say(App.Words.Get("sign_in.didnt_work")); return; }
+        if (await AgreedAsync() is not { } agreed) return;
         // One at a time: KIFF's sign-in in the browser is forgotten, so two sign-ins never land together.
         AppSignInFlow.Forget();
         Busy(false);
-        PairingPage.TermsVersion = termsVersion;
+        PairingPage.TermsVersion = agreed;
         RightIntro.Visibility = Visibility.Collapsed;
         RightFrame.Visibility = Visibility.Visible;
         RightFrame.Navigate(typeof(PairingPage));

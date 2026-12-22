@@ -189,6 +189,28 @@ public static class AppSignIn
         };
     }
 
+    /// <summary>How a trade ended: the session, or why not; <paramref name="Stopped"/>, and then neither, and nothing is said.</summary>
+    public sealed record Traded(SignedInSession? Session, Outcome Outcome, string? Words, bool Stopped = false);
+
+    /// <summary>
+    /// The code traded for a session and kept, unless the person stopped this attempt (the tick taken back, Cancel, the window
+    /// gone). Stopped before it's sent, nothing goes; stopped while KIFF answers, or as the session is kept, that session is
+    /// ended (<paramref name="end"/>), never left behind.
+    /// </summary>
+    public static async Task<Traded> TradeAsync(Func<Task<(int Status, string Body)>> send, Func<SignedInSession, Task> keep,
+        Func<SignedInSession, Task> end, Func<bool> stopped)
+    {
+        var nothing = new Traded(null, Outcome.Declined, null, Stopped: true);
+        if (stopped()) return nothing;
+        var (status, body) = await send();
+        var (session, outcome, words) = ReadToken(status, body);
+        if (session is null) return stopped() ? nothing : new(null, outcome, words);
+        if (!stopped()) await keep(session);
+        if (!stopped()) return new(session, outcome, words);
+        await end(session);
+        return nothing;
+    }
+
     /// <summary><c>GET /v1/auth/app/terms</c>, read: the terms version in force; null when it can't be read.</summary>
     public static string? ReadTerms(int status, string body)
     {
