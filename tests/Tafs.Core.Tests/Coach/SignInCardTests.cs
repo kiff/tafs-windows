@@ -73,7 +73,7 @@ public class SignInCardTests
         Assert.Equal(SignInPress.Phone, SignInCard.Press(t, Card(t), Shown("pending"), approves: false, "t1"));
         Assert.Equal("/v1/accounts/t1/grants/" + AskGrant + "/approve", ApprovalCard.PhoneGrantAsk(t, Card(t), Shown("pending"), "t1")!.Value.Path);
         // One that failed is asked again; one answered isn't.
-        var failed = Askable(""", "answer": {"state": "answered", "words": "failed: expired"}""");
+        var failed = Askable(""", "answer": {"state": "answered", "answer": "failed: expired", "words": "Sign in · it didn't go through: expired"}""");
         Assert.Equal(ApprovalState.Failed, SignInCard.State(failed, Card(failed), Shown("pending")).State);
         Assert.Equal(SignInPress.Phone, SignInCard.Press(failed, Card(failed), Shown("pending"), approves: false, "t1"));
         var notNow = Askable(""", "answer": {"state": "answered", "words": "Not now"}""");

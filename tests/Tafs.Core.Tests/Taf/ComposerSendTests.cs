@@ -3,7 +3,7 @@ using Tafs.Core.Taf;
 namespace Tafs.Core.Tests.Taf;
 
 /// <summary>The one round button of a message box, as the iPad's composer: Send, or Stop.</summary>
-[Part("taf")]
+[Part("record")]
 public class ComposerSendTests
 {
     static readonly ComposerSend Send = new(Stops: false, On: true), SendOff = new(false, false), Stop = new(true, true);
