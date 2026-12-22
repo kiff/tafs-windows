@@ -362,6 +362,10 @@ work, where the iPad's decoder fails the thread.
   - **Agree** is offered only under the rules notice it names (`agrees`: the newest with that id in its chat, at or before
     it), drawn here, and on tafs cloud's `agreeable`. Over a notice served with KIFF's rows, drawn means its rows are
     (`AgreeableRows`); over one served as before, a row of its text for each rule (`ShowsRules`).
+  - **Approve** on an approval that signs a Card waits for the rules it came with, since that one tap agrees to both: the
+    newest rules notice in its chat, at or before it, drawn whole here (`CoachCard.ApprovedNoticeShown`, the same
+    `RulesDrawn` as Agree's). Until then the card says the rules didn't come through, with Try again, and Decline stays. An
+    approval of a connection alone, or with no rules notice before it, is tafs cloud's to answer.
   - **An Agree over KIFF's rows** sends the digest of the rows drawn when the confirm was drawn (`CoachCard.DrawnDigest`,
     `rows_digest`), never rows read in after, with a planque read proof signed for it then by this session's TPM key
     (`Planque-Device-Signature`, `CoachPanel.AgreeSigned`): tafs cloud builds the rows again from it. The card is marked as

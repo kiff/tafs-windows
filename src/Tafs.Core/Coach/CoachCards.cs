@@ -188,6 +188,12 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// </summary>
     public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
 
+    /// <summary>
+    /// Whether a notice's rules are drawn whole: served with KIFF's rows (or why there are none), only on those rows; served as
+    /// before, on a row of its text for each rule. The one check an Agree and an Approve both stand on.
+    /// </summary>
+    public bool RulesDrawn => ServedRows ? AgreeableRows is not null : ShowsRules;
+
     static int Rows(string? text) =>
         // A row that shows nothing once drawn (blank, or only characters that draw nothing) is no row (table B, B2g/B2h).
         text is null ? 0 : text.Split('\n').Count(ServedWords.Shows);
@@ -202,11 +208,23 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
     {
         if (confirm.Card.Agrees is null) return !confirm.Card.OffersAgree;
-        if (AgreedNotice(confirm, thread) is not { } notice) return false;
-        // Served with KIFF's rows (or why there are none), Agree stands only on those rows; served as before, on a row of its
-        // text for each rule.
-        return notice.Card.ServedRows ? notice.Card.AgreeableRows is not null : notice.Card.ShowsRules;
+        return AgreedNotice(confirm, thread) is { } notice && notice.Card.RulesDrawn;
     }
+
+    /// <summary>
+    /// Whether an approval may offer Approve, as far as its rules go: one tap agrees to the rules notice it came with and signs
+    /// its Card (kiff/tafs docs/coach.md, "One yes for a job"), so that notice is drawn whole here first
+    /// (<see cref="RulesDrawn"/>). It's the newest rules notice in the same conversation at or before the approval, the later one
+    /// in the thread on a tie. An approval of a connection alone signs no Card, and one with no rules notice before it has none to
+    /// draw: tafs cloud answers for those, and for an approval that a newer notice has replaced.
+    /// </summary>
+    public static bool ApprovedNoticeShown(ShownCard approval, IEnumerable<ShownCard> thread) =>
+        approval.Card.Draft is null
+        || thread.Select((c, i) => (c, i))
+            .Where(x => x.c.Session == approval.Session && x.c.Card is { Kind: "notice" } n && (n.Rules is not null || n.ServedRows)
+                && x.c.FirstAt <= approval.FirstAt)
+            .OrderBy(x => x.c.FirstAt).ThenBy(x => x.i).Select(x => x.c).LastOrDefault() is not { } notice
+        || notice.Card.RulesDrawn;
 
     /// <summary>
     /// The notice a confirm agrees to: the newest card with its <c>agrees</c> id in the same conversation, at or before it, the

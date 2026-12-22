@@ -96,6 +96,32 @@ public class NoticeRowsTests
         Assert.False(CoachCard.MayAgree(unsaid, [notice, unsaid]));
     }
 
+    /// <summary>One tap agrees to the rules and signs the Card, so Approve waits until the notice it came with is drawn whole.</summary>
+    [Fact]
+    public void ApproveWaitsForTheNoticeItCameWith()
+    {
+        const string noRows = """ "lines_error": "unavailable" """;
+        var approval = Shown("""{"type": "approval", "id": "a1", "grant": "g1", "draft": "d1"}""", "03:25");
+        Assert.Equal("d1", approval.Card.Draft);
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice()), approval]));
+        Assert.False(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice(noRows)), approval]), "its rows didn't come");
+        Assert.False(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice(), "03:20"), Shown(Notice(noRows)), approval]), "the newest one counts");
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice(noRows), "03:20"), Shown(Notice()), approval]), "an older one doesn't");
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice()), approval, Shown(Notice(noRows), "03:26")]), "one after it is tafs cloud's to answer");
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice(noRows), session: "s0"), approval]), "another chat's");
+        Assert.False(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice("")), approval]), "served as before, a row short");
+    }
+
+    [Fact]
+    public void ApproveWaitsForNoNoticeWhereNoRulesCameWithIt()
+    {
+        var approval = Shown("""{"type": "approval", "id": "a1", "grant": "g1", "draft": "d1"}""", "03:25");
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [approval]));
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown("""{"type": "notice", "id": "n", "text": "Saved."}"""), approval]), "not a rules notice");
+        var connection = Shown("""{"type": "approval", "id": "a1", "grant": "g1"}""", "03:25");
+        Assert.True(CoachCard.ApprovedNoticeShown(connection, [Shown(Notice(""" "lines_error": "unavailable" """)), connection]), "it signs no Card");
+    }
+
     [Fact]
     public void ANoticeServedAsBeforeKeepsItsTextCheckAndSendsNoDigest()
     {
