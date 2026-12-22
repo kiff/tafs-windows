@@ -118,7 +118,7 @@ static class AppSignInFlow
                 // Kept across launches; a session it replaces is signed out.
                 s => App.Sessions.KeepAsync(KeptSession.Of(DeviceSignIn.Api, s.AccessToken, s.Tenant, s.Subject, null,
                     s.Mode, s.ExpiresIn, DateTimeOffset.UtcNow, TpmKey.DeviceKeyName)),
-                EndAsync, () => stopping.IsCancellationRequested);
+                s => EndAsync(s.AccessToken), () => stopping.IsCancellationRequested);
             return traded.Stopped ? null : new Ended(traded.Session, traded.Outcome, traded.Words);
         }
         catch (Exception e) when (e is HttpRequestException or CryptographicException or IOException or UnauthorizedAccessException)
@@ -128,10 +128,10 @@ static class AppSignInFlow
     }
 
     /// <summary>A session that landed after the person stopped: ended at KIFF, and forgotten here when it was already kept.</summary>
-    static async Task EndAsync(SignedInSession session)
+    public static async Task EndAsync(string accessToken)
     {
-        if (App.Sessions.Kept()?.AccessToken == session.AccessToken) { await App.Sessions.SignOutAsync(SessionEnd.Refused); return; }
-        try { await KiffHttp.PostAsync(KeptSessions.LogoutPath, "{}"u8.ToArray(), bearer: session.AccessToken); }
+        if (App.Sessions.Kept()?.AccessToken == accessToken) { await App.Sessions.SignOutAsync(SessionEnd.Refused); return; }
+        try { await KiffHttp.PostAsync(KeptSessions.LogoutPath, "{}"u8.ToArray(), bearer: accessToken); }
         catch (HttpRequestException) { } // offline: it ends with its 90 days, or from Devices on the phone
     }
 

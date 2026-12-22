@@ -127,11 +127,12 @@ public static class PairingClaim
     /// <summary>
     /// Polls until the phone approves, the offer expires, or KIFF refuses. Every 3 s or more; a slow_down
     /// adds 3 s. Transport is the caller's: post sends the body to <see cref="Path"/> and returns status and body.
+    /// Cancelled, no other claim is sent; one already sent is heard to its end, so a session KIFF gave for it is never lost.
     /// </summary>
     public static async Task<ClaimResult> PollAsync(
         PairingOffer offer,
         IKiffSigner deviceKey,
-        Func<byte[], CancellationToken, Task<(int Status, string Body)>> post,
+        Func<byte[], Task<(int Status, string Body)>> post,
         Func<DateTimeOffset> now,
         Func<TimeSpan, CancellationToken, Task> delay,
         CancellationToken cancel = default,
@@ -141,7 +142,9 @@ public static class PairingClaim
         while (true)
         {
             if (offer.IsExpired(now())) return new ClaimResult(ClaimStatus.Expired);
-            var (status, body) = await post(await BodyAsync(offer, deviceKey, cancel, Features.PairingPasskeyProof, termsVersion), cancel);
+            var claim = await BodyAsync(offer, deviceKey, cancel, Features.PairingPasskeyProof, termsVersion);
+            cancel.ThrowIfCancellationRequested();
+            var (status, body) = await post(claim);
             var result = Read(status, body);
             switch (result.Status)
             {

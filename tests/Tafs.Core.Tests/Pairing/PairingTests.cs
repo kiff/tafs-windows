@@ -257,7 +257,7 @@ public class PairingTests
         });
         var delays = new List<TimeSpan>();
         var result = await PairingClaim.PollAsync(offer, device,
-            (_, _) => Task.FromResult(answers.Dequeue()), () => Now,
+            _ => Task.FromResult(answers.Dequeue()), () => Now,
             (d, _) => { delays.Add(d); return Task.CompletedTask; });
 
         Assert.Equal(ClaimStatus.Paired, result.Status);
@@ -271,10 +271,32 @@ public class PairingTests
         var offer = PairingOffer.Create(device.PublicKeyDer, null, "tafs", Now, Nonce);
         var calls = 0;
         var result = await PairingClaim.PollAsync(offer, device,
-            (_, _) => { calls++; return Task.FromResult((400, """{"error":"x"}""")); },
+            _ => { calls++; return Task.FromResult((400, """{"error":"x"}""")); },
             () => Now.AddMinutes(5), (_, _) => Task.CompletedTask);
         Assert.Equal(ClaimStatus.Expired, result.Status);
         Assert.Equal(0, calls);
+    }
+
+    /// <summary>The person stops while a claim is out: it's heard to its end, its session ended once and never kept, and no other goes.</summary>
+    [Fact]
+    public async Task A_pairing_stopped_while_KIFF_answers_ends_the_session_it_was_given()
+    {
+        using var device = new TestSigner();
+        using var stop = new CancellationTokenSource();
+        var offer = PairingOffer.Create(device.PublicKeyDer, null, "tafs", Now, Nonce);
+        var answer = new TaskCompletionSource<(int, string)>();
+        var (claims, keeps, ends) = (0, 0, 0);
+        var polling = PairingClaim.PollAsync(offer, device, _ => { claims++; return answer.Task; }, () => Now, (_, _) => Task.CompletedTask, stop.Token);
+        stop.Cancel();
+        answer.SetResult((200, """{"access_token":"x","expires_in":60,"tenant":"t","subject":"s","device_id":"d"}"""));
+        Assert.NotNull((await polling).Session);
+        Assert.False(await Tafs.Core.SignIn.SessionLanding.KeepAsync(() => { keeps++; return Task.CompletedTask; },
+            () => { ends++; return Task.CompletedTask; }, () => stop.IsCancellationRequested));
+        Assert.Equal((1, 0, 1), (claims, keeps, ends));
+        // Stopped already: no claim is sent at all.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => PairingClaim.PollAsync(offer, device,
+            _ => { claims++; return answer.Task; }, () => Now, (_, _) => Task.CompletedTask, stop.Token));
+        Assert.Equal(1, claims);
     }
 
     [Fact]
@@ -283,7 +305,7 @@ public class PairingTests
         using var device = new TestSigner();
         var offer = PairingOffer.Create(device.PublicKeyDer, null, "tafs", Now, Nonce);
         var result = await PairingClaim.PollAsync(offer, device,
-            (_, _) => Task.FromResult((403, """{"error":"invalid_proof"}""")), () => Now, (_, _) => Task.CompletedTask);
+            _ => Task.FromResult((403, """{"error":"invalid_proof"}""")), () => Now, (_, _) => Task.CompletedTask);
         Assert.Equal(ClaimStatus.InvalidProof, result.Status);
     }
 }

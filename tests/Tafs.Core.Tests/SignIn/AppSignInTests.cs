@@ -168,7 +168,13 @@ public class AppSignInTests
         Assert.Contains("PairingPage.TermsVersion = agreed;", page);
         var flow = Line("AppSignInFlow.cs");
         Assert.Contains("public static void Stop() { stop.Cancel(); waiting = null; }", flow);
-        Assert.Contains("EndAsync, () => stopping.IsCancellationRequested)", flow);
+        Assert.Contains("s => EndAsync(s.AccessToken), () => stopping.IsCancellationRequested)", flow);
+        // The phone's way: stopped at once, and its session kept only through the step both ways share.
+        Assert.Contains("(half.Content as PairingPage)?.StopClaim();", page);
+        var pairing = Line("PairingPage.xaml.cs");
+        Assert.Contains("public void StopClaim() => cancel.Cancel();", pairing);
+        Assert.True(pairing.IndexOf("await SessionLanding.KeepAsync(", StringComparison.Ordinal) < pairing.IndexOf("App.Sessions.KeepAsync(", StringComparison.Ordinal));
+        Assert.Contains("if (!stays) return; TermsKept.Remember(TermsVersion); Paired?.Invoke(session);", pairing);
         Assert.Single(flow.Split("AppSignIn.TokenPath").Skip(1));
     }
 }

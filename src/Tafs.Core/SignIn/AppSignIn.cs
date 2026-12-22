@@ -205,10 +205,7 @@ public static class AppSignIn
         var (status, body) = await send();
         var (session, outcome, words) = ReadToken(status, body);
         if (session is null) return stopped() ? nothing : new(null, outcome, words);
-        if (!stopped()) await keep(session);
-        if (!stopped()) return new(session, outcome, words);
-        await end(session);
-        return nothing;
+        return await SessionLanding.KeepAsync(() => keep(session), () => end(session), stopped) ? new(session, outcome, words) : nothing;
     }
 
     /// <summary><c>GET /v1/auth/app/terms</c>, read: the terms version in force; null when it can't be read.</summary>

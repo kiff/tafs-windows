@@ -15,7 +15,7 @@ KIFF's page, records no consent, so this app has no such way in, and a test
 
 Both ways take the version from one method, which reads the tick after its last wait (`SignedOutPage.AgreedAsync`). Taking the
 tick back, or Cancel, stops the attempt wherever it is: a code isn't sent, and a session KIFF hands over meanwhile is ended,
-never kept (`AppSignIn.TradeAsync`).
+never kept. Both ways end in the same step (`SessionLanding.KeepAsync`), and a claim already sent is heard to its end.
 
 What both ways send and read is in `Tafs.Core/SignIn/DeviceSignIn.cs`: KIFF's address, this PC's key and name (the device key
 as standard base64 of SPKI DER, "tafs on this Windows PC" in the person's language, `platform: windows`, `kind: other`,

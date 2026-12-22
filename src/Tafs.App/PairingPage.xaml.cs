@@ -65,6 +65,9 @@ public sealed partial class PairingPage : Page
         };
     }
 
+    /// <summary>Stops the pairing at once, not when the page has gone: no other claim is sent, and a session on its way is ended.</summary>
+    public void StopClaim() => cancel.Cancel();
+
     /// <summary>
     /// This pairing's key, and the passkey offered with it, let go: a key no session took leaves the TPM (it was never a
     /// device's). With the page, or once KIFF refused it, so a new code makes another.
@@ -161,6 +164,7 @@ public sealed partial class PairingPage : Page
             if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, TermsVersion)) { SignInNeeded?.Invoke(); return; }
             // A store that refuses stops the pairing before the code: a session KIFF hands over must be kept.
             App.Sessions.CheckWritable();
+            var replaces = App.Sessions.Kept() is not null;
             deviceKeyName ??= TpmKey.NewPairingKeyName();
             deviceKey ??= TpmKey.OpenOrCreate(deviceKeyName);
             MakePasskey? make = withPasskey && WindowsHello.IsAvailable()
@@ -175,23 +179,39 @@ public sealed partial class PairingPage : Page
             await ShowQrAsync();
 
             var result = await PairingClaim.PollAsync(offer, deviceKey,
-                (body, c) => KiffHttp.PostAsync(PairingClaim.Path, body, c), () => DateTimeOffset.UtcNow, Task.Delay, token, TermsVersion);
+                body => KiffHttp.PostAsync(PairingClaim.Path, body), () => DateTimeOffset.UtcNow, Task.Delay, token, TermsVersion);
+            // Stopped while KIFF answered no: nothing is said, on this page or the welcome.
+            if (result.Session is null && token.IsCancellationRequested) return;
             if (result.Status == ClaimStatus.TermsOutdated) TermsOutdated?.Invoke();
             if (result.Session is { } session)
             {
-                // Claimed before anything is awaited: a code expiring, or the page closing, while it's kept removes nothing.
-                offered.Claim();
-                keyKept = true;
-                clock.Stop();
-                // Kept before Added shows, so a relaunch reads it instead of pairing the same key again.
-                // A passkey session keeps its passkey's credential id, the one the QR offered, so Windows Hello can be asked for it.
-                await App.Sessions.KeepAsync(KeptSession.Of(DeviceSignIn.Api, session.AccessToken, session.Tenant, session.Subject,
-                    session.DeviceId, session.Mode, session.ExpiresIn, DateTimeOffset.UtcNow, deviceKeyName!) with
+                var kept = false;
+                var stays = await SessionLanding.KeepAsync(async () =>
                 {
-                    PasskeyId = session.Mode == ApprovalMode.Passkey && offered.Current is { } passkey ? KiffSigning.Base64Url(passkey.CredentialId) : null,
-                    // And its public key, so a Windows Hello answer for Raise and Decline is checked here against it.
-                    PasskeyKey = session.Mode == ApprovalMode.Passkey && offered.Current is { } ownKey ? KiffSigning.Base64Url(ownKey.PublicKeyDer) : null,
-                });
+                    // Claimed before anything is awaited: a code expiring, or the page closing, while it's kept removes nothing.
+                    offered.Claim();
+                    keyKept = true;
+                    clock.Stop();
+                    // Kept before Added shows, so a relaunch reads it instead of pairing the same key again.
+                    // A passkey session keeps its passkey's credential id, the one the QR offered, so Windows Hello can be asked for it.
+                    await App.Sessions.KeepAsync(KeptSession.Of(DeviceSignIn.Api, session.AccessToken, session.Tenant, session.Subject,
+                        session.DeviceId, session.Mode, session.ExpiresIn, DateTimeOffset.UtcNow, deviceKeyName!) with
+                    {
+                        PasskeyId = session.Mode == ApprovalMode.Passkey && offered.Current is { } passkey ? KiffSigning.Base64Url(passkey.CredentialId) : null,
+                        // And its public key, so a Windows Hello answer for Raise and Decline is checked here against it.
+                        PasskeyKey = session.Mode == ApprovalMode.Passkey && offered.Current is { } ownKey ? KiffSigning.Base64Url(ownKey.PublicKeyDer) : null,
+                    });
+                    kept = true;
+                },
+                async () =>
+                {
+                    await AppSignInFlow.EndAsync(session.AccessToken);
+                    // Kept a moment: its key went with it (SessionStore), and so does the passkey made for it.
+                    if (kept) PairingAttempt.Discard(offered.Current, WindowsHello.DeletePlatformCredential);
+                },
+                // A PC that was signed in already has let its older session go once this one is kept, so this one stays.
+                () => token.IsCancellationRequested && !(kept && replaces));
+                if (!stays) return;
                 TermsKept.Remember(TermsVersion);
                 Paired?.Invoke(session);
             }
@@ -206,7 +226,7 @@ public sealed partial class PairingPage : Page
                 _ => null,
             });
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (Exception e) when (token.IsCancellationRequested && (e is OperationCanceledException or HttpRequestException))
         {
             // A new code, or the page closed.
         }

@@ -239,6 +239,7 @@ public sealed partial class SignedOutPage : Page
     static void Stop(Frame half, UIElement intro)
     {
         if (half.Content is null) return;
+        (half.Content as PairingPage)?.StopClaim();
         half.Content = null;
         half.BackStack.Clear();
         half.Visibility = Visibility.Collapsed;
