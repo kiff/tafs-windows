@@ -532,7 +532,7 @@ public sealed partial class TafPage : Page
     {
         // Send waits while a file is going up; a message may be words, files, or both.
         if (FilesUploading) return;
-        var (text, why) = TafChatSend.Check(App.Words, Draft.Text);
+        var (text, why) = TafChatSend.Check(App.Words, Draft.Text, App.MessageLimit);
         if (text is null && Draft.Text.Trim().Length == 0 && ReadyFiles().Count > 0) (text, why) = ("", null);
         if (text is null)
         {
@@ -544,8 +544,12 @@ public sealed partial class TafPage : Page
         // new is there, and nothing pinned.
         Draft.Text = "";
         PinNext(text);
-        if (await SendTextAsync(text) is null)
+        // Edited and sent as it was, it's the message sent before, under its id.
+        var files = ReadyFiles();
+        var before = sentBefore.Take(text, files);
+        if (await SendTextAsync(text, before) is null)
         {
+            sentBefore.Keep(text, before, files);
             Unpin();
             if (Draft.Text.Length == 0) Draft.Text = text;
         }
@@ -590,7 +594,7 @@ public sealed partial class TafPage : Page
         if (refused is not null)
         {
             sent.Remove(pending);
-            unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null));
+            unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
             ShowChat();
             return false;
         }
@@ -601,13 +605,16 @@ public sealed partial class TafPage : Page
     /// <summary>Messages tafs cloud didn't take, kept after the thread until Retry, Edit or Delete takes them.</summary>
     List<UnsentMessage> unsent = [];
 
+    /// <summary>The message Edit put back in the box.</summary>
+    readonly SentBefore sentBefore = new();
+
     /// <summary>Retry, as the iPad's <c>retryChat</c>: sent again once; not tried at all, it goes back in its place.</summary>
     async void RetryUnsent(UnsentMessage m)
     {
         if (sending) return;
         (unsent, var at) = Unsent.Take(unsent, m.Id);
         // Under the id it was sent under: if the first send reached tafs cloud after all, it's that message, not a second.
-        if (await SendTextAsync(m.Text, m.MessageId) is null) unsent = Unsent.PutBack(unsent, m, at);
+        if (await SendTextAsync(m.Text, m.IdWith(ReadyFiles())) is null) unsent = Unsent.PutBack(unsent, m, at);
         ShowChat();
     }
 
@@ -688,6 +695,7 @@ public sealed partial class TafPage : Page
     {
         unsent = Unsent.Take(unsent, m.Id).Left;
         Draft.Text = m.Text;
+        sentBefore.Keep(m.Text, m.MessageId, m.Files);
         Draft.Focus(FocusState.Programmatic);
         Draft.SelectionStart = Draft.Text.Length;
         ShowChat();

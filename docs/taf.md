@@ -377,8 +377,10 @@ rules and totals.
 **Writing to the taf** (`TafChatSend`, ported from the iPad's `sendChat`, `SentMessages` and `stopChat`):
 - **The composer** sits under the thread for a taf tafs cloud runs: "Message Refunds", or "Send to Refunds while it
   works" while a run of its is at work. Enter sends; Shift+Enter is a new line.
-- **Sending:** an empty message sends nothing and says nothing; one over 2000 characters says "That's longer than 2000
-  characters…" and sends nothing. Otherwise it shows at once, never above the thread's latest, and goes to tafs cloud
+- **Sending:** an empty message sends nothing and says nothing; one longer than tafs cloud takes says "That's longer than
+  2000 characters…" and sends nothing. The figure is the one Home serves (`limits.text`), never one of the app's, and the
+  length is counted as tafs cloud counts it, an emoji as two or more; with no figure read, tafs cloud's own check decides.
+  Otherwise it shows at once, never above the thread's latest, and goes to tafs cloud
   (`POST /v1/tafs/{id}/messages`, `{text}`). One at a time: Send is off while it goes.
 - **Until the thread has it,** it stays on screen after the thread, matched once by its id, else its words, for two
   minutes at most.
@@ -400,6 +402,9 @@ rules and totals.
   "Not sent · Too busy." in red under it (tafs cloud's words for why, else not reached), then **Edit**, which puts its
   words back in the box and takes it out of the thread, and **Retry**, which sends it again once. Its menu has Copy and
   Delete. Not tried at all (another message going), Retry leaves it where it was.
+  - **Its id** (`client_message_id`): kept wherever the message may have been taken, an answer this app can't read included
+    (`Refusal.KeepsMessageId`). Retry goes under it, and so does Edit when the words and files are sent as they were
+    (`SentBefore`), here and in Coach: tafs cloud acts on it once. A trial's chat and an improvement's first message have none.
   - **Refused for a halt** (tafs cloud's `halted`: the `account`, or the `taf` on its own), as the iPad's: a raised hand in
     place of the error mark, and **Resume** before Retry, which can't pass a halt. Resume opens Halt's screen, the
     account's or this taf's, where resuming is the person's act behind Windows Hello; nothing resumes by itself. Retry

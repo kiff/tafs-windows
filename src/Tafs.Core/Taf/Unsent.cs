@@ -13,12 +13,40 @@ public sealed record UnsentMessage(string Id, string Text, string Why, DateTimeO
     public static UnsentMessage Of(string text, string why, DateTimeOffset at, string? halted = null, string? messageId = null) =>
         new(Guid.NewGuid().ToString("N"), text, why, at, halted, messageId);
 
+    /// <summary>The files it was sent with, by id: with other files it's another message.</summary>
+    public IReadOnlyList<string> Files { get; init; } = [];
+
+    /// <summary>The id Retry goes under with <paramref name="files"/>: its own when they're the ones it was sent with, else none.</summary>
+    public string? IdWith(IReadOnlyList<string> files) => Files.SequenceEqual(files) ? MessageId : null;
+
     /// <summary>
     /// A message tafs cloud refused, kept as not sent: it keeps the id it was sent under only when it may have landed (see
     /// <see cref="Refusal.KeepsMessageId"/>), so Retry gets that message back; otherwise Retry is a new message, with a new id.
     /// </summary>
-    public static UnsentMessage After(string text, Refusal why, DateTimeOffset at, string? messageId) =>
-        Of(text, why.Why, at, why.Halted, why.KeepsMessageId ? messageId : null);
+    public static UnsentMessage After(string text, Refusal why, DateTimeOffset at, string? messageId, IReadOnlyList<string>? files = null) =>
+        Of(text, why.Why, at, why.Halted, why.KeepsMessageId ? messageId : null) with { Files = files ?? [] };
+}
+
+/// <summary>
+/// The message Edit put back in a box, until the next one is sent from there. Sent again as it was, words and files, it's the
+/// same message and goes under its own id, so one that reached tafs cloud the first time isn't sent twice; changed, it's a new one.
+/// </summary>
+public sealed class SentBefore
+{
+    (string Text, string Id, IReadOnlyList<string> Files)? kept;
+
+    public void Keep(string text, string? id, IReadOnlyList<string> files) => kept = id is null ? null : (text, id, files);
+
+    /// <summary>The id a message sent now goes under, when it's that one; none for any other. Asked once: whatever is sent, it's done with.</summary>
+    public string? Take(string text, IReadOnlyList<string> files)
+    {
+        var id = kept is { } k && k.Text == text && k.Files.SequenceEqual(files) ? k.Id : null;
+        kept = null;
+        return id;
+    }
+
+    /// <summary>What <paramref name="other"/> kept is this box's now, unless it has one of its own.</summary>
+    public void Join(SentBefore other) => (kept, other.kept) = (kept ?? other.kept, null);
 }
 
 /// <summary>
@@ -32,11 +60,11 @@ public sealed record Refusal(string Why, string? Halted = null, bool Consent = f
 
     /// <summary>
     /// Whether Retry keeps the message's id (the contract for <c>client_message_id</c>): after a 503 or another 5xx, a
-    /// timeout (408), a dropped connection or no clear answer, nothing was taken or it isn't known, so Retry goes under the same
-    /// id and gets the first send back if it landed. After a 409 <c>dedup_key_conflict</c> (the id is another message's) or
+    /// timeout (408), a dropped connection or no clear answer, a 2xx this app couldn't read among them, it was taken or it isn't
+    /// known, so Retry goes under the same id and gets the first send back if it landed. After a 409 <c>dedup_key_conflict</c> (the id is another message's) or
     /// any other 4xx, the message gives up its id, and Retry is a new message with a new one: never refused forever.
     /// </summary>
-    public bool KeepsMessageId => Status is 0 or 408 || Status >= 500;
+    public bool KeepsMessageId => Status is < 400 or 408 or >= 500;
 }
 
 /// <summary>The unsent bubble's words and its list, as the iPad's <c>UnsentBubble</c> and <c>retryChat</c>, the same in a taf's chat and Coach.</summary>

@@ -42,7 +42,7 @@ public class BuyingProfileTests
         var c = Case(name);
         if (c.TryGetProperty("code", out _)) return;
         var body = c.GetProperty("body");
-        var profile = BuyingProfile.Of(body)!;
+        var profile = BuyingProfile.Whole(body)!;
         Assert.Null(profile.Check(c.GetProperty("company").GetBoolean(), Tafs));
         var sent = JsonDocument.Parse(profile.Body(7)).RootElement;
         Assert.Equal(7, sent.GetProperty("version").GetInt64());
@@ -70,6 +70,7 @@ public class BuyingProfileTests
     {
         var none = KeptBuying.Of(JsonDocument.Parse("""{"buying":{"version":0}}""").RootElement)!;
         Assert.Null(none.Profile);
+        Assert.False(none.NeedsNewer);
         Assert.Equal(0, none.Version);
         var c = Case(Vectors.GetProperty("profiles")[0].GetProperty("name").GetString()!);
         var stale = JsonDocument.Parse("""{"error":"changed","code":"stale","buying":{"profile":""" + c.GetProperty("body").GetRawText() + ""","version":3,"by":"u1","at":"2026-12-04T00:00:00Z"}}""").RootElement;
@@ -78,6 +79,36 @@ public class BuyingProfileTests
         Assert.Equal(3, kept.Version);
         Assert.Equal("Ana Lind", kept.Profile!.BuyerName);
         Assert.Null(KeptBuying.Of(JsonDocument.Parse("""{"buying":{"version":-1}}""").RootElement));
+    }
+
+    /// <summary>A Save sends the whole profile, so one this app reads in part is never taken for the form, nor for an empty one.</summary>
+    [Theory]
+    [InlineData("an address with no postal code")]
+    [InlineData("an invoice address with no postal code")]
+    [InlineData("a documents place this app doesn't know")]
+    [InlineData("a field this app doesn't know")]
+    [InlineData("no buyer")]
+    public void A_profile_not_read_whole_is_never_saved_over(string what)
+    {
+        const string address = """{"line1": "1 High St", "postal_code": "D01", "city": "Dublin", "country": "IE"}""";
+        const string whole = $$$"""
+            {"buyer": {"name": "Ana Lind", "email": "ana@example.com"}, "deliver_to": [{{{address}}}],
+             "invoice": {"name": "Lind", "address": {{{address}}}}, "documents_to": {"kind": "files"}}
+            """;
+        static KeptBuying Kept(string profile) => KeptBuying.Of(JsonDocument.Parse($$$"""{"buying": {"profile": {{{profile}}}, "version": 3}}""").RootElement)!;
+        Assert.False(Kept(whole).NeedsNewer);
+        Assert.NotNull(Kept(whole).Profile);
+        var bare = address.Replace("\"postal_code\": \"D01\", ", "");
+        var other = Kept(what switch
+        {
+            "an address with no postal code" => whole.Replace($"[{address}]", $"[{address}, {bare}]"),
+            "an invoice address with no postal code" => whole.Replace("\"address\": " + address, "\"address\": " + bare),
+            "a documents place this app doesn't know" => whole.Replace("\"files\"", "\"post\""),
+            "a field this app doesn't know" => whole.Replace("\"deliver_to\"", "\"leave_with\": \"a neighbour\", \"deliver_to\""),
+            _ => """{"deliver_to": []}""",
+        });
+        Assert.True(other.NeedsNewer);
+        Assert.Null(other.Profile);
     }
 
     [Fact]

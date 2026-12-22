@@ -100,6 +100,41 @@ public class MessageIdTests
     }
 
     [Fact]
+    public void An_edited_message_sent_as_it_was_goes_under_its_own_id()
+    {
+        var before = new SentBefore();
+        before.Keep("Hi", "id1", ["f1"]);
+        Assert.Equal("id1", before.Take("Hi", ["f1"]));
+        Assert.Null(before.Take("Hi", ["f1"])); // once: the same words written again later are another message
+        before.Keep("Hi", "id1", ["f1"]);
+        Assert.Null(before.Take("Hi there", ["f1"]));
+        Assert.Null(before.Take("Hi", ["f1"])); // another was sent since
+        before.Keep("Hi", "id1", ["f1"]);
+        Assert.Null(before.Take("Hi", ["f1", "f2"]));
+        before.Keep("Hi", null, []); // it gave up its id
+        Assert.Null(before.Take("Hi", []));
+    }
+
+    [Fact]
+    public void Retry_with_other_files_is_another_message()
+    {
+        var m = UnsentMessage.After("Hi", new Refusal("Not reached."), DateTimeOffset.UtcNow, "id1", ["f1"]);
+        Assert.Equal("id1", m.IdWith(["f1"]));
+        Assert.Null(m.IdWith([]));
+        Assert.Null(m.IdWith(["f1", "f2"]));
+    }
+
+    [Fact]
+    public void Two_boxes_joined_keep_the_message_put_back()
+    {
+        SentBefore box = new(), other = new();
+        other.Keep("Hi", "id1", []);
+        box.Join(other);
+        Assert.Null(other.Take("Hi", []));
+        Assert.Equal("id1", box.Take("Hi", []));
+    }
+
+    [Fact]
     public async Task Retry_keeps_the_id_only_when_the_first_send_may_have_landed()
     {
         var id = TafChatSend.NewMessageId();
@@ -110,6 +145,9 @@ public class MessageIdTests
         Assert.Equal(id, (await NotSent(CloudRead.Refused(En, 503, """{"words": "Try again."}"""))).MessageId);
         Assert.Equal(id, (await NotSent(CloudRead.Refused(En, 502, ""))).MessageId);
         Assert.Equal(id, (await NotSent(CloudRead.Refused(En, 408, ""))).MessageId);
+        // Taken, with an answer this app can't read: it's that message, never a second.
+        Assert.Equal(id, (await NotSent(CloudRead.Answered(En, 200, "<html>"))).MessageId);
+        Assert.Equal(id, (await NotSent(CloudRead.Answered(En, 202, ""))).MessageId);
         // The id is another message's (409 dedup_key_conflict), or any other refusal: Retry is a new message with a new id.
         Assert.Null((await NotSent(CloudRead.Refused(En, 409, """{"code": "dedup_key_conflict"}"""))).MessageId);
         Assert.Null((await NotSent(CloudRead.Refused(En, 400, """{"error": "bad"}"""))).MessageId);

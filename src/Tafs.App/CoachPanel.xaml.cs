@@ -954,15 +954,7 @@ public sealed partial class CoachPanel : UserControl
         var drawn = CoachCard.DrawnDigest(shown, thread.Shown);
         if (unseen)
         {
-            var line = Words(w.Get("coach.rules_not_shown"), 14, "TafsAmberText");
-            AutomationProperties.SetAutomationId(line, "coach.confirm-no-rules");
-            box.Children.Add(line);
-            var again = new HyperlinkButton { Content = w.Get("common.try_again"), FontSize = 14, Padding = new Thickness(0),
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MinHeight = 36 };
-            AutomationProperties.SetAutomationId(again, "coach.confirm-rules-try-again");
-            // On again once the read is done: a read that draws nothing new leaves this card, and its Try again, as they were.
-            again.Click += async (_, _) => { again.IsEnabled = false; try { await LoadThreadAsync(); } finally { again.IsEnabled = true; } };
-            box.Children.Add(again);
+            RulesNotShown(box, "coach.confirm");
         }
         var row = new WrapRow { Spacing = 8 };
         foreach (var option in (c.Options ?? []).Where(o => !unseen || o.Value != CoachCard.Agree))
@@ -976,6 +968,20 @@ public sealed partial class CoachPanel : UserControl
         box.Children.Add(row);
         if (notes.GetValueOrDefault(c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
         return box;
+    }
+
+    /// <summary>The rules a confirm or an approval stands on aren't drawn above it: said, with Try again, which reads the thread again.</summary>
+    void RulesNotShown(StackPanel box, string id)
+    {
+        var line = Words(App.Words.Get("coach.rules_not_shown"), 14, "TafsAmberText");
+        AutomationProperties.SetAutomationId(line, id + "-no-rules");
+        box.Children.Add(line);
+        var again = new HyperlinkButton { Content = App.Words.Get("common.try_again"), FontSize = 14, Padding = new Thickness(0),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, MinHeight = 36 };
+        AutomationProperties.SetAutomationId(again, id + "-rules-try-again");
+        // On again once the read is done: a read that draws nothing new leaves this card, and its Try again, as they were.
+        again.Click += async (_, _) => { again.IsEnabled = false; try { await LoadThreadAsync(); } finally { again.IsEnabled = true; } };
+        box.Children.Add(again);
     }
 
     /// <summary>The plan pinned above the thread is folded to its step in progress until opened, so the chat comes first.</summary>
@@ -1471,6 +1477,9 @@ public sealed partial class CoachPanel : UserControl
         // re-ask of Setup's reads, whose approve takes the approval key this PC doesn't hold: never a tap in KIFF's window.
         if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))
         {
+            // One tap agrees to the rules and signs the Card: the notice this approval came with is drawn whole first.
+            var rulesShown = shown is not null && CoachCard.ApprovedNoticeShown(shown, thread.Shown);
+            if (!rulesShown) RulesNotShown(box, "coach.approval");
             // What's signed is seen first: a card with the taf's Card waits until that Card is read and drawn above.
             var connected = grant?.Connected == true;
             // A grant with a profile is approved only with KIFF's words for exactly it read and shown.
@@ -1478,7 +1487,7 @@ public sealed partial class CoachPanel : UserControl
             // A no-app card is ready only as the phones' check says (NoAppApprovable); any other, with its grant as before.
             var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null);
-            var on = Approve is not null && answer is not null && ready && !busy;
+            var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
             var approve = new Button
             {
                 Content = w.Get(approving == c.Id ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
