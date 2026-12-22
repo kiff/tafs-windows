@@ -183,6 +183,72 @@ public sealed class ChatBoxesTests
         Assert.Equal(["f6"], kept.Files.Ready);
     }
 
+    /// <summary>
+    /// No network, then network: the photo keeps its place and its bytes, Send waits for it, and it goes up by itself, once, in every
+    /// conversation. A message never leaves without a file that's above it.
+    /// </summary>
+    [Fact]
+    public async Task A_photo_picked_with_no_network_goes_up_once_theres_one_and_Send_waits_for_it()
+    {
+        var (online, tries) = (false, 0);
+        var there = new ChatFile("f1", "image", "image/jpeg", "photo.jpg", 1);
+        var shown = boxes.Open(ChatPlace.WithTaf("refunds", trial: false)).Files;
+        var other = boxes.Open(Chat("s1")).Files;
+        PickedFile Photo(PickedFiles of)
+        {
+            var file = of.Add("photo.jpg");
+            file.Up = () => { tries++; return Task.FromResult(online ? (there, null) : ((ChatFile?)null, (string?)"It didn't reach the server.")); };
+            return file;
+        }
+        var photo = Photo(shown);
+        await shown.SendUpAsync(photo);
+        await other.SendUpAsync(Photo(other));
+        Assert.True(photo.CanRetry);
+        Assert.True(shown.HoldsSend);
+        Assert.Equal("It didn't reach the server.", photo.Why);
+        Assert.Empty(shown.Ready);
+        online = true;
+        await boxes.RetryFilesAsync();
+        Assert.False(shown.HoldsSend || other.HoldsSend);
+        Assert.Equal(["f1"], shown.Ready);
+        Assert.Null(photo.Why);
+        // Up once: another change of network sends nothing.
+        await boxes.RetryFilesAsync();
+        Assert.Equal(4, tries);
+    }
+
+    /// <summary>One tafs doesn't take can't go up again: Send waits until the person takes it away. Signed out, nothing goes up.</summary>
+    [Fact]
+    public async Task A_file_that_can_never_go_holds_Send_until_its_taken_away_and_nothing_goes_after_a_sign_out()
+    {
+        var files = boxes.Open(ChatPlace.New).Files;
+        var film = files.Add("film.mov");
+        film.Why = "It can't be attached.";
+        Assert.False(film.CanRetry);
+        Assert.True(files.HoldsSend);
+        files.Remove(film);
+        Assert.False(files.HoldsSend);
+        var went = false;
+        var late = files.Add("photo.jpg");
+        late.Up = () => { went = true; return Task.FromResult<(ChatFile?, string?)>((null, "no")); };
+        boxes.Forget();
+        await files.SendUpAsync(late);
+        Assert.False(went);
+    }
+
+    /// <summary>Both chats hold Send by the one rule, and the app sends the files up again when Windows says the network is back.</summary>
+    [Fact]
+    public void Both_chats_wait_for_every_file_above_the_box()
+    {
+        string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        Assert.Contains("if (FilesHoldSend) return;", App("TafPage.xaml.cs"));
+        Assert.Contains("bool FilesHoldSend => Tray.Files.HoldsSend;", App("TafPage.Attach.cs"));
+        Assert.Contains("if (Box.Files.HoldsSend) return;", App("CoachPanel.Chats.cs"));
+        foreach (var page in new[] { "TafPage.xaml.cs", "TafPage.Attach.cs", "CoachPanel.Chats.cs" }) Assert.DoesNotContain("Files.Uploading", App(page));
+        Assert.Contains("DispatcherQueue.TryEnqueue(() => _ = App.Boxes.RetryFilesAsync());", App("MainWindow.xaml.cs"));
+        Assert.Contains("if (f.CanRetry)", App("AttachTray.cs"));
+    }
+
     /// <summary>A taf's chat keeps what's typed as Coach's does: another taf's is another box, and so is the trial's of the same taf.</summary>
     [Fact]
     public void A_tafs_chat_keeps_its_own_words_and_files()

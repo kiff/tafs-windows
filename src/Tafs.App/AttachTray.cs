@@ -131,14 +131,15 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
             var (name, mediaType, bytes) = await PrepareAsync(file, named);
             added.Name = name;
             if (FilePrep.Problem(w, name, bytes.Length, mediaType) is { } problem) { added.Why = problem; return; }
-            var declared = await send(Attachments.Path(taf), Attachments.DeclareBody(mediaType!, name, bytes.Length, FilePrep.Sha256(bytes)));
-            if (declared.Answer is not { } a || Attachments.Declared(a) is not { } d)
+            added.Up = async () =>
             {
-                added.Why = w.Get("chat.file.not_uploaded", ("why", declared.Why ?? w.Get("error.ours")));
-                return;
-            }
-            if (await KiffHttp.UploadAsync(d.Upload, bytes)) added.Ready = d.File;
-            else added.Why = w.Get("chat.file.not_uploaded", ("why", w.Get("error.file_not_uploaded")));
+                var declared = await send(Attachments.Path(taf), Attachments.DeclareBody(mediaType!, name, bytes.Length, FilePrep.Sha256(bytes)));
+                if (declared.Answer is not { } a || Attachments.Declared(a) is not { } d)
+                    return (null, w.Get("chat.file.not_uploaded", ("why", declared.Why ?? w.Get("error.ours"))));
+                return await KiffHttp.UploadAsync(d.Upload, bytes) ? (d.File, null)
+                    : (null, w.Get("chat.file.not_uploaded", ("why", w.Get("error.file_not_uploaded"))));
+            };
+            await held.SendUpAsync(added);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
@@ -216,6 +217,14 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
                 Foreground = ChatViews.ThemeBrush(theme, f.Why is not null ? "TafsNo" : "TafsDim"),
             });
             row.Children.Add(words);
+            if (f.CanRetry)
+            {
+                var retry = new HyperlinkButton { Content = w.Get("chat.retry"), FontSize = 13, Padding = new Thickness(8, 4, 8, 4), VerticalAlignment = VerticalAlignment.Center };
+                AutomationProperties.SetName(retry, $"{w.Get("chat.retry")}, {f.Name}");
+                AutomationProperties.SetAutomationId(retry, "attach.retry");
+                retry.Click += (_, _) => _ = Files.SendUpAsync(f);
+                row.Children.Add(retry);
+            }
             var remove = new Button { Content = new FontIcon { Glyph = "", FontSize = 11 }, Style = (Style)Application.Current.Resources["TafsArrow"], Width = 28, Height = 28 };
             AutomationProperties.SetName(remove, w.Get("chat.file.remove", ("name", f.Name)));
             remove.Click += (_, _) => { Files.Remove(f); Show(); };

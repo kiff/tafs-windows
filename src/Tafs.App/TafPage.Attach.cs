@@ -66,7 +66,7 @@ public sealed partial class TafPage
 
     IReadOnlyList<string> ReadyFiles() => Tray.Files.Ready;
 
-    bool FilesUploading => Tray.Files.Uploading;
+    bool FilesHoldSend => Tray.Files.HoldsSend;
 
     void ShowTray() => Tray.Show();
 

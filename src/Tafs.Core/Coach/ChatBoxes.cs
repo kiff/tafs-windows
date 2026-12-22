@@ -141,6 +141,9 @@ public sealed class ChatBoxes
     /// <summary>The chat was deleted for good, and what was written for it goes too.</summary>
     public void Deleted(string session) => kept.RemoveAll(b => b.Place == ChatPlace.Chat(session));
 
+    /// <summary>The network is back: the files that didn't go up go now, in every conversation, on screen or not.</summary>
+    public Task RetryFilesAsync() => Task.WhenAll(kept.ToList().Select(b => b.Files.RetryAsync()));
+
     /// <summary>Signed out: nothing written for the last account stays, and a send of theirs that ends later finds no box here.</summary>
     public void Forget()
     {

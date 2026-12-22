@@ -178,10 +178,10 @@ public sealed partial class CoachPanel
     {
         var w = App.Words;
         var (busy, files) = (coachSending || CoachBusy, Box.Files.Ready.Count > 0);
-        var held = starting || Box.Files.Uploading || busy && (Box.Queued is not null || files);
+        var held = starting || Box.Files.HoldsSend || busy && (Box.Queued is not null || files);
         ComposerButton.Show(CoachSendButton, CoachStopButton,
             ComposerSend.Of(CoachDraft.Text, files, held, CoachBusy, mayStop: answer is not null, coachStopping),
-            w.Get(Box.Files.Uploading ? "chat.send_once_files_up" : CoachBusy ? "coach.send_when_answer_done" : "common.send"), w.Get("chat.stop"));
+            w.Get(Box.Files.HoldsSend ? "chat.send_once_files_up" : CoachBusy ? "coach.send_when_answer_done" : "common.send"), w.Get("chat.stop"));
     }
 
     /// <summary>
@@ -432,8 +432,8 @@ public sealed partial class CoachPanel
     /// </summary>
     async void OnCoachSend(object sender, RoutedEventArgs e)
     {
-        // Send waits while a file is going up; a message may be words, files, or both.
-        if (Box.Files.Uploading) return;
+        // Send waits while a file is going up or couldn't; a message may be words, files, or both.
+        if (Box.Files.HoldsSend) return;
         var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text, App.MessageLimit);
         if (text is null && CoachDraft.Text.Trim().Length == 0 && Box.Files.Ready.Count > 0) (text, why) = ("", null);
         if (text is null)

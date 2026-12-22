@@ -505,8 +505,8 @@ public sealed partial class TafPage : Page
         var w = App.Words;
         var working = chat?.Working is not null || live is { Ended: false };
         ComposerButton.Show(SendButton, StopButton,
-            ComposerSend.Of(Draft.Text, ReadyFiles().Count > 0, FilesUploading || sending && SteerRun() is null, working, mine.Manages, stopping),
-            FilesUploading ? w.Get("chat.send_once_files_up") : working && !sending ? w.Get("chat.send_while_works", ("taf", mine.Head.Name)) : w.Get("common.send"),
+            ComposerSend.Of(Draft.Text, ReadyFiles().Count > 0, FilesHoldSend || sending && SteerRun() is null, working, mine.Manages, stopping),
+            FilesHoldSend ? w.Get("chat.send_once_files_up") : working && !sending ? w.Get("chat.send_while_works", ("taf", mine.Head.Name)) : w.Get("common.send"),
             w.Get("chat.stop"));
     }
 
@@ -532,7 +532,7 @@ public sealed partial class TafPage : Page
         again.Click += (_, _) =>
         {
             Write(text);
-            if (ReadyFiles().Count == 0 && !FilesUploading) OnSend(again, new RoutedEventArgs());
+            if (ReadyFiles().Count == 0 && !FilesHoldSend) OnSend(again, new RoutedEventArgs());
             else Draft.Focus(FocusState.Programmatic);
         };
         var edit = new MenuFlyoutItem { Text = w.Get("chat.edit_and_send"), Icon = new SymbolIcon(Symbol.Edit) };
@@ -554,8 +554,8 @@ public sealed partial class TafPage : Page
 
     async void OnSend(object sender, RoutedEventArgs e)
     {
-        // Send waits while a file is going up; a message may be words, files, or both.
-        if (FilesUploading) return;
+        // Send waits while a file is going up or couldn't; a message may be words, files, or both.
+        if (FilesHoldSend) return;
         var (text, why) = TafChatSend.Check(App.Words, Draft.Text, App.MessageLimit);
         if (text is null && Draft.Text.Trim().Length == 0 && ReadyFiles().Count > 0) (text, why) = ("", null);
         if (text is null)

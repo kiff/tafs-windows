@@ -254,6 +254,13 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
         // Your step draws again with each answer from Windows, as every approval's gate does.
+        // A file picked with no network goes up by itself once there's one.
+        Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += _ =>
+        {
+            if (Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
+                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess)
+                DispatcherQueue.TryEnqueue(() => _ = App.Boxes.RetryFilesAsync());
+        };
         HelloState.Changed += () => DispatcherQueue.TryEnqueue(() => { if (Pages.Content is NeedsYouPage or TafPage) ShowSteps(); });
         NeedsYouPage.HeldAnswerChosen += (call, answer) => _ = AnswerHeldAsync(call, answer, fromNeedsYou: true);
         // This PC can't approve: the phone asked instead, and Cancel on that ask.
