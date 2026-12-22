@@ -445,6 +445,17 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   taf, connect an app, or change how one works."
 - **New conversation (✎),** as the iPad's `newConversation`: an empty one, its cards' state left behind. One that's already
   empty stays, with what's typed. Focus goes to the box.
+- **Each conversation has its own box** (`CoachBoxes`), as on every device: its words, its files, the message waiting for
+  Coach and the ones not sent, kept while the app runs and gone at sign-out.
+  - **A send holds the box it left.** tafs cloud's answer alone says whether the message was taken; the conversation on
+    screen by then decides only what's drawn. Words not taken go back in the box they came from, before what's been written
+    there since. A message that was taken never comes back.
+  - **Coach started by that send:** opened another conversation meanwhile, nothing goes, and the words are back in their box.
+  - **Named by tafs cloud,** a conversation keeps its box. Two that turn out to be the same chat become one box, with both
+    texts and both trays. Over five files, a message takes the first five and the rest wait for the next.
+  - **A new conversation left before its answer** keeps its own box: the next new one is empty.
+  - **Left while a message waits for Coach,** that message goes back in the words. It's never sent from another conversation.
+  - **Set aside,** what was written for a chat goes on in the new conversation. Deleted, it goes with the chat.
 - **Previous conversations (⋯),** as the iPad's `SetupChatsList`, in the panel with "‹ Back":
   - each conversation by what was asked first (two lines at most) and when it was last updated ("16 Oct 2026, 14:01", in
     this PC's zone and the app's language), the one shown marked; a click reopens it;

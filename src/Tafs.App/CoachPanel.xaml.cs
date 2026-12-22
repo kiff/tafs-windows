@@ -430,8 +430,6 @@ public sealed partial class CoachPanel : UserControl
         setupReads.Clear();
         grantAsks.Clear();
         approving = null;
-        // The last account's files picked for a message go with it.
-        coachTray?.Clear();
         ThreadItems.Children.Clear();
         IntroError.Visibility = Visibility.Collapsed;
         ThreadView.Visibility = Visibility.Collapsed;
@@ -530,7 +528,12 @@ public sealed partial class CoachPanel : UserControl
         // Coach talks first (design/coach-talks-first-mockup, frame 2): no Coach yet, and tafs cloud's start is its agent
         // alone, which this PC sends with no Windows Hello: the box is there from the start, and Send starts Coach.
         talksFirst = coach is null && TalkFirst is not null && served is { TalksFirstStartable: true };
-        session = loaded.Session ?? session;
+        if (loaded.Session is { } named && named != session)
+        {
+            session = named;
+            // Named by tafs cloud: the box stays with its conversation, and what's typed in it too.
+            ChangeBoxes(() => boxes.Named(Box, named));
+        }
         if (previousAsked && coach is not null)
         {
             previousAsked = false;
