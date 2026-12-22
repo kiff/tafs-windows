@@ -75,8 +75,19 @@ public sealed class PickedFiles
 
     public void Remove(PickedFile file) => Now.files.Remove(file);
 
-    /// <summary>Taken with a message: those files leave; one that failed stays, to remove.</summary>
-    public void Sent(IReadOnlyList<string> sent) => Now.files.RemoveAll(f => f.Ready is { } ready && sent.Contains(ready.Id));
+    /// <summary>They go with a message, out of the tray as it leaves: a chat opened again meanwhile never sends them twice.</summary>
+    public IReadOnlyList<PickedFile> Take(IReadOnlyList<string> going)
+    {
+        var taken = Now.files.Where(f => f.Ready is { } ready && going.Contains(ready.Id)).ToList();
+        Now.files.RemoveAll(taken.Contains);
+        return taken;
+    }
+
+    /// <summary>Their message wasn't taken: back where they were, first. Signed out since, they stay gone.</summary>
+    public void PutBack(IReadOnlyList<PickedFile> taken)
+    {
+        if (!Now.Gone) Now.files.InsertRange(0, taken);
+    }
 
     internal void Join(PickedFiles to, bool pickedFirst)
     {

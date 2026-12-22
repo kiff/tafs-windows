@@ -6,9 +6,9 @@ namespace Tafs.Core.Coach;
 
 /// <summary>
 /// What a sign-in card's button does on this PC: signs in here with this PC's passkey, asks the phone, or neither, when the card
-/// says where it's approved instead.
+/// says where it's approved instead. Over: planque ended the request, so no button could move it; the card says why, and Not now.
 /// </summary>
-public enum SignInPress { Here, Phone, Elsewhere }
+public enum SignInPress { Here, Phone, Elsewhere, Over }
 
 /// <summary>
 /// Coach's sign-in card, as the iPad's <c>SetupChatView.signIn</c>: the app by name, where it stands, its words, and who its
@@ -40,18 +40,20 @@ public static class SignInCard
     /// </summary>
     public static SignInPress Press(CoachThread thread, CoachCard c, PlanqueGrant? grant, bool approves, string? askTenant)
     {
+        if (grant is not null && !ConnectFlow.Approvable(grant)) return SignInPress.Over;
         if (approves) return grant is { DigestMatches: true, Browser: GrantBrowser.None or GrantBrowser.Hosted } ? SignInPress.Here : SignInPress.Elsewhere;
         return askTenant is { } tenant && ApprovalCard.PhoneGrantAsk(thread, c, grant, tenant) is not null ? SignInPress.Phone : SignInPress.Elsewhere;
     }
 
     /// <summary>
     /// What the sign-in came to, as the iPad's <c>signInAgain</c>: Coach's answer ("signed in", or "failed: why"), or a note on the
-    /// card with nothing answered: the grant changed since it was shown, it takes no approval now, or the person left the sign-in.
+    /// card with nothing answered: the grant changed since it was shown, it takes no approval now, nothing was tried at the
+    /// vendor's yet, or the person left the sign-in.
     /// </summary>
     public static (string? Answer, string? Note) Came(WordBook w, ConnectResult result) =>
         result.Connected ? ("signed in", null)
         : result.Changed is not null ? (null, w.Get("version.out_of_date_card"))
-        : result.NotApprovable ? (null, result.Why)
+        : result.NotApprovable || result.Untried ? (null, result.Why)
         : result.Why is { } why ? ("failed: " + why, null)
         : (null, w.Get("connect.nothing_signed_in"));
 

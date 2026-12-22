@@ -179,8 +179,15 @@ public sealed class ChatBoxesTests
         boxes.Named(newest, "s1");
         Assert.Equal(["f1", "f2", "f3", "f4", "f5"], kept.Files.Ready);
         Assert.Equal(0, kept.Files.Room);
-        kept.Files.Sent(kept.Files.Ready);
-        Assert.Equal(["f6"], kept.Files.Ready);
+        // They leave with their message, whoever opens the chat meanwhile; not taken, they're back first.
+        var going = kept.Files.Take(kept.Files.Ready);
+        Assert.Equal(["f6"], boxes.Open(Chat("s1")).Files.Ready);
+        kept.Files.PutBack(going);
+        Assert.Equal(["f1", "f2", "f3", "f4", "f5"], kept.Files.Ready);
+        going = kept.Files.Take(kept.Files.Ready);
+        boxes.Forget();
+        kept.Files.PutBack(going);
+        Assert.Empty(kept.Files.All);
     }
 
     /// <summary>
@@ -242,6 +249,14 @@ public sealed class ChatBoxesTests
     {
         string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
         Assert.Contains("if (FilesHoldSend) return;", App("TafPage.xaml.cs"));
+        // Every other way to send goes through these two: an example, Retry, Try again.
+        foreach (var (page, send, held) in new[] { ("TafPage.xaml.cs", "Task<bool?> SendTextAsync(", "if (FilesHoldSend)"), ("CoachPanel.Chats.cs", "Task<bool?> SendCoachAsync(", "if (from.Files.HoldsSend)") })
+        {
+            var code = App(page);
+            var body = code[code.IndexOf(send, StringComparison.Ordinal)..];
+            Assert.True(body.IndexOf(held, StringComparison.Ordinal) is > 0 and var at && at < body.IndexOf("Ready", StringComparison.Ordinal));
+            Assert.Contains("from.Files.PutBack(going);", body);
+        }
         Assert.Contains("bool FilesHoldSend => Tray.Files.HoldsSend;", App("TafPage.Attach.cs"));
         Assert.Contains("if (Box.Files.HoldsSend) return;", App("CoachPanel.Chats.cs"));
         foreach (var page in new[] { "TafPage.xaml.cs", "TafPage.Attach.cs", "CoachPanel.Chats.cs" }) Assert.DoesNotContain("Files.Uploading", App(page));
@@ -264,19 +279,49 @@ public sealed class ChatBoxesTests
         Assert.Equal("", boxes.Open(ChatPlace.WithTaf("refunds", trial: false)).Words);
     }
 
+    /// <summary>
+    /// With no network: a message that couldn't be sent, and the photo it was to carry, are still there after another
+    /// conversation, or another taf, was opened and left again; the other one never shows them.
+    /// </summary>
+    [Fact]
+    public void What_couldnt_be_sent_is_there_on_coming_back()
+    {
+        foreach (var (here, elsewhere) in new[]
+        {
+            (Chat("s1"), Chat("s2")), (Chat("s1"), ChatPlace.New), (ChatPlace.New, Chat("s1")),
+            (ChatPlace.WithTaf("refunds", trial: false), ChatPlace.WithTaf("inbox", trial: false)),
+        })
+        {
+            boxes.Forget();
+            var box = boxes.Open(here);
+            Picked(box, "f1");
+            var going = box.Files.Take(box.Files.Ready);
+            box.Files.PutBack(going);
+            box.Unsent.Add(NotSent("Refund this"));
+            Assert.Empty(boxes.Open(elsewhere).Unsent);
+            Assert.Empty(boxes.Open(elsewhere).Files.All);
+            Assert.Equal(["Refund this"], boxes.Open(here).Now.Unsent.Select(m => m.Text));
+            Assert.Equal(["f1"], boxes.Open(here).Files.Ready);
+        }
+    }
+
     /// <summary>A message that ends after its page went tells the page its chat is open on now.</summary>
     [Fact]
     public void What_ends_later_is_told_to_whoever_shows_the_box()
     {
         var left = boxes.Open(ChatPlace.WithTaf("refunds", trial: false));
-        var (words, files) = (0, 0);
+        var (words, files, rest) = (0, 0, 0);
         var shown = boxes.Open(ChatPlace.WithTaf("refunds", trial: false));
-        shown.Words = "and then";
-        shown.Changed += () => words++;
+        // A letter the page has and the box hasn't yet is kept first.
+        shown.Rewriting += () => shown.Words = "and then";
+        shown.Rewritten += () => words++;
+        shown.Changed += () => rest++;
         shown.Files.Changed += () => files++;
         left.GiveBack("First this");
         left.Files.Tell();
-        Assert.Equal(("First this\nand then", 1, 1), (shown.Words, words, files));
+        Assert.Equal(("First this\nand then", 1, 1, 0), (shown.Words, words, files, rest));
+        left.Tell();
+        Assert.Equal((1, 1), (words, rest));
     }
 
     /// <summary>
@@ -308,7 +353,7 @@ public sealed class ChatBoxesTests
         Assert.Equal(["CoachPanel.CoachDraft", "TafPage.Draft"], found.Order());
         // The taf's page: kept as it's typed and when it's left, and opened with its taf.
         var taf = string.Concat(Directory.GetFiles(app, "TafPage*.cs").Select(File.ReadAllText)).ReplaceLineEndings("\n");
-        Assert.Contains("if (boxShown) Box.Words = Draft.Text;\n        ShowSend();", taf);
+        Assert.Contains("    {\n        KeepWords();\n        ShowSend();", taf);
         Assert.Contains("protected override void OnNavigatedFrom(NavigationEventArgs e) => LeaveBox();", taf);
         Assert.Contains("if (opening is null) return;\n        OpenBox(opening);", taf);
     }

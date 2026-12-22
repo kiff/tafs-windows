@@ -650,9 +650,10 @@ As the iPad's `AttachViews` and docs/attachments.md, in a taf's chat:
   `{media_type, name, size, sha256}`), then its bytes straight to storage through the link it answers (https only,
   `KiffHttp.UploadAsync`), on its own client: no session ever goes with them.
 - **The tray** above the box shows each: Uploading, Ready, or why in red, with Remove. **A message never goes without a file
-  that's in it** (`PickedFiles.HoldsSend`): Send waits while one is going up, and while one couldn't, until it's up or taken
-  away. One that didn't go up keeps its bytes: Retry sends it up again, and so does the network coming back, by itself. Send
-  takes the ready ones (`{text, attachments: [ids]}`, words or files or both), and the tray empties of them once sent.
+  that's in it** (`PickedFiles.HoldsSend`): Send, Retry and Try again wait while one is going up, and while one couldn't,
+  until it's up or taken away. One that didn't go up keeps its bytes: Retry sends it up again, and so does the network coming back, by itself. Send
+  takes the ready ones (`{text, attachments: [ids]}`, words or files or both) out of the tray as the message leaves
+  (`PickedFiles.Take`), so a chat opened again meanwhile never sends them twice; not taken by tafs cloud, they're back.
 - **A sent file** opens again on a tap: tafs cloud's one-minute link (`GET …/attachments/{att}`, https only), downloaded
   with no session into `%TEMP%	afsttachments` under its own name only, opened in Windows' app for its kind. The folder
   goes at every sign-out.

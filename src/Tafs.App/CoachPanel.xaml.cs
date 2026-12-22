@@ -359,6 +359,9 @@ public sealed partial class CoachPanel : UserControl
     readonly Dictionary<string, (string Digest, Tafs.Core.Kiff.ProfileWords? Words, string? Why)> profileWords = [];
     readonly HashSet<string> readingWords = [];
 
+    /// <summary>What a sign-in came to and Coach wasn't reached to hear, by its card: told again from the card, never signed in again.</summary>
+    readonly Dictionary<string, string> unsaid = [];
+
     /// <summary>The words shown for a grant: only those read for exactly its digest; a read starts when none is.</summary>
     (Tafs.Core.Kiff.ProfileWords? Words, string? Why) WordsFor(Tafs.Core.Kiff.PlanqueGrant grant)
     {
@@ -424,6 +427,8 @@ public sealed partial class CoachPanel : UserControl
         cards.Clear();
         homeAsked.Clear();
         grants = null;
+        profileWords.Clear();
+        unsaid.Clear();
         drafts.Clear();
         draftErrors.Clear();
         kindPicks.Clear();
@@ -566,7 +571,12 @@ public sealed partial class CoachPanel : UserControl
         // Sign-in cards read the same grants: a connection already connected, or signed out, says so on the card.
         var approvals = loaded.Shown.Where(s => s.Card.Kind is "approval" or "sign_in").Select(s => s.Card).ToList();
         if (approvals.Count == 0) return;
-        if (Grants is { } readGrants && await readGrants() is { } read && gen == generation) grants = read;
+        if (Grants is { } readGrants && await readGrants() is { } read && gen == generation)
+        {
+            grants = read;
+            // KIFF's words that weren't read are asked for again with each read of the grants.
+            foreach (var id in profileWords.Where(p => p.Value.Words is null).Select(p => p.Key).ToList()) profileWords.Remove(id);
+        }
         foreach (var id in approvals.Select(c => c.Draft).OfType<string>().Distinct()) await ReadDraftAsync(id, gen);
         await ReadSetupReadsAsync(approvals, gen);
         if (gen == generation) Redraw();
@@ -1103,6 +1113,18 @@ public sealed partial class CoachPanel : UserControl
         var w = App.Words;
         var grant = c.Grant is { } id ? grants?.FirstOrDefault(g => g.Id == id) : null;
         var (state, why) = SignInCard.State(thread, c, grant);
+        if (unsaid.TryGetValue(thread.CardRef(c.Id), out var untold) && thread.AnswerTo(c.Id)?.Text != untold)
+        {
+            var again = new StackPanel { Spacing = 10 };
+            again.Children.Add(Words(SignInCard.Title(w, c, grant), 20, "TafsInkText"));
+            again.Children.Add(Words(notes.GetValueOrDefault(c.Id) ?? w.Get("coach.answer_did_not_reach_setup"), 13, "TafsNoText"));
+            var tell = new Button { Content = w.Get("common.try_again"), HorizontalAlignment = HorizontalAlignment.Stretch,
+                Style = (Style)Application.Current.Resources["TafsPrimary"], IsEnabled = !answered.Contains(thread.CardRef(c.Id)) };
+            AutomationProperties.SetAutomationId(tell, "coach.sign_in.tell_again");
+            tell.Click += (_, _) => _ = AnswerAsync(thread, c.Id, untold);
+            again.Children.Add(tell);
+            return Framed(again, false);
+        }
         if (state is ApprovalState.Done or ApprovalState.Declined)
             return QuestionsCardView.Outcome(SignInCard.Outcome(w, c, grant, state), Brush,
                 state == ApprovalState.Done ? "\uEC61" : "\uECC9", state == ApprovalState.Done ? "TafsOk" : "TafsDim");
@@ -1139,6 +1161,8 @@ public sealed partial class CoachPanel : UserControl
             open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);
             box.Children.Add(open);
         }
+        // Ended at planque: why is above, and Not now under it.
+        else if (press == SignInPress.Over) { }
         // The phone's ask in the button's place, kept while one is under way; else where it's approved.
         else if (Approves && grant is null)
         {
@@ -1156,7 +1180,7 @@ public sealed partial class CoachPanel : UserControl
         var opens = Mono(SignInCard.Opens(w, c), 12, "TafsDim");
         opens.HorizontalAlignment = HorizontalAlignment.Center;
         box.Children.Add(opens);
-        if (!failed)
+        if (!failed || thread.AnswerTo(c.Id) is null)
         {
             var notNow = new Button
             {
@@ -1600,6 +1624,9 @@ public sealed partial class CoachPanel : UserControl
         var sent = CoachChat.Sent(await withRows(request.Path, request.Body));
         if (gen != generation) return;
         if (sent != CardSent.Sent) answered.Remove(shown.Ref);
+        // A sign-in that happened is never lost with the answer that says so.
+        if (shown.Card.Kind == "sign_in" && text != "not now" && sent is not (CardSent.Sent or CardSent.ReadAgain)) unsaid[shown.Ref] = text;
+        else unsaid.Remove(shown.Ref);
         if (sent == CardSent.NotReached) notes[id] = App.Words.Get("coach.answer_did_not_reach_setup");
         if (sent is CardSent.Sent or CardSent.ReadAgain) await LoadThreadAsync();
         else Redraw();

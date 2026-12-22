@@ -480,6 +480,13 @@ public sealed partial class CoachPanel
     async Task<bool?> SendCoachAsync(ChatBox from, string text, string? messageId = null)
     {
         if (coachSending) return null;
+        // However it's sent (Send, an example, Retry, Try again): never without a file that's above the box.
+        if (from.Files.HoldsSend)
+        {
+            chatError = App.Words.Get("chat.send_once_files_up");
+            ShowChatTools();
+            return null;
+        }
         // Its files are the ones there at the tap, as its box is: one picked while Coach starts is the next message's.
         var files = from.Files.Ready;
         // Coach talking first: its agent alone is started now, with no Windows Hello, then the words go. Not started, they stay.
@@ -494,6 +501,9 @@ public sealed partial class CoachPanel
         // The box is the Send button's to clear: Retry leaves what's being typed there alone, as the iPad's submitSetup.
         (coachSending, chatError, coachStopped) = (true, null, false);
         boxes.Sending(from);
+        // Out of the tray as it leaves; not taken, they're back.
+        var going = from.Files.Take(files);
+        coachTray?.Show(Box.Files);
         ShowConversation();
         // Improving a taf: its first message goes to that taf's improve route, as the iPad's; then Coach's as usual.
         var improves = improving;
@@ -507,10 +517,10 @@ public sealed partial class CoachPanel
         {
             if (refused is null)
             {
-                from.Files.Sent(files);
                 boxes.Named(from, into!);
                 return;
             }
+            from.Files.PutBack(going);
             boxes.NotSent(from);
             if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid, files));
         });

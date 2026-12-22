@@ -91,6 +91,10 @@ public class SignInCardTests
         var t = Askable();
         foreach (var status in new[] { "pending", "approved", "signed_in", "needs_reconnect" })
             Assert.Equal(SignInPress.Here, SignInCard.Press(t, Card(t), Shown(status), approves: true, "t1"));
+        // Ended at planque: nothing to press, on any PC.
+        foreach (var status in new[] { "failed", "disconnected" })
+            foreach (var approves in new[] { true, false })
+                Assert.Equal(SignInPress.Over, SignInCard.Press(t, Card(t), Shown(status), approves, "t1"));
         Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), null, approves: true, "t1"));
         Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending") with { DigestMatches = false }, approves: true, "t1"));
         Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending") with { Browser = GrantBrowser.OwnChrome }, approves: true, "t1"));
@@ -104,6 +108,7 @@ public class SignInCardTests
         Assert.Equal(("signed in", null), SignInCard.Came(En, new(true)));
         Assert.Equal(("failed: expired", null), SignInCard.Came(En, new(false, Why: "expired")));
         Assert.Equal((null, "Not approvable"), SignInCard.Came(En, new(false, Why: "Not approvable", NotApprovable: true)));
+        Assert.Equal((null, "Too late"), SignInCard.Came(En, new(false, Why: "Too late", Untried: true)));
         Assert.Equal((null, En.Get("connect.nothing_signed_in")), SignInCard.Came(En, new(false)));
         Assert.Equal((null, En.Get("version.out_of_date_card")), SignInCard.Came(En, new(false, Changed: Shown("pending"))));
     }

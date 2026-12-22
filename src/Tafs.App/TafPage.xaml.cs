@@ -449,7 +449,7 @@ public sealed partial class TafPage : Page
         if (await SendTextAsync(again.Text) is null)
         {
             Unpin();
-            GiveBack(from, again.Text);
+            from.GiveBack(again.Text);
         }
     }
     DispatcherTimer chatClock = null!;
@@ -488,7 +488,7 @@ public sealed partial class TafPage : Page
 
     void OnDraftChanged(object sender, TextChangedEventArgs e)
     {
-        if (boxShown) Box.Words = Draft.Text;
+        KeepWords();
         ShowSend();
     }
 
@@ -576,7 +576,7 @@ public sealed partial class TafPage : Page
         {
             from.Before.Keep(text, before, files);
             Unpin();
-            GiveBack(from, text);
+            from.GiveBack(text);
         }
     }
 
@@ -587,6 +587,13 @@ public sealed partial class TafPage : Page
     /// <param name="messageId">The id it was sent under before (Retry); none for a new message, which gets its own.</param>
     async Task<bool?> SendTextAsync(string text, string? messageId = null)
     {
+        // However it's sent (Send, Retry, Try again): never without a file that's above the box.
+        if (FilesHoldSend)
+        {
+            (chatNote, chatNoteIsError) = (App.Words.Get("chat.send_once_files_up"), false);
+            ShowChat();
+            return null;
+        }
         // One id for this message wherever it goes: the stream, the plain send in its place, a steer, and Retry.
         var mid = messageId ?? TafChatSend.NewMessageId();
         // While it works, words alone go to the run at work, once (P34, the iPad's submitChat); files go on their own after.
@@ -599,16 +606,17 @@ public sealed partial class TafPage : Page
         sent.Add(pending);
         // The box is the Send button's to clear: Retry leaves what's being typed there alone, as the iPad's submitChat.
         (sending, chatNote) = (true, null);
-        ShowChat();
-        // The files ready in the tray go with it; the tray empties once it's taken.
+        // The files ready in the tray go with it, out of the tray as it leaves; not taken, they're back.
         var files = ReadyFiles();
+        var going = from.Files.Take(files);
+        ShowChat();
         // A trial's message goes to its own chat, words only, never the live taf's.
         // A trial's chat is its own route, which takes no id.
         var refused = mine.InTrial is not null ? await TafChatSend.SendAsync(w, id, text, send, path: TafTrials.MessagesPath(id))
             : mine.Stream is { } stream ? await StreamAsync(w, id, text, stream, send, mine, files, mid)
             : await TafChatSend.SendAsync(w, id, text, send, files, messageId: mid);
-        if (refused is null) from.Files.Sent(files);
-        else if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
+        if (refused is not null) from.Files.PutBack(going);
+        if (refused is { Consent: false }) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
         if (opening != mine)
         {
             from.Tell();

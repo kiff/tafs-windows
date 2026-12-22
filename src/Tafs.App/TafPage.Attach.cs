@@ -23,7 +23,9 @@ public sealed partial class TafPage
     {
         LeaveBox();
         openedBox = App.Boxes.Open(ChatPlace.WithTaf(mine.CloudId ?? "", mine.InTrial is not null));
-        openedBox.Changed += OnBoxChanged;
+        openedBox.Changed += ShowChat;
+        openedBox.Rewriting += KeepWords;
+        openedBox.Rewritten += ShowBox;
         boxShown = true;
         ShowBox();
     }
@@ -32,16 +34,18 @@ public sealed partial class TafPage
     void LeaveBox()
     {
         if (!boxShown) return;
-        Box.Words = Draft.Text;
+        KeepWords();
         boxShown = false;
-        openedBox!.Changed -= OnBoxChanged;
+        openedBox!.Changed -= ShowChat;
+        openedBox.Rewriting -= KeepWords;
+        openedBox.Rewritten -= ShowBox;
         Tray.Leave();
     }
 
-    void OnBoxChanged()
+    /// <summary>What's typed is the box's, once Windows has told the page of it or before.</summary>
+    void KeepWords()
     {
-        ShowBox();
-        ShowChat();
+        if (boxShown) Box.Words = Draft.Text;
     }
 
     void ShowBox()
@@ -55,13 +59,6 @@ public sealed partial class TafPage
     {
         Box.Words = words;
         ShowBox();
-    }
-
-    /// <summary>Words that weren't taken, back in the box they left, before what's been written there since.</summary>
-    void GiveBack(ChatBox from, string words)
-    {
-        if (boxShown) Box.Words = Draft.Text;
-        from.GiveBack(words);
     }
 
     IReadOnlyList<string> ReadyFiles() => Tray.Files.Ready;

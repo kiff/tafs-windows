@@ -31,8 +31,14 @@ public sealed class ChatBox
 
     ChatBox? joined;
 
-    /// <summary>What it holds changed other than by the person's typing: the page showing it draws it again.</summary>
+    /// <summary>What it holds beside the words changed: the page showing it draws it again, and leaves what's being typed alone.</summary>
     public event Action? Changed;
+
+    /// <summary>Its words are about to change other than by typing: the page showing it keeps what's typed so far.</summary>
+    public event Action? Rewriting;
+
+    /// <summary>They changed: the page showing it draws them.</summary>
+    public event Action? Rewritten;
 
     public void Tell() => Now.Changed?.Invoke();
 
@@ -54,8 +60,9 @@ public sealed class ChatBox
     /// <summary>Words tafs cloud didn't take, back in the box they were written in, before what's been written there since.</summary>
     public void GiveBack(string words)
     {
+        Now.Rewriting?.Invoke();
         Now.Words = Both(words, Now.Words);
-        Tell();
+        Now.Rewritten?.Invoke();
     }
 
     /// <summary>This box is <paramref name="to"/> from now on: what it held goes with it, in the order it was written.</summary>
