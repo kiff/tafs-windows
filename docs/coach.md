@@ -268,8 +268,15 @@ work, where the iPad's decoder fails the thread.
     sign-in.", tafs cloud's `wider` line where it sends one, the button in Coach's words else "Open Gmail", and under it
     where it goes, always the app's own words ("Opens Gmail", else "the vendor's page"). Then **Not now**, which answers the
     card. Done once answered, or once planque's grant is connected or holds the sign-in (`listed`): "Signed in at Gmail";
-    Not now: "Not now: no sign-in at Gmail". The button stays off until connecting apps comes to Windows: it would open
-    the vendor's sign-in through planque.
+    Not now: "Not now: no sign-in at Gmail".
+    - **Its button** (`SignInCard.Press`): a PC that approves with its own passkey signs in here, as Connect apps does
+      (`ConnectFlow.ApproveAsync`): one Windows Hello, the vendor's page in the browser, then planque's confirm. planque gives
+      that page only to the device that approved, and only that device may confirm. The card shows what is approved first:
+      planque's words for the request, and KIFF's for its profile; the button waits until those are read.
+    - **A PC that doesn't approve** asks its phone for planque's approve (`ApprovalCard.PhoneGrantAsk`), and the phone opens
+      the sign-in. Only while nobody has approved the request: one approved and not signed in keeps the "another device" line.
+    - **After it,** Coach is told "signed in", or "failed" with why, as the iPad does. The sign-in left, Windows Hello closed,
+      or a request that changed since: a note on the card, and Coach isn't told.
     - **Windows Hello's dialog** doesn't show tafs cloud's `reason`, which the iPad's Face ID prompt shows; it names the
       app and the passkey, as for Start.
     - **Closed,** nothing is approved and the card says so: "Cancelled, so nothing was approved. The request is kept:

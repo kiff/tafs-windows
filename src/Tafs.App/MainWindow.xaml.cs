@@ -1657,6 +1657,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Report = null;
         CoachMode.Grants = null;
         CoachMode.Approve = null;
+        CoachMode.SignInHere = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
         CoachMode.DraftAt = null;
@@ -1863,9 +1864,12 @@ public sealed partial class MainWindow : Window
         ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
+        {
+            CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
+        }
     }
 
     /// <summary>Every taf's halt, for someone who manages Cards (the iPad's <c>haltAllRow</c>'s <c>refreshHalt(nil)</c>), then its row.</summary>

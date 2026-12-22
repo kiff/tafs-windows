@@ -68,8 +68,8 @@ public static class ApprovalCard
 
     /// <summary>
     /// Where this PC doesn't approve, the ask its phone is sent for a connection's card (3.1): planque's approve of the card's grant,
-    /// its body the digest this PC shows, in its JCS bytes (<see cref="Asks.GrantApproveBody"/>). Only for an approval card still
-    /// waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), still
+    /// its body the digest this PC shows, in its JCS bytes (<see cref="Asks.GrantApproveBody"/>). Only for a sign-in card not answered
+    /// (or one that failed, to try again), or an approval card still waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), still
     /// waiting on its approve (<see cref="AppConnections.PendingRequest"/>: pending, holding no sign-in), not on the owner's own
     /// Chrome or a browser this PC can't read (<see cref="GrantBrowser"/>: that pairing is this PC's), not a re-ask of Setup's reads, on the session's own account. A grant with a profile is asked by the profile's own
     /// hash (<see cref="ProfileWords.Digest"/>): KIFF's words for it are in the phone's language, so the phone reads them, shows
@@ -79,7 +79,8 @@ public static class ApprovalCard
     /// </summary>
     public static (string Path, byte[] Body)? PhoneGrantAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, string tenant)
     {
-        if (c.Kind != "approval" || c.Waits != "owner" || thread.AnswerTo(c.Id) is not null || Replaced(thread, c.Id) || c.Draft is not null
+        // A sign-in card asks for the same approve: the phone that signs it opens the vendor's page and confirms.
+        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || c.Draft is not null
             || grant is null || grant.Id != c.Grant || !AppConnections.PendingRequest(grant)
             || grant.Browser is not (GrantBrowser.None or GrantBrowser.Hosted) || grant.Reasked || !grant.DigestMatches
             || tenant.Length == 0 || Asks.GrantApproveBody(grant.Digest, grant.Profile is { } p ? ProfileWords.Digest(p) : null) is not { } body)

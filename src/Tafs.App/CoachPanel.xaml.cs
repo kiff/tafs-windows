@@ -1095,8 +1095,8 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// A sign-in, as the iPad's <c>SetupChatView.signIn</c>: "Needs you · sign in", "Sign in at Gmail", the line that the vendor's
     /// own page opens, tafs cloud's line when the sign-in is wider than the job, the button and where it goes, then Not now.
-    /// Answered, one line. The button opens the vendor's sign-in once connecting apps comes to Windows: until then it's off,
-    /// and Not now answers the card.
+    /// Answered, one line. The button signs in here with this PC's passkey, or asks the phone (<see cref="SignInCard.Press"/>);
+    /// before it, the request it approves, in planque's words and KIFF's: nothing is signed that isn't shown.
     /// </summary>
     UIElement SignIn(CoachThread thread, CoachCard c)
     {
@@ -1119,13 +1119,40 @@ public sealed partial class CoachPanel : UserControl
         box.Children.Add(Words(w.Get("coach.sign_in_note"), 14, "TafsSoftText"));
         // A sign-in wider than the job, in tafs cloud's words, before the button.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
-        var open = new Button
+        var press = SignInCard.Press(thread, c, grant, Approves, AskPhoneGrant is null ? null : AskTenant);
+        var busy = approving is not null || (answered.Contains(thread.CardRef(c.Id)) && !failed);
+        if (press == SignInPress.Here && grant is { } signs)
         {
-            Content = SignInCard.Button(w, c, grant, failed), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch,
-            Style = (Style)Application.Current.Resources["TafsPrimaryOff"],
-        };
-        AutomationProperties.SetAutomationId(open, "coach.sign_in.open");
-        box.Children.Add(open);
+            if (signs.Text is { Length: > 0 } text) box.Children.Add(Words(text, 14, "TafsInkText"));
+            var (kiffWords, wordsWhy) = signs.Profile is null ? (null, null) : WordsFor(signs);
+            if (kiffWords is not null)
+                foreach (var line in kiffWords.Lines) box.Children.Add(Words(line.Text, 13, line.Caution ? "TafsAmberWords" : "TafsSoftText"));
+            else if (signs.Profile is not null)
+                box.Children.Add(Words(wordsWhy ?? w.Get("connect.profile_words_unread"), 13, wordsWhy is null ? "TafsSoftText" : "TafsNoText"));
+            var on = SignInHere is not null && answer is not null && !busy && (signs.Profile is null || kiffWords is not null);
+            var open = new Button
+            {
+                Content = approving == c.Id ? w.Get("connect.opening_sign_in") : SignInCard.Button(w, c, grant, failed), IsEnabled = on,
+                HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"],
+            };
+            AutomationProperties.SetAutomationId(open, "coach.sign_in.open");
+            open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);
+            box.Children.Add(open);
+        }
+        // The phone's ask in the button's place, kept while one is under way; else where it's approved.
+        else if (Approves && grant is null)
+        {
+            // This PC signs in here, once planque's grant is read.
+            var waits = new Button
+            {
+                Content = SignInCard.Button(w, c, null, failed), IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch,
+                Style = (Style)Application.Current.Resources["TafsPrimaryOff"],
+            };
+            AutomationProperties.SetAutomationId(waits, "coach.sign_in.open");
+            box.Children.Add(waits);
+        }
+        else if (Approves && grant is { DigestMatches: false }) box.Children.Add(Words(w.Get("connect.request_does_not_match_what"), 13, "TafsNoText"));
+        else box.Children.Add(GrantAskArea(thread, c, grant) ?? Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
         var opens = Mono(SignInCard.Opens(w, c), 12, "TafsDim");
         opens.HorizontalAlignment = HorizontalAlignment.Center;
         box.Children.Add(opens);
@@ -1135,7 +1162,7 @@ public sealed partial class CoachPanel : UserControl
             {
                 Content = w.Get("common.not_now"), HorizontalAlignment = HorizontalAlignment.Center, FontSize = 14, Foreground = Brush("TafsDim"),
                 Style = (Style)Application.Current.Resources["TafsQuietButton"],
-                IsEnabled = answer is not null && !answered.Contains(thread.CardRef(c.Id)),
+                IsEnabled = answer is not null && !busy,
             };
             notNow.Click += (_, _) => _ = AnswerAsync(thread, c.Id, "not now");
             box.Children.Add(notNow);
@@ -1637,6 +1664,39 @@ public sealed partial class CoachPanel : UserControl
         if (result.Note is { } note) notes[c.Id] = note;
         if (result.ReadAgain) await LoadThreadAsync();
         else Redraw();
+    }
+
+    /// <summary>
+    /// A sign-in card's grant approved and signed in on this PC, given its card, the grant as drawn and KIFF's words as drawn:
+    /// one Windows Hello, the vendor's page in the browser, then planque's confirm. Coach's answer, or the card's note
+    /// (<see cref="SignInCard.Came"/>). None for a session that doesn't approve.
+    /// </summary>
+    public Func<CoachCard, Tafs.Core.Kiff.PlanqueGrant, Tafs.Core.Kiff.ProfileWords?, Task<(string? Answer, string? Note)>>? SignInHere { get; set; }
+
+    /// <summary>The sign-in pressed, one approval at a time, and what it came to told to Coach or noted on the card.</summary>
+    async Task SignInAsync(CoachCard c, Tafs.Core.Kiff.PlanqueGrant shown, Tafs.Core.Kiff.ProfileWords? shownWords)
+    {
+        if (SignInHere is not { } signIn || thread is not { } from) return;
+        if (approving is not null)
+        {
+            notes[c.Id] = App.Words.Get("connect.another_approval");
+            Redraw();
+            return;
+        }
+        var gen = generation;
+        approving = c.Id;
+        notes.Remove(c.Id);
+        Redraw();
+        (string? Answer, string? Note) came;
+        // Whatever goes wrong, the card never stays opening: it says why.
+        try { came = await signIn(c, shown, shownWords); }
+        catch (Exception e) { came = (null, App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}"))); }
+        finally { if (gen == generation) approving = null; }
+        if (gen != generation) return;
+        // To the conversation the card was pressed in, even with another one open since.
+        if (came.Answer is { } reply) { await AnswerAsync(from, c.Id, reply); return; }
+        if (came.Note is { } note) notes[c.Id] = note;
+        await LoadThreadAsync();
     }
 
     /// <summary>The thread drawn again: after an answer, and when Home's list changes, so a result card finds its taf.</summary>

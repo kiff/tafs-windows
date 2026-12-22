@@ -536,6 +536,8 @@ public static class CoachChat
             // A confirm's answer is its option's value, as answerValue's .text; an empty one isn't an answer.
             "confirm" => text.Length > 0 ? JsonValue.Create(text) : null,
             "approval" => ApprovalValue(text) is { } approval ? JsonValue.Create(approval) : null,
+            // A sign-in's: signed in, not now, or why it failed.
+            "sign_in" => text is "signed in" or "not now" || text.StartsWith("failed:", StringComparison.Ordinal) ? JsonValue.Create(text) : null,
             // An app event's: approved once the dial's approval went through, or declined (Not now).
             "app_event" => text is AppEventCard.Approved or AppEventCard.Declined ? JsonValue.Create(text) : null,
             _ => null,

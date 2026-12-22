@@ -1,11 +1,18 @@
+using Tafs.Core.Connections;
 using Tafs.Core.Kiff;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Coach;
 
 /// <summary>
-/// Coach's sign-in card, as the iPad's <c>SetupChatView.signIn</c>: the app by name, where it stands, and its words. Opening the
-/// vendor's sign-in comes with connecting apps on Windows: until then its button is drawn off, and Not now answers it.
+/// What a sign-in card's button does on this PC: signs in here with this PC's passkey, asks the phone, or neither, when the card
+/// says where it's approved instead.
+/// </summary>
+public enum SignInPress { Here, Phone, Elsewhere }
+
+/// <summary>
+/// Coach's sign-in card, as the iPad's <c>SetupChatView.signIn</c>: the app by name, where it stands, its words, and who its
+/// button asks (<see cref="Press"/>).
 /// </summary>
 public static class SignInCard
 {
@@ -23,6 +30,30 @@ public static class SignInCard
         if (grant is { Status: "failed" or "disconnected" }) return (ApprovalState.Failed, grant.Reason);
         return (ApprovalState.NeedsYou, null);
     }
+
+    /// <summary>
+    /// Who the card's button asks, for a card still to sign in. A PC that approves with its own passkey signs in here: planque
+    /// gives the vendor's page only to the device that approved, and only that device may confirm. A PC that doesn't asks its
+    /// phone for planque's approve (<see cref="ApprovalCard.PhoneGrantAsk"/>), and the phone opens the sign-in itself; only while
+    /// nobody has approved the grant yet. Never here for a grant this PC can't show as it is: no digest it rebuilt itself, the
+    /// owner's own Chrome, or a browser it can't read.
+    /// </summary>
+    public static SignInPress Press(CoachThread thread, CoachCard c, PlanqueGrant? grant, bool approves, string? askTenant)
+    {
+        if (approves) return grant is { DigestMatches: true, Browser: GrantBrowser.None or GrantBrowser.Hosted } ? SignInPress.Here : SignInPress.Elsewhere;
+        return askTenant is { } tenant && ApprovalCard.PhoneGrantAsk(thread, c, grant, tenant) is not null ? SignInPress.Phone : SignInPress.Elsewhere;
+    }
+
+    /// <summary>
+    /// What the sign-in came to, as the iPad's <c>signInAgain</c>: Coach's answer ("signed in", or "failed: why"), or a note on the
+    /// card with nothing answered: the grant changed since it was shown, it takes no approval now, or the person left the sign-in.
+    /// </summary>
+    public static (string? Answer, string? Note) Came(WordBook w, ConnectResult result) =>
+        result.Connected ? ("signed in", null)
+        : result.Changed is not null ? (null, w.Get("version.out_of_date_card"))
+        : result.NotApprovable ? (null, result.Why)
+        : result.Why is { } why ? ("failed: " + why, null)
+        : (null, w.Get("connect.nothing_signed_in"));
 
     /// <summary>The app it names, as the iPad's <c>signInApp</c>: the card's service, else the connection's app as planque names it.</summary>
     public static string? App(CoachCard c, PlanqueGrant? grant) =>
