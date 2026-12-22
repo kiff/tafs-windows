@@ -192,8 +192,14 @@ public sealed class CoachBoxesTests
         Assert.DoesNotContain("CoachDraft.Text.Length == 0", chats);
         var send = chats[chats.IndexOf("async Task<bool?> SendCoachAsync(", StringComparison.Ordinal)..chats.IndexOf("string? coachFailedRetried;", StringComparison.Ordinal)];
         int At(string s) => send.IndexOf(s, StringComparison.Ordinal);
+        // Coach may be started first, and another conversation opened while it is: the box is compared before anything of the
+        // conversation on screen is read, and never taken from the screen.
+        Assert.StartsWith("async Task<bool?> SendCoachAsync(CoachBox from, ", send);
+        Assert.True(At("var files = from.Files.Ready;") is > 0 and var taken && taken < At("await TalkFirstAsync()"));
+        Assert.True(At("await TalkFirstAsync()") < At("if (from.Now != Box) return null;"));
+        Assert.True(At("if (from.Now != Box) return null;") is > 0 and var compared && compared < At("conversationGen") && compared < At("improving"));
+        Assert.DoesNotContain("Box", send.Replace("CoachBox from", "").Replace("from.Now != Box", "").Replace("from.Now == Box", "").Replace("ChangeBoxes", ""));
         // Signed out first; then what the answer says of the box it came from; then what's on screen.
-        Assert.True(At("var (gen, mine, from) = (generation, conversationGen, Box);") > 0);
         Assert.True(At("if (gen != generation) return null;") < At("boxes.Named(from, into!);"));
         Assert.True(At("boxes.Named(from, into!);") < At("if (mine != conversationGen)"));
         Assert.True(At("boxes.NotSent(from);") < At("if (mine != conversationGen)"));

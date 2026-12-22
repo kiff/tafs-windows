@@ -450,6 +450,7 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   - **A send holds the box it left.** tafs cloud's answer alone says whether the message was taken; the conversation on
     screen by then decides only what's drawn. Words not taken go back in the box they came from, before what's been written
     there since. A message that was taken never comes back.
+  - **Coach started by that send:** opened another conversation meanwhile, nothing goes, and the words are back in their box.
   - **Named by tafs cloud,** a conversation keeps its box. Two that turn out to be the same chat become one box, with both
     texts and both trays. Over five files, a message takes the first five and the rest wait for the next.
   - **A new conversation left before its answer** keeps its own box: the next new one is empty.

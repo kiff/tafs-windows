@@ -384,7 +384,7 @@ public sealed partial class CoachPanel
     async Task<bool> TalkFirstAsync()
     {
         if (TalkFirst is not { } start || starting) return false;
-        var (gen, mine) = (generation, conversationGen);
+        var gen = generation;
         (starting, chatError) = (true, null);
         CoachSendButton.IsEnabled = false;
         var result = await start();
@@ -403,7 +403,7 @@ public sealed partial class CoachPanel
         (coach, begun, talksFirst) = (started, true, false);
         if (read is { } reader && await reader(CoachStart.SetupPath) is { Answer: { } setup } && gen == generation) ShowTools(setup);
         ShowChatTools();
-        return gen == generation && mine == conversationGen;
+        return gen == generation;
     }
 
     /// <summary>Enter sends; Shift+Enter is a new line, as a taf's chat.</summary>
@@ -447,7 +447,7 @@ public sealed partial class CoachPanel
     async Task SendFromAsync(CoachBox from, string text)
     {
         Pinner.Next(text);
-        if (await SendCoachAsync(text) is not null) return;
+        if (await SendCoachAsync(from, text) is not null) return;
         if (from.Now == Box) Pinner.Clear();
         GiveBack(from, text);
     }
@@ -455,26 +455,30 @@ public sealed partial class CoachPanel
     void GiveBack(CoachBox from, string words) => ChangeBoxes(() => from.GiveBack(words));
 
     /// <summary>
-    /// A message to Coach, from the box shown: null when it wasn't tried (already sending, or no Coach to send it to); true once
-    /// sent; false when tafs cloud didn't take it, and its conversation keeps it as not sent. tafs cloud's answer alone says
-    /// which: the conversation on screen by then decides only what's drawn.
+    /// A message to Coach, from the box it was written in: null when it wasn't tried (already sending, no Coach to send it to, or
+    /// another conversation opened while Coach was starting); true once sent; false when tafs cloud didn't take it, and its
+    /// conversation keeps it as not sent. tafs cloud's answer alone says which: the conversation on screen by then decides only
+    /// what's drawn.
     /// </summary>
     /// <param name="messageId">The id it was sent under before (Retry); none for a new message, which gets its own.</param>
-    async Task<bool?> SendCoachAsync(string text, string? messageId = null)
+    async Task<bool?> SendCoachAsync(CoachBox from, string text, string? messageId = null)
     {
         if (coachSending) return null;
+        // Its files are the ones there at the tap, as its box is: one picked while Coach starts is the next message's.
+        var files = from.Files.Ready;
         // Coach talking first: its agent alone is started now, with no Windows Hello, then the words go. Not started, they stay.
         if (coach is null && talksFirst && !await TalkFirstAsync()) return null;
+        // Another conversation was opened meanwhile: the taf improved and the chat below are its own, so nothing goes.
+        if (from.Now != Box) return null;
         if (coachSending || coach is not { } id || answer is not { } send) return null;
         var w = App.Words;
-        var (gen, mine, from) = (generation, conversationGen, Box);
+        var (gen, mine) = (generation, conversationGen);
         var pending = TafChatSend.Pending(text, thread?.Messages ?? [], DateTimeOffset.UtcNow);
         coachSent.Add(pending);
         // The box is the Send button's to clear: Retry leaves what's being typed there alone, as the iPad's submitSetup.
         (coachSending, chatError, coachStopped) = (true, null, false);
         boxes.Sending(from);
         ShowConversation();
-        var files = from.Files.Ready;
         // Improving a taf: its first message goes to that taf's improve route, as the iPad's; then Coach's as usual.
         var improves = improving;
         // Coach's messages carry their id; the improve route takes none, so a taf's first message to Coach goes without.
@@ -718,7 +722,7 @@ public sealed partial class CoachPanel
         b.Click += async (_, _) =>
         {
             Pinner.Next(words);
-            if (await SendCoachAsync(words) is null) Pinner.Clear();
+            if (await SendCoachAsync(Box, words) is null) Pinner.Clear();
         };
         return b;
     }
@@ -758,7 +762,7 @@ public sealed partial class CoachPanel
         var from = Box;
         (from.Unsent, var at) = Unsent.Take(from.Unsent, m.Id);
         // Under the id it was sent under: if the first send reached tafs cloud after all, it's that message, not a second.
-        if (await SendCoachAsync(m.Text, m.MessageId) is null) from.Now.Unsent = Unsent.PutBack(from.Now.Unsent, m, at);
+        if (await SendCoachAsync(from, m.Text, m.MessageId) is null) from.Now.Unsent = Unsent.PutBack(from.Now.Unsent, m, at);
         if (from.Now == Box) ShowConversation();
     }
 
