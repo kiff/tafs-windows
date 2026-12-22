@@ -68,15 +68,13 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     }
 
     /// <summary>
-    /// This PC's Cancel. Refused, or not answered, the ask is read again for how it ended: only KIFF's word ends it here, and
-    /// <see cref="AskAsync"/> tells it.
+    /// This PC's Cancel: only KIFF's word ends the ask. Refused (it ended on the phone first) or not answered, the wait goes on,
+    /// and its next read says how it ended.
     /// </summary>
     public async Task CancelAsync()
     {
         if (State?.Asked is not { } asked || asked.Status.IsOver()) return;
-        var read = await CalledAsync(calls.Cancel, asked);
-        if (read.Kind == CheckedKind.Failed && Current(asked.Id)) read = await CalledAsync(calls.Read, asked);
-        Take(asked.Id, read);
+        Take(asked.Id, await CalledAsync(calls.Cancel, asked));
     }
 
     async Task<PhoneAskEnd> WaitAsync(string id)

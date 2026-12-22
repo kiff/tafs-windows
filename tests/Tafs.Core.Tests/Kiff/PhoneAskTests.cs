@@ -63,7 +63,7 @@ public class PhoneAskTests
     {
         PhoneAsk? ask = null;
         Task<PhoneAskEnd>? second = null;
-        ask = Of(Asked, duringSend: () => second = ask!.AskAsync());
+        ask = Of(Asked, duringSend: () => second ??= sends == 1 ? ask!.AskAsync() : null);
         reads.Enqueue(Now(AskStatus.Done));
         Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
         Assert.Equal(PhoneAskEnd.Dropped, await second!);
