@@ -163,9 +163,8 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in sign-in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-card-lines coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
+          for screen in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-card-lines coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
             case $screen in
-              sign-in) opts=(--page sign-in) ;;
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
               sidebar-new-version) opts=(--sample --new-version v1.0.2) ;;
               signed-out) opts=(--page signed-out) ;;
@@ -359,7 +358,7 @@ jobs:
       # The x64 build opens its sign-in screen and saves it, or the job fails: a download that doesn't start never ships.
       - name: It starts
         if: matrix.platform == 'x64'
-        run: timeout 120 artifacts/zip/tafs-x64/Tafs.App.exe --page sign-in --screenshot zip-start.png && test -s zip-start.png
+        run: timeout 120 artifacts/zip/tafs-x64/Tafs.App.exe --page signed-out --screenshot zip-start.png && test -s zip-start.png
       # One tafs (Program.cs): a second start, here planque's tafs:// return from a vendor's sign-in, hands its activation to
       # the running window and ends, and the first keeps running.
       - name: One tafs, and tafs:// comes back to it
