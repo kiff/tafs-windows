@@ -68,7 +68,6 @@ public sealed partial class CoachPanel
         AutomationProperties.SetHelpText(Handle, w.Get("coach.drag_make_wider_narrower"));
         ToolTipService.SetToolTip(Handle, w.Get("coach.drag_make_wider_narrower"));
         ChatsBack.Content = w.Get("coach.chats.back");
-        CoachSendButton.Content = w.Get("common.send");
         // Read again while Coach's thread moves: fast, then slower, then not at all (ChatFollow). Minimised, it waits.
         coachClock = new DispatcherTimer { Interval = ChatFollow.Fast };
         coachClock.Tick += (_, _) =>
@@ -82,13 +81,13 @@ public sealed partial class CoachPanel
         ShowFull();
     }
 
-    /// <summary>What was written and picked in each conversation while the app runs (<see cref="CoachBoxes"/>).</summary>
-    readonly CoachBoxes boxes = new();
+    /// <summary>What was written and picked in each conversation while the app runs (<see cref="ChatBoxes"/>).</summary>
+    static ChatBoxes boxes => App.Boxes;
 
-    CoachBox? shownBox;
+    ChatBox? shownBox;
 
     /// <summary>The box of the conversation shown.</summary>
-    CoachBox Box => (shownBox ??= boxes.Open(CoachPlace.Latest)).Now;
+    ChatBox Box => (shownBox ??= boxes.Open(ChatPlace.Latest)).Now;
 
     /// <summary>
     /// A change to what's kept, on screen or not: what's typed is kept first, and the box and its files are drawn after as they're
@@ -108,7 +107,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>The conversation shown changed by the person's choice: its own box, as it was left.</summary>
-    void OpenBox(CoachPlace place) => ChangeBoxes(() =>
+    void OpenBox(ChatPlace place) => ChangeBoxes(() =>
     {
         var left = Box;
         boxes.Leave(left);
@@ -123,7 +122,7 @@ public sealed partial class CoachPanel
         conversationGen++;
         (conversation, session, thread, chatError, coachSending, drawnOrder) = (to, to.Session, null, null, false, null);
         coachSent.Clear();
-        OpenBox(to.Session is { } chat ? CoachPlace.Chat(chat) : CoachPlace.New);
+        OpenBox(to.Session is { } chat ? ChatPlace.Chat(chat) : ChatPlace.New);
     }
 
     /// <summary>Signed out: back to the newest conversation, with nothing sent or chosen here.</summary>
@@ -164,16 +163,25 @@ public sealed partial class CoachPanel
         if (locked) ToolsRow.Visibility = Visibility.Collapsed;
         CoachDraft.PlaceholderText = thread?.Working is not null ? w.Get("chat.write_next") : w.Get("coach.ask_anything");
         AutomationProperties.SetName(CoachDraft, CoachDraft.PlaceholderText);
-        // While Coach sends or works, Send queues one message (the iPad's setupQueued); a second waits for that one to go.
-        var full = Box.Queued is not null && (coachSending || CoachBusy);
-        CoachSendButton.Content = w.Get(full && coachSending ? "common.sending" : "common.send");
-        CoachSendButton.IsEnabled = !full;
-        // Stop while Coach works, as the iPad's: its current run is cancelled.
-        CoachStopButton.Content = w.Get("chat.stop");
-        CoachStopButton.Visibility = thread?.Working is not null && answer is not null ? Visibility.Visible : Visibility.Collapsed;
-        CoachStopButton.IsEnabled = !coachStopping;
+        ShowCoachSend();
         ChatError.Text = chatError ?? "";
         ChatError.Visibility = chatError is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void OnCoachDraftChanged(object sender, TextChangedEventArgs e) => ShowCoachSend();
+
+    /// <summary>
+    /// The box's round button (<see cref="ComposerSend"/>). While Coach sends or works, Send queues one message of words (the
+    /// iPad's setupQueued); a second one, or files, wait for that one to go. Stop cancels Coach's current run.
+    /// </summary>
+    void ShowCoachSend()
+    {
+        var w = App.Words;
+        var (busy, files) = (coachSending || CoachBusy, Box.Files.Ready.Count > 0);
+        var held = starting || Box.Files.HoldsSend || busy && (Box.Queued is not null || files);
+        ComposerButton.Show(CoachSendButton, CoachStopButton,
+            ComposerSend.Of(CoachDraft.Text, files, held, CoachBusy, mayStop: answer is not null, coachStopping),
+            w.Get(Box.Files.HoldsSend ? "chat.send_once_files_up" : CoachBusy ? "coach.send_when_answer_done" : "common.send"), w.Get("chat.stop"));
     }
 
     /// <summary>
@@ -189,6 +197,10 @@ public sealed partial class CoachPanel
         {
             ThreadItems.Children.Clear();
             PlanHost.Visibility = Visibility.Collapsed;
+            // Nothing of the conversation shown before: not what it made, nor the card it waited on.
+            (waitingCard, waitingElement) = (null, null);
+            ShowShape(thread);
+            ShowNeedsYouPill();
             if (coachSent.Count == 0 && Box.Unsent.Count == 0)
             {
                 var w = App.Words;
@@ -322,7 +334,7 @@ public sealed partial class CoachPanel
         if (empty)
         {
             pinner?.Clear();
-            OpenBox(CoachPlace.New);
+            OpenBox(ChatPlace.New);
         }
         else
         {
@@ -386,12 +398,12 @@ public sealed partial class CoachPanel
         if (TalkFirst is not { } start || starting) return false;
         var gen = generation;
         (starting, chatError) = (true, null);
-        CoachSendButton.IsEnabled = false;
+        ShowCoachSend();
         var result = await start();
         if (gen != generation) return false;
         // Coach has started, or not, whichever conversation is on screen by now.
         starting = false;
-        CoachSendButton.IsEnabled = true;
+        ShowCoachSend();
         if (!result.Started || result.Coach is not { } started)
         {
             chatError = result.Why;
@@ -420,8 +432,8 @@ public sealed partial class CoachPanel
     /// </summary>
     async void OnCoachSend(object sender, RoutedEventArgs e)
     {
-        // Send waits while a file is going up; a message may be words, files, or both.
-        if (Box.Files.Uploading) return;
+        // Send waits while a file is going up or couldn't; a message may be words, files, or both.
+        if (Box.Files.HoldsSend) return;
         var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text, App.MessageLimit);
         if (text is null && CoachDraft.Text.Trim().Length == 0 && Box.Files.Ready.Count > 0) (text, why) = ("", null);
         if (text is null)
@@ -444,7 +456,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>Sent from <paramref name="from"/>, and to the top; not tried at all, back in that box, on screen or not, and nothing pinned.</summary>
-    async Task SendFromAsync(CoachBox from, string text)
+    async Task SendFromAsync(ChatBox from, string text)
     {
         Pinner.Next(text);
         // Edited and sent as it was, it's the message sent before, under its id.
@@ -456,7 +468,7 @@ public sealed partial class CoachPanel
         GiveBack(from, text);
     }
 
-    void GiveBack(CoachBox from, string words) => ChangeBoxes(() => from.GiveBack(words));
+    void GiveBack(ChatBox from, string words) => ChangeBoxes(() => from.GiveBack(words));
 
     /// <summary>
     /// A message to Coach, from the box it was written in: null when it wasn't tried (already sending, no Coach to send it to, or
@@ -465,9 +477,16 @@ public sealed partial class CoachPanel
     /// what's drawn.
     /// </summary>
     /// <param name="messageId">The id it was sent under before (Retry); none for a new message, which gets its own.</param>
-    async Task<bool?> SendCoachAsync(CoachBox from, string text, string? messageId = null)
+    async Task<bool?> SendCoachAsync(ChatBox from, string text, string? messageId = null)
     {
         if (coachSending) return null;
+        // However it's sent (Send, an example, Retry, Try again): never without a file that's above the box.
+        if (from.Files.HoldsSend)
+        {
+            chatError = App.Words.Get("chat.send_once_files_up");
+            ShowChatTools();
+            return null;
+        }
         // Its files are the ones there at the tap, as its box is: one picked while Coach starts is the next message's.
         var files = from.Files.Ready;
         // Coach talking first: its agent alone is started now, with no Windows Hello, then the words go. Not started, they stay.
@@ -482,6 +501,9 @@ public sealed partial class CoachPanel
         // The box is the Send button's to clear: Retry leaves what's being typed there alone, as the iPad's submitSetup.
         (coachSending, chatError, coachStopped) = (true, null, false);
         boxes.Sending(from);
+        // Out of the tray as it leaves; not taken, they're back.
+        var going = from.Files.Take(files);
+        coachTray?.Show(from.Now.Files);
         ShowConversation();
         // Improving a taf: its first message goes to that taf's improve route, as the iPad's; then Coach's as usual.
         var improves = improving;
@@ -495,10 +517,10 @@ public sealed partial class CoachPanel
         {
             if (refused is null)
             {
-                from.Files.Sent(files);
                 boxes.Named(from, into!);
                 return;
             }
+            from.Files.PutBack(going);
             boxes.NotSent(from);
             if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid, files));
         });
@@ -605,8 +627,7 @@ public sealed partial class CoachPanel
         get
         {
             if (coachTray is not null) return coachTray;
-            coachTray = new AttachTray(CoachFileTray, CoachAttach, () => this,
-                () => CoachSendButton.IsEnabled = !coachTray!.Files.Uploading && !coachSending);
+            coachTray = new AttachTray(CoachFileTray, CoachAttach, () => this, ShowCoachSend);
             coachTray.Show(Box.Files);
             return coachTray;
         }
@@ -702,7 +723,7 @@ public sealed partial class CoachPanel
         {
             improving = null;
             ShowImproving();
-            OpenBox(CoachPlace.New);
+            OpenBox(ChatPlace.New);
             ShowConversation();
         }));
         row.Children.Add(Choice(w.Get("coach.improve_taf", ("taf", taf.Name)), improving is not null, () => Improve(taf.Id, taf.Name)));
@@ -744,7 +765,7 @@ public sealed partial class CoachPanel
         Open();
         StartNewConversation();
         improving = (taf, name);
-        OpenBox(CoachPlace.Improving(taf));
+        OpenBox(ChatPlace.Improving(taf));
         _ = LoadThreadAsync();
         ShowImproving();
         DispatcherQueue.TryEnqueue(() => CoachDraft.Focus(FocusState.Programmatic));

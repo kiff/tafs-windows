@@ -268,8 +268,19 @@ work, where the iPad's decoder fails the thread.
     sign-in.", tafs cloud's `wider` line where it sends one, the button in Coach's words else "Open Gmail", and under it
     where it goes, always the app's own words ("Opens Gmail", else "the vendor's page"). Then **Not now**, which answers the
     card. Done once answered, or once planque's grant is connected or holds the sign-in (`listed`): "Signed in at Gmail";
-    Not now: "Not now: no sign-in at Gmail". The button stays off until connecting apps comes to Windows: it would open
-    the vendor's sign-in through planque.
+    Not now: "Not now: no sign-in at Gmail".
+    - **Its button** (`SignInCard.Press`): a PC that approves with its own passkey signs in here, as Connect apps does
+      (`ConnectFlow.ApproveAsync`): one Windows Hello, the vendor's page in the browser, then planque's confirm. planque gives
+      that page only to the device that approved, and only that device may confirm. The card shows what is approved first:
+      planque's words for the request, and KIFF's for its profile; the button waits until those are read.
+    - **A PC that doesn't approve** asks its phone for planque's approve (`ApprovalCard.PhoneGrantAsk`), and the phone opens
+      the sign-in. Only while nobody has approved the request: one approved and not signed in keeps the "another device" line.
+    - **After it,** Coach is told "signed in", or "failed" with why, as the iPad does. The sign-in left, Windows Hello closed,
+      a request that changed since, or anything that stopped it before the approve was sent: a note on the card, and Coach
+      isn't told. If Coach isn't reached to hear it, the card keeps the answer and **Try again** tells it, never signing in again.
+    - **An approve that connects by itself,** when planque already holds the sign-in, is signed in, with no vendor page.
+    - **A request planque ended** (failed or disconnected) has no button, since no approval moves it: the card says why, with
+      **Not now** (`SignInPress.Over`).
     - **Windows Hello's dialog** doesn't show tafs cloud's `reason`, which the iPad's Face ID prompt shows; it names the
       app and the passkey, as for Start.
     - **Closed,** nothing is approved and the card says so: "Cancelled, so nothing was approved. The request is kept:
@@ -354,8 +365,7 @@ work, where the iPad's decoder fails the thread.
       grant key and the words' version as the one shown, and only the Card is signed (`cards`): any other step is refused
       before Windows Hello. Without the words it's approved on another device (the gate line); marked by tafs cloud as
       nothing this PC can sign (`signs.card` false), it says so in tafs cloud's words.
-  - Not yet: KIFF's words for a connection's profile (it says they aren't read), opening a folded card again, and the
-    key sheet.
+  - Not yet: opening a folded card again, and the key sheet.
 - **A confirm** (as `SetupComponentView.confirm`): Coach's question and its options as capsules; a tap answers the card with
   the option's value, as a questions card's answers go, and the options fade while it's sent. Answered, one line: "Live or
   test? · Test mode".
@@ -402,7 +412,9 @@ work, where the iPad's decoder fails the thread.
   (`cardRef`), every card under it busy meanwhile. Sent only when tafs cloud answers its session, run and status.
   Signing out drops the thread, what was answered and an answer in flight. Sent, the thread is read again; a 409
   (the card doesn't wait any more) reads it again too; refused for want of the AI-data consent (`ai_consent_required`), the
-  card stays as chosen and the consent's screen says why (Account's `ConsentDialog`); anything else says "Your answer didn't reach Setup. Tap it again." under the card.
+  card stays as chosen and the consent's screen says why (Account's `ConsentDialog`). Any other refusal says why under the
+  card in tafs cloud's words (`CoachChat.NotTaken`), a 409's too: a taf's Start with no plan, on a taf that changed, or on a
+  PC that only views. With no words, and when it wasn't reached: "Your answer didn't reach Setup. Tap it again."
 - `--home` with `--page coach` reads tafs cloud's contracts beside the Home file: `setup-coach.json`, `coach-chats.json`
   and `coach-conversation.json`. CI saves Coach's thread that way (`coach-home`), and `CoachContractTests` read them.
 - **A card this app can't draw** (`OtherDeviceCard`, `CoachPanel.OtherDevice`), as Android's `UnknownCard` (tafs#3607) and the
@@ -449,7 +461,7 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   taf, connect an app, or change how one works."
 - **New conversation (✎),** as the iPad's `newConversation`: an empty one, its cards' state left behind. One that's already
   empty stays, with what's typed. Focus goes to the box.
-- **Each conversation has its own box** (`CoachBoxes`), as on every device: its words, its files, the message waiting for
+- **Each conversation has its own box** (`ChatBoxes`), as on every device: its words, its files, the message waiting for
   Coach and the ones not sent, kept while the app runs and gone at sign-out.
   - **A send holds the box it left.** tafs cloud's answer alone says whether the message was taken; the conversation on
     screen by then decides only what's drawn. Words not taken go back in the box they came from, before what's been written
@@ -477,11 +489,12 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
       conversation. Gone, what this PC kept goes with it, as the iPhone's and as sign-out does: the files opened from a chat
       (`%TEMP%\tafs\attachments`) and the last chat export (`%TEMP%\tafs\export`), as far as they can be (a file held open
       stays until sign-out);
-      conversation;
     - 409 (its run works or waits on a card): it stays, with the refusal's own words;
     - anything else, the network included: it stays, with tafs cloud's `failed` line, at the top;
-$1- **The box,** as the iPad's composer, for someone who may use Coach: "Ask anything about your tafs" ("Write the next
-  message" while Coach works), and Send; Enter sends; Shift+Enter is a new line.
+- **The box,** as the iPad's composer, for someone who may use Coach: "Ask anything about your tafs" ("Write the next
+  message" while Coach works); Enter sends; Shift+Enter is a new line. One rounded box: the words, then the paperclip and one
+  round button (`ComposerSend`), an arrow in Coach's colour, faded with nothing to send. While Coach works and the box is
+  empty, it's Stop. The iPad's microphone isn't here yet.
   - Checked first, as a taf's chat: nothing to send says nothing; past the longest message tafs cloud takes
     (docs/taf.md), "That's longer than 2000 characters."
   - Shown at once on the right, then `POST /v1/tafs/{coach}/messages` with `text`, and `session` for the conversation
@@ -491,11 +504,11 @@ $1- **The box,** as the iPad's composer, for someone who may use Coach: "Ask any
     taf's chat is (`ChatFollow`, docs/taf.md).
   - **Not taken:** it stays after the thread as not sent, as a taf's chat does (`docs/taf.md`): "Not sent · why", Edit and
     Retry, with Copy and Delete in its menu. Refused because the account is halted, it offers Resume, which closes Coach mode
-    and opens Halt all. Another conversation forgets it.
+    and opens Halt all. It stays with its own conversation, there again on coming back to it.
 - **A run that ended without an answer** (the conversation's `failed`, `RunFailed`): tafs cloud's words, in red, as the
   thread's last line, as in a taf's chat (docs/taf.md). **Try again** under it only when tafs cloud says it's safe
   (`FailedRetry`).
-$1(`CoachPanel.Write`): Coach opens with them in its box to edit and send, and nothing is sent.
+- **Words handed to Coach** (`CoachPanel.Write`): Coach opens with them in its box to edit and send, and nothing is sent.
   In a new conversation for a job's Try it with Coach (the iPad's `handRecipeToCoach`), in the one shown for a brief's
   next move (its `startNextMove`).
 - **Signed out,** it's the newest conversation again, with nothing sent or chosen here.
@@ -604,12 +617,11 @@ any link.
 **Not yet:**
 - **See version 3,** which opens the taf's Versions on the iPad: Versions aren't ported, so the made line shows instead,
   as the iPad does when it can't find the taf.
-- **Opening a sign-in card's vendor page** (it comes with connecting apps), connecting an app from an approval, and the conversation read's proof and `?can=`
-  (they mark approval cards).
+- **The conversation read's proof and `?can=`** (they mark approval cards).
 - **After an answer:** the iPad follows the run's stream as it writes; here the thread is read again, until the stream is
   ported.
 - **A drive's end** (what Coach did in the app, `DriveRecap`), placed in the thread on the iPad: with drives.
-- **Writing to Coach, the rest:** the stream as Coach writes (here the thread is read again, `ChatFollow`), Stop, queued
-  messages, steering, files and dictation, and `starts` and its recipes. A message refused for want of the AI-data
+- **Writing to Coach, the rest:** the stream as Coach writes (here the thread is read again, `ChatFollow`),
+  steering, dictation, and `starts` and its recipes. A message refused for want of the AI-data
   consent goes back in the box, with no Not sent row, and the consent's screen says why, as the iPad's.
 - **The backdrop as a button** for Narrator: it has its name, but a tap is the only way to use it. Back and Escape close Coach from the keyboard.

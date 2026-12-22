@@ -185,6 +185,31 @@ public class CoachCardsTests
         Assert.Equal(CardSent.NotReached, CoachChat.Sent(CloudRead.Unreached(En)));
     }
 
+    /// <summary>
+    /// A refused answer says why on its card, in tafs cloud's words: a Start with no plan, on a taf that changed, or on a device that
+    /// only views. "Tap it again" is only for one that didn't get there.
+    /// </summary>
+    [Theory]
+    [InlineData(409, "no_plan", "Choose a plan to start it.")]
+    [InlineData(409, "start_changed", "Bo has changed since this card. Ask Coach for a new one.")]
+    [InlineData(403, "view_only", "This device can only view. Start it on your phone.")]
+    [InlineData(503, "plan_unread", "It couldn't be read just now.")]
+    public void A_refused_answer_says_why_in_tafs_clouds_words(int status, string code, string words) =>
+        Assert.Equal(words, CoachChat.NotTaken(En, CloudRead.Refused(En, status, $$"""{"code": "{{code}}", "words": "{{words}}"}""")));
+
+    [Fact]
+    public void With_no_words_of_tafs_clouds_only_an_answer_that_didnt_get_there_says_so()
+    {
+        var again = En.Get("coach.answer_did_not_reach_setup");
+        Assert.Equal(again, CoachChat.NotTaken(En, CloudRead.Unreached(En)));
+        Assert.Equal(again, CoachChat.NotTaken(En, CloudRead.Refused(En, 500, "")));
+        Assert.Null(CoachChat.NotTaken(En, CloudRead.Refused(En, 409, """{"code": "card_not_waiting"}""")));
+        Assert.Null(CoachChat.NotTaken(En, CloudRead.Refused(En, 403, """{"code": "ai_consent_required", "words": "Allow it first."}""")));
+        Assert.Null(CoachChat.NotTaken(En, CloudRead.Of(Json("""{"run": "r", "session": "s", "status": "running"}"""))));
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("CoachChat.NotTaken(App.Words, came) is { } why) notes[id] = why;", panel);
+    }
+
     /// <summary>As the iPad's SetupThread.plan: the latest plan, pinned above the thread, never in it; a step it can't read fails it.</summary>
     [Fact]
     public void The_plan_is_pinned_above_the_thread_with_its_steps()

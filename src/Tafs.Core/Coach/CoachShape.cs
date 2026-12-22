@@ -88,6 +88,8 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                 var vendor = grant?.Vendor ?? c.Service;
                 var label = c.Kind switch
                 {
+                    // A taf with no app has no connection to name: the card's own title, or Approve alone.
+                    "approval" when c.IsNoApp => c.Title is { Length: > 0 } named ? named : w.Get("coach.answer.approve"),
                     "approval" => w.Get("coach.shape.approve_named", ("vendor", vendor ?? w.Get("coach.shape.the_connection"))),
                     "sign_in" => vendor is not null ? w.Get("coach.sign_in.at", ("vendor", vendor)) : w.Get("coach.sign_in.at_vendor"),
                     _ => c.Text ?? c.Title ?? w.Get("needs_you.answer"),

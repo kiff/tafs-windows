@@ -369,6 +369,31 @@
       </Setter.Value>
     </Setter>
   </Style>
+  <!-- A message box, as the iPad's composer: one rounded box on the panel, the words over a row with the paperclip and the round button. -->
+  <Style x:Key="TafsComposer" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource TafsPanel}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource TafsLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="Padding" Value="8,2,8,8" />
+  </Style>
+  <!-- Its words, with no box of their own: 16, up to 160 high. -->
+  <Style x:Key="TafsComposerField" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+    <Setter Property="AcceptsReturn" Value="True" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="MaxHeight" Value="160" />
+    <Setter Property="Padding" Value="10,11,10,9" />
+  </Style>
+  <!-- Its round button, 40 across: Send in the page's colour, Stop on the ink. -->
+  <Style x:Key="TafsComposerRound" TargetType="Button" BasedOn="{StaticResource TafsBox}">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="CornerRadius" Value="20" />
+    <Setter Property="Background" Value="{ThemeResource TafsInk}" />
+    <Setter Property="Foreground" Value="{ThemeResource TafsOnFill}" />
+  </Style>
   <!-- The iPad's primary button while it's off: the dim at 22%, the soft ink, 16 semibold, 54 high, corners of 16. -->
   <Style x:Key="TafsPrimaryOff" TargetType="Button" BasedOn="{StaticResource TafsBox}">
     <Setter Property="HorizontalAlignment" Value="Stretch" />

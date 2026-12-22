@@ -161,6 +161,36 @@ public class ConnectFlowTests
         Assert.DoesNotContain(left.Said, s => s.Contains("/confirm", StringComparison.Ordinal));
     }
 
+    /// <summary>planque already holds the sign-in: its approve connects it, and Coach's card says so, never that it failed.</summary>
+    [Fact]
+    public async Task An_approve_that_connects_by_itself_is_connected()
+    {
+        foreach (var status in new[] { "connected", "listed" })
+        {
+            var calls = new Calls();
+            calls.Taps.Enqueue((200, $$"""{"status": "{{status}}"}"""));
+            Assert.Equal(new ConnectResult(true), await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make()));
+            Assert.DoesNotContain(calls.Said, s => s.StartsWith("sign in", StringComparison.Ordinal) || s.Contains("/confirm", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>What stops it before anything is approved is told apart from a sign-in that failed at the vendor's.</summary>
+    [Fact]
+    public async Task What_stops_it_before_the_approve_is_untried()
+    {
+        var late = new Calls { Refused = "Too late" };
+        var stopped = await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, late.Make());
+        Assert.Equal(("Too late", true), (stopped.Why, stopped.Untried));
+        Assert.DoesNotContain(late.Said, s => s.StartsWith("tap", StringComparison.Ordinal));
+        var unread = new Calls().Make() with { Grants = () => Task.FromResult<IReadOnlyList<PlanqueGrant>?>(null) };
+        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, unread)).Untried);
+        var refused = new Calls();
+        refused.Taps.Enqueue((500, "{}"));
+        var tried = await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, refused.Make());
+        Assert.NotNull(tried.Why);
+        Assert.False(tried.Untried);
+    }
+
     [Fact]
     public async Task Connected_only_once_planque_says_so()
     {

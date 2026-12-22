@@ -35,7 +35,8 @@ public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grant
 /// it was shown (to read again, nothing approved), or why not; <paramref name="NotApprovable"/> for a grant in a state no
 /// approval moves. All empty: Windows Hello closed, or the sign-in left, nothing said.
 /// </summary>
-public sealed record ConnectResult(bool Connected, PlanqueGrant? Changed = null, string? Why = null, bool NotApprovable = false);
+/// <param name="Untried">Nothing was approved or asked of the vendor yet: what stopped it is this PC's to say, and the person may try again.</param>
+public sealed record ConnectResult(bool Connected, PlanqueGrant? Changed = null, string? Why = null, bool NotApprovable = false, bool Untried = false);
 
 /// <summary>
 /// Approving a connection on this PC (P9), as the iPad's <c>connect(grantID:shown:)</c> for a grant not yet connected: the grant
@@ -56,8 +57,8 @@ public static class ConnectFlow
         var none = new ConnectResult(false);
         var grants = await calls.Grants();
         if (!calls.Current()) return none;
-        if (grants is null) return new(false, Why: w.Get("connect.approve_not_read", ("why", w.Get("kiff.kiff_did_not_answer_expected"))));
-        if (grants.FirstOrDefault(g => g.Id == grantId) is not { } grant) return new(false, Why: w.Get("connect.no_such_connection"));
+        if (grants is null) return new(false, Why: w.Get("connect.approve_not_read", ("why", w.Get("kiff.kiff_did_not_answer_expected"))), Untried: true);
+        if (grants.FirstOrDefault(g => g.Id == grantId) is not { } grant) return new(false, Why: w.Get("connect.no_such_connection"), Untried: true);
         string Vendor() => grant.VendorName ?? grant.Request.Server;
         // Sign in again (again) also takes a connected grant, signed in again in place: planque keeps the sign-in in use until
         // this PC confirms the new one, as the iPad's connect(again:).
@@ -71,12 +72,12 @@ public static class ConnectFlow
         // What the person read is what's approved: changed since, it's shown again.
         if (grant.Digest != shownDigest) return new(false, Changed: grant);
         // A connection with a profile is approved only with KIFF's words for exactly it shown.
-        if (grant.Profile is { } profile && shownWords?.For(profile) != true) return new(false, Why: w.Get("connect.profile_words_unread"));
+        if (grant.Profile is { } profile && shownWords?.For(profile) != true) return new(false, Why: w.Get("connect.profile_words_unread"), Untried: true);
 
         OpenWindow? window;
         try { window = await WindowAsync(calls, fresh: false); }
         catch (OperationCanceledException) { return none; }
-        catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
+        catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message, Untried: true) : none; }
         if (!calls.Current() || window is null) return none;
 
         var body = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
@@ -92,6 +93,8 @@ public static class ConnectFlow
         if (approved.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, approved.Status, approved.Body));
         if (Read(approved.Body) is not { } answer) return Failed(w, Vendor(), w.Get("kiff.kiff_did_not_answer_expected"));
 
+        // planque already holds the sign-in: approving connected it, with no second sign-in.
+        if (answer.SignIn is null && answer.Status is "connected" or "listed") return new(true);
         // The vendor's own page, in the browser; planque sends it back to tafs with a one-use code. Or planque holds a fresh
         // sign-in already and gave the code itself.
         string? code = answer.SignIn is { } page ? await calls.SignIn(page, grant.Id) : answer.Status == "signed_in" ? answer.ConfirmCode : null;

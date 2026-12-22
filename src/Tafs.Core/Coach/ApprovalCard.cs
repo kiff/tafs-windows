@@ -68,8 +68,8 @@ public static class ApprovalCard
 
     /// <summary>
     /// Where this PC doesn't approve, the ask its phone is sent for a connection's card (3.1): planque's approve of the card's grant,
-    /// its body the digest this PC shows, in its JCS bytes (<see cref="Asks.GrantApproveBody"/>). Only for an approval card still
-    /// waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), still
+    /// its body the digest this PC shows, in its JCS bytes (<see cref="Asks.GrantApproveBody"/>). Only for a sign-in card not answered
+    /// (or one that failed, to try again), or an approval card still waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), still
     /// waiting on its approve (<see cref="AppConnections.PendingRequest"/>: pending, holding no sign-in), not on the owner's own
     /// Chrome or a browser this PC can't read (<see cref="GrantBrowser"/>: that pairing is this PC's), not a re-ask of Setup's reads, on the session's own account. A grant with a profile is asked by the profile's own
     /// hash (<see cref="ProfileWords.Digest"/>): KIFF's words for it are in the phone's language, so the phone reads them, shows
@@ -79,7 +79,8 @@ public static class ApprovalCard
     /// </summary>
     public static (string Path, byte[] Body)? PhoneGrantAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, string tenant)
     {
-        if (c.Kind != "approval" || c.Waits != "owner" || thread.AnswerTo(c.Id) is not null || Replaced(thread, c.Id) || c.Draft is not null
+        // A sign-in card asks for the same approve: the phone that signs it opens the vendor's page and confirms.
+        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || c.Draft is not null
             || grant is null || grant.Id != c.Grant || !AppConnections.PendingRequest(grant)
             || grant.Browser is not (GrantBrowser.None or GrantBrowser.Hosted) || grant.Reasked || !grant.DigestMatches
             || tenant.Length == 0 || Asks.GrantApproveBody(grant.Digest, grant.Profile is { } p ? ProfileWords.Digest(p) : null) is not { } body)
@@ -115,7 +116,8 @@ public static class ApprovalCard
         var signed = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft.CardTitle(w) : null;
         var title = c.Title?.Trim() is { Length: > 0 } t ? t : null;
         var vendor = VendorOrThe(w, grant?.Vendor ?? c.Service);
-        if (state == ApprovalState.Done && thread.AnswerTo(c.Id)?.Text.StartsWith("already approved", StringComparison.Ordinal) == true)
+        if (state == ApprovalState.Done && thread.AnswerTo(c.Id)?.Text.StartsWith("already approved", StringComparison.Ordinal) == true
+            && !(c.IsNoApp && signed is null && title is null))
             return $"{w.Get("coach.already_approved")} · {signed ?? title ?? vendor}";
         if (signed is not null) return w.Get("coach.answer.approved_title", ("title", signed));
         // Approved words only for an approved card: any other state reads as not approved, never by default.
@@ -123,6 +125,8 @@ public static class ApprovalCard
         string Titled(string what) => w.Get(declined ? "coach.answer.declined_title" : "coach.answer.approved_title", ("title", what));
         if (title is not null) return Titled(title);
         if (draft is { NoTools: not true }) return Titled(draft.CardTitle(w));
+        // A taf with no app has no vendor: what was answered, alone.
+        if (c.IsNoApp) return w.Get(declined ? "coach.answer.declined_short" : "coach.answer.approved_short");
         if (declined) return Titled(vendor);
         return grant?.Connected == true ? w.Get("coach.answer.approved_connected", ("vendor", vendor)) : w.Get("coach.approved_signed", ("vendor", vendor));
     }

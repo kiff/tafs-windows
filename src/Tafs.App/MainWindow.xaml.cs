@@ -254,6 +254,13 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
         // Your step draws again with each answer from Windows, as every approval's gate does.
+        // A file picked with no network goes up by itself once there's one.
+        Windows.Networking.Connectivity.NetworkInformation.NetworkStatusChanged += _ =>
+        {
+            if (Windows.Networking.Connectivity.NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel()
+                == Windows.Networking.Connectivity.NetworkConnectivityLevel.InternetAccess)
+                DispatcherQueue.TryEnqueue(() => _ = App.Boxes.RetryFilesAsync());
+        };
         HelloState.Changed += () => DispatcherQueue.TryEnqueue(() => { if (Pages.Content is NeedsYouPage or TafPage) ShowSteps(); });
         NeedsYouPage.HeldAnswerChosen += (call, answer) => _ = AnswerHeldAsync(call, answer, fromNeedsYou: true);
         // This PC can't approve: the phone asked instead, and Cancel on that ask.
@@ -1657,6 +1664,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Report = null;
         CoachMode.Grants = null;
         CoachMode.Approve = null;
+        CoachMode.SignInHere = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
         CoachMode.DraftAt = null;
@@ -1862,10 +1870,13 @@ public sealed partial class MainWindow : Window
         // And asks Coach to add a refused fill and click to its taf's Card.
         ShowRefusals();
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
-        if (Tafs.Core.Coach.CoachStart.MayStart(session))
+        if (Tafs.Core.Coach.CoachStart.MayStart(session) && session.PasskeyId is { } ownPasskey)
+        {
+            CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
+        }
     }
 
     /// <summary>Every taf's halt, for someone who manages Cards (the iPad's <c>haltAllRow</c>'s <c>refreshHalt(nil)</c>), then its row.</summary>

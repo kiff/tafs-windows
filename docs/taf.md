@@ -376,7 +376,8 @@ rules and totals.
 
 **Writing to the taf** (`TafChatSend`, ported from the iPad's `sendChat`, `SentMessages` and `stopChat`):
 - **The composer** sits under the thread for a taf tafs cloud runs: "Message Refunds", or "Send to Refunds while it
-  works" while a run of its is at work. Enter sends; Shift+Enter is a new line.
+  works" while a run of its is at work. Enter sends; Shift+Enter is a new line. One rounded box: the words, then the paperclip and one
+  round button (`ComposerSend`, as Coach's), Send, faded with nothing to send or while it's held.
 - **Sending:** an empty message sends nothing and says nothing; one longer than tafs cloud takes says "That's longer than
   2000 characters…" and sends nothing. The figure is the one Home serves (`limits.text`), never one of the app's, and the
   length is counted as tafs cloud counts it, an emoji as two or more; with no figure read, tafs cloud's own check decides.
@@ -398,6 +399,10 @@ rules and totals.
   (Activity's line for that run), the last line of a taf's chat, in the soft colour, with nothing to press. Not while
   `failed` is served, the taf is at work, a message is sending or a run is followed live, nor twice when the live end
   already said them. None without its `run` or its `words`.
+- **Each chat has its own box** (`ChatBoxes`, the one store Coach's conversations are in): what's typed, its files, the messages
+  not sent and the one being edited, kept while the app runs and gone at sign-out. A trial's chat is another than its taf's. The
+  page keeps none of them, so another taf or page opened in the middle of a sentence loses nothing. A send that ends after its
+  page went ends in the box it left.
 - **Not taken:** it stays in the thread where it was written, as the iPad's `UnsentBubble` (`Unsent`): the bubble faded,
   "Not sent · Too busy." in red under it (tafs cloud's words for why, else not reached), then **Edit**, which puts its
   words back in the box and takes it out of the thread, and **Retry**, which sends it again once. Its menu has Copy and
@@ -420,7 +425,8 @@ rules and totals.
   - and not at all once it's been quiet 30 minutes: opening the tab again, F5, writing, or coming back to the window
     while the run still works reads again and starts over.
   - With the window minimised it waits, and reads at the next tick after it comes back. Coach's thread is read the same way.
-- **Stop,** for whoever manages the taf (KIFF's `cards.manage` access, once read): the run at work is cancelled
+- **Stop,** in Send's place while the taf works and the box is empty, for whoever manages the taf (KIFF's `cards.manage`
+  access, once read): the run at work is cancelled
   (`POST /v1/tafs/{id}/stop`, `{session}`), then "You stopped Refunds.", or "Not stopped." and why.
 - A sample taf has no composer yet; the iPad's answers its own words in sample mode.
 - **The answer as it comes** (`TafChatStream`, `ServerSentEvents`, `LiveAnswer`): a message goes with its answer streamed
@@ -643,8 +649,11 @@ As the iPad's `AttachViews` and docs/attachments.md, in a taf's chat:
 - **Each file goes up as soon as it's picked:** declared to tafs cloud (`POST /v1/tafs/{id}/attachments`,
   `{media_type, name, size, sha256}`), then its bytes straight to storage through the link it answers (https only,
   `KiffHttp.UploadAsync`), on its own client: no session ever goes with them.
-- **The tray** above the box shows each: Uploading, Ready, or why in red, with Remove. Send waits while one is going up,
-  takes the ready ones (`{text, attachments: [ids]}`, words or files or both), and the tray empties of them once sent.
+- **The tray** above the box shows each: Uploading, Ready, or why in red, with Remove. **A message never goes without a file
+  that's in it** (`PickedFiles.HoldsSend`): Send, Retry and Try again wait while one is going up, and while one couldn't,
+  until it's up or taken away. One that didn't go up keeps its bytes: Retry sends it up again, and so does the network coming back, by itself. Send
+  takes the ready ones (`{text, attachments: [ids]}`, words or files or both) out of the tray as the message leaves
+  (`PickedFiles.Take`), so a chat opened again meanwhile never sends them twice; not taken by tafs cloud, they're back.
 - **A sent file** opens again on a tap: tafs cloud's one-minute link (`GET …/attachments/{att}`, https only), downloaded
   with no session into `%TEMP%	afsttachments` under its own name only, opened in Windows' app for its kind. The folder
   goes at every sign-out.

@@ -269,31 +269,47 @@
                 Foreground="#FFFFFF" FontWeight="SemiBold" VerticalAlignment="Center" Click="OnEndCall" AutomationProperties.AutomationId="voice.callbar.end" />
       </Grid>
     </Border>
-    <!-- Writing to the taf, under its thread, as the iPad's composer: Send, and Stop while a run of its works. -->
-    <Grid x:Name="Composer" Grid.Row="1" MaxWidth="720" ColumnSpacing="8" RowSpacing="8" Margin="0,8,0,16" Visibility="Collapsed">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
+    <!-- Writing to the taf, under its thread, as the iPad's composer: one rounded box, the words over the paperclip and one round
+         button, Send, or Stop while a run of its works and the box is empty. -->
+    <Grid x:Name="Composer" Grid.Row="1" MaxWidth="720" RowSpacing="8" Margin="0,8,0,16" Visibility="Collapsed">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <!-- The files picked for the next message, as the iPad's tray: going up, ready, or why not; each with Remove. -->
-      <StackPanel x:Name="FileTray" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="chat.tray" />
-      <!-- The paperclip, as the iPad's: a photo or a file, five a message. -->
-      <Button x:Name="AttachButton" Grid.Row="1" Style="{StaticResource TafsArrow}" Width="44" Height="54" VerticalAlignment="Bottom" Click="OnAttach"
-              AutomationProperties.AutomationId="chat.attach">
-        <FontIcon Glyph="&#xE723;" FontSize="18" />
-      </Button>
-      <TextBox x:Name="Draft" Grid.Row="1" Grid.Column="1" AcceptsReturn="True" MinHeight="54" VerticalContentAlignment="Center" TextWrapping="Wrap" MaxHeight="160" PreviewKeyDown="OnDraftKey"
-               AutomationProperties.AutomationId="chat.draft" />
-      <Button x:Name="SendButton" Grid.Row="1" Grid.Column="2" Style="{StaticResource TafsPrimary}" VerticalAlignment="Bottom" Padding="18,0" Click="OnSend"
-              AutomationProperties.AutomationId="chat.send" />
-      <Button x:Name="StopButton" Grid.Row="1" Grid.Column="3" Style="{StaticResource TafsOutlineNo}" VerticalAlignment="Bottom" Click="OnStop"
-              Visibility="Collapsed" AutomationProperties.AutomationId="chat.stop" />
+      <StackPanel x:Name="FileTray" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="chat.tray" />
+      <Border Grid.Row="1" Style="{StaticResource TafsComposer}">
+        <StackPanel Spacing="4">
+          <TextBox x:Name="Draft" Style="{StaticResource TafsComposerField}" PreviewKeyDown="OnDraftKey" TextChanged="OnDraftChanged"
+                   AutomationProperties.AutomationId="chat.draft">
+            <TextBox.Resources>
+              <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+              <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+              <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+              <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+              <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+              <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+              <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+              <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+            </TextBox.Resources>
+          </TextBox>
+          <Grid>
+            <!-- The paperclip, as the iPad's: a photo or a file, five a message. -->
+            <Button x:Name="AttachButton" Style="{StaticResource TafsArrow}" Width="40" HorizontalAlignment="Left" Click="OnAttach"
+                    AutomationProperties.AutomationId="chat.attach">
+              <FontIcon Glyph="&#xE723;" FontSize="17" />
+            </Button>
+            <Button x:Name="SendButton" Style="{StaticResource TafsComposerRound}" Background="{StaticResource TafsBrand}" Foreground="White" HorizontalAlignment="Right" Click="OnSend"
+                    AutomationProperties.AutomationId="chat.send">
+              <FontIcon Glyph="&#xE74A;" FontSize="16" FontWeight="Bold" />
+            </Button>
+            <Button x:Name="StopButton" Style="{StaticResource TafsComposerRound}" HorizontalAlignment="Right" Visibility="Collapsed" Click="OnStop"
+                    AutomationProperties.AutomationId="chat.stop">
+              <Rectangle Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="{ThemeResource TafsOnFill}" />
+            </Button>
+          </Grid>
+        </StackPanel>
+      </Border>
     </Grid>
     </Grid>
     <!-- The call, as voice F's: dark in both themes; the taf's name, its face, the status right under it and the latest words

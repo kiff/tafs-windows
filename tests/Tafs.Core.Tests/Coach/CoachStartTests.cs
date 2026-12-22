@@ -403,7 +403,7 @@ public class CoachStartTests
         var raw = answer.GetProperty("start").GetProperty("requests");
         Assert.Equal(raw[0].GetProperty("body").GetRawText(), Encoding.UTF8.GetString(first.Connect!.Body));
         Assert.Equal(raw[1].GetProperty("body").GetRawText(), Encoding.UTF8.GetString(first.Draft!.Body));
-        Assert.Equal("See your tafs, their versions and their runs", first.Connect.Lines[0]);
+        Assert.Equal("See how your tafs are set up, their versions and their runs", first.Connect.Lines[0]);
         Assert.Equal(("Coach's Card", "KIFF's line for coach-reads"), (first.Draft.CardTitle, first.Draft.Cards[0].Lines[0]));
         Assert.Equal(("Watch your tafs", "See your tafs"), (first.Groups[0].Name, first.Groups[0].Tools[0].Name));
         Assert.Equal("Each tool and its limits", first.Details);

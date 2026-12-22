@@ -522,6 +522,18 @@ public static class CoachChat
         : r.Code == "ai_consent_required" ? CardSent.Consent : CardSent.NotReached;
 
     /// <summary>
+    /// What the card says of an answer that wasn't taken: tafs cloud's own words when it gave some, whatever the refusal ("Start it
+    /// on your phone."), else that it didn't reach Setup. Nothing for one that was taken, for the consent, whose screen says it, or
+    /// for a card that only stopped waiting.
+    /// </summary>
+    public static string? NotTaken(WordBook w, CloudRead r) => Sent(r) switch
+    {
+        CardSent.Sent or CardSent.Consent => null,
+        var sent => r.Words?.Trim() is { Length: > 0 } said ? said
+            : sent == CardSent.NotReached ? w.Get("coach.answer_did_not_reach_setup") : null,
+    };
+
+    /// <summary>
     /// A card's answer as tafs cloud takes it (<c>POST /v1/tafs/{id}/components/{card}/answer</c>), as the iPad's
     /// <c>answerCard</c> with <c>answerValue</c>: <c>{"answer": …, "session": …}</c>. For a questions card, its answers as
     /// chosen; for an approval or an app event, its outcome; none for an answer the card doesn't take. A confirm's Agree over a
@@ -536,6 +548,8 @@ public static class CoachChat
             // A confirm's answer is its option's value, as answerValue's .text; an empty one isn't an answer.
             "confirm" => text.Length > 0 ? JsonValue.Create(text) : null,
             "approval" => ApprovalValue(text) is { } approval ? JsonValue.Create(approval) : null,
+            // A sign-in's: signed in, not now, or why it failed.
+            "sign_in" => text is "signed in" or "not now" || text.StartsWith("failed:", StringComparison.Ordinal) ? JsonValue.Create(text) : null,
             // An app event's: approved once the dial's approval went through, or declined (Not now).
             "app_event" => text is AppEventCard.Approved or AppEventCard.Declined ? JsonValue.Create(text) : null,
             _ => null,

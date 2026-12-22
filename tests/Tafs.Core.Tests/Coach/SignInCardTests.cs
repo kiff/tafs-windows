@@ -57,4 +57,117 @@ public class SignInCardTests
         Assert.Equal("Signed in at Gmail", SignInCard.Outcome(En, Card(bare), Grant("connected"), ApprovalState.Done));
         Assert.Equal("Not now: no sign-in at the vendor", SignInCard.Outcome(En, Card(bare), null, ApprovalState.Declined));
     }
+
+    const string AskGrant = "grt_AbCd-_0123456789";
+    static CoachThread Askable(string answer = "") => CoachThread.Read(JsonDocument.Parse($$$"""
+        {"messages": [], "components": [{"at": "2026-11-15T09:00:05Z", "session": "s1", "run": "r1",
+          "component": {"type": "sign_in", "id": "s1", "grant": "{{{AskGrant}}}"}{{{answer}}}}]}
+        """).RootElement)!;
+    static PlanqueGrant Shown(string status) => Grant(status) with { Id = AskGrant, Digest = new string('a', 64), DigestMatches = true };
+
+    /// <summary>a sign-in card asks the phone to approve and sign in: a PC that can't sign never leaves a waiting one with nothing to press.</summary>
+    [Fact]
+    public void A_sign_in_card_asks_the_phone_to_approve_and_sign_in()
+    {
+        var t = Askable();
+        Assert.Equal(SignInPress.Phone, SignInCard.Press(t, Card(t), Shown("pending"), approves: false, "t1"));
+        Assert.Equal("/v1/accounts/t1/grants/" + AskGrant + "/approve", ApprovalCard.PhoneGrantAsk(t, Card(t), Shown("pending"), "t1")!.Value.Path);
+        // One that failed is asked again; one answered isn't.
+        var failed = Askable(""", "answer": {"state": "answered", "answer": "failed: expired", "words": "Sign in · it didn't go through: expired"}""");
+        Assert.Equal(ApprovalState.Failed, SignInCard.State(failed, Card(failed), Shown("pending")).State);
+        Assert.Equal(SignInPress.Phone, SignInCard.Press(failed, Card(failed), Shown("pending"), approves: false, "t1"));
+        var notNow = Askable(""", "answer": {"state": "answered", "words": "Not now"}""");
+        Assert.Null(ApprovalCard.PhoneGrantAsk(notNow, Card(notNow), Shown("pending"), "t1"));
+        // Half-way through, or a session that can't ask: it's approved elsewhere.
+        foreach (var status in new[] { "approved", "signed_in", "needs_reconnect" })
+            Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown(status), approves: false, "t1"));
+        Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending"), approves: false, null));
+    }
+
+    /// <summary>A PC with its own passkey signs in here at every step a sign-in waits on, and never over a grant it can't show.</summary>
+    [Fact]
+    public void A_PC_that_approves_signs_in_here()
+    {
+        var t = Askable();
+        foreach (var status in new[] { "pending", "approved", "signed_in", "needs_reconnect" })
+            Assert.Equal(SignInPress.Here, SignInCard.Press(t, Card(t), Shown(status), approves: true, "t1"));
+        // Ended at planque: nothing to press, on any PC.
+        foreach (var status in new[] { "failed", "disconnected" })
+            foreach (var approves in new[] { true, false })
+                Assert.Equal(SignInPress.Over, SignInCard.Press(t, Card(t), Shown(status), approves, "t1"));
+        Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), null, approves: true, "t1"));
+        Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending") with { DigestMatches = false }, approves: true, "t1"));
+        Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending") with { Browser = GrantBrowser.OwnChrome }, approves: true, "t1"));
+        Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending") with { Browser = GrantBrowser.Unread }, approves: true, "t1"));
+    }
+
+    /// <summary>Coach is told only what happened at the vendor's; a sign-in left, or a request that changed, is a note.</summary>
+    [Fact]
+    public void What_it_came_to_is_told_to_Coach_or_noted()
+    {
+        Assert.Equal(("signed in", null), SignInCard.Came(En, new(true)));
+        Assert.Equal(("failed: expired", null), SignInCard.Came(En, new(false, Why: "expired")));
+        Assert.Equal((null, "Not approvable"), SignInCard.Came(En, new(false, Why: "Not approvable", NotApprovable: true)));
+        Assert.Equal((null, "Too late"), SignInCard.Came(En, new(false, Why: "Too late", Untried: true)));
+        Assert.Equal((null, En.Get("connect.nothing_signed_in")), SignInCard.Came(En, new(false)));
+        Assert.Equal((null, En.Get("version.out_of_date_card")), SignInCard.Came(En, new(false, Changed: Shown("pending"))));
+    }
+
+    /// <summary>The three answers tafs cloud takes for a sign-in are sent, Not now among them; anything else isn't an answer.</summary>
+    [Fact]
+    public void Its_answers_are_sent()
+    {
+        var shown = Askable().Shown[0];
+        foreach (var text in new[] { "signed in", "not now", "failed: expired" })
+        {
+            var sent = CoachChat.AnswerRequest("tf_coach", shown, text);
+            Assert.NotNull(sent);
+            Assert.Equal("/v1/tafs/tf_coach/components/s1/answer", sent.Value.Path);
+            Assert.Equal(text, JsonDocument.Parse(sent.Value.Body).RootElement.GetProperty("answer").GetString());
+        }
+        Assert.Null(CoachChat.AnswerRequest("tf_coach", shown, "approved"));
+    }
+
+    /// <summary>A taf with no app: its plan and its outcome never name a connection or a vendor it doesn't have.</summary>
+    [Fact]
+    public void A_taf_with_no_app_names_no_vendor()
+    {
+        static CoachThread NoApp(string more) => CoachThread.Read(JsonDocument.Parse($$$"""
+            {"messages": [], "components": [{"at": "2026-11-15T09:00:05Z", "session": "s1", "run": "r1",
+              "component": {"type": "approval", "id": "a1", "waits": "owner", "draft": "drf_1"{{{more}}}}}]}
+            """).RootElement)!;
+        var bare = NoApp("");
+        Assert.True(Card(bare).IsNoApp);
+        Assert.Equal("Approve", Assert.Single(CoachShape.Of(En, bare, [], new Dictionary<string, Tafs.Core.Approvals.AgentDraft>()).Steps).Label);
+        Assert.Equal("Approved", ApprovalCard.Outcome(En, bare, Card(bare), ApprovalState.Done, null, null));
+        Assert.Equal("Declined", ApprovalCard.Outcome(En, bare, Card(bare), ApprovalState.Declined, null, null));
+        var titled = NoApp(""", "title": "Set up Action items" """);
+        Assert.Equal("Set up Action items", Assert.Single(CoachShape.Of(En, titled, [], new Dictionary<string, Tafs.Core.Approvals.AgentDraft>()).Steps).Label);
+        Assert.Equal("Approved · Set up Action items", ApprovalCard.Outcome(En, titled, Card(titled), ApprovalState.Done, null, null));
+    }
+
+    static string Source(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+
+    /// <summary>The page draws the button from the one decision, with its press wired to the sign-in.</summary>
+    [Fact]
+    public void The_page_presses_what_Core_decides()
+    {
+        var page = Source("CoachPanel.xaml.cs");
+        Assert.Contains("SignInCard.Press(thread, c, grant, Approves, AskPhoneGrant is null ? null : AskTenant)", page);
+        Assert.Contains("open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);", page);
+        Assert.Contains("CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);", Source("MainWindow.xaml.cs"));
+        Assert.Contains("CoachMode.SignInHere = null;", Source("MainWindow.xaml.cs"));
+    }
+
+    /// <summary>An empty conversation draws nothing of the one before: not what it made beside it, nor the pill for its waiting card.</summary>
+    [Fact]
+    public void An_empty_conversation_keeps_nothing_of_the_last()
+    {
+        var chats = Source("CoachPanel.Chats.cs");
+        var show = chats[chats.IndexOf("void ShowConversation(", StringComparison.Ordinal)..];
+        var empty = show[show.IndexOf("else\n", StringComparison.Ordinal)..show.IndexOf("if (coachSent.Count == 0", StringComparison.Ordinal)];
+        Assert.Contains("(waitingCard, waitingElement) = (null, null);", empty);
+        Assert.Contains("ShowShape(thread);", empty);
+        Assert.Contains("ShowNeedsYouPill();", empty);
+    }
 }
