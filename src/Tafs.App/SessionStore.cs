@@ -10,7 +10,8 @@ namespace Tafs.App;
 /// </summary>
 sealed class SessionStore : ISessionStore
 {
-    static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs");
+    /// <summary>tafs's own folder in this Windows user's local app data.</summary>
+    public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs");
     static readonly string File = Path.Combine(Folder, "session");
     static readonly byte[] Purpose = "tafs session v1"u8.ToArray();
 

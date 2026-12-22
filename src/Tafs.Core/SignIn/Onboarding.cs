@@ -27,13 +27,6 @@ public static class Onboarding
     }
 
     /// <summary>
-    /// Whether the welcome's box comes back ticked: the person signed in on this PC agreeing to <paramref name="kept"/>, and
-    /// <paramref name="current"/> is the version in force now, the same one. Terms that changed since, or none read, ask again.
-    /// </summary>
-    public static bool TickedBefore(string? kept, string? current) =>
-        !string.IsNullOrWhiteSpace(kept) && !string.IsNullOrWhiteSpace(current) && string.Equals(kept.Trim(), current.Trim(), StringComparison.Ordinal);
-
-    /// <summary>
     /// The first Home's lines (the iPad's <c>Onboarding.firstHomeLines</c>), for someone who may use Coach with no taf and no
     /// recipes listed: tafs cloud's own empty line when it sent one, alone; else "No tafs yet." and what Coach does.
     /// </summary>
