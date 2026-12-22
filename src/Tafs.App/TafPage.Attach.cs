@@ -10,19 +10,33 @@ public sealed partial class TafPage
 
     AttachTray Tray => attachTray ??= new AttachTray(FileTray, AttachButton, () => this,
         // Send waits while a file is still going up.
-        () => SendButton.IsEnabled = !attachTray!.Uploading && (!sending || SteerRun() is not null));
+        () => SendButton.IsEnabled = !attachTray!.Files.Uploading && (!sending || SteerRun() is not null));
 
-    IReadOnlyList<string> ReadyFiles() => Tray.Ready;
+    IReadOnlyList<string> ReadyFiles() => Tray.Files.Ready;
 
-    void ClearSentFiles(IReadOnlyList<string> sent) => Tray.Sent(sent);
+    void ClearSentFiles(IReadOnlyList<string> sent)
+    {
+        Tray.Files.Sent(sent);
+        Tray.Show();
+    }
 
-    bool FilesUploading => Tray.Uploading;
+    bool FilesUploading => Tray.Files.Uploading;
 
     void ShowTray() => Tray.Show();
 
+    /// <summary>Which taf the files are declared for: a new one starts with none, as the files are that taf's.</summary>
+    string? filesFor;
+
     async void OnAttach(object sender, RoutedEventArgs e)
     {
-        if (opening is { CloudId: { } id, Send: { } send }) await Tray.PickAsync(id, send);
+        if (opening is not { CloudId: { } id, Send: { } send }) return;
+        if (filesFor != id)
+        {
+            filesFor = id;
+            Tray.Files.Forget();
+            Tray.Show(new PickedFiles());
+        }
+        await Tray.PickAsync(id, send);
     }
 
     async Task OpenFileAsync(ChatFile file)

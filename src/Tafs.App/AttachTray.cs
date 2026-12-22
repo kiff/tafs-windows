@@ -17,38 +17,15 @@ namespace Tafs.App;
 /// </summary>
 sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement> owner, Action changed)
 {
-    sealed class Pending(string name)
+    PickedFiles files = new();
+
+    /// <summary>The files of the conversation on screen: what a send or a pick holds from its start.</summary>
+    public PickedFiles Files => files.Now;
+
+    /// <summary>Another conversation's files, in place of the ones on screen, which it keeps.</summary>
+    public void Show(PickedFiles of)
     {
-        public readonly Guid Key = Guid.NewGuid();
-        public string Name = name;
-        public ChatFile? Ready;
-        public string? Why;
-        public bool Uploading => Ready is null && Why is null;
-    }
-
-    readonly List<Pending> files = [];
-
-    /// <summary>Which taf the files are declared for: a new one empties the tray, as the files are that taf's.</summary>
-    string? forTaf;
-
-    /// <summary>The ready files' ids, for the message about to go.</summary>
-    public IReadOnlyList<string> Ready => files.Where(f => f.Ready is not null).Select(f => f.Ready!.Id).ToList();
-
-    /// <summary>Whether a file is still going up: Send waits, so a message never leaves one just attached behind.</summary>
-    public bool Uploading => files.Any(f => f.Uploading);
-
-    /// <summary>Taken with a message: those files leave the tray; one that failed stays, to remove.</summary>
-    public void Sent(IReadOnlyList<string> sent)
-    {
-        files.RemoveAll(f => f.Ready is { } ready && sent.Contains(ready.Id));
-        Show();
-    }
-
-    /// <summary>Another taf, another conversation, or a sign-out: the tray empties.</summary>
-    public void Clear()
-    {
-        files.Clear();
-        forTaf = null;
+        files = of;
         Show();
     }
 
@@ -58,21 +35,22 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
     /// </summary>
     public async Task PickAsync(string taf, Func<string, byte[], Task<CloudRead>> send)
     {
-        if (forTaf != taf) { files.Clear(); forTaf = taf; }
-        if (FilePrep.Room(files.Count) == 0) return;
+        // The conversation it was opened from, whichever is on screen once a file is picked.
+        var held = Files;
+        if (held.Room == 0) return;
         if (!await HasCameraAsync())
         {
-            await ChooseAsync(taf, send);
+            await ChooseAsync(held, taf, send);
             return;
         }
         var w = App.Words;
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedLeft };
         var take = new MenuFlyoutItem { Text = w.Get("chat.file.take_photo"), Icon = new FontIcon { Glyph = "" } };
         AutomationProperties.SetAutomationId(take, "attach.take-photo");
-        take.Click += (_, _) => _ = TakeAsync(taf, send);
+        take.Click += (_, _) => _ = TakeAsync(held, taf, send);
         var choose = new MenuFlyoutItem { Text = w.Get("chat.file.choose_file"), Icon = new FontIcon { Glyph = "" } };
         AutomationProperties.SetAutomationId(choose, "attach.choose-file");
-        choose.Click += (_, _) => _ = ChooseAsync(taf, send);
+        choose.Click += (_, _) => _ = ChooseAsync(held, taf, send);
         menu.Items.Add(take);
         menu.Items.Add(choose);
         menu.ShowAt(paperclip);
@@ -94,9 +72,9 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
     /// permission prompt), one photo, then the same way as a picked image: redrawn as a JPEG on white, its pixels only, named
     /// "Photo.jpg". Closed, or refused by Windows' camera setting, nothing is added.
     /// </summary>
-    async Task TakeAsync(string taf, Func<string, byte[], Task<CloudRead>> send)
+    async Task TakeAsync(PickedFiles held, string taf, Func<string, byte[], Task<CloudRead>> send)
     {
-        if (forTaf != taf || FilePrep.Room(files.Count) == 0) return;
+        if (held.Room == 0) return;
         Windows.Storage.StorageFile? photo;
         try
         {
@@ -109,13 +87,12 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         if (photo is null) return;
         try
         {
-            // The tray moved to another taf, or filled, while the camera was open: the photo isn't added.
-            if (forTaf != taf || FilePrep.Room(files.Count) == 0) return;
+            // Signed out, or filled, while the camera was open: the photo isn't added.
+            if (held.Room == 0) return;
             var w = App.Words;
-            var pending = new Pending(w.Get("attachment.photo"));
-            files.Add(pending);
+            var added = held.Add(w.Get("attachment.photo"));
             Show();
-            await AttachAsync(pending, photo, taf, send, named: w.Get("attachment.photo"));
+            await AttachAsync(added, photo, taf, send, named: w.Get("attachment.photo"));
         }
         finally
         {
@@ -126,47 +103,45 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
     }
 
     /// <summary>Choose file: up to five a message, each declared for <paramref name="taf"/> and sent up as it's picked.</summary>
-    async Task ChooseAsync(string taf, Func<string, byte[], Task<CloudRead>> send)
+    async Task ChooseAsync(PickedFiles held, string taf, Func<string, byte[], Task<CloudRead>> send)
     {
-        var room = FilePrep.Room(files.Count);
-        if (room == 0) return;
+        if (held.Room == 0) return;
         var picker = new Windows.Storage.Pickers.FileOpenPicker();
         WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
         foreach (var ext in FilePrep.ByExtension.Keys) picker.FileTypeFilter.Add(ext);
         var picked = await picker.PickMultipleFilesAsync();
-        foreach (var file in picked.Take(room))
+        foreach (var file in picked.Take(held.Room))
         {
-            var pending = new Pending(file.Name);
-            files.Add(pending);
+            var added = held.Add(file.Name);
             Show();
-            _ = AttachAsync(pending, file, taf, send);
+            _ = AttachAsync(added, file, taf, send);
         }
     }
 
-    async Task AttachAsync(Pending pending, Windows.Storage.StorageFile file, string taf, Func<string, byte[], Task<CloudRead>> send, string? named = null)
+    async Task AttachAsync(PickedFile added, Windows.Storage.StorageFile file, string taf, Func<string, byte[], Task<CloudRead>> send, string? named = null)
     {
         var w = App.Words;
         try
         {
             var (name, mediaType, bytes) = await PrepareAsync(file, named);
-            pending.Name = name;
-            if (FilePrep.Problem(w, name, bytes.Length, mediaType) is { } problem) { pending.Why = problem; return; }
+            added.Name = name;
+            if (FilePrep.Problem(w, name, bytes.Length, mediaType) is { } problem) { added.Why = problem; return; }
             var declared = await send(Attachments.Path(taf), Attachments.DeclareBody(mediaType!, name, bytes.Length, FilePrep.Sha256(bytes)));
             if (declared.Answer is not { } a || Attachments.Declared(a) is not { } d)
             {
-                pending.Why = w.Get("chat.file.not_uploaded", ("why", declared.Why ?? w.Get("error.ours")));
+                added.Why = w.Get("chat.file.not_uploaded", ("why", declared.Why ?? w.Get("error.ours")));
                 return;
             }
-            if (await KiffHttp.UploadAsync(d.Upload, bytes)) pending.Ready = d.File;
-            else pending.Why = w.Get("chat.file.not_uploaded", ("why", w.Get("error.file_not_uploaded")));
+            if (await KiffHttp.UploadAsync(d.Upload, bytes)) added.Ready = d.File;
+            else added.Why = w.Get("chat.file.not_uploaded", ("why", w.Get("error.file_not_uploaded")));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            pending.Why = w.Get("chat.file.unreadable");
+            added.Why = w.Get("chat.file.unreadable");
         }
         finally
         {
-            if (forTaf == taf) Show();
+            Show();
         }
     }
 
@@ -218,10 +193,10 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         var w = App.Words;
         var theme = owner().ActualTheme;
         tray.Children.Clear();
-        tray.Visibility = files.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        paperclip.IsEnabled = FilePrep.Room(files.Count) > 0;
+        tray.Visibility = Files.All.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        paperclip.IsEnabled = Files.Room > 0;
         AutomationProperties.SetName(paperclip, w.Get("chat.file.attach"));
-        foreach (var f in files)
+        foreach (var f in Files.All)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new FontIcon { Glyph = FilePrep.IsImage(f.Name) ? "" : "", FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
@@ -237,8 +212,7 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
             row.Children.Add(words);
             var remove = new Button { Content = new FontIcon { Glyph = "", FontSize = 11 }, Style = (Style)Application.Current.Resources["TafsArrow"], Width = 28, Height = 28 };
             AutomationProperties.SetName(remove, w.Get("chat.file.remove", ("name", f.Name)));
-            var key = f.Key;
-            remove.Click += (_, _) => { files.RemoveAll(p => p.Key == key); Show(); };
+            remove.Click += (_, _) => { Files.Remove(f); Show(); };
             row.Children.Add(remove);
             tray.Children.Add(new Border { Child = row, Padding = new Thickness(10, 6, 6, 6), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
                 Background = ChatViews.ThemeBrush(theme, "TafsPanel"), BorderBrush = ChatViews.ThemeBrush(theme, "TafsLine") });

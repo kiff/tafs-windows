@@ -82,17 +82,61 @@ public sealed partial class CoachPanel
         ShowFull();
     }
 
+    /// <summary>What was written and picked in each conversation while the app runs (<see cref="CoachBoxes"/>).</summary>
+    readonly CoachBoxes boxes = new();
+
+    CoachBox? shownBox;
+
+    /// <summary>The box of the conversation shown.</summary>
+    CoachBox Box => (shownBox ??= boxes.Open(CoachPlace.Latest)).Now;
+
+    /// <summary>
+    /// A change to what's kept, on screen or not: what's typed is kept first, and the box and its files are drawn after as they're
+    /// kept now.
+    /// </summary>
+    void ChangeBoxes(Action change)
+    {
+        Box.Words = CoachDraft.Text;
+        change();
+        ShowBox();
+    }
+
+    void ShowBox()
+    {
+        if (CoachDraft.Text != Box.Words) CoachDraft.Text = Box.Words;
+        coachTray?.Show(Box.Files);
+    }
+
+    /// <summary>The conversation shown changed by the person's choice: its own box, as it was left.</summary>
+    void OpenBox(CoachPlace place) => ChangeBoxes(() =>
+    {
+        var left = Box;
+        boxes.Leave(left);
+        shownBox = boxes.Open(place);
+    });
+
+    /// <summary>Another conversation in the panel, with its own box: what's on its way for the last one goes on without it.</summary>
+    void ShowOther(CoachConversation to)
+    {
+        // Nothing of the last one's is pinned.
+        pinner?.Clear();
+        conversationGen++;
+        (conversation, session, thread, chatError, coachSending, drawnOrder) = (to, to.Session, null, null, false, null);
+        coachSent.Clear();
+        OpenBox(to.Session is { } chat ? CoachPlace.Chat(chat) : CoachPlace.New);
+    }
+
     /// <summary>Signed out: back to the newest conversation, with nothing sent or chosen here.</summary>
     void ForgetChats()
     {
         conversationGen++;
         (conversation, session, begun, coachSending, chatError, previousAsked, drawnOrder) = (CoachConversation.Newest, null, false, false, null, false, null);
         coachSent.Clear();
-        coachUnsent.Clear();
-        coachQueued = null;
+        boxes.Forget();
+        shownBox = null;
+        ShowBox();
         coachClock.Stop();
         coachFollow.Reset();
-        CoachDraft.Text = "";
         ChatsView.Visibility = Visibility.Collapsed;
         ChatTools.Visibility = Visibility.Collapsed;
     }
@@ -121,7 +165,7 @@ public sealed partial class CoachPanel
         CoachDraft.PlaceholderText = thread?.Working is not null ? w.Get("chat.write_next") : w.Get("coach.ask_anything");
         AutomationProperties.SetName(CoachDraft, CoachDraft.PlaceholderText);
         // While Coach sends or works, Send queues one message (the iPad's setupQueued); a second waits for that one to go.
-        var full = coachQueued is not null && (coachSending || CoachBusy);
+        var full = Box.Queued is not null && (coachSending || CoachBusy);
         CoachSendButton.Content = w.Get(full && coachSending ? "common.sending" : "common.send");
         CoachSendButton.IsEnabled = !full;
         // Stop while Coach works, as the iPad's: its current run is cancelled.
@@ -145,7 +189,7 @@ public sealed partial class CoachPanel
         {
             ThreadItems.Children.Clear();
             PlanHost.Visibility = Visibility.Collapsed;
-            if (coachSent.Count == 0 && coachUnsent.Count == 0)
+            if (coachSent.Count == 0 && Box.Unsent.Count == 0)
             {
                 var w = App.Words;
                 var empty = new StackPanel { Spacing = 8, Margin = new Thickness(4, 40, 4, 0) };
@@ -187,9 +231,9 @@ public sealed partial class CoachPanel
         if (coachStopped && thread?.Working is null)
             ThreadItems.Children.Add(Words(App.Words.Get("taf.state.stopped"), 13, "TafsDimText"));
         // What was written while Coach works, as the iPad's QueuedBubble: faded, "Sends when this answer is done", Don't send.
-        if (coachQueued is { } queued) ThreadItems.Children.Add(ChatPinner.Own(QueuedBubble(queued), queued));
+        if (Box.Queued is { } queued) ThreadItems.Children.Add(ChatPinner.Own(QueuedBubble(queued), queued));
         // What tafs cloud didn't take, after it, where it was written.
-        foreach (var m in coachUnsent)
+        foreach (var m in Box.Unsent)
             ThreadItems.Children.Add(ChatPinner.Own(ChatViews.UnsentBubble(App.Words, m, Brush, coachSending,
                 () => RetryCoachUnsent(m), () => EditCoachUnsent(m), () => DeleteCoachUnsent(m),
                 // Refused because the account is halted: Resume opens Halt all, Coach mode closing first.
@@ -199,13 +243,15 @@ public sealed partial class CoachPanel
         ThreadView.Visibility = Visibility.Visible;
         ShowChatTools();
         // Coach done: what was queued goes now, as its next message.
-        if (coachQueued is { } next && !CoachBusy && !coachSending)
+        if (Box.Queued is { } next && !CoachBusy && !coachSending)
         {
-            coachQueued = null;
+            var from = Box;
+            from.Queued = null;
             DispatcherQueue.TryEnqueue(async () =>
             {
-                Pinner.Next(next);
-                if (await SendCoachAsync(next) is null) { Pinner.Clear(); if (CoachDraft.Text.Length == 0) CoachDraft.Text = next; }
+                // Another conversation was opened first: it isn't that one's message.
+                if (from.Now != Box) { GiveBack(from, next); return; }
+                await SendFromAsync(from, next);
             });
         }
         // Read again while Coach works, a sent message waits, or a new version is still being prepared.
@@ -236,7 +282,7 @@ public sealed partial class CoachPanel
 
     /// <summary>
     /// New conversation, as the iPad's ✎: an empty one, and the next message starts it. One that's already empty stays,
-    /// with what's typed.
+    /// with what's typed, and the one left keeps its own.
     /// </summary>
     void OnNewChat(object sender, RoutedEventArgs e)
     {
@@ -257,7 +303,8 @@ public sealed partial class CoachPanel
             // Coach's id, so the new conversation and its box show, even when the panel hadn't read it yet.
             _ = LoadThreadAsync();
         }
-        CoachDraft.Text = words;
+        // With no words of its own to bring, what the person had written there stays.
+        if (words.Length > 0) CoachDraft.Text = words;
         DispatcherQueue.TryEnqueue(() =>
         {
             CoachDraft.Focus(FocusState.Programmatic);
@@ -268,21 +315,18 @@ public sealed partial class CoachPanel
     /// <summary>A new, empty conversation; one that's already empty stays, with what's typed.</summary>
     void StartNewConversation()
     {
-        // Another conversation: nothing of the last one's is pinned.
-        pinner?.Clear();
-        // A new conversation starts with an empty tray.
-        coachTray?.Clear();
         // A new conversation improves no taf, as the iPad's newSetupChat.
         improving = null;
         ShowImproving();
         var empty = conversation.Fresh && coachSent.Count == 0 && !coachSending;
-        if (!empty)
+        if (empty)
         {
-            conversationGen++;
-            (conversation, session, thread, chatError, coachSending, drawnOrder) = (CoachConversation.New, null, null, null, false, null);
-            coachSent.Clear();
-            coachUnsent.Clear();
-            coachQueued = null;
+            pinner?.Clear();
+            OpenBox(CoachPlace.New);
+        }
+        else
+        {
+            ShowOther(CoachConversation.New);
             answered.Clear();
             notes.Clear();
             cards.Clear();
@@ -310,7 +354,10 @@ public sealed partial class CoachPanel
     /// <summary>A chat that was set aside isn't shown any more: its next message would go on in an ended chat. A new one instead.</summary>
     public void Leave(IReadOnlySet<string> ended)
     {
-        if (session is { } shown && ended.Contains(shown)) StartNewConversation();
+        if (session is not { } shown || !ended.Contains(shown)) return;
+        // What was written for it goes on in the new one.
+        ChangeBoxes(() => boxes.Ended(Box));
+        StartNewConversation();
     }
 
     /// <summary>How many tafs Home lists, as the window last read it: Coach's empty chat draws board 7 with none or one.</summary>
@@ -319,12 +366,10 @@ public sealed partial class CoachPanel
     /// <summary>A conversation from the list, reopened: shown alone, and messages go on in it, as the iPad's <c>openSetupChat</c>.</summary>
     void OpenChat(string chosenSession)
     {
-        pinner?.Clear();
-        conversationGen++;
-        (conversation, session, thread, chatError, coachSending, drawnOrder) = (CoachConversation.Of(chosenSession), chosenSession, null, null, false, null);
-        coachSent.Clear();
-        coachUnsent.Clear();
-        coachQueued = null;
+        // A chat that was opened improves no taf: its messages are its own.
+        improving = null;
+        ShowImproving();
+        ShowOther(CoachConversation.Of(chosenSession));
         ChatsView.Visibility = Visibility.Collapsed;
         ThreadItems.Children.Clear();
         ThreadView.Visibility = Visibility.Visible;
@@ -343,7 +388,8 @@ public sealed partial class CoachPanel
         (starting, chatError) = (true, null);
         CoachSendButton.IsEnabled = false;
         var result = await start();
-        if (gen != generation || mine != conversationGen) return false;
+        if (gen != generation) return false;
+        // Coach has started, or not, whichever conversation is on screen by now.
         starting = false;
         CoachSendButton.IsEnabled = true;
         if (!result.Started || result.Coach is not { } started)
@@ -375,9 +421,9 @@ public sealed partial class CoachPanel
     async void OnCoachSend(object sender, RoutedEventArgs e)
     {
         // Send waits while a file is going up; a message may be words, files, or both.
-        if (CoachTray.Uploading) return;
+        if (Box.Files.Uploading) return;
         var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text);
-        if (text is null && CoachDraft.Text.Trim().Length == 0 && CoachTray.Ready.Count > 0) (text, why) = ("", null);
+        if (text is null && CoachDraft.Text.Trim().Length == 0 && Box.Files.Ready.Count > 0) (text, why) = ("", null);
         if (text is null)
         {
             chatError = why;
@@ -385,27 +431,33 @@ public sealed partial class CoachPanel
             return;
         }
         // Coach still sending or working: held as its next message, shown faded, sent once it's done (the iPad's setupQueued).
-        if ((coachSending || CoachBusy) && coachQueued is null && CoachTray.Ready.Count == 0)
+        if ((coachSending || CoachBusy) && Box.Queued is null && Box.Files.Ready.Count == 0)
         {
-            coachQueued = text;
+            Box.Queued = text;
             CoachDraft.Text = "";
             ShowConversation();
             return;
         }
-        // Out of the box at once, as it shows in the thread, and to the top; not tried at all, back in the box unless something
-        // new is there, and nothing pinned.
+        // Out of the box at once, as it shows in the thread.
         CoachDraft.Text = "";
-        Pinner.Next(text);
-        if (await SendCoachAsync(text) is null)
-        {
-            Pinner.Clear();
-            if (CoachDraft.Text.Length == 0) CoachDraft.Text = text;
-        }
+        await SendFromAsync(Box, text);
     }
 
+    /// <summary>Sent from <paramref name="from"/>, and to the top; not tried at all, back in that box, on screen or not, and nothing pinned.</summary>
+    async Task SendFromAsync(CoachBox from, string text)
+    {
+        Pinner.Next(text);
+        if (await SendCoachAsync(text) is not null) return;
+        if (from.Now == Box) Pinner.Clear();
+        GiveBack(from, text);
+    }
+
+    void GiveBack(CoachBox from, string words) => ChangeBoxes(() => from.GiveBack(words));
+
     /// <summary>
-    /// A message to Coach: null when it wasn't tried (already sending, or no Coach to send it to); true once sent; false
-    /// when tafs cloud didn't take it, and the thread keeps it as not sent.
+    /// A message to Coach, from the box shown: null when it wasn't tried (already sending, or no Coach to send it to); true once
+    /// sent; false when tafs cloud didn't take it, and its conversation keeps it as not sent. tafs cloud's answer alone says
+    /// which: the conversation on screen by then decides only what's drawn.
     /// </summary>
     /// <param name="messageId">The id it was sent under before (Retry); none for a new message, which gets its own.</param>
     async Task<bool?> SendCoachAsync(string text, string? messageId = null)
@@ -415,40 +467,55 @@ public sealed partial class CoachPanel
         if (coach is null && talksFirst && !await TalkFirstAsync()) return null;
         if (coachSending || coach is not { } id || answer is not { } send) return null;
         var w = App.Words;
-        var (gen, mine) = (generation, conversationGen);
+        var (gen, mine, from) = (generation, conversationGen, Box);
         var pending = TafChatSend.Pending(text, thread?.Messages ?? [], DateTimeOffset.UtcNow);
         coachSent.Add(pending);
         // The box is the Send button's to clear: Retry leaves what's being typed there alone, as the iPad's submitSetup.
         (coachSending, chatError, coachStopped) = (true, null, false);
+        boxes.Sending(from);
         ShowConversation();
-        var files = CoachTray.Ready;
+        var files = from.Files.Ready;
         // Improving a taf: its first message goes to that taf's improve route, as the iPad's; then Coach's as usual.
         var improves = improving;
         // Coach's messages carry their id; the improve route takes none, so a taf's first message to Coach goes without.
         var mid = improves is null ? messageId ?? TafChatSend.NewMessageId() : null;
         var (into, refused) = improves is { } taf ? await CoachSend.ImproveAsync(w, taf.Id, text, send, files)
             : await CoachSend.SendAsync(w, id, text, conversation, send, files, mid);
-        if (refused is null && files.Count > 0) CoachTray.Sent(files);
-        if (improves is not null && refused is null)
+        // Signed out: its box is gone.
+        if (gen != generation) return null;
+        ChangeBoxes(() =>
         {
-            improving = null;
-            ShowImproving();
+            if (refused is null)
+            {
+                from.Files.Sent(files);
+                boxes.Named(from, into!);
+                return;
+            }
+            boxes.NotSent(from);
+            if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid));
+        });
+        if (mine != conversationGen)
+        {
+            // The person left, and may be back: what their conversation shows is read or drawn again.
+            if (from.Now == Box)
+            {
+                if (refused is null) await LoadThreadAsync();
+                else if (ChatsView.Visibility != Visibility.Visible) ShowConversation();
+            }
+            return refused is null ? true : refused.Consent ? null : false;
         }
-        if (gen != generation || mine != conversationGen) return null;
         coachSending = false;
-        if (refused is { Consent: true })
-        {
-            // Refused for want of the AI-data consent: its screen says why, and the words go back in the box, as the iPad's.
-            coachSent.Remove(pending);
-            ShowConversation();
-            return null;
-        }
         if (refused is not null)
         {
             coachSent.Remove(pending);
-            coachUnsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid));
             ShowConversation();
-            return false;
+            // Refused for want of the AI-data consent: its screen says why, and the words go back in the box, as the iPad's.
+            return refused.Consent ? null : false;
+        }
+        if (improves is not null)
+        {
+            improving = null;
+            ShowImproving();
         }
         // The conversation it went into, a new one included (new_chat, or after a hand-over), is the one shown from now on.
         if (into != session || conversation.Fresh)
@@ -473,12 +540,7 @@ public sealed partial class CoachPanel
     {
         if (coachFailedRetried == again.Run) return;
         coachFailedRetried = again.Run;
-        Pinner.Next(again.Text);
-        if (await SendCoachAsync(again.Text) is null)
-        {
-            Pinner.Clear();
-            if (CoachDraft.Text.Length == 0) CoachDraft.Text = again.Text;
-        }
+        await SendFromAsync(Box, again.Text);
     }
 
     bool coachStopping;
@@ -501,9 +563,6 @@ public sealed partial class CoachPanel
         ShowConversation();
     }
 
-    /// <summary>The one message written while Coach sends or works, sent once it's done; none when nothing waits.</summary>
-    string? coachQueued;
-
     /// <summary>Coach is at work on an answer (tafs cloud's <c>working</c>): a new message waits for it.</summary>
     bool CoachBusy => thread?.Working is not null;
 
@@ -520,9 +579,9 @@ public sealed partial class CoachPanel
         var dontSend = new MenuFlyoutItem { Text = w.Get("chat.queued.dont_send") };
         dontSend.Click += (_, _) =>
         {
-            // Back in the box, unless something new is there: taken back, never lost.
-            if (CoachDraft.Text.Length == 0) CoachDraft.Text = text;
-            coachQueued = null;
+            // Back in the box, before what's been written since: taken back, never lost.
+            Box.Queued = null;
+            GiveBack(Box, text);
             ShowConversation();
         };
         box.ContextFlyout = new MenuFlyout { Items = { dontSend } };
@@ -533,8 +592,17 @@ public sealed partial class CoachPanel
     AttachTray? coachTray;
 
     /// <summary>Coach's tray, as a taf's chat: files declared for Coach's own taf.</summary>
-    AttachTray CoachTray => coachTray ??= new AttachTray(CoachFileTray, CoachAttach, () => this,
-        () => CoachSendButton.IsEnabled = !coachTray!.Uploading && !coachSending);
+    AttachTray CoachTray
+    {
+        get
+        {
+            if (coachTray is not null) return coachTray;
+            coachTray = new AttachTray(CoachFileTray, CoachAttach, () => this,
+                () => CoachSendButton.IsEnabled = !coachTray!.Files.Uploading && !coachSending);
+            coachTray.Show(Box.Files);
+            return coachTray;
+        }
+    }
 
     async void OnCoachAttach(object sender, RoutedEventArgs e)
     {
@@ -626,6 +694,7 @@ public sealed partial class CoachPanel
         {
             improving = null;
             ShowImproving();
+            OpenBox(CoachPlace.New);
             ShowConversation();
         }));
         row.Children.Add(Choice(w.Get("coach.improve_taf", ("taf", taf.Name)), improving is not null, () => Improve(taf.Id, taf.Name)));
@@ -667,6 +736,7 @@ public sealed partial class CoachPanel
         Open();
         StartNewConversation();
         improving = (taf, name);
+        OpenBox(CoachPlace.Improving(taf));
         _ = LoadThreadAsync();
         ShowImproving();
         DispatcherQueue.TryEnqueue(() => CoachDraft.Focus(FocusState.Programmatic));
@@ -681,24 +751,22 @@ public sealed partial class CoachPanel
         ImprovingLine.Text = w.Get("coach.improve_line", ("name", taf.Name));
     }
 
-    /// <summary>Messages tafs cloud didn't take in the conversation shown, kept after it until Retry, Edit or Delete takes them.</summary>
-    List<UnsentMessage> coachUnsent = [];
-
     /// <summary>Retry, as the iPad's <c>retrySetup</c>: sent again once; not tried at all, it goes back in its place.</summary>
     async void RetryCoachUnsent(UnsentMessage m)
     {
         if (coachSending) return;
-        (coachUnsent, var at) = Unsent.Take(coachUnsent, m.Id);
+        var from = Box;
+        (from.Unsent, var at) = Unsent.Take(from.Unsent, m.Id);
         // Under the id it was sent under: if the first send reached tafs cloud after all, it's that message, not a second.
-        if (await SendCoachAsync(m.Text, m.MessageId) is null) coachUnsent = Unsent.PutBack(coachUnsent, m, at);
-        ShowConversation();
+        if (await SendCoachAsync(m.Text, m.MessageId) is null) from.Now.Unsent = Unsent.PutBack(from.Now.Unsent, m, at);
+        if (from.Now == Box) ShowConversation();
     }
 
-    /// <summary>Edit, as the iPad's <c>editUnsent</c>: out of the thread, its words in the box to change.</summary>
+    /// <summary>Edit, as the iPad's <c>editUnsent</c>: out of the thread, its words in the box to change, before any typed there since.</summary>
     void EditCoachUnsent(UnsentMessage m)
     {
-        coachUnsent = Unsent.Take(coachUnsent, m.Id).Left;
-        CoachDraft.Text = m.Text;
+        Box.Unsent = Unsent.Take(Box.Unsent, m.Id).Left;
+        GiveBack(Box, m.Text);
         CoachDraft.Focus(FocusState.Programmatic);
         CoachDraft.SelectionStart = CoachDraft.Text.Length;
         ShowConversation(toEnd: false);
@@ -706,7 +774,7 @@ public sealed partial class CoachPanel
 
     void DeleteCoachUnsent(UnsentMessage m)
     {
-        coachUnsent = Unsent.Take(coachUnsent, m.Id).Left;
+        Box.Unsent = Unsent.Take(Box.Unsent, m.Id).Left;
         ShowConversation(toEnd: false);
     }
 
@@ -850,6 +918,7 @@ public sealed partial class CoachPanel
                     [AttachTray.Folder, global::Tafs.Core.Account.ChatsExport.Folder]);
                 if (gen != generation) return;
                 if (done.Gone && row.Session == session) ForgetShownConversation();
+                if (done.Gone) boxes.Deleted(row.Session);
                 await ShowChatsAsync(archived, done.Why);
             };
             grid.Children.Add(bin);
@@ -867,14 +936,7 @@ public sealed partial class CoachPanel
     public Func<string, Task<CloudRead>>? Delete { get; set; }
 
     /// <summary>The conversation shown, archived or deleted, gives way to a new one, as the iPad's.</summary>
-    void ForgetShownConversation()
-    {
-        conversationGen++;
-        (conversation, session, thread, drawnOrder) = (CoachConversation.New, null, null, null);
-        coachSent.Clear();
-        coachUnsent.Clear();
-        coachQueued = null;
-    }
+    void ForgetShownConversation() => ShowOther(CoachConversation.New);
 
     /// <summary>
     /// Delete's question, by name, in tafs cloud's words: its title, the conversation's, what goes and what stays, then its
