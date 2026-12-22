@@ -62,7 +62,7 @@ public sealed class PickedFiles
             Tell();
             (file.Ready, file.Why) = await up();
         }
-        while (file.Ready is null && file.Again && Now.files.Contains(file));
+        while (false);
         // There: its bytes are let go.
         if (file.Ready is not null) file.Up = null;
         Tell();
