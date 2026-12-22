@@ -41,7 +41,7 @@ public static class SignInCard
     public static SignInPress Press(CoachThread thread, CoachCard c, PlanqueGrant? grant, bool approves, string? askTenant)
     {
         if (grant is not null && !ConnectFlow.Approvable(grant)) return SignInPress.Over;
-        if (approves) return grant is { DigestMatches: true, Browser: GrantBrowser.None or GrantBrowser.Hosted } ? SignInPress.Here : SignInPress.Elsewhere;
+        if (approves) return grant is { Browser: GrantBrowser.None or GrantBrowser.Hosted } ? SignInPress.Here : SignInPress.Elsewhere;
         return askTenant is { } tenant && ApprovalCard.PhoneGrantAsk(thread, c, grant, tenant) is not null ? SignInPress.Phone : SignInPress.Elsewhere;
     }
 
@@ -52,7 +52,7 @@ public static class SignInCard
     /// </summary>
     public static (string? Answer, string? Note) Came(WordBook w, ConnectResult result) =>
         result.Connected ? ("signed in", null)
-        : result.Changed is not null ? (null, w.Get("version.out_of_date_card"))
+        : result.Changed is not null ? ("failed: changed", null)
         : result.NotApprovable || result.Untried ? (null, result.Why)
         : result.Why is { } why ? ("failed: " + why, null)
         : (null, w.Get("connect.nothing_signed_in"));

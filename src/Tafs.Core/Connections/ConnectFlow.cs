@@ -77,7 +77,7 @@ public static class ConnectFlow
         OpenWindow? window;
         try { window = await WindowAsync(calls, fresh: false); }
         catch (OperationCanceledException) { return none; }
-        catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message, Untried: true) : none; }
+        catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
         if (!calls.Current() || window is null) return none;
 
         var body = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
@@ -94,7 +94,7 @@ public static class ConnectFlow
         if (Read(approved.Body) is not { } answer) return Failed(w, Vendor(), w.Get("kiff.kiff_did_not_answer_expected"));
 
         // planque already holds the sign-in: approving connected it, with no second sign-in.
-        if (answer.SignIn is null && answer.Status is "connected" or "listed") return new(true);
+        
         // The vendor's own page, in the browser; planque sends it back to tafs with a one-use code. Or planque holds a fresh
         // sign-in already and gave the code itself.
         string? code = answer.SignIn is { } page ? await calls.SignIn(page, grant.Id) : answer.Status == "signed_in" ? answer.ConfirmCode : null;

@@ -198,7 +198,7 @@ public sealed partial class CoachPanel
             ThreadItems.Children.Clear();
             PlanHost.Visibility = Visibility.Collapsed;
             // Nothing of the conversation shown before: not what it made, nor the card it waited on.
-            (waitingCard, waitingElement) = (null, null);
+            
             ShowShape(thread);
             ShowNeedsYouPill();
             if (coachSent.Count == 0 && Box.Unsent.Count == 0)
@@ -433,7 +433,7 @@ public sealed partial class CoachPanel
     async void OnCoachSend(object sender, RoutedEventArgs e)
     {
         // Send waits while a file is going up or couldn't; a message may be words, files, or both.
-        if (Box.Files.HoldsSend) return;
+        
         var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text, App.MessageLimit);
         if (text is null && CoachDraft.Text.Trim().Length == 0 && Box.Files.Ready.Count > 0) (text, why) = ("", null);
         if (text is null)

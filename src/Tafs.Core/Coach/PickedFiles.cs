@@ -52,7 +52,7 @@ public sealed class PickedFiles
     /// <summary>Up it goes, the first time or again; whichever tray shows it says how it stands.</summary>
     public async Task SendUpAsync(PickedFile file)
     {
-        if (Now.Gone || file.Up is not { } up) return;
+        if (file.Up is not { } up) return;
         file.Why = null;
         Tell();
         (file.Ready, file.Why) = await up();
@@ -86,7 +86,7 @@ public sealed class PickedFiles
     /// <summary>Their message wasn't taken: back where they were, first. Signed out since, they stay gone.</summary>
     public void PutBack(IReadOnlyList<PickedFile> taken)
     {
-        if (!Now.Gone) Now.files.InsertRange(0, taken);
+        
     }
 
     internal void Join(PickedFiles to, bool pickedFirst)

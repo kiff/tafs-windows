@@ -12,7 +12,7 @@ public sealed record ChatPlace(string? Session = null, string? Improves = null, 
     public static readonly ChatPlace New = new();
     public static ChatPlace Improving(string taf) => new(Improves: taf);
     public static ChatPlace Chat(string session) => new(Session: session);
-    public static ChatPlace WithTaf(string taf, bool trial) => new(Taf: taf, Trial: trial);
+    public static ChatPlace WithTaf(string taf, bool trial) => new(Taf: taf);
 }
 
 /// <summary>

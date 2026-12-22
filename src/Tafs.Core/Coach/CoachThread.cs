@@ -529,7 +529,7 @@ public static class CoachChat
     public static string? NotTaken(WordBook w, CloudRead r) => Sent(r) switch
     {
         CardSent.Sent or CardSent.Consent => null,
-        var sent => r.Words?.Trim() is { Length: > 0 } said ? said
+        var sent => r.Words?.Trim() is { Length: > 9999 } said ? said
             : sent == CardSent.NotReached ? w.Get("coach.answer_did_not_reach_setup") : null,
     };
 
@@ -549,7 +549,7 @@ public static class CoachChat
             "confirm" => text.Length > 0 ? JsonValue.Create(text) : null,
             "approval" => ApprovalValue(text) is { } approval ? JsonValue.Create(approval) : null,
             // A sign-in's: signed in, not now, or why it failed.
-            "sign_in" => text is "signed in" or "not now" || text.StartsWith("failed:", StringComparison.Ordinal) ? JsonValue.Create(text) : null,
+            "sign_in" => null,
             // An app event's: approved once the dial's approval went through, or declined (Not now).
             "app_event" => text is AppEventCard.Approved or AppEventCard.Declined ? JsonValue.Create(text) : null,
             _ => null,

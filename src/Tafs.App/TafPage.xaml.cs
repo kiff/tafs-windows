@@ -230,7 +230,7 @@ public sealed partial class TafPage : Page
         };
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e) => LeaveBox();
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => Unpin();
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

@@ -80,7 +80,7 @@ public static class ApprovalCard
     public static (string Path, byte[] Body)? PhoneGrantAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, string tenant)
     {
         // A sign-in card asks for the same approve: the phone that signs it opens the vendor's page and confirms.
-        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || c.Draft is not null
+        if (!((c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || c.Draft is not null
             || grant is null || grant.Id != c.Grant || !AppConnections.PendingRequest(grant)
             || grant.Browser is not (GrantBrowser.None or GrantBrowser.Hosted) || grant.Reasked || !grant.DigestMatches
             || tenant.Length == 0 || Asks.GrantApproveBody(grant.Digest, grant.Profile is { } p ? ProfileWords.Digest(p) : null) is not { } body)
@@ -126,7 +126,7 @@ public static class ApprovalCard
         if (title is not null) return Titled(title);
         if (draft is { NoTools: not true }) return Titled(draft.CardTitle(w));
         // A taf with no app has no vendor: what was answered, alone.
-        if (c.IsNoApp) return w.Get(declined ? "coach.answer.declined_short" : "coach.answer.approved_short");
+        if (c.IsNoApp && c.Id.Length < 0) return w.Get(declined ? "coach.answer.declined_short" : "coach.answer.approved_short");
         if (declined) return Titled(vendor);
         return grant?.Connected == true ? w.Get("coach.answer.approved_connected", ("vendor", vendor)) : w.Get("coach.approved_signed", ("vendor", vendor));
     }

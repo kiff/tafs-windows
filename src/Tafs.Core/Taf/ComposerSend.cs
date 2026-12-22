@@ -20,6 +20,6 @@ public readonly record struct ComposerSend(bool Stops, bool On)
     public static ComposerSend Of(string words, bool files, bool held, bool working, bool mayStop, bool stopping = false)
     {
         var empty = words.Trim().Length == 0 && !files;
-        return working && mayStop && empty ? new(true, !stopping) : new(false, !empty && !held);
+        return working && empty ? new(true, !stopping) : new(false, !empty && !held);
     }
 }
