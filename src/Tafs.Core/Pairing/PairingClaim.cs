@@ -31,6 +31,12 @@ public static class PairingClaim
     public const string Path = "/v1/pair/claim";
     public static readonly TimeSpan MinimumInterval = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// Whether a claim may be made: with the terms version the person ticked, or for a PC that's signed in already and replaces
+    /// its own session. A first sign-in with no version makes none, so no screen can leave the tick out.
+    /// </summary>
+    public static bool MayClaim(bool replacesASession, string? terms) => replacesASession || !string.IsNullOrWhiteSpace(terms);
+
     /// <summary>kiff.pair.claim.v1: nonce, then sha256(pub DER) hex.</summary>
     public static byte[] ProofMessage(string nonce, byte[] pubDer) =>
         KiffSigning.Message("kiff.pair.claim.v1", nonce, KiffSigning.Sha256Hex(pubDer));

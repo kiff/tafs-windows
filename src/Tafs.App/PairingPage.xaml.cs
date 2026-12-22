@@ -154,6 +154,8 @@ public sealed partial class PairingPage : Page
                 Show(PairingStep.Added);
                 return;
             }
+            // No code for a first sign-in the terms weren't ticked for: the signed-out window asks for the tick.
+            if (!PairingClaim.MayClaim(App.Sessions.Kept() is not null, TermsVersion)) { TermsOutdated?.Invoke(); return; }
             // A store that refuses stops the pairing before the code: a session KIFF hands over must be kept.
             App.Sessions.CheckWritable();
             deviceKeyName ??= TpmKey.NewPairingKeyName();

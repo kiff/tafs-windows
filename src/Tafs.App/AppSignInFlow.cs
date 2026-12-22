@@ -85,6 +85,12 @@ static class AppSignInFlow
         }
     }
 
+    /// <summary>The person signed in with KIFF in the browser: the window opens tafs.</summary>
+    public static event Action<SignedInSession>? SignedIn;
+
+    /// <summary>The signed-out window's Continue ended in a session, kept on this PC.</summary>
+    public static void Announce(SignedInSession session) => SignedIn?.Invoke(session);
+
     /// <summary>The code, with this attempt's verifier and the ticked terms, for a session kept on this PC.</summary>
     static async Task<Ended> RedeemAsync(AppSignIn.Attempt attempt, string code, string terms)
     {

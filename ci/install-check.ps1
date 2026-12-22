@@ -81,7 +81,7 @@ if ($AppDir) {
   if ($missing) { $missing | Select-Object -First 40 | ForEach-Object { Write-Host "missing: $_" }; throw "$(@($missing).Count) files of the publish aren't installed" }
   Write-Host 'every file of the publish is installed'
 }
-$run = Start-Process $app -ArgumentList '--page', 'sign-in', '--screenshot', "$PWD\installed-start.png" -PassThru
+$run = Start-Process $app -ArgumentList '--page', 'signed-out', '--screenshot', "$PWD\installed-start.png" -PassThru
 if (-not $run.WaitForExit(120000)) { $run.Kill(); throw 'the installed app did not finish its screenshot' }
 if (-not (Test-Path installed-start.png) -or (Get-Item installed-start.png).Length -eq 0) { throw 'the installed app did not start' }
 $u = Start-Process $Setup -ArgumentList '/uninstall', '/quiet', '/norestart', '/log', 'uninstall.log' -Wait -PassThru

@@ -20,7 +20,7 @@
 /src/Tafs.Core/Pairing/                   @kiff-qa @agentgabo
 /src/Tafs.Core/SignIn/                    @kiff-qa @agentgabo
 /src/Tafs.App/PairingPage.xaml.cs         @kiff-qa @agentgabo
-/src/Tafs.App/SignInPage.xaml.cs          @kiff-qa @agentgabo
+/src/Tafs.App/SignedOutPage.xaml.cs       @kiff-qa @agentgabo
 
 # Approvals that give authority: Start Coach, Coach's approval cards, held calls' answers, Your step, Allow this from now on.
 /src/Tafs.Core/Coach/CoachStart.cs        @kiff-qa @agentgabo

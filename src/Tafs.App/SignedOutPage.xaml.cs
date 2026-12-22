@@ -139,7 +139,7 @@ public sealed partial class SignedOutPage : Page
     async void OnEnded(AppSignInFlow.Ended ended)
     {
         Busy(false);
-        if (ended.Session is { } session) { TermsKept.Remember(termsVersion); SignInPage.Announce(session); return; }
+        if (ended.Session is { } session) { TermsKept.Remember(termsVersion); AppSignInFlow.Announce(session); return; }
         switch (ended.Outcome)
         {
             case Tafs.Core.SignIn.AppSignIn.Outcome.Declined: break;
@@ -214,7 +214,6 @@ public sealed partial class SignedOutPage : Page
         AppSignInFlow.Forget();
         Busy(false);
         PairingPage.TermsVersion = termsVersion;
-        Stop(LeftFrame, LeftIntro);
         RightIntro.Visibility = Visibility.Collapsed;
         RightFrame.Visibility = Visibility.Visible;
         RightFrame.Navigate(typeof(PairingPage));

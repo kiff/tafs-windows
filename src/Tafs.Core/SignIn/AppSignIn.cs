@@ -116,7 +116,7 @@ public static class AppSignIn
 
         /// <summary>
         /// <c>POST /v1/auth/app/token</c>'s body: the code, this attempt's verifier, the terms version the tick agreed to,
-        /// and the device exactly as <c>/v1/auth/device/start</c> sends it (<see cref="DeviceSignIn.StartBody"/>). The
+        /// and this PC's key and name (<see cref="DeviceSignIn.StartBody"/>). The
         /// OAuth fields are written last, so no device field can stand in for one.
         /// </summary>
         public byte[] TokenBody(string code, string termsVersion, byte[] deviceStartBody)
