@@ -218,7 +218,6 @@ public sealed partial class PairingPage : Page
                 () => kept && replaces is not null ? false
                     : token.IsCancellationRequested || (!kept && !PairingClaim.Stands(replaces, App.Sessions.Kept()?.AccessToken)));
                 if (!stays) return;
-                TermsKept.Remember(terms);
                 Paired?.Invoke(session);
             }
             var step = PairingScreen.After(result.Status);

@@ -149,7 +149,9 @@ int Parts(string[] a)
     {
         var i = Array.IndexOf(a, "--base");
         var baseRef = i >= 0 && i + 1 < a.Length ? a[i + 1] : "origin/main";
-        parts = PartSelector.Select(config, Run("git", $"diff --name-only {baseRef}...HEAD", capture: true).Split('\n'));
+        var changed = Run("git", $"diff --name-only {baseRef}...HEAD", capture: true).Split('\n');
+        if (ReleaseCommit.Refusal(changed) is { } why) throw new InvalidOperationException(why);
+        parts = PartSelector.Select(config, changed);
     }
     Console.WriteLine(JsonSerializer.Serialize(parts));
     return 0;

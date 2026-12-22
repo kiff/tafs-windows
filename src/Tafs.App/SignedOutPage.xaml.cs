@@ -61,9 +61,6 @@ public sealed partial class SignedOutPage : Page
         Gate();
         AgeLine.Text = Onboarding.AgeLine(w, MinimumAge.Load(System.IO.Path.Combine(AppContext.BaseDirectory, "Strings")), Region());
         termsVersion = await AppSignInFlow.TermsAsync();
-        // Signed in on this PC before, agreeing to the terms in force now: the box comes back ticked, so only a first sign-in
-        // (or terms that changed) asks. It stays a box the person can untick.
-        if (Onboarding.TickedBefore(TermsKept.Read(), termsVersion) && Tick.IsChecked != true) Tick.IsChecked = true;
     }
 
     /// <summary>This PC's region, as Windows has it ("FR"); null when it isn't a country code.</summary>
@@ -155,7 +152,7 @@ public sealed partial class SignedOutPage : Page
     async void OnEnded(AppSignInFlow.Ended ended)
     {
         Busy(false);
-        if (ended.Session is { } session) { TermsKept.Remember(termsVersion); AppSignInFlow.Announce(session); return; }
+        if (ended.Session is { } session) { AppSignInFlow.Announce(session); return; }
         switch (ended.Outcome)
         {
             case Tafs.Core.SignIn.AppSignIn.Outcome.Declined: break;

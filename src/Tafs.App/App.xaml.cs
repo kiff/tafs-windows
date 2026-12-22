@@ -172,6 +172,7 @@ public partial class App : Application
         window.Activate();
         if (startedAt is not null) window.OpenHold(startedAt);
         if (screenshot is null) ListenForReturns();
+        if (screenshot is null) Tafs.Core.SignIn.RetiredTick.Remove(SessionStore.Folder);
     }
 
     /// <summary>

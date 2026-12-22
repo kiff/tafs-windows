@@ -81,7 +81,9 @@ The **MSIX** is built too, for the day it's signed.
   that commit. A draft never shows on the page. Another run for the same version makes another draft beside the last
   (delete the one not wanted), and its setup replaces the last one.
 - **Not from a commit that changes `.github/`:** GitHub refuses the run's token a release there (a 403), so `plan`
-  refuses it first. Main's next commit releases fine.
+  refuses it first. Main's next commit releases fine. So a pull request that changes both `release-notes/` and
+  `.github/` is refused while it's open (`Tafs.Ci parts --base`, `src/Tafs.Core/Ci/ReleaseCommit.cs`): the `.github/`
+  change goes in one of its own, merged before the notes.
 - **Signed** (sign ticked): the draft carries the signed setups, `tafs-setup-1.0.0-x64.exe` and `-arm64.exe`, with each
   one's SHA-256 in its notes.
 - **Unsigned** (sign not ticked, until signing exists): the setups keep the same names, `tafs-setup-1.0.0-x64.exe`

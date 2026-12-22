@@ -53,6 +53,19 @@ public class PartSelectorTests
     public void A_change_to_the_app_builds_it_on_Windows_and_runs_no_core_part_but_the_always_ones() =>
         Assert.Equal(new[] { "strings", "contracts", "app" }.Order(), Select("src/Tafs.App/MainWindow.xaml").Order());
 
+    /// <summary>The sign-in's tests read these files of the app (whose tick it is, and that taking it back stops both ways in), so a change to one runs them.</summary>
+    [Theory]
+    [InlineData("src/Tafs.App/SignedOutPage.xaml")]
+    [InlineData("src/Tafs.App/SignedOutPage.xaml.cs")]
+    [InlineData("src/Tafs.App/PairingPage.xaml.cs")]
+    [InlineData("src/Tafs.App/AppSignInFlow.cs")]
+    [InlineData("src/Tafs.App/App.xaml.cs")]
+    public void A_change_to_the_sign_in_s_windows_runs_its_tests(string file)
+    {
+        Assert.Contains("pairing", Select(file));
+        Assert.Contains("app", Select(file));
+    }
+
     [Fact]
     public void Strings_and_contracts_always_run() =>
         Assert.Equal(new[] { "strings", "contracts" }.Order(), Select("docs/ci.md").Order());
