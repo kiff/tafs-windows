@@ -476,14 +476,30 @@ public sealed partial class TafPage : Page
         // While it works, as the iPad's: "Write the next message" in the box, and Send says where it goes.
         Draft.PlaceholderText = working ? w.Get("chat.write_next") : w.Get("chat.message_taf", ("taf", name));
         AutomationProperties.SetName(Draft, Draft.PlaceholderText);
-        SendButton.Content = w.Get(sending ? "common.sending" : "common.send");
-        AutomationProperties.SetName(SendButton, working && !sending ? w.Get("chat.send_while_works", ("taf", name)) : (string)SendButton.Content);
         ShowTray();
         // A trial's chat takes words only.
         AttachButton.Visibility = opening.InTrial is null ? Visibility.Visible : Visibility.Collapsed;
-        StopButton.Content = w.Get("chat.stop");
-        StopButton.Visibility = working && opening.Manages ? Visibility.Visible : Visibility.Collapsed;
         ShowTalk();
+    }
+
+    void OnDraftChanged(object sender, TextChangedEventArgs e) => ShowSend();
+
+    /// <summary>Stop was pressed, and isn't answered yet.</summary>
+    bool stopping;
+
+    /// <summary>
+    /// The box's round button (<see cref="ComposerSend"/>): Send says where the words go while the taf works; held while a file
+    /// goes up, or a message is on its way with no run yet to take the next. Stop is for someone who manages the taf.
+    /// </summary>
+    void ShowSend()
+    {
+        if (opening is not { } mine) return;
+        var w = App.Words;
+        var working = chat?.Working is not null || live is { Ended: false };
+        ComposerButton.Show(SendButton, StopButton,
+            ComposerSend.Of(Draft.Text, ReadyFiles().Count > 0, FilesUploading || sending && SteerRun() is null, working, mine.Manages, stopping),
+            FilesUploading ? w.Get("chat.send_once_files_up") : working && !sending ? w.Get("chat.send_while_works", ("taf", mine.Head.Name)) : w.Get("common.send"),
+            w.Get("chat.stop"));
     }
 
     /// <summary>Enter sends; Shift+Enter is a new line.</summary>
@@ -800,10 +816,12 @@ public sealed partial class TafPage : Page
     async void OnStop(object sender, RoutedEventArgs e)
     {
         if (opening is not { CloudId: { } id, Send: { } send, Manages: true } mine || (live?.Session ?? chat?.Working) is not { } session) return;
-        StopButton.IsEnabled = false;
+        stopping = true;
+        ShowSend();
         var why = await TafChatSend.StopAsync(App.Words, id, session, send);
+        stopping = false;
         if (opening != mine) return;
-        StopButton.IsEnabled = true;
+        ShowSend();
         (chatNote, chatNoteIsError) = why is null ? (App.Words.Get("chat.you_stopped", ("taf", mine.Head.Name)), false) : (why, true);
         await LoadChatAsync();
     }

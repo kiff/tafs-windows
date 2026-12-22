@@ -8,9 +8,7 @@ public sealed partial class TafPage
 {
     AttachTray? attachTray;
 
-    AttachTray Tray => attachTray ??= new AttachTray(FileTray, AttachButton, () => this,
-        // Send waits while a file is still going up.
-        () => SendButton.IsEnabled = !attachTray!.Files.Uploading && (!sending || SteerRun() is not null));
+    AttachTray Tray => attachTray ??= new AttachTray(FileTray, AttachButton, () => this, ShowSend);
 
     IReadOnlyList<string> ReadyFiles() => Tray.Files.Ready;
 

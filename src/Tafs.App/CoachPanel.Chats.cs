@@ -68,7 +68,6 @@ public sealed partial class CoachPanel
         AutomationProperties.SetHelpText(Handle, w.Get("coach.drag_make_wider_narrower"));
         ToolTipService.SetToolTip(Handle, w.Get("coach.drag_make_wider_narrower"));
         ChatsBack.Content = w.Get("coach.chats.back");
-        CoachSendButton.Content = w.Get("common.send");
         // Read again while Coach's thread moves: fast, then slower, then not at all (ChatFollow). Minimised, it waits.
         coachClock = new DispatcherTimer { Interval = ChatFollow.Fast };
         coachClock.Tick += (_, _) =>
@@ -164,16 +163,25 @@ public sealed partial class CoachPanel
         if (locked) ToolsRow.Visibility = Visibility.Collapsed;
         CoachDraft.PlaceholderText = thread?.Working is not null ? w.Get("chat.write_next") : w.Get("coach.ask_anything");
         AutomationProperties.SetName(CoachDraft, CoachDraft.PlaceholderText);
-        // While Coach sends or works, Send queues one message (the iPad's setupQueued); a second waits for that one to go.
-        var full = Box.Queued is not null && (coachSending || CoachBusy);
-        CoachSendButton.Content = w.Get(full && coachSending ? "common.sending" : "common.send");
-        CoachSendButton.IsEnabled = !full;
-        // Stop while Coach works, as the iPad's: its current run is cancelled.
-        CoachStopButton.Content = w.Get("chat.stop");
-        CoachStopButton.Visibility = thread?.Working is not null && answer is not null ? Visibility.Visible : Visibility.Collapsed;
-        CoachStopButton.IsEnabled = !coachStopping;
+        ShowCoachSend();
         ChatError.Text = chatError ?? "";
         ChatError.Visibility = chatError is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void OnCoachDraftChanged(object sender, TextChangedEventArgs e) => ShowCoachSend();
+
+    /// <summary>
+    /// The box's round button (<see cref="ComposerSend"/>). While Coach sends or works, Send queues one message of words (the
+    /// iPad's setupQueued); a second one, or files, wait for that one to go. Stop cancels Coach's current run.
+    /// </summary>
+    void ShowCoachSend()
+    {
+        var w = App.Words;
+        var (busy, files) = (coachSending || CoachBusy, Box.Files.Ready.Count > 0);
+        var held = starting || Box.Files.Uploading || busy && (Box.Queued is not null || files);
+        ComposerButton.Show(CoachSendButton, CoachStopButton,
+            ComposerSend.Of(CoachDraft.Text, files, held, CoachBusy, mayStop: answer is not null, coachStopping),
+            w.Get(Box.Files.Uploading ? "chat.send_once_files_up" : CoachBusy ? "coach.send_when_answer_done" : "common.send"), w.Get("chat.stop"));
     }
 
     /// <summary>
@@ -390,12 +398,12 @@ public sealed partial class CoachPanel
         if (TalkFirst is not { } start || starting) return false;
         var gen = generation;
         (starting, chatError) = (true, null);
-        CoachSendButton.IsEnabled = false;
+        ShowCoachSend();
         var result = await start();
         if (gen != generation) return false;
         // Coach has started, or not, whichever conversation is on screen by now.
         starting = false;
-        CoachSendButton.IsEnabled = true;
+        ShowCoachSend();
         if (!result.Started || result.Coach is not { } started)
         {
             chatError = result.Why;
@@ -609,8 +617,7 @@ public sealed partial class CoachPanel
         get
         {
             if (coachTray is not null) return coachTray;
-            coachTray = new AttachTray(CoachFileTray, CoachAttach, () => this,
-                () => CoachSendButton.IsEnabled = !coachTray!.Files.Uploading && !coachSending);
+            coachTray = new AttachTray(CoachFileTray, CoachAttach, () => this, ShowCoachSend);
             coachTray.Show(Box.Files);
             return coachTray;
         }

@@ -488,7 +488,9 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
     - 409 (its run works or waits on a card): it stays, with the refusal's own words;
     - anything else, the network included: it stays, with tafs cloud's `failed` line, at the top;
 $1- **The box,** as the iPad's composer, for someone who may use Coach: "Ask anything about your tafs" ("Write the next
-  message" while Coach works), and Send; Enter sends; Shift+Enter is a new line.
+  message" while Coach works); Enter sends; Shift+Enter is a new line. One rounded box: the words, then the paperclip and one
+  round button (`ComposerSend`), an arrow in Coach's colour, faded with nothing to send. While Coach works and the box is
+  empty, it's Stop. The iPad's microphone isn't here yet.
   - Checked first, as a taf's chat: nothing to send says nothing; past the longest message tafs cloud takes
     (docs/taf.md), "That's longer than 2000 characters."
   - Shown at once on the right, then `POST /v1/tafs/{coach}/messages` with `text`, and `session` for the conversation

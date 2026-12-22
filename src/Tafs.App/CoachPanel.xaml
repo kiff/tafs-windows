@@ -158,31 +158,46 @@
               <TextBlock x:Name="ToolsLockedText" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsAmberText}" />
             </StackPanel>
           </Button>
-          <!-- The composer, as the iPad's: "Ask anything about your tafs", and Send in Coach's colour. Ctrl+Enter sends. -->
-          <Grid x:Name="CoachComposer" Grid.Row="3" Margin="0,4,16,12" ColumnSpacing="8" RowSpacing="8" Visibility="Collapsed">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+          <!-- The composer, as the iPad's: one rounded box, the words over the paperclip and one round button, Send in Coach's
+               colour, or Stop while Coach works and the box is empty. Enter sends; Shift+Enter is a new line. -->
+          <Grid x:Name="CoachComposer" Grid.Row="3" Margin="0,4,16,12" RowSpacing="8" Visibility="Collapsed">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <!-- The files picked for the next message, as in a taf's chat. -->
-            <StackPanel x:Name="CoachFileTray" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" />
-            <Button x:Name="CoachAttach" Grid.Row="1" Style="{StaticResource TafsArrow}" Width="40" VerticalAlignment="Bottom" Click="OnCoachAttach"
-                    AutomationProperties.AutomationId="coach.attach">
-              <FontIcon Glyph="&#xE723;" FontSize="17" Foreground="{ThemeResource TafsCoach}" />
-            </Button>
-            <TextBox x:Name="CoachDraft" Grid.Row="1" Grid.Column="1" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" PreviewKeyDown="OnCoachDraftKey"
-                     AutomationProperties.AutomationId="coach.draft" />
-            <Button x:Name="CoachSendButton" Grid.Row="1" Grid.Column="2" Style="{StaticResource TafsPrimary}" VerticalAlignment="Bottom" Padding="18,0"
-                    Click="OnCoachSend" AutomationProperties.AutomationId="coach.send" />
-            <!-- Stop, while Coach works, as the iPad's composer and plan: its current run is cancelled. -->
-            <Button x:Name="CoachStopButton" Grid.Row="1" Grid.Column="3" Style="{StaticResource TafsOutlineNo}" VerticalAlignment="Bottom" Padding="14,0"
-                    Visibility="Collapsed" Click="OnCoachStop" AutomationProperties.AutomationId="coach.stop" />
+            <StackPanel x:Name="CoachFileTray" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" />
+            <Border Grid.Row="1" Style="{StaticResource TafsComposer}">
+              <StackPanel Spacing="4">
+                <TextBox x:Name="CoachDraft" Style="{StaticResource TafsComposerField}" PreviewKeyDown="OnCoachDraftKey" TextChanged="OnCoachDraftChanged"
+                         AutomationProperties.AutomationId="coach.draft">
+                  <TextBox.Resources>
+                    <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                    <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                    <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                  </TextBox.Resources>
+                </TextBox>
+                <Grid>
+                  <Button x:Name="CoachAttach" Style="{StaticResource TafsArrow}" Width="40" HorizontalAlignment="Left" Click="OnCoachAttach"
+                          AutomationProperties.AutomationId="coach.attach">
+                    <FontIcon Glyph="&#xE723;" FontSize="17" Foreground="{ThemeResource TafsCoach}" />
+                  </Button>
+                  <Button x:Name="CoachSendButton" Style="{StaticResource TafsComposerRound}" Background="{ThemeResource TafsCoach}" HorizontalAlignment="Right" Click="OnCoachSend"
+                          AutomationProperties.AutomationId="coach.send">
+                    <FontIcon Glyph="&#xE74A;" FontSize="16" FontWeight="Bold" />
+                  </Button>
+                  <Button x:Name="CoachStopButton" Style="{StaticResource TafsComposerRound}" HorizontalAlignment="Right" Visibility="Collapsed" Click="OnCoachStop"
+                          AutomationProperties.AutomationId="coach.stop">
+                    <Rectangle Width="12" Height="12" RadiusX="2" RadiusY="2" Fill="{ThemeResource TafsOnFill}" />
+                  </Button>
+                </Grid>
+              </StackPanel>
+            </Border>
           </Grid>
         </Grid>
         <!-- What the conversation has made so far, as the iPad's SetupShapePanel: drawn in code, on Coach's deeper blue. -->

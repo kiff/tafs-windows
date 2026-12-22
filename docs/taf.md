@@ -376,7 +376,8 @@ rules and totals.
 
 **Writing to the taf** (`TafChatSend`, ported from the iPad's `sendChat`, `SentMessages` and `stopChat`):
 - **The composer** sits under the thread for a taf tafs cloud runs: "Message Refunds", or "Send to Refunds while it
-  works" while a run of its is at work. Enter sends; Shift+Enter is a new line.
+  works" while a run of its is at work. Enter sends; Shift+Enter is a new line. One rounded box: the words, then the paperclip and one
+  round button (`ComposerSend`, as Coach's), Send, faded with nothing to send or while it's held.
 - **Sending:** an empty message sends nothing and says nothing; one longer than tafs cloud takes says "That's longer than
   2000 characters…" and sends nothing. The figure is the one Home serves (`limits.text`), never one of the app's, and the
   length is counted as tafs cloud counts it, an emoji as two or more; with no figure read, tafs cloud's own check decides.
@@ -420,7 +421,8 @@ rules and totals.
   - and not at all once it's been quiet 30 minutes: opening the tab again, F5, writing, or coming back to the window
     while the run still works reads again and starts over.
   - With the window minimised it waits, and reads at the next tick after it comes back. Coach's thread is read the same way.
-- **Stop,** for whoever manages the taf (KIFF's `cards.manage` access, once read): the run at work is cancelled
+- **Stop,** in Send's place while the taf works and the box is empty, for whoever manages the taf (KIFF's `cards.manage`
+  access, once read): the run at work is cancelled
   (`POST /v1/tafs/{id}/stop`, `{session}`), then "You stopped Refunds.", or "Not stopped." and why.
 - A sample taf has no composer yet; the iPad's answers its own words in sample mode.
 - **The answer as it comes** (`TafChatStream`, `ServerSentEvents`, `LiveAnswer`): a message goes with its answer streamed
