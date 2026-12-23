@@ -342,6 +342,8 @@ public static class CoachApproval
 
         // The person's kinds go on this one confirm, held to KIFF's preview before anything was asked.
         if (ConfirmRequest(kiff, kinds) is not var (path, body)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
+        if (calls.Phone is { } phone) return await OnPhoneAsync(w, coach, card, calls, phone, path, body, kinds is not null,
+            AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords, can));
         (string Header, string Value) signature;
         try { signature = await calls.SignConfirm(path, body); }
         // Windows Hello closed: nothing approved, and the card says the request is kept, as Refuse and Your step do.
@@ -452,6 +454,27 @@ public static class CoachApproval
         return Decided(w, reported) is { } outcome ? new(outcome.Note, ReadAgain: true) : NotReached(w, reported);
     }
 
+    /// <summary>
+    /// The Card signed on the phone, where this PC can't sign: KIFF's confirm of the draft, at the version shown, asked of it
+    /// (KIFF's asks take it; the phone reads the draft itself and signs that version or nothing). Signed there, tafs cloud is
+    /// told Approve was tapped again: it reads the Card in KIFF and answers Coach, so this PC never says it's approved. The
+    /// phone confirms a draft as it stands, so a Card with the person's own kinds isn't asked.
+    /// </summary>
+    static async Task<ApproveResult> OnPhoneAsync(WordBook w, string coach, CoachCard card, ApproveCalls calls,
+        Func<string, byte[], Task<PhoneAskEnd>> phone, string path, byte[] body, bool kinds, byte[] tapped)
+    {
+        if (kinds || Tafs.Core.Kiff.Ask.Of("POST", path, body) is null) return new(w.Get("approval.device_can_not_approve_approve"));
+        var end = await phone(path, body);
+        if (!calls.Current() || end == PhoneAskEnd.SignedOut) return ApproveResult.Stopped;
+        // Declined, cancelled, refused or no answer: the ask's own line says which.
+        if (end != PhoneAskEnd.Approved) return new(null);
+        var proof = await calls.Proof();
+        if (!calls.Current()) return ApproveResult.Stopped;
+        var again = await calls.Ask(Path(coach, card.Id), tapped, proof);
+        if (!calls.Current()) return ApproveResult.Stopped;
+        return Decided(w, again) is { } decision ? new(decision.Note, ReadAgain: true) : NotReached(w, again);
+    }
+
     static ApprovalDecision? Decided(WordBook w, CloudRead r) => r.Answer is { } json ? Read(json) : null;
 
     /// <summary>
@@ -483,7 +506,20 @@ public sealed record ApproveCalls(
     Func<bool> Current,
     Func<Exception, string> Why,
     Func<ApprovalPlanque, byte[], Task<ConnectCame>>? Connect = null,
-    BuiltCardsCalls? Built = null);
+    BuiltCardsCalls? Built = null)
+{
+    /// <summary>The Card's confirm asked of the phone in place of this PC's signature: none where this PC signs.</summary>
+    public Func<string, byte[], Task<PhoneAskEnd>>? Phone { get; init; }
+
+    /// <summary>Approve on a PC that can't sign: it asks tafs cloud, then the phone, and has nothing here to sign or confirm with.</summary>
+    public static ApproveCalls OnPhone(Func<Task<string?>> proof, Func<string, byte[], string?, Task<CloudRead>> ask, Func<bool> current,
+        Func<Exception, string> why, Func<string, byte[], Task<PhoneAskEnd>> phone)
+    {
+        static InvalidOperationException Never() => new("this PC signs nothing here");
+        return new(proof, ask, (_, _) => throw Never(), (_, _, _) => throw Never(), _ => throw Never(), (_, _, _, _) => throw Never(),
+            () => throw Never(), current, why) { Phone = phone };
+    }
+}
 
 /// <summary>
 /// What the <c>built_cards</c> step sends, given by the app and faked in tests: KIFF's read of the card's own draft by its id, KIFF's

@@ -114,7 +114,7 @@ public sealed partial class CoachPanel
         {
             XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Content = scroll, DefaultButton = ContentDialogButton.Primary,
         };
-        var open = true;
+        var (open, adds) = (true, false);
         global::Tafs.Core.Kiff.PhoneAsk? ask = null;
         ask = new(calls, () => open, Draw);
         string GiveWords() => shown.Step?.Give is { Length: > 0 } gw ? gw : w.Get("coach.tools.give");
@@ -130,14 +130,17 @@ public sealed partial class CoachPanel
             scroll.Content = body;
             (line.Text, line.Visibility) = (now.Line ?? "", now.Line is null ? Visibility.Collapsed : Visibility.Visible);
             (wait.Text, wait.Visibility) = (now.Wait ?? "", now.Wait is null ? Visibility.Collapsed : Visibility.Visible);
-            dialog.PrimaryButtonText = now.AskAgain ? w.Get("approval.ask_again") : GiveWords();
-            dialog.IsPrimaryButtonEnabled = (now.Asks || now.AskAgain) && !now.Busy;
+            // No phone to ask: the step's button adds one, since nothing can be given until it's done.
+            adds = now.AddPhone && AddPhone is not null;
+            dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.AskAgain ? w.Get("approval.ask_again") : GiveWords();
+            dialog.IsPrimaryButtonEnabled = (now.Asks || now.AskAgain || adds) && !now.Busy;
             dialog.CloseButtonText = now.Cancel ? w.Get("common.cancel") : NotNow();
         }
         Draw();
         dialog.PrimaryButtonClick += async (_, args) =>
         {
             args.Cancel = true;
+            if (adds) { dialog.Hide(); AddPhone?.Invoke(); return; }
             if (await ask.AskAsync() is global::Tafs.Core.Kiff.PhoneAskEnd.Approved or global::Tafs.Core.Kiff.PhoneAskEnd.SignedOut) dialog.Hide();
         };
         // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way.

@@ -325,6 +325,30 @@ public class ApprovalCardTests
         Assert.Null(ApprovalCard.PhoneGrantAsk(service, service.Shown[0].Card, AskableGrant(), "t1"));
     }
 
+    /// <summary>A taf's own Card is asked of the phone only once its app is connected, unsigned, and as KIFF sent it here.</summary>
+    [Fact]
+    public void A_tafs_Card_is_asked_only_once_its_app_is_connected_and_it_is_read_here()
+    {
+        const string named = ", \"draft\": \"d_01\"";
+        var thread = Thread(WaitingConnect(more: named));
+        var c = thread.Shown[0].Card;
+        var connected = AskableGrant() with { Status = "connected" };
+        var draft = new Tafs.Core.Approvals.AgentDraft("d_01", "agt_1", "draft", "v3", [new Tafs.Core.Approvals.DraftCard(null, null)]);
+        Assert.True(ApprovalCard.PhoneCardAsk(thread, c, connected, draft));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, AskableGrant(), draft));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected with { Reasked = true }, draft));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected with { Id = "grt_other" }, draft));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, null, draft));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, null));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Status = "confirmed" }));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Id = "d_02" }));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Cards = [] }));
+        var answered = Thread(WaitingConnect(more: named, answer: Answered("approved")));
+        Assert.False(ApprovalCard.PhoneCardAsk(answered, answered.Shown[0].Card, connected, draft));
+        var replaced = Thread(WaitingConnect("a1", more: named), WaitingConnect("a2", at: "2026-11-15T09:01:00Z", more: named));
+        Assert.False(ApprovalCard.PhoneCardAsk(replaced, replaced.Shown[0].Card, connected, draft));
+    }
+
     [Fact]
     public void The_card_asks_the_phone_only_where_this_pc_cant_approve_and_reads_the_thread_on_done()
     {
@@ -333,7 +357,7 @@ public class ApprovalCardTests
         var ask = Read("CoachPanel.GrantAsk.cs");
         var window = Read("MainWindow.xaml.cs");
         // The ask's area takes the gate line's place only on the branch where this PC doesn't approve; Approve itself is unchanged.
-        var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
+        var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant, signCard) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
         Assert.True(gate > page.IndexOf("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
         // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
         Assert.Contains("var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
@@ -345,7 +369,11 @@ public class ApprovalCardTests
         Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         Assert.Contains("bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;", ask);
         // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
-        var sent = ask.IndexOf("if (await ask.AskAsync() != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
+        var sent = ask.IndexOf("if (await AskOnCardAsync(card, path, body) != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
         Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", StringComparison.Ordinal) > sent);
+        // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
+        Assert.Contains("if (now.AddPhone && AddPhone is { } add) row.Children.Add(AddPhoneButton(add));", ask);
+        Assert.Contains("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : OpenPairing;", window);
+        Assert.Contains("CoachMode.AddPhone = null;", window);
     }
 }
