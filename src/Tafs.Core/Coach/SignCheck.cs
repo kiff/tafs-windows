@@ -17,14 +17,11 @@ namespace Tafs.Core.Coach;
 /// doesn't carry, another agent (on the draft or as a Card's subject), a Card the preview doesn't word, a preview with a Card the draft doesn't hold, or a digest in
 /// the body other than the one the preview gave for those bytes; <see cref="Check"/> says which, as tafs's shared table does. A body with no digest where the preview gives one is also refused:
 /// KIFF takes such a submit only while what it filled holds, and the person would sign words it didn't bind.
-/// A draft that takes the place of the draft the approval card shows carries <c>replaces</c>: only <c>{draft, version}</c>, both
-/// non-empty strings, naming the card's own draft at the version it showed the owner. Anything else, or a <c>replaces</c> where
-/// the step shows no draft, is refused; KIFF decides whether the replace counts.
 /// </summary>
 public static class SignCheck
 {
     /// <summary>The top-level keys a draft carries (kiff/cloud <c>agentDraftBody</c>, as tafs cloud builds it): nothing else is signed.</summary>
-    static readonly HashSet<string> DraftKeys = ["agent_id", "label", "cards", "no_tools", "openings_digest", "contract_digest", "replaces"];
+    static readonly HashSet<string> DraftKeys = ["agent_id", "label", "cards", "no_tools", "openings_digest", "contract_digest"];
 
     /// <summary>KIFF's preview of a draft alone, as this PC's session (kiff/cloud <c>previewDraft</c>).</summary>
     public const string DraftPreviewPath = "/v1/me/agent-drafts/preview";
@@ -75,8 +72,7 @@ public static class SignCheck
     /// <paramref name="body"/> as signed and shown when <paramref name="preview"/>, KIFF's answer to this PC's preview of exactly
     /// those bytes, words every Card it holds and nothing else, for <paramref name="agent"/>, the step's own agent; none otherwise.
     /// </summary>
-    public static Checked? Draft(byte[] body, JsonElement preview, string agent, string? cardDraft = null, string? cardVersion = null) =>
-        Check(body, preview, agent, cardDraft, cardVersion).Signed;
+    public static Checked? Draft(byte[] body, JsonElement preview, string agent) => Check(body, preview, agent).Signed;
 
     /// <summary>Why a draft isn't signed, as every app's SignCheck says it (tafs's <c>vectors/sign-check.json</c>).</summary>
     public static class Refused
@@ -89,8 +85,6 @@ public static class SignCheck
         public const string Keys = "keys";
         /// <summary>No step agent, or another agent on the draft, in KIFF's answer or as a Card's subject.</summary>
         public const string Agent = "agent";
-        /// <summary>A <c>replaces</c> other than the card's own draft at the version it showed, as <c>{draft, version}</c>.</summary>
-        public const string Replaces = "replaces";
         /// <summary>A digest that isn't KIFF's for these bytes, or present on one side only.</summary>
         public const string Digest = "digest";
         /// <summary>A Card KIFF's preview doesn't word, or nothing to draw.</summary>
@@ -105,9 +99,7 @@ public static class SignCheck
     /// value. KIFF's lines are matched to the draft's Cards by id and drawn in the draft's order, never the preview's; a blank
     /// line is dropped, and a Card left with none is unworded.
     /// </summary>
-    /// <paramref name="cardDraft"/> and <paramref name="cardVersion"/> are the draft the approval card shows and the version it
-    /// showed, which a <c>replaces</c> must name; none where the step shows no draft (Coach's own start).
-    public static Out Check(byte[] body, JsonElement preview, string agent, string? cardDraft = null, string? cardVersion = null)
+    public static Out Check(byte[] body, JsonElement preview, string agent)
     {
         static Out No(string why) => new(null, why);
         if (agent.Trim().Length == 0) return No(Refused.Agent);
@@ -118,7 +110,6 @@ public static class SignCheck
         if (preview.ValueKind != JsonValueKind.Object) return No(Refused.Preview);
         if (draft.ValueKind != JsonValueKind.Object || !draft.EnumerateObject().All(p => DraftKeys.Contains(p.Name))) return No(Refused.Keys);
         if (Lenient.Text(draft, "agent_id") != agent || Lenient.Text(preview, "agent_id") is { } said && said != agent) return No(Refused.Agent);
-        if (draft.TryGetProperty("replaces", out var replaces) && !ReplacesTheCards(replaces, cardDraft, cardVersion)) return No(Refused.Replaces);
         // Each digest the preview gave for these bytes is the one the body carries, and the body carries none it didn't give.
         foreach (var digest in new[] { "openings_digest", "contract_digest" })
         {
@@ -155,15 +146,6 @@ public static class SignCheck
         var title = Lenient.Text(preview, "card_title") is { } t && ServedWords.Shows(t) ? t : null;
         return new(new(body, title, cards), null);
     }
-
-    /// <summary>Whether <paramref name="r"/> is exactly <c>{draft, version}</c>, both non-empty strings, equal to the card's.</summary>
-    static bool ReplacesTheCards(JsonElement r, string? cardDraft, string? cardVersion) =>
-        r.ValueKind == JsonValueKind.Object
-        && r.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(new[] { "draft", "version" })
-        && r.GetProperty("draft") is { ValueKind: JsonValueKind.String } d && d.GetString() is { Length: > 0 } draft
-        && r.GetProperty("version") is { ValueKind: JsonValueKind.String } v && v.GetString() is { Length: > 0 } version
-        && cardDraft is { Length: > 0 } && cardVersion is { Length: > 0 }
-        && draft == cardDraft && version == cardVersion;
 
     /// <summary>
     /// <paramref name="body"/> as its canonical JSON (JCS): the one form this PC previews, signs and sends, so the bytes KIFF

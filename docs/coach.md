@@ -141,10 +141,6 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
   - `SignCheck.Draft` holds the bytes to KIFF's answer and answers nothing for: a body that isn't its own JCS, a key a
     draft doesn't carry, another agent (in the body or the preview), a Card the preview doesn't word or one it words that
     the draft doesn't hold, a blank line, or a digest (`openings_digest`, `contract_digest`) other than the preview's.
-  - A built draft that takes the place of the draft the approval card shows carries `replaces`. It's signed only as exactly
-    `{draft, version}`, both non-empty strings, naming the card's own draft at the version the PC showed (`shown_draft`);
-    anything else, or a `replaces` where the step shows no draft (Coach's own start), refuses `replaces`. KIFF decides
-    whether the replace counts.
   - Start's screen and the Card step draw Coach's Cards only from that answer. Start stays off while the preview runs,
     and the out-of-date line (`version.out_of_date_card`) stands in its place when it didn't hold.
   - At the tap, `CoachStart.StartAsync` previews again (`StartCalls.Preview`) and signs and sends those canonical bytes only
