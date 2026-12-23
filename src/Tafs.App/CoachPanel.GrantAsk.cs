@@ -119,6 +119,9 @@ public sealed partial class CoachPanel
         // Not known yet, so nothing is said of who can approve it: the card says where its reading stands, and the button waits.
         var read = ReadOf(c, grant);
         if (asked is null && read != CardRead.Read && grant is null) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
+        // Nor is anything asked over rules that aren't on the card: they say in their place that they weren't read, with Try again.
+        if (asked is null && Drafts is not null && ApprovalCard.DraftUnread(c, c.Draft is { } id ? drafts.GetValueOrDefault(id) : null))
+            return PhonePanel.Draw(AskShown.NotYet, Acts(null));
         var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;
         var send = ask is { } a ? () => AskGrantAsync(c.Id, a.Path, a.Body) : signCard;
         if (send is null && asked is null)

@@ -300,6 +300,29 @@ public class ApprovalCardTests
     static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, RequestDigest = AskedDigest, DigestMatches = true };
 
     /// <summary>
+    /// A card whose rules aren't read here yet, or couldn't be, offers no Approve that asks the phone: only the draft it names, read,
+    /// opens it, whatever else the card says. A card with no taf's Card has nothing to wait for.
+    /// </summary>
+    [Fact]
+    public void Nothing_is_asked_of_the_phone_over_rules_that_werent_read()
+    {
+        var waits = Thread(Approval(more: """, "waits": "owner" """)).Shown[0].Card;
+        Assert.True(ApprovalCard.DraftUnread(waits, null));
+        Assert.True(ApprovalCard.DraftUnread(waits, Draft() with { Id = "d_02" }));
+        Assert.True(ApprovalCard.DraftUnread(waits, Draft()));
+        Assert.False(ApprovalCard.DraftUnread(waits, Draft(more: """, "cards": []""")));
+        Assert.False(ApprovalCard.DraftUnread(Thread(WaitingConnect()).Shown[0].Card, null));
+        Assert.True(ApprovalCard.DraftUnread(Thread(Approval()).Shown[0].Card, null));
+
+        // The panel holds the button by it, before it works out what the phone would be asked.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.GrantAsk.cs"));
+        var (held, asks) = (panel.IndexOf("ApprovalCard.DraftUnread(c,", StringComparison.Ordinal), panel.IndexOf("ApprovalCard.PhoneGrantAsk(", StringComparison.Ordinal));
+        Assert.True(held > 0 && held < asks);
+        // And so does the button of a PC that signs by itself.
+        Assert.Contains("!ApprovalCard.DraftUnread(c, draft)", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")));
+    }
+
+    /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
     /// in its JCS bytes, at planque's approve path on this account. Only for a card still waiting and not replaced, a grant whose
     /// digest this PC rebuilt, not connected, not re-asked, and no taf's Card on the card; a profile by its own hash.

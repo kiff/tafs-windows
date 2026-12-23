@@ -579,7 +579,7 @@ public sealed partial class CoachPanel : UserControl
             {
                 grants = read;
                 // KIFF's words that weren't read are asked for again with each read of the grants.
-                foreach (var id in profileWords.Where(p => p.Value.Words is null).Select(p => p.Key).ToList()) profileWords.Remove(id);
+                ForgetUnreadWords();
             }
         }
         foreach (var id in approvals.Select(c => c.Draft).OfType<string>().Distinct()) await ReadDraftAsync(id, gen);
@@ -606,6 +606,12 @@ public sealed partial class CoachPanel : UserControl
             if (gen != generation) return;
             setupReads.Took(grant.Id, ask.Digest, SetupReadsPreviews.Read(App.Words, answer, grant.Id));
         }
+    }
+
+    /// <summary>KIFF's words for a connection that weren't read go, so the next time the card is drawn asks for them again.</summary>
+    void ForgetUnreadWords()
+    {
+        foreach (var id in profileWords.Where(p => p.Value.Words is null).Select(p => p.Key).ToList()) profileWords.Remove(id);
     }
 
     /// <summary>
@@ -670,6 +676,7 @@ public sealed partial class CoachPanel : UserControl
         {
             again.IsEnabled = false;
             var gen = generation;
+            ForgetUnreadWords();
             await ReadDraftAsync(id, gen);
             if (gen == generation) Redraw();
         };
@@ -1506,7 +1513,7 @@ public sealed partial class CoachPanel : UserControl
             box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
         }
         // Its Card not read yet, while the card waits: said, never a blank.
-        else if (!noApp && c.Draft is { } wanted && draft is null && !(thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref)))
+        else if (!noApp && c.Draft is { } wanted && draft?.Cards is null && !(thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref)))
             box.Children.Add(DraftNotRead(wanted));
         else if (grant is not null && ApprovalCard.CardNextWords(c) is { } nextWords) box.Children.Add(Words(nextWords, 13, "TafsSoftText"));
         // Setup's reads asked again on the connected grant, while the card waits: what Setup's read Card may do, by kind, from
@@ -1553,7 +1560,7 @@ public sealed partial class CoachPanel : UserControl
             // A grant with a profile is approved only with KIFF's words for exactly it read and shown.
             var shownWords = grant is { Profile: not null } && !connected ? WordsFor(grant).Words : null;
             // A no-app card is ready only as its own check says (NoAppTapped); any other, with its grant as before.
-            var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && !(connected && draft is null)
+            var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && !ApprovalCard.DraftUnread(c, draft) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null);
             var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
             var approve = new Button
