@@ -290,11 +290,19 @@ public class ApprovalCardTests
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = "connected" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Reasked = true }, "t1"));
-        // Only while the grant waits on its approve: any other status, or a pending one that already holds a sign-in, isn't asked.
+        // Only while the grant waits on its approve: any other status isn't asked, nor one signed in with no tool chosen.
         foreach (var status in new[] { "approved", "listed", "needs_reconnect", "signed_in", "revoked", "cancelled", "failed" })
             Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = status }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = true }, "t1"));
         Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = false }, "t1"));
+        // A second taf on an app that's connected: its request is signed in from the start and its tools are chosen, and it still
+        // waits on the owner, so the phone is asked for the same approve.
+        var chosen = new GrantRequest("https://mcp.stripe.com", "refunds", [new GrantTool("list_refunds")]);
+        var second = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = true, Request = chosen }, "t1")!.Value;
+        Assert.Equal(ask.Path, second.Path);
+        Assert.Equal(ask.Body, second.Body);
+        foreach (var status in new[] { "connected", "approved", "listed", "revoked" })
+            Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = status, SignedIn = true, Request = chosen }, "t1"));
         // KIFF's hosted browser is asked; the owner's own Chrome (its pairing is this PC's) and a browser this PC can't read aren't.
         Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.Hosted }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.OwnChrome }, "t1"));
