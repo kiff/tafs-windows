@@ -321,7 +321,8 @@ work, where the iPad's decoder fails the thread.
       read again (`CoachPanel.GrantAsk.cs`).
     - **One yes for a whole job** (`ApprovalCard.WholeJob`: KIFF's draft names its connections) goes to the phone from every
       PC, one that signs too, since only the phone's key gives it. Asked only while the draft isn't signed and names this
-      card's app at the digest this PC rebuilt (`ApprovalCard.PhoneCardAsk`). tafs cloud's `phone_only` answer asks it too.
+      card's app at the digest this PC rebuilt, and KIFF's lines drawn on the card name every app it connects
+      (`AgentDraft.NamesItsApps`, `ApprovalCard.PhoneCardAsk`). tafs cloud's `phone_only` answer asks it too.
     - **Setup's reads asked again** (planque's `setup_reads_ask` on a connected grant: the tools, in KIFF's names, and
       the digest; `ApprovalCard.Reask`), on the card naming no taf's Card, as on the phones (a card approving a taf's Card
       on the same grant isn't the re-ask): its approve takes the approval key itself, which this PC doesn't hold, and a tap

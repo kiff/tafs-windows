@@ -134,6 +134,12 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// <summary>Whether that yes connects <paramref name="grant"/> as planque asks for it now.</summary>
     public bool Connects(Kiff.PlanqueGrant grant) => Connections.Any(c => c.Grant == grant.Id && c.Digest == grant.Digest);
 
+    /// <summary>
+    /// Whether the lines drawn name every app that yes connects: KIFF writes one <c>connection</c> line for each, or no lines at
+    /// all, and then the Cards' own lines are drawn, which name none.
+    /// </summary>
+    public bool NamesItsApps => MayDoLines.Count(l => l.Category == "connection") == Connections.Count;
+
     public bool Confirmed => Status == "confirmed";
     /// <summary>KIFF took the signature for it: confirmed, or confirmed and its key claimed since.</summary>
     public bool Signed => Status is "confirmed" or "claimed";

@@ -379,7 +379,7 @@ public class ApprovalCardTests
     {
         static Tafs.Core.Approvals.AgentDraft? Draft(string more) => Tafs.Core.Approvals.KiffDrafts.Read(JsonDocument.Parse(
             """{"id": "d_01", "agent_id": "agt_1", "status": "draft", "version": "v3", "cards": [{"id": "c1", "lines": ["Read mail"]}]""" + more + "}").RootElement);
-        static string Names(string grant, string digest) => $$""", "connections": [{"grant": "{{grant}}", "digest": "{{digest}}", "app": "Mail"}]""";
+        static string Names(string grant, string digest) => $$""", "connections": [{"grant": "{{grant}}", "digest": "{{digest}}", "app": "Mail"}], "category_lines": [{"group": "goes_ahead", "category": "connection", "words": "Connects Mail"}]""";
         var grant = AskableGrant();
         var draft = Draft(Names(AskGrant, AskDigest))!;
         foreach (var signs in new[] { "", ", \"signs\": {\"card\": true, \"takes\": \"fingerprint\"}", ", \"signs\": {\"card\": false, \"takes\": \"none\"}" })
@@ -396,6 +396,9 @@ public class ApprovalCardTests
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names(AskGrant, new string('0', 64)))));
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { DigestMatches = false }, draft));
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { Reasked = true }, draft));
+            // An app the lines drawn here don't name, or no lines that read: the phone isn't asked for what this card doesn't say.
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Connections = [.. draft.Connections, .. Draft(Names("grt_other", AskDigest))!.Connections] }));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { MayDoLines = [] }));
             // Signed already, tafs cloud goes on by itself: nothing to ask, nor to tell.
             foreach (var status in new[] { "confirming", "confirmed", "claimed" })
                 Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Status = status }));
