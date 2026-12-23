@@ -372,7 +372,7 @@ public sealed partial class CoachPanel
             answered.Clear();
             notes.Clear();
             cards.Clear();
-            grants = null;
+            ForgetReads();
             drafts.Clear();
             draftErrors.Clear();
             kindPicks.Clear();

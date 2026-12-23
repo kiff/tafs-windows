@@ -426,7 +426,7 @@ public sealed partial class CoachPanel : UserControl
         notes.Clear();
         cards.Clear();
         homeAsked.Clear();
-        grants = null;
+        ForgetReads();
         profileWords.Clear();
         unsaid.Clear();
         drafts.Clear();
@@ -564,18 +564,23 @@ public sealed partial class CoachPanel : UserControl
 
     /// <summary>
     /// What the thread's approvals name, as the iPad's <c>loadSetupThread</c> reads them: planque's grants (each digest
-    /// checked), and each KIFF draft not read yet. A read that fails leaves the card saying it's reading the request.
+    /// checked), and each KIFF draft not read yet. A read that fails is said on the card (<see cref="ReadOf"/>).
     /// </summary>
     async Task ReadApprovalsAsync(CoachThread loaded, int gen)
     {
         // Sign-in cards read the same grants: a connection already connected, or signed out, says so on the card.
         var approvals = loaded.Shown.Where(s => s.Card.Kind is "approval" or "sign_in").Select(s => s.Card).ToList();
         if (approvals.Count == 0) return;
-        if (Grants is { } readGrants && await readGrants() is { } read && gen == generation)
+        if (Grants is { } readGrants)
         {
-            grants = read;
-            // KIFF's words that weren't read are asked for again with each read of the grants.
-            foreach (var id in profileWords.Where(p => p.Value.Words is null).Select(p => p.Key).ToList()) profileWords.Remove(id);
+            var read = await readGrants();
+            if (gen == generation) grantsFailed = read is null;
+            if (read is not null && gen == generation)
+            {
+                grants = read;
+                // KIFF's words that weren't read are asked for again with each read of the grants.
+                foreach (var id in profileWords.Where(p => p.Value.Words is null).Select(p => p.Key).ToList()) profileWords.Remove(id);
+            }
         }
         foreach (var id in approvals.Select(c => c.Draft).OfType<string>().Distinct()) await ReadDraftAsync(id, gen);
         await ReadSetupReadsAsync(approvals, gen);
@@ -1173,12 +1178,13 @@ public sealed partial class CoachPanel : UserControl
                 Style = (Style)Application.Current.Resources["TafsPrimaryOff"],
             };
             AutomationProperties.SetAutomationId(waits, "coach.sign_in.open");
+            if (c.Grant is not null) box.Children.Add(ReadLine(ReadOf(c, grant)));
             box.Children.Add(waits);
         }
         else if (Approves && grant is { DigestMatches: false }) box.Children.Add(Words(w.Get("connect.request_does_not_match_what"), 13, "TafsNoText"));
         else
         {
-            if (ApprovalCard.StillReading(c, grants is not null)) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+            if (grant is null && c.Grant is not null) box.Children.Add(ReadLine(ReadOf(c, grant)));
             box.Children.Add(GrantAskArea(thread, c, grant) ?? Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
         }
         var opens = Mono(SignInCard.Opens(w, c), 12, "TafsDim");
@@ -1403,7 +1409,7 @@ public sealed partial class CoachPanel : UserControl
         // A grant still being read; a card that names none has no request to read.
         if (grant is null)
         {
-            if (c.Grant is not null) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+            if (c.Grant is not null) box.Children.Add(ReadLine(ReadOf(c, grant)));
             else if (c.NoAppWords is { } noAppWords)
             {
                 var title = Words(noAppWords.Title, 15, "TafsInkText");

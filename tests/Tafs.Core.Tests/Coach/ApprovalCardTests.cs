@@ -249,7 +249,7 @@ public class ApprovalCardTests
         var card = panel[panel.IndexOf("UIElement Approval(CoachThread thread, CoachCard c)", StringComparison.Ordinal)..];
         card = card[..card.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // A card with no grant never reads one: the grant's lines are drawn only once there is one.
-        Assert.Contains("if (grant is null)\n        {\n            if (c.Grant is not null) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
+        Assert.Contains("if (grant is null)\n        {\n            if (c.Grant is not null) box.Children.Add(ReadLine(ReadOf(c, grant)));", card);
         Assert.Contains("        }\n        else if ((c.ConnectionDone ?? (grant.Connected", card);
         // A no-app card draws the Card it holds once this PC may approve it, its text only when it holds none, and its Approve is on only
         // as NoAppTapped says of the draft as drawn, the person's kinds included.
@@ -556,7 +556,7 @@ public class ApprovalCardTests
         Assert.Contains("bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;", ask);
         // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
         var sent = ask.IndexOf("if (await AskOnCardAsync(card, path, body) != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
-        Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", StringComparison.Ordinal) > sent);
+        Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", sent, StringComparison.Ordinal) > sent);
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);
         // Coach lies over the pages, so it closes before the page that adds this PC opens.
@@ -564,21 +564,47 @@ public class ApprovalCardTests
         Assert.InRange(adds.IndexOf("CoachMode.Close();", StringComparison.Ordinal), 1, adds.IndexOf("OpenPairing();", StringComparison.Ordinal));
         Assert.Contains("CoachMode.AddPhone = null;", window);
         // A request not read yet is said to be read, before anything is said of who can approve it.
-        Assert.InRange(ask.IndexOf("if (asked is null && ApprovalCard.StillReading(c, grants is not null)) return PhonePanel.Draw(AskShown.NotYet, Acts(null));", StringComparison.Ordinal),
+        Assert.InRange(ask.IndexOf("if (asked is null && read != CardRead.Read && grant is null) return PhonePanel.Draw(AskShown.NotYet, Acts(null));", StringComparison.Ordinal),
             1, ask.IndexOf("AskPhone is not null ? ApprovalCard.PhoneGrantAsk", StringComparison.Ordinal));
     }
 
     /// <summary>
-    /// A card whose request isn't read yet never says that this device can't approve it: nobody knows yet. Read, or naming no request,
-    /// it isn't being read any more.
+    /// A card whose request isn't known here never says that this device can't approve it: it says that it's being read, and once the
+    /// read failed or a minute went by, that it couldn't be. Never a wait with no end.
     /// </summary>
     [Fact]
-    public void A_card_is_still_being_read_only_until_planques_list_is()
+    public void A_card_not_read_says_so_and_after_a_minute_or_a_failed_read_that_it_couldnt_be()
     {
-        var named = Thread(Approval()).Shown[0].Card;
-        Assert.True(ApprovalCard.StillReading(named, grantsRead: false));
-        Assert.False(ApprovalCard.StillReading(named, grantsRead: true));
-        Assert.False(ApprovalCard.StillReading(named with { Grant = null }, grantsRead: false));
+        var card = Thread(Approval(more: """, "signs": {"card": false}""")).Shown[0].Card;
+        CardRead Of(CoachCard c, PlanqueGrant? grant, bool failed, double seconds) => ApprovalCard.Reading(c, grant, failed, TimeSpan.FromSeconds(seconds));
+
+        Assert.Equal(CardRead.Reading, Of(card, null, false, 0));
+        Assert.Equal(CardRead.Reading, Of(card, null, false, 59));
+        Assert.Equal(CardRead.NotRead, Of(card, null, false, 60));
+        Assert.Equal(CardRead.NotRead, Of(card, null, true, 0));
+        // Read, it's read, however long it took and whatever failed before; a card that names no request has none to read.
+        Assert.Equal(CardRead.Read, Of(card, Grant(), true, 600));
+        Assert.Equal(CardRead.Read, Of(card with { Grant = null }, null, true, 600));
+    }
+
+    /// <summary>
+    /// tafs cloud can serve a card before it knows what approving it signs: with no mark on a card that carries a taf's Card, nobody
+    /// knows yet whether a phone may be asked, so it's being read too. A failed read of planque's list isn't its reason.
+    /// </summary>
+    [Fact]
+    public void A_card_not_marked_yet_is_still_being_read()
+    {
+        var card = Thread(Approval()).Shown[0].Card with { Waits = "owner" };
+        Assert.Null(card.Signs);
+        CardRead Of(CoachCard c, PlanqueGrant? grant, bool failed, double seconds) => ApprovalCard.Reading(c, grant, failed, TimeSpan.FromSeconds(seconds));
+
+        Assert.Equal(CardRead.Reading, Of(card, Grant(), false, 0));
+        Assert.Equal(CardRead.Reading, Of(card, Grant(), true, 0));
+        Assert.Equal(CardRead.NotRead, Of(card, Grant(), false, 60));
+        // Marked, connected already, or with no taf's Card on it: nothing is missing.
+        Assert.Equal(CardRead.Read, Of(card with { Signs = new CardSigns(false, null, null) }, Grant(), false, 0));
+        Assert.Equal(CardRead.Read, Of(card, Grant("connected"), false, 0));
+        Assert.Equal(CardRead.Read, Of(card with { Draft = null }, Grant(), false, 0));
     }
 
     /// <summary>One place draws the buttons and the panel, for Coach's cards, its tools and Needs you alike: no screen makes its own.</summary>

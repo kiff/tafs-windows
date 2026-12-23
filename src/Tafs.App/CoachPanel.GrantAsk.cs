@@ -26,6 +26,72 @@ public sealed partial class CoachPanel
     /// <summary>Adding this PC with a phone (<see cref="DoorAnswer.AddPhone"/>), where this session doesn't approve here; none otherwise.</summary>
     public Action? AddPhone { get; set; }
 
+    /// <summary>That planque's list couldn't be read, the last time it was asked for.</summary>
+    bool grantsFailed;
+
+    /// <summary>Since when each card has been drawn unread, by its id: read, it goes.</summary>
+    readonly Dictionary<string, DateTimeOffset> unreadSince = [];
+
+    /// <summary>Draws once more when a card has been unread for as long as it may say that it's being read.</summary>
+    DispatcherTimer? unreadClock;
+
+    /// <summary>Another account or conversation: what was read for the last one goes, and since when it wasn't.</summary>
+    void ForgetReads()
+    {
+        (grants, grantsFailed) = (null, false);
+        unreadSince.Clear();
+        unreadClock?.Stop();
+    }
+
+    /// <summary>Where the card's reading stands (<see cref="ApprovalCard.Reading"/>), counted from when it was first drawn unread.</summary>
+    CardRead ReadOf(CoachCard c, PlanqueGrant? grant)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var since = unreadSince.GetValueOrDefault(c.Id, now);
+        var read = ApprovalCard.Reading(c, grant, grantsFailed, now - since);
+        if (read == CardRead.Read) unreadSince.Remove(c.Id);
+        else unreadSince[c.Id] = since;
+        if (read == CardRead.Reading && unreadClock is not { IsEnabled: true })
+        {
+            unreadClock = new DispatcherTimer { Interval = ApprovalCard.ReadsFor - (now - since) + TimeSpan.FromMilliseconds(200) };
+            var clock = unreadClock;
+            clock.Tick += (_, _) => { clock.Stop(); Redraw(); };
+            clock.Start();
+        }
+        return read;
+    }
+
+    /// <summary>That the card is being read; or that it couldn't be, with Try again, which reads the chat and planque's list once more.</summary>
+    StackPanel ReadLine(CardRead read)
+    {
+        var w = App.Words;
+        var box = new StackPanel { Spacing = 6 };
+        if (read != CardRead.NotRead)
+        {
+            box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+            return box;
+        }
+        AutomationProperties.SetAutomationId(box, "approval.card-not-read");
+        box.Children.Add(Words(w.Get("connect.approve_not_read", ("why", "")).TrimEnd(), 14, "TafsNoText"));
+        var again = new HyperlinkButton
+        {
+            Content = w.Get("common.try_again"), FontSize = 14, Padding = new Thickness(0), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush("TafsBlue"),
+        };
+        AutomationProperties.SetAutomationId(again, "approval.card-try-again");
+        again.Click += async (_, _) =>
+        {
+            again.IsEnabled = false;
+            var gen = generation;
+            grantsFailed = false;
+            unreadSince.Clear();
+            Redraw();
+            await LoadThreadAsync();
+            if (gen == generation && thread is { } now) await ReadApprovalsAsync(now, gen);
+        };
+        box.Children.Add(again);
+        return box;
+    }
+
     /// <summary>Each card's ask, by the card's id: none before the first.</summary>
     readonly Dictionary<string, PhoneAsk> grantAsks = [];
 
@@ -44,12 +110,15 @@ public sealed partial class CoachPanel
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving is not null ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
-        // Not known yet, so nothing is said of who can approve it: the card says it's being read, and the button waits.
-        if (asked is null && ApprovalCard.StillReading(c, grants is not null)) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
+        // Not known yet, so nothing is said of who can approve it: the card says where its reading stands, and the button waits.
+        var read = ReadOf(c, grant);
+        if (asked is null && read != CardRead.Read && grant is null) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
         var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;
         var send = ask is { } a ? () => AskGrantAsync(c.Id, a.Path, a.Body) : signCard;
         if (send is null && asked is null)
         {
+            if (AskPhone is not null && read != CardRead.Read)
+                return new StackPanel { Spacing = 10, Children = { ReadLine(read), PhonePanel.Draw(AskShown.NotYet, Acts(null)) } };
             if (AskPhone is not null) return signs ? PhonePanel.Draw(AskShown.NotYet, Acts(null)) : null;
             // Not added with a phone yet, so there's none to ask: the same button adds one. Not under a request no phone approves either.
             return AddPhone is null || !ApprovalCard.ApprovedHere(c, grant) ? null : PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null));

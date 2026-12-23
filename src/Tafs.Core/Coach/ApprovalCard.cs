@@ -56,11 +56,23 @@ public static class ApprovalCard
     /// </summary>
     public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
 
+    /// <summary>How long a card may say that it's being read, from when it was first drawn unread; then it says that it couldn't be, as the iPhone's does.</summary>
+    public static readonly TimeSpan ReadsFor = TimeSpan.FromMinutes(1);
+
     /// <summary>
-    /// Whether what <paramref name="c"/> asks for isn't read yet: it names a grant, and planque's list hasn't been read here. Then nobody
-    /// knows who can approve it, and the card says that it's being read, never that this device can't approve.
+    /// Whether what <paramref name="c"/> asks for is known here: planque's list holds the grant it names, and tafs cloud has marked what
+    /// approving it signs, where its app isn't connected yet and it carries a taf's Card. Until then nobody knows who can approve it, so
+    /// the card says that it's being read, never that this device can't approve; and never without an end: a list that couldn't be read
+    /// (<paramref name="failed"/>), or a minute with no answer, and it says that it couldn't be read.
     /// </summary>
-    public static bool StillReading(CoachCard c, bool grantsRead) => c.Grant is not null && !grantsRead;
+    /// <param name="unread">How long the card has been drawn unread.</param>
+    public static CardRead Reading(CoachCard c, PlanqueGrant? grant, bool failed, TimeSpan unread)
+    {
+        var noGrant = c.Grant is not null && grant is null;
+        var unmarked = c is { Kind: "approval", Waits: "owner", Draft: not null, Signs: null } && grant is { Connected: false };
+        if (!noGrant && !unmarked) return CardRead.Read;
+        return (noGrant && failed) || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
+    }
 
     /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
@@ -216,3 +228,6 @@ public static class ApprovalCard
         return v.Length == 0 ? vendor : char.ToUpperInvariant(v[0]) + v[1..].Replace('-', ' ');
     }
 }
+
+/// <summary>Where the reading of a card's request stands (<see cref="ApprovalCard.Reading"/>).</summary>
+public enum CardRead { Read, Reading, NotRead }
