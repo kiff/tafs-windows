@@ -60,27 +60,27 @@ public static class ApprovalCard
     public static readonly TimeSpan ReadsFor = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Whether what <paramref name="c"/> asks for is known here: planque's list holds the grant it names, and tafs cloud has marked what
-    /// approving it signs, where it carries a taf's Card: the mark's words are read before a yes. Until then nobody knows who can approve it, so
-    /// the card says that it's being read, never that this device can't approve; and never without an end: a list that couldn't be read
-    /// (<paramref name="failed"/>), or a minute with no answer, and it says that it couldn't be read.
+    /// Where the reading of <paramref name="c"/> stands (tafs's <c>vectors/cards-for-the-phone.json</c>, <c>late</c>). Three parts can
+    /// come late: planque's request, which the card names; tafs cloud's mark of what approving signs, whose words are read before a yes,
+    /// and KIFF's draft, where the card carries a taf's Card. Until they're all here nobody knows who can approve it, or what: the card
+    /// says that it's being read, never that this device can't approve, and offers no yes. Never without an end: a part whose read
+    /// failed, or a minute, and it says that it couldn't be read. A draft that came with no Cards in it isn't read. A card that waits on
+    /// its app, or that tafs cloud marked as nothing to sign, has nothing to wait for. And a taf with no app whose draft holds Cards
+    /// under tafs cloud's text, which is said of a draft with none, says two things of which one isn't so: it couldn't be read.
     /// </summary>
-    /// <param name="unread">How long the card has been drawn unread.</param>
-    public static CardRead Reading(CoachCard c, PlanqueGrant? grant, bool failed, TimeSpan unread)
+    /// <param name="grantsFailed">planque's list couldn't be read, the last time it was asked for.</param>
+    /// <param name="draftFailed">Nor KIFF's draft.</param>
+    /// <param name="unread">How long the card has been drawn with a part missing.</param>
+    public static CardRead Reading(CoachCard c, PlanqueGrant? grant, AgentDraft? draft, bool grantsFailed, bool draftFailed, TimeSpan unread)
     {
+        if (c.Waits is { } on && on != "owner" || c.UnsignableNoApp) return CardRead.Read;
+        var carries = c is { Kind: "approval", Draft: not null };
         var noGrant = c.Grant is not null && grant is null;
-        var unmarked = c is { Kind: "approval", Waits: "owner", Draft: not null, Signs: null };
-        if (!noGrant && !unmarked) return CardRead.Read;
-        return (noGrant && failed) || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
+        var noDraft = carries && (draft?.Id != c.Draft || draft?.Cards is null);
+        if (!noGrant && !noDraft && !(carries && c.Signs is null))
+            return c.NoAppWords is { Text: not null } && draft?.Cards is { Count: > 0 } ? CardRead.NotRead : CardRead.Read;
+        return noGrant && grantsFailed || noDraft && draftFailed || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
     }
-
-    /// <summary>
-    /// Whether the taf's Card that <paramref name="c"/> carries isn't read here yet, or couldn't be: its rules aren't on the card, so nothing
-    /// is signed here or asked of the phone until they are. A draft that came with no Cards in it isn't read either. The card says so in
-    /// their place, with Try again.
-    /// </summary>
-    public static bool DraftUnread(CoachCard c, AgentDraft? draft) =>
-        c.Draft is { } id && (draft?.Id != id || draft.Cards is null);
 
     /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads

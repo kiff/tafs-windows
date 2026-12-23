@@ -249,16 +249,15 @@ public class ApprovalCardTests
         var card = panel[panel.IndexOf("UIElement Approval(CoachThread thread, CoachCard c)", StringComparison.Ordinal)..];
         card = card[..card.IndexOf("\n    }\n", StringComparison.Ordinal)];
         // A card with no grant never reads one: the grant's lines are drawn only once there is one.
-        Assert.Contains("if (grant is null)\n        {\n            if (c.Grant is not null) box.Children.Add(ReadLine(ReadOf(c, grant)));", card);
+        Assert.Contains("if (grant is null)\n        {\n            if (c.NoAppWords is { } noAppWords)", card);
         Assert.Contains("        }\n        else if ((c.ConnectionDone ?? (grant.Connected", card);
         // A no-app card draws the Card it holds once this PC may approve it, its text only when it holds none, and its Approve is on only
         // as NoAppTapped says of the draft as drawn, the person's kinds included.
-        Assert.Contains("else if (c.NoAppWords is { } noAppWords)", card);
         Assert.Contains("if (draft?.Cards is { } held && (noApp ? approvable is not null && held.Count > 0 : ", card);
         Assert.Contains("if (noAppWords.Text is { } noAppText && draft?.Cards is { Count: 0 })", card);
         Assert.Contains("var noAppDraft = noApp && draft is not null ? kindPicks.PreviewOf(draft) ?? draft : null;", card);
         Assert.Contains("var approvable = noApp ? c.NoAppTapped(noAppDraft) : null;", card);
-        Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
+        Assert.Contains("var ready = read == CardRead.Read && (noApp ? approvable is not null : grant is not null", card);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft)", card);
         Assert.Contains("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
@@ -298,29 +297,6 @@ public class ApprovalCardTests
         $$$"""{"at": "{{{at}}}", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "{{{id}}}", "waits": "owner", "grant": "{{{AskGrant}}}", "service": "mcp.stripe.com"{{{more}}}}{{{answer}}}}""";
 
     static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, RequestDigest = AskedDigest, DigestMatches = true };
-
-    /// <summary>
-    /// A card whose rules aren't read here yet, or couldn't be, offers no Approve that asks the phone: only the draft it names, read,
-    /// opens it, whatever else the card says. A card with no taf's Card has nothing to wait for.
-    /// </summary>
-    [Fact]
-    public void Nothing_is_asked_of_the_phone_over_rules_that_werent_read()
-    {
-        var waits = Thread(Approval(more: """, "waits": "owner" """)).Shown[0].Card;
-        Assert.True(ApprovalCard.DraftUnread(waits, null));
-        Assert.True(ApprovalCard.DraftUnread(waits, Draft() with { Id = "d_02" }));
-        Assert.True(ApprovalCard.DraftUnread(waits, Draft()));
-        Assert.False(ApprovalCard.DraftUnread(waits, Draft(more: """, "cards": []""")));
-        Assert.False(ApprovalCard.DraftUnread(Thread(WaitingConnect()).Shown[0].Card, null));
-        Assert.True(ApprovalCard.DraftUnread(Thread(Approval()).Shown[0].Card, null));
-
-        // The panel holds the button by it, before it works out what the phone would be asked.
-        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.GrantAsk.cs"));
-        var (held, asks) = (panel.IndexOf("ApprovalCard.DraftUnread(c,", StringComparison.Ordinal), panel.IndexOf("ApprovalCard.PhoneGrantAsk(", StringComparison.Ordinal));
-        Assert.True(held > 0 && held < asks);
-        // And so does the button of a PC that signs by itself.
-        Assert.Contains("!ApprovalCard.DraftUnread(c, draft)", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")));
-    }
 
     /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
@@ -587,55 +563,35 @@ public class ApprovalCardTests
         Assert.InRange(adds.IndexOf("CoachMode.Close();", StringComparison.Ordinal), 1, adds.IndexOf("OpenPairing();", StringComparison.Ordinal));
         Assert.Contains("CoachMode.AddPhone = null;", window);
         // A request not read yet is said to be read, before anything is said of who can approve it.
-        Assert.InRange(ask.IndexOf("if (asked is null && read != CardRead.Read && grant is null) return PhonePanel.Draw(AskShown.NotYet, Acts(null));", StringComparison.Ordinal),
+        // Nothing is asked over a card that isn't read whole, nor signed by a PC that signs by itself.
+        Assert.InRange(ask.IndexOf("if (asked is null && ReadOf(c, grant) != CardRead.Read) return PhonePanel.Draw(AskShown.NotYet, Acts(null));", StringComparison.Ordinal),
             1, ask.IndexOf("AskPhone is not null ? ApprovalCard.PhoneGrantAsk", StringComparison.Ordinal));
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("var ready = read == CardRead.Read && (", panel);
+        // Said once, where Approve will be.
+        Assert.Contains("if (read != CardRead.Read) box.Children.Add(ReadLine(read, DraftWhy(c)));", panel);
     }
 
     /// <summary>
-    /// A card whose request isn't known here never says that this device can't approve it: it says that it's being read, and once the
-    /// read failed or a minute went by, that it couldn't be. Never a wait with no end.
+    /// What the shared table's rows don't say (<see cref="CardsForThePhoneTests"/>): another draft, or one that came with no Cards in it,
+    /// isn't the card's; a list that failed isn't why a draft that's on its way isn't here; and a card marked as nothing to sign waits
+    /// for nothing.
     /// </summary>
     [Fact]
-    public void A_card_not_read_says_so_and_after_a_minute_or_a_failed_read_that_it_couldnt_be()
+    public void A_card_is_read_only_with_its_own_draft_and_that_drafts_Cards()
     {
-        var card = Thread(Approval(more: """, "signs": {"card": false}""")).Shown[0].Card;
-        CardRead Of(CoachCard c, PlanqueGrant? grant, bool failed, double seconds) => ApprovalCard.Reading(c, grant, failed, TimeSpan.FromSeconds(seconds));
+        var card = Thread(Approval(more: """, "waits": "owner", "signs": {"card": true}""")).Shown[0].Card;
+        var whole = Draft(more: """, "cards": []""");
+        CardRead Of(CoachCard c, AgentDraft? draft, bool grantsFailed = false, bool draftFailed = false, PlanqueGrant? grant = null) =>
+            ApprovalCard.Reading(c, grant ?? Grant(), draft, grantsFailed, draftFailed, TimeSpan.Zero);
 
-        Assert.Equal(CardRead.Reading, Of(card, null, false, 0));
-        Assert.Equal(CardRead.Reading, Of(card, null, false, 59));
-        Assert.Equal(CardRead.NotRead, Of(card, null, false, 60));
-        Assert.Equal(CardRead.NotRead, Of(card, null, true, 0));
-        // Read, it's read, however long it took and whatever failed before; a card that names no request has none to read.
-        Assert.Equal(CardRead.Read, Of(card, Grant(), true, 600));
-        Assert.Equal(CardRead.Read, Of(card with { Grant = null }, null, true, 600));
-    }
-
-    /// <summary>
-    /// tafs cloud can serve a card before it knows what approving it signs: with no mark on a card that carries a taf's Card, nobody
-    /// knows yet whether a phone may be asked, so it's being read too. A failed read of planque's list isn't its reason.
-    /// </summary>
-    [Fact]
-    public void A_card_not_marked_yet_is_still_being_read()
-    {
-        var card = Thread(Approval()).Shown[0].Card with { Waits = "owner" };
-        Assert.Null(card.Signs);
-        CardRead Of(CoachCard c, PlanqueGrant? grant, bool failed, double seconds) => ApprovalCard.Reading(c, grant, failed, TimeSpan.FromSeconds(seconds));
-
-        Assert.Equal(CardRead.Reading, Of(card, Grant(), false, 0));
-        Assert.Equal(CardRead.Reading, Of(card, Grant(), true, 0));
-        Assert.Equal(CardRead.NotRead, Of(card, Grant(), false, 60));
-        // A taf's rules, or a taf with no app: the card names no connection, and waits for the same mark.
-        var rules = card with { Grant = null };
-        Assert.True(rules.IsNoApp);
-        Assert.Equal((CardRead.Reading, CardRead.NotRead), (Of(rules, null, false, 59), Of(rules, null, false, 60)));
-        Assert.Equal(CardRead.Read, Of(rules with { Signs = new CardSigns(false, null, null) }, null, false, 60));
-        Assert.Contains("else if (ReadOf(c, null) is var unmarked and not CardRead.Read) box.Children.Add(ReadLine(unmarked));",
-            File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")));
-        // Connected already, it waits for its mark all the same: the mark's words say whom a taf hands its result to, and are read before a yes.
-        // Marked, or with no taf's Card on it: nothing is missing.
-        Assert.Equal(CardRead.Read, Of(card with { Signs = new CardSigns(false, null, null) }, Grant(), false, 0));
-        Assert.Equal((CardRead.Reading, CardRead.NotRead), (Of(card, Grant("connected"), false, 0), Of(card, Grant("connected"), false, 60)));
-        Assert.Equal(CardRead.Read, Of(card with { Draft = null }, Grant(), false, 0));
+        Assert.Equal(CardRead.Read, Of(card, whole));
+        Assert.Equal(CardRead.Read, Of(card, whole, grantsFailed: true, draftFailed: true));
+        Assert.Equal(CardRead.Reading, Of(card, whole with { Id = "d_02" }));
+        Assert.Equal(CardRead.Reading, Of(card, Draft()));
+        Assert.Equal(CardRead.Reading, Of(card, null, grantsFailed: true));
+        Assert.Equal(CardRead.NotRead, Of(card, null, draftFailed: true));
+        Assert.Equal(CardRead.Read, Of(card with { Grant = null, Signs = new CardSigns(false, null, null) }, null));
     }
 
     /// <summary>A card's id repeats from one chat to the next: another chat's cards are counted from when they're drawn, never from the last one's.</summary>

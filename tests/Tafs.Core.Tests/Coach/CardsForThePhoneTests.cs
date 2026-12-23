@@ -82,6 +82,39 @@ public class CardsForThePhoneTests
             Assert.Contains(rows, r => r.GetProperty("asks").GetString() == answer);
     }
 
+    /// <summary>
+    /// What a card shows while a part of it isn't here, as the same table says (<c>late</c>): being read, then after a minute or once
+    /// its read failed that it couldn't be, and never that this device can't approve.
+    /// </summary>
+    [Fact]
+    public void A_card_with_a_part_missing_shows_what_the_shared_table_says()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "vectors", "cards-for-the-phone.json")));
+        var cards = JsonNode.Parse(file.RootElement.GetProperty("cards").GetRawText())!.AsArray();
+        var rows = Rows("late").EnumerateArray().ToList();
+        Assert.True(rows.Count >= 18, $"late: {rows.Count} rows");
+        var failed = new List<string>();
+        foreach (var late in rows)
+        {
+            var of = cards.Single(r => r!["name"]!.GetValue<string>().StartsWith(late.GetProperty("of").GetString() + " ", StringComparison.Ordinal))!.DeepClone();
+            var id = of["card"]!.GetValue<string>();
+            var missing = late.GetProperty("missing").GetString();
+            if (missing == "mark") of["thread"]!.AsArray().Last(t => t!["component"]!["id"]!.GetValue<string>() == id)!["component"]!.AsObject().Remove("signs");
+            else if (missing is not null) of[missing == "draft" ? "draft" : "grant"] = null;
+            var row = JsonDocument.Parse(of.ToJsonString()).RootElement;
+            var (thread, wasRead) = (Thread(row), !late.GetProperty("failed").GetBoolean());
+            var card = thread.Shown.Last(s => s.Card.Id == id).Card;
+            var shows = thread.AnswerTo(id) is { Failed: false } || card.Waits is not (null or "owner") ? "nothing"
+                : ApprovalCard.Reading(card, Grant(row), Draft(row), !wasRead && missing == "connection", !wasRead && missing == "draft",
+                    TimeSpan.FromSeconds(late.GetProperty("since").GetInt32())) switch
+                {
+                    CardRead.Read => "asks", CardRead.Reading => "reading", _ => "not_read",
+                };
+            if (shows != late.GetProperty("shows").GetString()) failed.Add($"{late.GetProperty("name").GetString()}: {shows}");
+        }
+        Assert.True(failed.Count == 0, string.Join("\n", failed));
+    }
+
     /// <summary>The held calls of the same table, as Needs you reads them from KIFF: asked where KIFF says so, and only there.</summary>
     [Fact]
     public void Every_held_call_of_the_shared_table_is_asked_of_the_phone_as_it_says()
