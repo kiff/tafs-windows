@@ -1665,6 +1665,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Approve = null;
         CoachMode.ApproveOnPhone = null;
         CoachMode.SignInHere = null;
+        CoachMode.ReadProfileWords = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
         CoachMode.DraftAt = null;
@@ -1869,13 +1870,14 @@ public sealed partial class MainWindow : Window
         ShowNewTaf();
         // And asks Coach to add a refused fill and click to its taf's Card.
         ShowRefusals();
+        // KIFF's words for a connection's profile, shown on its approval card before Approve (P9): read on every PC, since one that
+        // can't sign shows the same card.
+        CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
         // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session) && session.PasskeyId is { } ownPasskey)
         {
             CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
-            // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
-            CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
         }
         // A PC that can't sign asks its phone for the taf's Card.
         else if (CoachMode.AskPhone is not null)

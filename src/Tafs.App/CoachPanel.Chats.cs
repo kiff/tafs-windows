@@ -36,14 +36,14 @@ public sealed partial class CoachPanel
     /// <summary>Each New conversation or reopening moves it on, so a read or send for the one before is dropped.</summary>
     int conversationGen;
 
-    /// <summary>The thread read again every 2 s while Coach works or a sent message waits, only while the panel is open.</summary>
+    /// <summary>The thread read again while Coach works, a sent message waits, or a card waits that the phone may answer, only while the panel is open.</summary>
     DispatcherTimer coachClock = null!;
     readonly ChatFollow coachFollow = new();
 
-    /// <summary>The window came back: Coach's thread, open, whose following stopped while Coach still works, is read once.</summary>
+    /// <summary>The window came back: Coach's thread, open, whose following stopped while Coach still works or a card waits, is read once.</summary>
     internal void CameBack()
     {
-        if (IsOpen && !coachSending && !coachClock.IsEnabled && (thread?.Working is not null || coachSent.Count > 0)) _ = LoadThreadAsync();
+        if (IsOpen && !coachSending && !coachClock.IsEnabled && (Moving || ChatFollow.CardWaits(thread))) _ = LoadThreadAsync();
     }
 
     /// <summary>The thread's items as drawn, by id, so a read again keeps their order; none for a conversation not drawn yet.</summary>
@@ -74,7 +74,7 @@ public sealed partial class CoachPanel
         {
             if (!IsOpen || coachSending) { coachClock.Stop(); return; }
             if (MainWindow.Hidden) return;
-            _ = LoadThreadAsync();
+            _ = Moving ? LoadThreadAsync() : LookAgainAsync();
         };
         try { chosen = CoachWidth.Read(File.Exists(WidthFile) ? File.ReadAllText(WidthFile) : null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -266,9 +266,25 @@ public sealed partial class CoachPanel
                 await SendFromAsync(from, next);
             });
         }
-        // Read again while Coach works, a sent message waits, or a new version is still being prepared.
-        // Each read says how long until the next (ChatFollow): none once it has been quiet half an hour.
-        if ((thread?.Working is not null || coachSent.Count > 0 || thread?.AwaitsImprovement(DateTimeOffset.UtcNow) == true)
+        Follow();
+        // What was just sent at the top, Coach's answer growing under it, as the iPad's SetupChatView; else the thread's end.
+        if (!Pinner.Pin() && toEnd) DispatcherQueue.TryEnqueue(() =>
+        {
+            ThreadScroll.UpdateLayout();
+            ThreadScroll.ChangeView(null, ThreadScroll.ScrollableHeight, null, disableAnimation: true);
+        });
+    }
+
+    /// <summary>Coach works, a sent message waits, or a new version is still being prepared: the thread changes by itself.</summary>
+    bool Moving => thread?.Working is not null || coachSent.Count > 0 || thread?.AwaitsImprovement(DateTimeOffset.UtcNow) == true;
+
+    /// <summary>
+    /// The next read, while the thread moves or a card waits that the phone may answer. Each says how long until the next
+    /// (<see cref="ChatFollow"/>): none once it has been quiet half an hour.
+    /// </summary>
+    void Follow()
+    {
+        if ((Moving || ChatFollow.CardWaits(thread))
             && coachFollow.Next(ChatFollow.Signature(thread, coachSent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             coachClock.Interval = wait;
@@ -279,12 +295,21 @@ public sealed partial class CoachPanel
             coachClock.Stop();
             coachFollow.Reset();
         }
-        // What was just sent at the top, Coach's answer growing under it, as the iPad's SetupChatView; else the thread's end.
-        if (!Pinner.Pin() && toEnd) DispatcherQueue.TryEnqueue(() =>
-        {
-            ThreadScroll.UpdateLayout();
-            ThreadScroll.ChangeView(null, ThreadScroll.ScrollableHeight, null, disableAnimation: true);
-        });
+    }
+
+    /// <summary>
+    /// While only a card waits, the thread is read and drawn again just when it changed: what the person has open on the card, its
+    /// Details or a button under the pointer, stays as it is.
+    /// </summary>
+    async Task LookAgainAsync()
+    {
+        if (read is not { } reader) return;
+        coachClock.Stop();
+        var (gen, mine) = (generation, conversationGen);
+        var loaded = await CoachChat.LoadAsync(App.Words, reader, conversation);
+        if (gen != generation || mine != conversationGen || !IsOpen) return;
+        if (loaded.Thread is { } now && ChatFollow.Signature(now, coachSent.Count) != ChatFollow.Signature(thread, coachSent.Count)) await LoadThreadAsync();
+        else Follow();
     }
 
     ChatPinner? pinner;

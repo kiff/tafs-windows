@@ -5,7 +5,11 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       Background="{ThemeResource TafsBackground}">
   <ScrollViewer>
-    <Grid Margin="40,32,40,32" MaxWidth="880" HorizontalAlignment="Left" ColumnSpacing="40">
+    <Grid Margin="40,32,40,32" MaxWidth="880" HorizontalAlignment="Left" ColumnSpacing="40" RowSpacing="24">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
@@ -52,7 +56,7 @@
         <Button x:Name="NewCode" Click="OnNewCode" Visibility="Collapsed" Style="{StaticResource AccentButtonStyle}" />
       </StackPanel>
 
-      <Border x:Name="QrCard" Grid.Column="1" VerticalAlignment="Top" Background="White" CornerRadius="18"
+      <Border x:Name="QrCard" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Left" Background="White" CornerRadius="18"
               BorderBrush="{ThemeResource TafsLine}" BorderThickness="1" Padding="18">
         <Image x:Name="Qr" Width="260" Height="260" />
       </Border>

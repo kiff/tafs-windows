@@ -351,6 +351,34 @@ public class ApprovalCardTests
         Assert.False(ApprovalCard.PhoneCardAsk(replaced, replaced.Shown[0].Card, connected, draft));
     }
 
+    /// <summary>
+    /// An approval or a sign-in that waits is followed, since the phone may answer it and nothing tells this PC; answered, replaced
+    /// or not the person's, it isn't. The phone's answer moves the thread's signature, so it's drawn again.
+    /// </summary>
+    [Fact]
+    public void A_card_the_phone_may_answer_is_followed_until_its_answered()
+    {
+        var waits = Thread(WaitingConnect());
+        Assert.True(Tafs.Core.Taf.ChatFollow.CardWaits(waits));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(null));
+        var answered = Thread(WaitingConnect(answer: Answered("approved")));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(answered));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(Thread(WaitingConnect().Replace("\"waits\": \"owner\"", "\"waits\": \"service\""))));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(Thread(WaitingConnect().Replace("\"type\": \"approval\"", "\"type\": \"questions\""))));
+        Assert.Equal(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(Thread(WaitingConnect()), 0));
+        Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
+    }
+
+    /// <summary>KIFF's words for a connection are read on every PC that shows its card, one that can't sign too.</summary>
+    [Fact]
+    public void Kiffs_words_are_read_where_this_pc_cant_sign_too()
+    {
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var words = window.IndexOf("CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);", StringComparison.Ordinal);
+        Assert.True(words > window.IndexOf("if (!mayUseCoach) return;", StringComparison.Ordinal));
+        Assert.True(words < window.IndexOf("session.PasskeyId is { } ownPasskey)", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_card_asks_the_phone_only_where_this_pc_cant_approve_and_reads_the_thread_on_done()
     {
