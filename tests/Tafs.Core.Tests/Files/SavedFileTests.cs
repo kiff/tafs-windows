@@ -19,6 +19,14 @@ public sealed class SavedFileTests : IDisposable
         Assert.Equal([path], Directory.GetFiles(folder));
     }
 
+    [Fact]
+    public async Task A_name_as_long_as_the_disk_takes_is_saved()
+    {
+        var path = Path.Combine(folder, new string('a', 246) + ".jpg");
+        await SavedFile.WriteAsync(path, [1]);
+        Assert.Equal([path], Directory.GetFiles(folder));
+    }
+
     /// <summary>The file picked is open in another app, which lets nobody replace it: the save says so, and the file is as it was.</summary>
     [Fact]
     public async Task A_save_that_fails_leaves_the_file_that_was_there()

@@ -9,7 +9,8 @@ public static class SavedFile
     /// </summary>
     public static async Task WriteAsync(string path, byte[] bytes)
     {
-        var part = $"{path}.{Guid.NewGuid():N}.part";
+        // A name of its own, never the file's with more after it: a long name that fits wouldn't any more.
+        var part = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, $"{Guid.NewGuid():N}.part");
         try
         {
             await File.WriteAllBytesAsync(part, bytes);
