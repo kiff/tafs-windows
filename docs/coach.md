@@ -234,7 +234,8 @@ work, where the iPad's decoder fails the thread.
   - Where it stands (`ApprovalCard.State`): done only by its answer in the thread, never by planque's state alone;
     declined; didn't go through, with why, or planque's reason when it failed the grant.
   - Answered, one line ("Approved · Refunds' Card", "Declined · Stripe"), with the Card KIFF signed under it. A newer
-    request for the same connection folds the earlier one ("Approved · Setup asked for more below").
+    request for the same connection folds the earlier one ("Approved · Setup asked for more below"). With two apps, a card that didn't go through
+    folds too once a later card signed the same draft; while that later card's app is only connected, it stays, with Decline.
   - **Decline** is the card's own answer, `declined`, sent as any card's (`CoachChat.AnswerRequest`).
   - **Approve** (`CoachApproval.ApproveAsync`, as the iPad's `approve`) is given only once the person may use Coach (as
     the answers are), and only to a session that approves with this PC's passkey; any other reads the iPad's gate line in

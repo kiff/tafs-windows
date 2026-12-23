@@ -123,12 +123,23 @@ public static class ApprovalCard
     /// <summary>What a re-ask of Setup's reads says on this PC, in place of Approve or of its approve's answer.</summary>
     public const string ReaskCantApproveHere = "approval.ask_cant_approve_here";
 
-    /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
+    /// <summary>
+    /// Whether this card is history: a newer approval in the thread names the same connection, as the iPad's <c>replaced</c>; or this
+    /// one didn't go through and a newer one signed the same draft (a job with two apps names two connections), so nothing is left on it
+    /// to approve or decline. "connected" isn't signed: tafs cloud says it of an app that's connected with its Card still to come.
+    /// </summary>
     public static bool Replaced(CoachThread thread, string id)
     {
-        if (thread.Shown.FirstOrDefault(s => s.Card.Id == id) is not { Card.Grant: { } grant } shown) return false;
-        return thread.Shown.Any(o => o.Card.Id != id && o.Card.Kind == "approval" && o.Card.Grant == grant && o.FirstAt > shown.FirstAt);
+        if (thread.Shown.FirstOrDefault(s => s.Card.Id == id) is not { Card: var card } shown) return false;
+        var failed = card is { Kind: "approval", Draft: not null } && thread.AnswerTo(id) is { Failed: true };
+        return thread.Shown.Any(o => o.Card.Id != id && o.Card.Kind == "approval" && o.FirstAt > shown.FirstAt
+            && (card.Grant is not null && o.Card.Grant == card.Grant || failed && o.Card.Draft == card.Draft && Signed(thread, o)));
     }
+
+    /// <summary>Whether an approval's answer says its draft is signed, and not only its app connected.</summary>
+    static bool Signed(CoachThread thread, ShownCard shown) =>
+        shown.Answer?.Answer?.Trim() != "connected" && thread.AnswerTo(shown.Card.Id) is { Failed: false } a
+        && (a.Text.StartsWith("approved", StringComparison.Ordinal) || a.Text.StartsWith("already approved", StringComparison.Ordinal));
 
     /// <summary>What a replaced card says, folded, as the iPad's <c>replacedLine</c>: what was done with it, then where to look.</summary>
     public static string ReplacedLine(WordBook w, CoachThread thread, string id) => thread.AnswerTo(id) switch

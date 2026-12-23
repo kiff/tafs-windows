@@ -132,6 +132,29 @@ public class ApprovalCardTests
         Assert.NotEqual(ApprovalState.Done, ApprovalCard.State(unknown, unknown.Shown[0].Card, Grant("connected")).State);
     }
 
+    /// <summary>
+    /// A job with two apps names two connections: the first app's card, refused while the other app waited, is history once a later card
+    /// signed the same draft, and only then. "connected" leaves it: that app is in, and the draft isn't signed.
+    /// </summary>
+    [Theory]
+    [InlineData("approved", "d_01", true)]
+    [InlineData("already approved", "d_01", true)]
+    [InlineData("already approved: the draft is signed", "d_01", true)]
+    [InlineData("connected", "d_01", false)]
+    [InlineData("declined", "d_01", false)]
+    [InlineData("failed: again", "d_01", false)]
+    [InlineData("approved", "d_02", false)]
+    public void A_refused_card_is_history_only_once_a_later_one_signed_its_draft(string later, string draft, bool history)
+    {
+        static string Settled(string answer) => $$""", "answer": {"state": "answered", "words": "Genehmigen", "answer": "{{answer}}"}""";
+        var second = Approval("a2", at: "2026-11-15T09:01:00Z", answer: Settled(later)).Replace("g_01", "g_02").Replace("d_01", draft);
+
+        Assert.Equal(history, ApprovalCard.Replaced(Thread(Approval("a1", answer: Settled("failed: the other app waits")), second), "a1"));
+        // One that went through is folded by its own connection alone, and so is one that waits.
+        Assert.False(ApprovalCard.Replaced(Thread(Approval("a1", answer: Settled("approved")), second), "a1"));
+        Assert.False(ApprovalCard.Replaced(Thread(Approval("a1"), second), "a1"));
+    }
+
     /// <summary>A newer approval for the same connection makes the earlier one history, saying what was done with it.</summary>
     [Fact]
     public void A_newer_request_replaces_an_earlier_one()
