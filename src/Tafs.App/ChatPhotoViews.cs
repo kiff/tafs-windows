@@ -27,9 +27,13 @@ static class ChatPhotoViews
     // The latest pictures as drawn, kept so a chat that redraws doesn't blink.
     static readonly Recent<(string Taf, string File), BitmapImage> small = new(80, _ => 1);
 
+    // Which session's chats are drawn: a picture still being decoded when it ends isn't kept for the next.
+    static int session;
+
     /// <summary>Another session: nothing the last one read stays, and what it had open closes.</summary>
     public static void Forget()
     {
+        session++;
         PhotoViewer.CloseOpen();
         shelf.Clear();
         small.Clear();
@@ -110,7 +114,7 @@ static class ChatPhotoViews
 
         async Task DrawAsync()
         {
-            var key = (chat.Taf, file.Id);
+            var (key, mine) = ((chat.Taf, file.Id), session);
             if (small.TryGet(key, out var drawn)) { paint.ImageSource = drawn; return; }
             var (bytes, _) = await BytesAsync(chat, file, asked: false);
             // Not read, and nobody asked for it: a photo's mark in its place, nothing said. A click opens it, which reads it again and says why.
@@ -119,6 +123,7 @@ static class ChatPhotoViews
                 picture.Content = new FontIcon { Glyph = "\uEB9F", FontSize = 28, Foreground = brush("TafsSoft") };
                 return;
             }
+            if (mine != session) return;
             small.Keep(key, made);
             paint.ImageSource = made;
         }

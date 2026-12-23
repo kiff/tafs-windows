@@ -275,16 +275,16 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         return await KiffHttp.DownloadAsync(link, Attachments.MostDownloaded) is { } bytes ? (bytes, null) : NotOpened(w.Get("chat.file.could_not_open"));
     }
 
-    /// <summary>A sent file kept in <see cref="Folder"/> under a name that stays in it, to open or to share; none for a name that wouldn't, or a file that can't be written.</summary>
+    /// <summary>A sent file kept under its own name, which whoever it's shared with reads, in a folder of its id's in <see cref="Folder"/>; none for a name that wouldn't, or a file that can't be written.</summary>
     public static async Task<string?> KeepAsync(ChatFile file, byte[] bytes)
     {
         if (Attachments.OpenableName(file) is not { } name) return null;
         var folder = Path.GetFullPath(Folder);
-        var path = Path.GetFullPath(Path.Combine(folder, name));
+        var path = Path.GetFullPath(Path.Combine(folder, file.Id, name));
         if (!path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, bytes);
         }
         // Open in another app from the last time: it's the same file, by its id, unless it was changed there.
