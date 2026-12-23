@@ -97,8 +97,8 @@ sealed class PhotoViewer
             Tool("\uE74D", w.Get("chat.file.remove", ("name", file.Name)), "photo.remove", () => { Close(); remove(); return Task.CompletedTask; });
         tools.Children.Add(close);
 
-        previous = Arrow(new FontIcon { Glyph = "\uE76B", MirroredWhenRightToLeft = true }, "attachment.previous_photo", HorizontalAlignment.Left, -1);
-        next = Arrow(new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true }, "attachment.next_photo", HorizontalAlignment.Right, 1);
+        previous = Arrow(new FontIcon { Glyph = "\uE76B", MirroredWhenRightToLeft = true }, w.Get("attachment.previous_photo"), HorizontalAlignment.Left, -1);
+        next = Arrow(new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true }, w.Get("attachment.next_photo"), HorizontalAlignment.Right, 1);
         line.VerticalAlignment = VerticalAlignment.Bottom;
         line.Margin = new Thickness(24);
         AutomationProperties.SetLiveSetting(line, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
@@ -117,7 +117,7 @@ sealed class PhotoViewer
 
     Button Arrow(FontIcon icon, string name, HorizontalAlignment side, int step)
     {
-        var arrow = PhotoActions.Tool("", App.Words.Get(name), 40);
+        var arrow = PhotoActions.Tool("", name, 40);
         (icon.FontSize, icon.Foreground, arrow.Content) = (18, new SolidColorBrush(Microsoft.UI.Colors.White), icon);
         arrow.CornerRadius = new CornerRadius(20);
         arrow.HorizontalAlignment = side;

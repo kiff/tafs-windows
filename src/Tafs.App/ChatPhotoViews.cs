@@ -90,15 +90,15 @@ static class ChatPhotoViews
 
         // A right click, the menu key or a long press: the same, without opening it.
         var menu = new MenuFlyout();
-        MenuFlyoutItem Item(string key, Action act)
+        MenuFlyoutItem Item(string words, Action act)
         {
-            var item = new MenuFlyoutItem { Text = w.Get(key) };
+            var item = new MenuFlyoutItem { Text = words };
             item.Click += (_, _) => act();
             return item;
         }
-        menu.Items.Add(Item("files.share", () => _ = ShareAsync()));
-        menu.Items.Add(Item("files.download", () => _ = SaveAsync()));
-        menu.Items.Add(Item("common.open", Open));
+        menu.Items.Add(Item(w.Get("files.share"), () => _ = ShareAsync()));
+        menu.Items.Add(Item(w.Get("files.download"), () => _ = SaveAsync()));
+        menu.Items.Add(Item(w.Get("common.open"), Open));
         over.ContextFlyout = menu;
 
         var name = new TextBlock { Text = App.Drawn(file.Name), TextReadingOrder = App.ReadingOrder(file.Name), FontSize = 12, MaxLines = 1, MaxWidth = width,
