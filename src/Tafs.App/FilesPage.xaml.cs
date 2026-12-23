@@ -415,7 +415,7 @@ public sealed partial class FilesPage : Page
         if (await picker.PickSaveFileAsync() is not { } target) return;
         try
         {
-            await File.WriteAllBytesAsync(target.Path, await File.ReadAllBytesAsync(path));
+            await Tafs.Core.Files.SavedFile.WriteAsync(target.Path, await File.ReadAllBytesAsync(path));
             Say(W.Get("files.saved"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Say(e.Message); }
