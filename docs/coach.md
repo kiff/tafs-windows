@@ -357,7 +357,8 @@ work, where the iPad's decoder fails the thread.
   test? · Test mode".
   - **Agree** is offered only under the rules notice it names (`agrees`: the newest with that id in its chat, at or before
     it), drawn here, and on tafs cloud's `agreeable`. Over a notice served with KIFF's rows, drawn means its rows are
-    (`AgreeableRows`); over one served as before, a row of its text for each rule (`ShowsRules`).
+    (`AgreeableRows`); over one served as before, that it's a rules notice (`RulesDrawn`): whether its
+    text says each rule is tafs cloud's to check.
   - **Approve** on an approval that signs a Card waits for the rules it came with, since that one tap agrees to both: the
     newest rules notice in its chat, at or before it, drawn whole here (`CoachCard.ApprovedNoticeShown`, the same
     `RulesDrawn` as Agree's). Until then the card says the rules didn't come through, with Try again, and Decline stays. An
