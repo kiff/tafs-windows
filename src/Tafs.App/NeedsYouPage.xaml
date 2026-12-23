@@ -18,6 +18,14 @@
         <!-- KIFF's held calls this app couldn't read, counted: none of them goes ahead without the person's approval. -->
         <TextBlock x:Name="Unread" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
 
+        <!-- KIFF's held calls couldn't be read: why, and Try again. Never "Nothing is waiting." -->
+        <StackPanel x:Name="NotRead" Spacing="8" Visibility="Collapsed">
+          <TextBlock x:Name="NotReadWhy" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}"
+                     AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="needsYou.notRead" />
+          <Button x:Name="ReadAgain" Click="OnReadAgain" Style="{StaticResource TafsOutlineButton}"
+                  AutomationProperties.AutomationId="needsYou.readAgain" />
+        </StackPanel>
+
         <!-- Alerts offered while this account's are off here (the iPad's AlertsCard, as Windows has it): no "even with tafs
              closed", since an alert comes only while tafs runs. Turn on alerts is Account › Alerts' switch. -->
         <Border x:Name="AlertsCard" Visibility="Collapsed" Background="{ThemeResource TafsPanel}" BorderBrush="{ThemeResource TafsLine}"
