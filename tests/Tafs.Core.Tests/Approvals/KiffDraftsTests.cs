@@ -193,4 +193,16 @@ public class KiffDraftsTests
         Assert.Equal("KIFF didn't answer as expected. Try again.", unread.Why);
         Assert.Equal("KIFF's draft of this Card couldn't be read. No such draft", En.Get("coach.card_draft_not_read", ("why", refused.Why!)));
     }
+
+    /// <summary>A draft with no Card, no line and none it retires draws no box: the card above it already says the taf has none.</summary>
+    [Fact]
+    public void A_draft_with_nothing_on_it_shows_no_box()
+    {
+        var none = new AgentDraft("d_01", "agt_1", "draft", "v1", []);
+        Assert.False(none.Says);
+        Assert.True((none with { Cards = [new DraftCard(null, null)] }).Says);
+        Assert.True((none with { Retires = [("old", null)] }).Says);
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("(next ? c.Signs?.Words is not null : draft.Says)", page);
+    }
 }

@@ -110,10 +110,10 @@ public static class Attachments
     }
 
     /// <summary>
-    /// The name a sent file is saved under to be opened, or none when it mustn't be opened: its id only letters, digits, _ and
-    /// - (at most 64), so it can't reach the path; its own name stripped of anything that isn't a file name's; and its
-    /// extension one tafs takes whose media type is the file's own. A file that came through a door can be named anything
-    /// ("invoice.pdf.js", "x.lnk", "x.docm"), and Windows would hand it to whatever opens that kind.
+    /// The name a sent file is saved under to be opened or shared, in a folder named by its id, or none when it mustn't be:
+    /// its id only letters, digits, _ and - (at most 64), so it can't reach the path; its own name stripped of anything that
+    /// isn't a file name's; and its extension one tafs takes whose media type is the file's own. A file that came through a
+    /// door can be named anything ("invoice.pdf.js", "x.lnk", "x.docm"), and Windows would hand it to whatever opens that kind.
     /// </summary>
     public static string? OpenableName(ChatFile file)
     {
@@ -124,14 +124,14 @@ public static class Attachments
         // What tafs keeps for an image is a JPEG, whatever it was picked as.
         var kept = mediaType.StartsWith("image/", StringComparison.Ordinal) && mediaType != "image/jpeg" && !FilePrep.Limits.ContainsKey(mediaType) ? "image/jpeg" : mediaType;
         if (!string.Equals(kept, file.MediaType, StringComparison.OrdinalIgnoreCase)) return null;
-        return file.Id + "-" + safe;
+        return safe;
     }
 
     /// <summary>Windows' file-name characters that may not be in a name, the same on every OS this runs on (the tests' Linux too).</summary>
     static readonly char[] NotInName = ['<', '>', ':', '"', '/', '\\', '|', '?', '*', .. Enumerable.Range(0, 32).Select(c => (char)c)];
 
     /// <summary>A name's last part after either slash, with what Windows doesn't take in a name left out.</summary>
-    static string SafeName(string name)
+    public static string SafeName(string name)
     {
         var last = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
         return string.Concat(last.Split(NotInName)).Trim().TrimEnd('.');

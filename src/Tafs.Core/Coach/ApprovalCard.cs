@@ -89,6 +89,17 @@ public static class ApprovalCard
         return Asks.GrantApproveAskable(path, tenant, body) ? (path, body) : null;
     }
 
+    /// <summary>
+    /// Where this PC doesn't sign, whether the taf's own Card may be asked of the phone: an approval waiting on the person and not
+    /// replaced, whose Card is drawn here whole, once its app is connected, or for a taf with no app only as the phones' own check
+    /// passes it (<see cref="CoachCard.NoAppTapped"/>). Never on a grant asked again for Setup's reads. A Card signed already, on a
+    /// card that still waits, keeps its Approve: tafs cloud never heard of it, and answers that tap before any phone is asked.
+    /// </summary>
+    public static bool PhoneCardAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, AgentDraft? draft) =>
+        c.Kind == "approval" && c.Waits == "owner" && thread.AnswerTo(c.Id) is null or { Failed: true } && !Replaced(thread, c.Id)
+        && draft is { Cards.Count: > 0 } && (draft.Signed || draft.Status == "draft") && draft.Id == c.Draft
+        && (c.Grant is null ? c.NoAppTapped(draft) is not null : grant is { Connected: true, Reasked: false } && grant.Id == c.Grant);
+
     /// <summary>What a re-ask of Setup's reads says on this PC, in place of Approve or of its approve's answer.</summary>
     public const string ReaskCantApproveHere = "approval.ask_cant_approve_here";
 

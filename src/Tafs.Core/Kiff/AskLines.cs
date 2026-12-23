@@ -89,9 +89,10 @@ public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefus
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
 /// "Approve once" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
-/// open, and "Ask again" after a decline or no answer.
+/// open, and "Ask again" after a decline or no answer. <see cref="AddPhone"/>: no phone can be asked (<see cref="SignDoor.After"/>),
+/// so the screen offers to add this PC with one, and nothing moves until it's done.
 /// </summary>
-public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain);
+public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false);
 
 public static class HeldAskScreen
 {
@@ -130,9 +131,11 @@ public static class HeldAskScreen
                 Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status));
         }
         if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
-            return new(PhoneLine(w, key, ask.RefusedPhone), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
-        if (ask.Refused is AskRefused.ViewOnly or AskRefused.NotAskable)
-            return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false);
+            return new(PhoneLine(w, key, ask.RefusedPhone), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
+                AddPhone: SignDoor.After(refused) == DoorAnswer.AddPhone);
+        if (ask.Refused is { } no and (AskRefused.ViewOnly or AskRefused.NotAskable))
+            return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
+                AddPhone: SignDoor.After(no) == DoorAnswer.AddPhone);
         return new(w.Get("common.didnt_go_through", ("what", what ?? w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
             Asks: true, Busy: false, Cancel: false, AskAgain: false);
     }

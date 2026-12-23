@@ -222,10 +222,14 @@ static class ChatViews
     /// name in 14 medium, one line, on the panel colour with a line round it, corners of 12. Opening one full size comes with
     /// reading its bytes; until then each is its name.
     /// </summary>
-    public static StackPanel MessageFiles(IReadOnlyList<ChatFile> files, Func<string, Brush> brush, Action<ChatFile>? open = null)
+    public static StackPanel MessageFiles(IReadOnlyList<ChatFile> files, Func<string, Brush> brush, Action<ChatFile>? open = null,
+        PhotoChat? chat = null)
     {
         var column = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        foreach (var file in files)
+        // Its photos as pictures, where this chat can read them; any other file stays its icon and name.
+        var photos = chat is null ? [] : files.Where(ChatPhotos.IsPhoto).ToList();
+        if (chat is not null && photos.Count > 0) column.Children.Add(ChatPhotoViews.Pictures(photos, chat, brush));
+        foreach (var file in files.Except(photos))
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             // An image's mark, else a document's, as the iPad's FileIcon by media type.

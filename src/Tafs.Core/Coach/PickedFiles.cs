@@ -11,6 +11,9 @@ public sealed class PickedFile(string name)
     /// <summary>Sends its bytes up, which it keeps until they're there: its file, or why not. None for one that can never go.</summary>
     public Func<Task<(ChatFile? Ready, string? Why)>>? Up;
 
+    /// <summary>A photo as it goes, kept while it's in the tray so it opens there before it's sent; none for any other file.</summary>
+    public byte[]? Picture;
+
     /// <summary>It didn't go up, and may yet: Retry, or the network coming back.</summary>
     public bool CanRetry => Why is not null && Up is not null;
 

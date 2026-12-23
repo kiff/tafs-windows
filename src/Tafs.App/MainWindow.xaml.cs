@@ -953,7 +953,7 @@ public sealed partial class MainWindow : Window
             call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf),
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
-                ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask : null)
+                ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask.State : null)
                 : null);
     }
 
@@ -1490,16 +1490,17 @@ public sealed partial class MainWindow : Window
         CoachMode.TalkFirst = () => StartCoachAsync(session, talksFirstOnly: true);
         // Coach's tools still to give, given from its row (P8): only a session that signs with this PC's passkey.
         CoachMode.GiveTools = Tafs.Core.Coach.CoachStart.MayStart(session) ? shown => GiveToolsAsync(session, shown) : null;
-        // Coach's tools another device's to give: a session that may ask its phone asks for the batch (3.1), signed by its TPM key.
+        // Coach's tools another device's to give, and a connection's approval card this PC doesn't approve: a session that may ask
+        // its phone asks for them (3.1), signed by its TPM key.
         var mayAsk = Tafs.Core.Kiff.Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
-        CoachMode.AskPhoneTools = mayAsk ? batch => AskPhoneForToolsAsync(session, batch) : null;
-        CoachMode.ReadToolsAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
-        CoachMode.CancelToolsAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
-        // A connection's approval card this PC doesn't approve: the same session asks its phone for planque's approve of the grant.
-        CoachMode.AskPhoneGrant = mayAsk ? (path, body) => AskPhoneForGrantAsync(session, path, body) : null;
-        CoachMode.ReadGrantAsk = mayAsk ? asked => ReadToolsAskAsync(session, asked) : null;
-        CoachMode.CancelGrantAsk = mayAsk ? asked => CancelToolsAskAsync(session, asked) : null;
+        CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
+        // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
+        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>
+        {
+            CoachMode.Close();
+            OpenPairing();
+        };
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1559,6 +1560,8 @@ public sealed partial class MainWindow : Window
         ChatsExport.Remove(ChatsExport.Folder);
         // The files opened again from a chat: a person's own, never left on this PC after them.
         ChatsExport.Remove(AttachTray.Folder);
+        // And the pictures this session read, with the one opened over the window.
+        ChatPhotoViews.Forget();
         ChatsExport.Remove(Tafs.Core.Record.ReceiptsExport.Folder);
         // A file opened from Files, as the iPad's FileCopy: never kept on this PC past its screen or its account.
         FileCopies.RemoveAll();
@@ -1651,19 +1654,16 @@ public sealed partial class MainWindow : Window
         CoachMode.StartCoach = null;
         CoachMode.TalkFirst = null;
         CoachMode.GiveTools = null;
-        CoachMode.AskPhoneTools = null;
-        CoachMode.ReadToolsAsk = null;
-        CoachMode.CancelToolsAsk = null;
-        CoachMode.AskPhoneGrant = null;
-        CoachMode.ReadGrantAsk = null;
-        CoachMode.CancelGrantAsk = null;
+        CoachMode.AskPhone = null;
         CoachMode.AskTenant = "";
+        CoachMode.AddPhone = null;
         CoachMode.StartGate = false;
         planqueReady = false;
         PlanqueKept.Forget();
         CoachMode.Report = null;
         CoachMode.Grants = null;
         CoachMode.Approve = null;
+        CoachMode.ApproveOnPhone = null;
         CoachMode.SignInHere = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
@@ -1877,6 +1877,10 @@ public sealed partial class MainWindow : Window
             // KIFF's words for a connection's profile, shown on its approval card before Approve (P9).
             CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
         }
+        // A PC that can't sign asks its phone for the taf's Card.
+        else if (CoachMode.AskPhone is not null)
+            CoachMode.ApproveOnPhone = (card, conversation, digest, version, noAppDraft, kinds, grant, phone) =>
+                ApproveOnPhoneAsync(session, card, conversation, digest, version, noAppDraft, kinds, grant, phone);
     }
 
     /// <summary>Every taf's halt, for someone who manages Cards (the iPad's <c>haltAllRow</c>'s <c>refreshHalt(nil)</c>), then its row.</summary>
@@ -2315,16 +2319,7 @@ public sealed partial class MainWindow : Window
         if (await PlanqueFirstAsync(session) is { } notReady) return gen == sessions ? new(notReady) : Tafs.Core.Coach.ApproveResult.Stopped;
         var calls = new Tafs.Core.Coach.ApproveCalls(
             async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },
-            async (path, body, proof) =>
-            {
-                try
-                {
-                    var (status, answer) = await KiffHttp.PostAsync(new Uri(HomeList.Api, path), body, bearer, w.Language,
-                        signature: proof is null ? null : ("Planque-Device-Signature", proof));
-                    return Answered(w, status, answer);
-                }
-                catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
-            },
+            (path, body, proof) => ApprovalTappedAsync(bearer, path, body, proof),
             async (path, body) =>
             {
                 var passkey = new PasskeyApprover(new NamedHello(), KiffSigning.FromBase64Url(passkeyId), Features.WindowsPasskeyApprovals);
@@ -2359,6 +2354,32 @@ public sealed partial class MainWindow : Window
         {
             return gen == sessions ? new(w.Get("coach.answer_not_reached", ("why", SessionStore.Why(e)))) : Tafs.Core.Coach.ApproveResult.Stopped;
         }
+    }
+
+    /// <summary>Approve tapped on a card, told to tafs cloud with planque's read proof: its decision.</summary>
+    static async Task<CloudRead> ApprovalTappedAsync(string bearer, string path, byte[] body, string? proof)
+    {
+        try
+        {
+            var (status, answer) = await KiffHttp.PostAsync(new Uri(HomeList.Api, path), body, bearer, App.Words.Language,
+                signature: proof is null ? null : ("Planque-Device-Signature", proof));
+            return Answered(App.Words, status, answer);
+        }
+        catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
+    }
+
+    /// <summary>Approve on a card whose Card this PC can't sign: tafs cloud's checks here, and the signature on the phone.</summary>
+    async Task<Tafs.Core.Coach.ApproveResult> ApproveOnPhoneAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, string? conversation,
+        string? shownDigest, string? shownDraft, Tafs.Core.Approvals.AgentDraft? noAppDraft, Tafs.Core.Approvals.KindsPicked? kinds,
+        Tafs.Core.Kiff.PlanqueGrant? grant, Func<string, byte[], Task<PhoneAskEnd>> phone)
+    {
+        if (CoachMode.CoachId is not { } coach) return new(null);
+        var gen = sessions;
+        var calls = Tafs.Core.Coach.ApproveCalls.OnPhone(
+            async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },
+            (path, body, proof) => ApprovalTappedAsync(session.AccessToken, path, body, proof), () => gen == sessions, SessionStore.Why, phone);
+        return await Tafs.Core.Coach.CoachApproval.ApproveAsync(App.Words, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls,
+            noAppDraft: noAppDraft, kinds: kinds, grantReasked: grant?.Reasked == true);
     }
 
     /// <summary>

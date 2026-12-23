@@ -106,6 +106,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         && CardsRefusal(draft) is null ? words : null;
 
     /// <summary>
+    /// The words a tap on Approve goes under: those of <see cref="NoAppApprovable"/>, and the same check on a draft that's signed
+    /// already while its card still waits. tafs cloud never heard of that signature: the tap tells it, and signs nothing more.
+    /// </summary>
+    public NoAppWords? NoAppTapped(Tafs.Core.Approvals.AgentDraft? draft) =>
+        NoAppApprovable(draft is { Signed: true } ? draft with { Status = "draft" } : draft);
+
+    /// <summary>
     /// Which check refuses a no-app draft's Cards, by name (<see cref="ItemCards.Refusal"/>), or none when it holds no Card or only
     /// the item Cards; the raw and typed reads must hold as many. Never a word of the Cards. As the iPad's <c>cardsRefusal</c> and
     /// Android's: a draft whose Cards weren't read (no <c>cards</c> list) is refused, never taken as holding none; no Card is
@@ -181,29 +188,17 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     }
 
     /// <summary>
-    /// Whether a notice shows its rules to agree to, as tafs cloud checks at Agree: it carries a rules list, and its text
-    /// has a row for each rule and one row at least (rows split at line breaks, empty ones left out). A title alone isn't
-    /// rules, and a lead-in with fewer rows than rules is a notice whose rules didn't come through. An empty list is a
-    /// taf with no tools, its words the row agreed to.
-    /// </summary>
-    public bool ShowsRules => Kind == "notice" && Rules is { } n && Rows(Text) >= Math.Max(n, 1);
-
-    /// <summary>
     /// Whether a notice's rules are drawn whole: served with KIFF's rows (or why there are none), only on those rows; served as
-    /// before, on a row of its text for each rule. The one check an Agree and an Approve both stand on.
+    /// before, it's a rules notice. Whether its text says each rule is tafs cloud's check, at Agree and at Approve.
+    /// The one check an Agree and an Approve both stand on.
     /// </summary>
-    public bool RulesDrawn => ServedRows ? AgreeableRows is not null : ShowsRules;
-
-    static int Rows(string? text) =>
-        // A row that shows nothing once drawn (blank, or only characters that draw nothing) is no row (table B, B2g/B2h).
-        text is null ? 0 : text.Split('\n').Count(ServedWords.Shows);
+    public bool RulesDrawn => ServedRows ? AgreeableRows is not null : Kind == "notice" && Rules is not null;
 
     /// <summary>
     /// Whether a confirm may offer Agree, as tafs cloud checks at Agree and every app does: only when the notice it names is
-    /// drawn in the same session at or before it, with a row for each of its rules (<see cref="ShowsRules"/>), so nothing is
-    /// agreed to unseen. The
-    /// notice is the newest card with that id there, the later one in the thread on a tie. A confirm that offers Agree and
-    /// names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
+    /// drawn in the same session at or before it, with its rules (<see cref="RulesDrawn"/>), so nothing is
+    /// agreed to unseen. The notice is the newest card with that id there, the later one in the thread on a tie. A confirm that
+    /// offers Agree and names no notice ties it to no rules, so Agree isn't offered; one that offers no Agree is offered as it comes.
     /// </summary>
     public static bool AgreedNoticeShown(ShownCard confirm, IEnumerable<ShownCard> thread)
     {
@@ -245,10 +240,9 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         AgreedNotice(confirm, thread)?.Card is { AgreeableRows: not null } notice ? notice.RowsDigest : null;
 
     /// <summary>
-    /// Whether a confirm may offer Agree, as the phones and the Mac do: its notice drawn here with a row that shows for each
-    /// rule (<see cref="AgreedNoticeShown"/>), and tafs cloud's word that it was drawn whole there too (<see cref="Agreeable"/>).
-    /// Both, since each reads the notice by its own rule. A confirm that offers no Agree is offered as it comes; one tafs cloud
-    /// said nothing on offers no Agree.
+    /// Whether a confirm may offer Agree, as the phones and the Mac do: its notice drawn here
+    /// (<see cref="AgreedNoticeShown"/>), and tafs cloud's word that its text says each rule (<see cref="Agreeable"/>).
+    /// A confirm that offers no Agree is offered as it comes; one tafs cloud said nothing on offers no Agree.
     /// </summary>
     public static bool MayAgree(ShownCard confirm, IEnumerable<ShownCard> thread) =>
         !confirm.Card.OffersAgree || (AgreedNoticeShown(confirm, thread) && confirm.Card.Agreeable);

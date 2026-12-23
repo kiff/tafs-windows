@@ -131,6 +131,7 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
             var (name, mediaType, bytes) = await PrepareAsync(file, named);
             added.Name = name;
             if (FilePrep.Problem(w, name, bytes.Length, mediaType) is { } problem) { added.Why = problem; return; }
+            if (mediaType!.StartsWith("image/", StringComparison.Ordinal)) added.Picture = bytes;
             added.Up = async () =>
             {
                 var declared = await send(Attachments.Path(taf), Attachments.DeclareBody(mediaType!, name, bytes.Length, FilePrep.Sha256(bytes)));
@@ -217,6 +218,21 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
                 Foreground = ChatViews.ThemeBrush(theme, f.Why is not null ? "TafsNo" : "TafsDim"),
             });
             row.Children.Add(words);
+            // A photo opens before it's sent: the one that goes, as it goes.
+            if (f.Picture is { } picture)
+            {
+                row.Children.Clear();
+                var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                var small = new Microsoft.UI.Xaml.Media.ImageBrush { Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
+                face.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = small });
+                face.Children.Add(words);
+                var look = new Button { Content = face, Style = (Style)Application.Current.Resources["TafsBox"], CornerRadius = new CornerRadius(8) };
+                AutomationProperties.SetName(look, w.Get("chat.file.open", ("name", f.Name)));
+                AutomationProperties.SetAutomationId(look, "attach.photo");
+                look.Click += (_, _) => PhotoViewer.Show(look.XamlRoot, theme, f.Name, picture, () => { Files.Remove(f); Show(); });
+                row.Children.Add(look);
+                _ = ThumbAsync(small, f, picture);
+            }
             if (f.CanRetry)
             {
                 var retry = new HyperlinkButton { Content = w.Get("chat.retry"), FontSize = 13, Padding = new Thickness(8, 4, 8, 4), VerticalAlignment = VerticalAlignment.Center };
@@ -235,32 +251,64 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         changed();
     }
 
+    // The tray is drawn again at each step of an upload: its small pictures are made once, and go with their files.
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<PickedFile, Microsoft.UI.Xaml.Media.Imaging.BitmapImage> thumbs = [];
+
+    async Task ThumbAsync(Microsoft.UI.Xaml.Media.ImageBrush into, PickedFile file, byte[] picture)
+    {
+        if (!thumbs.TryGetValue(file, out var made) && await ChatPhotoViews.PictureAsync(picture, 80, 80) is { } now) thumbs.AddOrUpdate(file, made = now);
+        into.ImageSource = made;
+    }
+
     /// <summary>The folder a sent file is opened from: under the temporary folder, removed at every sign-out.</summary>
     public static string Folder => Path.Combine(Path.GetTempPath(), "tafs", "attachments");
 
-    /// <summary>
-    /// A sent file opened again, as the iPad's Quick Look: tafs cloud's one-minute link, the bytes downloaded with no session
-    /// into <see cref="Folder"/> under its own name only, then opened in Windows' own app for its kind.
-    /// </summary>
-    /// <returns>Why it wasn't opened, in the app's words; none once Windows opened it.</returns>
-    public static async Task<string?> OpenAsync(string taf, ChatFile file, Func<string, Task<CloudRead>> read)
+    /// <summary>A sent file's bytes: tafs cloud's one-minute link, then the bytes with no session; else why not, in the app's words.</summary>
+    public static async Task<(byte[]? Bytes, string? Why)> ReadAsync(string taf, ChatFile file, Func<string, Task<CloudRead>> read)
     {
         var w = App.Words;
-        string NotOpened(string why) => w.Get("chat.file.not_opened", ("file", file.Name), ("why", why));
-        // Only a kind tafs takes, as its own media type, under a name that stays in the folder: anything else never opens.
-        if (Attachments.OpenableName(file) is not { } name) return NotOpened(w.Get("attachment.not_taken"));
-        var folder = Path.GetFullPath(Folder);
-        var path = Path.GetFullPath(Path.Combine(folder, name));
-        if (!path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return NotOpened(w.Get("attachment.not_taken"));
+        (byte[]?, string?) NotOpened(string why) => (null, w.Get("chat.file.not_opened", ("file", file.Name), ("why", why)));
+        // Only a kind tafs takes, as its own media type: anything else is never fetched.
+        if (Attachments.OpenableName(file) is null) return NotOpened(w.Get("attachment.not_taken"));
         var answer = await read(Attachments.FilePath(taf, file.Id));
         if (answer.Answer is not { } a || Attachments.Link(a) is not { } link) return NotOpened(answer.Why ?? w.Get("chat.file.could_not_open"));
-        if (await KiffHttp.DownloadAsync(link, Attachments.MostDownloaded) is not { } bytes) return NotOpened(w.Get("chat.file.could_not_open"));
-        Directory.CreateDirectory(folder);
-        await File.WriteAllBytesAsync(path, bytes);
+        return await KiffHttp.DownloadAsync(link, Attachments.MostDownloaded) is { } bytes ? (bytes, null) : NotOpened(w.Get("chat.file.could_not_open"));
+    }
+
+    /// <summary>A sent file kept under its own name, which whoever it's shared with reads, in a folder of its id's in <see cref="Folder"/>; none for a name that wouldn't, or a file that can't be written.</summary>
+    public static async Task<string?> KeepAsync(ChatFile file, byte[] bytes)
+    {
+        if (Attachments.OpenableName(file) is not { } name) return null;
+        var folder = Path.GetFullPath(Folder);
+        var path = Path.GetFullPath(Path.Combine(folder, file.Id, name));
+        if (!path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, bytes);
+        }
+        // Open in another app from the last time: it's the same file, by its id, unless it was changed there.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return File.Exists(path) && new FileInfo(path).Length == bytes.Length ? path : null;
+        }
         // From the internet, as Windows marks a download: Office opens it in Protected View, and SmartScreen can ask.
         try { await File.WriteAllTextAsync(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { }
-        var stored = await Windows.Storage.StorageFile.GetFileFromPathAsync(path);
-        return await Windows.System.Launcher.LaunchFileAsync(stored) ? null : NotOpened(w.Get("chat.file.could_not_open"));
+        return path;
+    }
+
+    /// <summary>That a sent file couldn't be opened, in the app's words.</summary>
+    public static string NotOpened(ChatFile file) =>
+        App.Words.Get("chat.file.not_opened", ("file", file.Name), ("why", App.Words.Get("chat.file.could_not_open")));
+
+    /// <summary>A sent file that isn't a photo opened again, as the iPad's Quick Look: in Windows' own app for its kind.</summary>
+    /// <returns>Why it wasn't opened, in the app's words; none once Windows opened it.</returns>
+    public static async Task<string?> OpenAsync(string taf, ChatFile file, Func<string, Task<CloudRead>> read)
+    {
+        var (bytes, why) = await ReadAsync(taf, file, read);
+        if (bytes is null) return why;
+        var stored = await KeepAsync(file, bytes) is { } path ? await Windows.Storage.StorageFile.GetFileFromPathAsync(path) : null;
+        return stored is not null && await Windows.System.Launcher.LaunchFileAsync(stored) ? null : NotOpened(file);
     }
 }

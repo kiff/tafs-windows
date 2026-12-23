@@ -23,4 +23,16 @@ public class PlanqueSignInTests
     [InlineData("tafs://kiff/signed-in?tenant=t&grant=g&confirm=c")]
     [InlineData("https://planque/signed-in?tenant=t&grant=g&confirm=c")]
     public void Any_other_url_is_none(string url) => Assert.Null(PlanqueSignIn.Read(new Uri(url)));
+
+    [Theory]
+    [InlineData("tafs://planque/signed-in", true)]
+    [InlineData("tafs://planque/signed-in?tenant=t&grant=g", false)]
+    [InlineData("tafs://planque/signed-in?confirm=c", false)]
+    [InlineData("tafs://planque/other", false)]
+    [InlineData("tafs://doors/signed-in", false)]
+    public void Open_tafs_after_a_sign_in_that_didnt_finish_carries_nothing(string link, bool back)
+    {
+        Assert.Equal(back, PlanqueSignIn.IsBack(new Uri(link)));
+        Assert.Null(PlanqueSignIn.Read(new Uri(link)));
+    }
 }

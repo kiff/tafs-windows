@@ -13,6 +13,12 @@ public static class PlanqueSignIn
     /// <summary>The app's own URL scheme, which Windows hands back to tafs.</summary>
     public const string Scheme = "tafs";
 
+    /// <summary>
+    /// Open tafs on planque's page for a sign-in that didn't finish (<c>tafs://planque/signed-in</c>, exactly): it carries
+    /// nothing, and only brings tafs to the front, where the sign-in is started again.
+    /// </summary>
+    public static bool IsBack(Uri url) => url.IsAbsoluteUri && url.OriginalString == $"{Scheme}://planque/signed-in";
+
     /// <summary>The return, or none for any other URL or one missing a part.</summary>
     public static PlanqueSignedIn? Read(Uri url)
     {

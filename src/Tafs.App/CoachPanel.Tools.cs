@@ -14,14 +14,6 @@ public sealed partial class CoachPanel
     /// <summary>Giving them as the step showed them (<see cref="CoachToolsGive.GiveAsync"/>), as this session.</summary>
     public Func<CoachTools, Task<ToolsGiven>>? GiveTools { get; set; }
 
-    /// <summary>
-    /// Asking the phone for Coach's tools batch while they're another device's to give (KIFF's ask, signed by this PC's device key),
-    /// reading the ask again, and this PC's Cancel; none for a session that can't ask, which keeps the elsewhere line.
-    /// </summary>
-    public Func<byte[], Task<global::Tafs.Core.Kiff.Sent>>? AskPhoneTools { get; set; }
-    public Func<global::Tafs.Core.Kiff.Asked, Task<global::Tafs.Core.Kiff.Checked>>? ReadToolsAsk { get; set; }
-    public Func<global::Tafs.Core.Kiff.Asked, Task<global::Tafs.Core.Kiff.Checked>>? CancelToolsAsk { get; set; }
-
     /// <summary>Coach's tools as tafs cloud said with the last read of <c>/v1/setup</c>, which each conversation read makes.</summary>
     CoachTools? tools;
 
@@ -37,7 +29,7 @@ public sealed partial class CoachPanel
         // Another device's to give (tafs cloud's approves_here: false): the app's "approve on another device" line in the row's
         // place, which opens nothing and offers no Give here.
         // A session that may ask its phone asks for the batch instead (CoachTools.PhoneBatch): the step's own row then.
-        var mayAsk = AskPhoneTools is not null;
+        var mayAsk = AskPhone is not null;
         var elsewhere = tools?.ElsewhereLine(App.Words, mayAsk);
         var asks = mayAsk && tools?.PhoneBatch is not null;
         var row = elsewhere ?? (GiveTools is null && !asks ? null : tools?.Row(App.Words));
@@ -51,9 +43,9 @@ public sealed partial class CoachPanel
 
     async void OnToolsRow(object sender, RoutedEventArgs e)
     {
-        if (tools is { ToGive: true, ApprovesHere: false, PhoneBatch: { } batch } elsewhere && AskPhoneTools is { } ask)
+        if (tools is { ToGive: true, ApprovesHere: false, PhoneBatch: { } batch } elsewhere && AskPhone is { } calls)
         {
-            await AskToolsAsync(elsewhere, batch, ask);
+            await AskToolsAsync(elsewhere, calls("/v1/connections/batch", batch));
             return;
         }
         if (tools is not { ToGive: true, ApprovesHere: true } shown || GiveTools is not { } give) return;
@@ -104,16 +96,13 @@ public sealed partial class CoachPanel
         await LoadThreadAsync();
     }
 
-    /// <summary>How often an open ask is read again: the phone's answer shows within this.</summary>
-    static readonly TimeSpan ToolsAskReadEvery = TimeSpan.FromSeconds(3);
-
     /// <summary>
     /// The step, asked of the phone (3.1): its Give sends KIFF the batch exactly as tafs cloud served it, signed by this PC's device
     /// key with nothing asked of the person, since the ask grants nothing. The phone signs and sends it itself, with its own draft
     /// for a pair. The step shows who it went to and the time left, with Cancel, then how it ended; approved, it closes and
     /// <c>/v1/setup</c> is read again.
     /// </summary>
-    async Task AskToolsAsync(CoachTools shown, byte[] batch, Func<byte[], Task<global::Tafs.Core.Kiff.Sent>> ask)
+    async Task AskToolsAsync(CoachTools shown, global::Tafs.Core.Kiff.PhoneAskCalls calls)
     {
         var w = App.Words;
         var why = Words("", 13, "TafsNoText");
@@ -125,11 +114,12 @@ public sealed partial class CoachPanel
         {
             XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Content = scroll, DefaultButton = ContentDialogButton.Primary,
         };
-        global::Tafs.Core.Kiff.HeldAsk? state = null;
-        var open = true;
+        var (open, adds) = (true, false);
+        global::Tafs.Core.Kiff.PhoneAsk? ask = null;
+        ask = new(calls, () => open, Draw);
         string GiveWords() => shown.Step?.Give is { Length: > 0 } gw ? gw : w.Get("coach.tools.give");
         string NotNow() => shown.Step?.NotNow is { Length: > 0 } nn ? nn : w.Get("common.not_now");
-        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, state, DateTimeOffset.UtcNow, GiveWords());
+        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow, GiveWords());
         void Draw()
         {
             var now = Now();
@@ -140,73 +130,22 @@ public sealed partial class CoachPanel
             scroll.Content = body;
             (line.Text, line.Visibility) = (now.Line ?? "", now.Line is null ? Visibility.Collapsed : Visibility.Visible);
             (wait.Text, wait.Visibility) = (now.Wait ?? "", now.Wait is null ? Visibility.Collapsed : Visibility.Visible);
-            dialog.PrimaryButtonText = now.AskAgain ? w.Get("approval.ask_again") : GiveWords();
-            dialog.IsPrimaryButtonEnabled = (now.Asks || now.AskAgain) && !now.Busy;
+            // No phone to ask: the step's button adds one, since nothing can be given until it's done.
+            adds = now.AddPhone && AddPhone is not null;
+            dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.AskAgain ? w.Get("approval.ask_again") : GiveWords();
+            dialog.IsPrimaryButtonEnabled = (now.Asks || now.AskAgain || adds) && !now.Busy;
             dialog.CloseButtonText = now.Cancel ? w.Get("common.cancel") : NotNow();
         }
-        async Task WaitOnAsync(global::Tafs.Core.Kiff.Asked asked)
-        {
-            while (open && state?.Asked?.Id == asked.Id && !global::Tafs.Core.Kiff.Asks.IsOver(asked.Status)
-                   && !global::Tafs.Core.Kiff.AskLines.PastGrace(asked, DateTimeOffset.UtcNow))
-            {
-                await Task.Delay(ToolsAskReadEvery);
-                if (!open || state?.Asked?.Id != asked.Id || ReadToolsAsk is not { } read) return;
-                var r = await read(asked);
-                if (!open || state?.Asked?.Id != asked.Id) return;
-                if (r is { Kind: global::Tafs.Core.Kiff.CheckedKind.Now, Asked: { } fresh })
-                {
-                    asked = fresh with { PhoneName = fresh.PhoneName.Length > 0 ? fresh.PhoneName : asked.PhoneName };
-                    state = asked.Status == global::Tafs.Core.Kiff.AskStatus.Cancelled ? null : new(Asked: asked);
-                }
-                Draw();
-                if (asked.Status == global::Tafs.Core.Kiff.AskStatus.Done)
-                {
-                    dialog.Hide();
-                    return;
-                }
-            }
-            if (open) Draw();
-        }
         Draw();
-        dialog.PrimaryButtonClick += async (sender, args) =>
+        dialog.PrimaryButtonClick += async (_, args) =>
         {
             args.Cancel = true;
-            state = new(Sending: true);
-            Draw();
-            var sent = await ask(batch);
-            if (!open)
-            {
-                // Closed while it was being sent: an ask that reached the phone is cancelled at once, never left to expire there.
-                if (sent is { Kind: global::Tafs.Core.Kiff.SentKind.Asked, Asked: { } late } && CancelToolsAsk is { } cancelLate) _ = cancelLate(late);
-                return;
-            }
-            switch (sent.Kind)
-            {
-                case global::Tafs.Core.Kiff.SentKind.Asked when sent.Asked is { } asked:
-                    state = new(Asked: asked);
-                    Draw();
-                    await WaitOnAsync(asked);
-                    return;
-                case global::Tafs.Core.Kiff.SentKind.SignedOut:
-                    dialog.Hide();
-                    return;
-                case global::Tafs.Core.Kiff.SentKind.Refused:
-                    state = new(Refused: sent.Refused, RefusedPhone: sent.RefusedPhone);
-                    break;
-                case global::Tafs.Core.Kiff.SentKind.NotAsked:
-                    state = null;
-                    break;
-                default:
-                    state = new(Failed: true);
-                    break;
-            }
-            Draw();
+            if (adds) { dialog.Hide(); AddPhone?.Invoke(); return; }
+            if (await ask.AskAsync() is global::Tafs.Core.Kiff.PhoneAskEnd.Approved or global::Tafs.Core.Kiff.PhoneAskEnd.SignedOut) dialog.Hide();
         };
-        // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way.
-        dialog.CloseButtonClick += (_, _) =>
-        {
-            if (state?.Asked is { } asked && !global::Tafs.Core.Kiff.Asks.IsOver(asked.Status) && CancelToolsAsk is { } cancel) _ = cancel(asked);
-        };
+        // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way. One still being sent is
+        // cancelled when KIFF's answer comes, since the step is gone by then.
+        dialog.CloseButtonClick += (_, _) => { _ = ask.CancelAsync(); open = false; };
         await dialog.ShowAsync();
         open = false;
         // Read again: the row goes once they're given.

@@ -146,15 +146,17 @@ public class HeldAskScreenTests
     }
 
     [Theory]
-    [InlineData(AskRefused.NoPhone)]
-    [InlineData(AskRefused.ViewOnly)]
-    [InlineData(AskRefused.NotAskable)]
-    public void No_phone_to_ask_says_this_device_cant_approve_and_asks_no_more(AskRefused refused)
+    [InlineData(AskRefused.NoPhone, true)]
+    [InlineData(AskRefused.ViewOnly, true)]
+    [InlineData(AskRefused.NotAskable, false)]
+    public void No_phone_to_ask_says_this_device_cant_approve_and_offers_to_add_one(AskRefused refused, bool addPhone)
     {
         var shown = Shown(new HeldAsk(Refused: refused));
         Assert.Equal("This device can't approve. Approve on another device signed in to your account.", shown.Line);
         Assert.False(shown.Asks);
         Assert.False(shown.AskAgain);
+        // An act KIFF never takes as an ask is done on the phone: adding one wouldn't change that.
+        Assert.Equal(addPhone, shown.AddPhone);
     }
 
     [Theory]
@@ -167,6 +169,7 @@ public class HeldAskScreenTests
         Assert.Equal("“Approve once” didn't go through.", shown.Line);
         Assert.True(shown.Asks);
         Assert.False(shown.Busy);
+        Assert.False(shown.AddPhone);
     }
 
     [Fact]
