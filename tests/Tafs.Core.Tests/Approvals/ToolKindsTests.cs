@@ -604,13 +604,11 @@ public class ToolKindsTests
         Assert.Contains("w.Get(\"coach.card_draft_not_read\", (\"why\", why))", page[page.IndexOf("UIElement SetupReadsNotRead(", StringComparison.Ordinal)..]);
         Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
         // Approve hands over the card's grant, and Core is told whether it carries a re-ask at all, so the send path refuses it
-        // (CoachApproval.ApproveAsync), and whether tafs cloud's built set may be offered: never for the owner's own Chrome.
+        // (CoachApproval.ApproveAsync).
         Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)); }", page);
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         Assert.Contains("ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);", main);
-        // Offered only as Core's OffersBuilt says, for the grant this PC read and the digest the card showed: never the owner's
-        // own Chrome, a browser this PC can't read, a digest that doesn't match, or a grant planque asked again.
-        Assert.Contains("grantReasked: grant?.Reasked == true, offerBuilt: Tafs.Core.Coach.CoachApproval.OffersBuilt(grant, shownDigest)); }", main);
+        Assert.Contains("grantReasked: grant?.Reasked == true); }", main);
         Assert.DoesNotContain("Chrome: null", main);
         // Only the card that is the re-ask (no taf's Card) reads and draws Setup's reads, and sign-out forgets them.
         Assert.Contains(".Where(r => ApprovalCard.Reask(r.Card, r.Grant) is not null)", page);

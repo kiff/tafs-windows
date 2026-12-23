@@ -14,21 +14,7 @@ namespace Tafs.Core.Coach;
 /// <c>TafsCloud.ApprovalDecision.Ask</c>: its step (<c>connect</c> or <c>cards</c>), the exact message, the prompt's words,
 /// planque's approve or KIFF's draft, and which key the call takes (<c>window</c> or <c>critical</c>, a hint).
 /// </summary>
-public sealed record ApprovalAsk(string Id, string Step, string Message, string Reason, ApprovalPlanque? Planque, ApprovalKiff? Kiff, string? Key)
-{
-    /// <summary>What's signed, where tafs cloud says (<c>kiff.request.v1</c> for <c>built_cards</c>); none where it doesn't.</summary>
-    public string? Scheme { get; init; }
-
-    /// <summary>The <c>built_cards</c> step's one request: KIFF's draft route and the body tafs cloud built, read whole.</summary>
-    public ApprovalRequest? Request { get; init; }
-}
-
-/// <summary>
-/// The one request a <c>built_cards</c> step signs, as tafs cloud sends it: exactly its id, method, path and body (a JSON object),
-/// the body's bytes as they came. This PC signs and sends the body's canonical bytes, never these.
-/// </summary>
-public sealed record ApprovalRequest(string Id, string Method, string Path, byte[] Body);
-
+public sealed record ApprovalAsk(string Id, string Step, string Message, string Reason, ApprovalPlanque? Planque, ApprovalKiff? Kiff, string? Key);
 /// <summary>planque's approve, its body as tafs cloud built it and sent as it is; <paramref name="Digest"/> is the body's own.</summary>
 public sealed record ApprovalPlanque(string Grant, string Digest, JsonElement Body);
 
@@ -64,9 +50,7 @@ public static class CoachApproval
     /// their language as <c>words_lang</c> when KIFF's answer had one, so tafs cloud builds planque's approve body with them (and
     /// <see cref="ApproveBodyShown"/> expects that language back in <c>kiff_profile</c>).</param>
     /// <param name="grant">The grant the card named; none for a no-app taf's Cards alone, so no <c>grant</c> key goes.</param>
-    /// <param name="can">The steps this PC says it signs beyond the ones every app does (<c>built_cards</c>), as the phones' <c>can</c>; none, no key.</param>
-    public static byte[] AskBody(string? grant, string? shownDigest, string? draft, string? shownDraft, string? session, Tafs.Core.Kiff.ProfileWords? words = null,
-        IReadOnlyList<string>? can = null)
+    public static byte[] AskBody(string? grant, string? shownDigest, string? draft, string? shownDraft, string? session, Tafs.Core.Kiff.ProfileWords? words = null)
     {
         var o = JsonNode.Parse(Encode(("grant", grant), ("shown_digest", shownDigest), ("draft", draft), ("shown_draft", shownDraft)))!.AsObject();
         if (words is not null)
@@ -77,30 +61,12 @@ public static class CoachApproval
             o["words"] = w;
         }
         if (session is not null) o["session"] = session;
-        if (can is { Count: > 0 }) o["can"] = new JsonArray([.. can.Select(c => (JsonNode)JsonValue.Create(c)!)]);
         return Encoding.UTF8.GetBytes(o.ToJsonString(Plain));
     }
 
-    /// <summary>
-    /// What came of the call, as the iPad's <c>ApprovalReportBody</c>: never an answer, only what happened; for <c>built_cards</c>,
-    /// the draft KIFF made from the signed request (<paramref name="draft"/>).
-    /// </summary>
-    public static byte[] ReportBody(string result, string? status, string? why, string? session, string? draft = null) =>
-        Encode(("result", result), ("status", status), ("why", why), ("draft", draft), ("session", session));
-
-    /// <summary>The step a PC that signs tafs cloud's built set says it signs (<c>can</c>), as the phones do.</summary>
-    public const string BuiltCards = "built_cards";
-
-    /// <summary>
-    /// Whether this PC offers to sign tafs cloud's built set (<see cref="BuiltCards"/>) for a card's grant: only from a grant
-    /// it read, whose browser is none or KIFF's hosted one with no driver (never the owner's own Chrome, nor a browser this PC
-    /// can't read), whose request this PC rebuilt to planque's digest (<see cref="PlanqueGrant.DigestMatches"/>), with no
-    /// <c>setup_reads_ask</c> of any shape (<see cref="PlanqueGrant.Reasked"/>), and with that same digest the one the card
-    /// showed. Anything else offers nothing, and the Card step is approved as before.
-    /// </summary>
-    public static bool OffersBuilt(PlanqueGrant? grant, string? shownDigest) =>
-        grant is { Browser: GrantBrowser.None or GrantBrowser.Hosted, DigestMatches: true, Reasked: false, Digest: { Length: > 0 } digest }
-        && shownDigest == digest;
+    /// <summary>What came of the call, as the iPad's <c>ApprovalReportBody</c>: never an answer, only what happened.</summary>
+    public static byte[] ReportBody(string result, string? status, string? why, string? session) =>
+        Encode(("result", result), ("status", status), ("why", why), ("session", session));
 
     static byte[] Encode(params (string Name, string? Value)[] fields)
     {
@@ -148,34 +114,7 @@ public static class CoachApproval
     static bool IsAsk(JsonElement a) =>
         ((string[])["id", "step", "message", "reason"]).All(n => Shape.Required(a, n, Shape.Text))
         && Shape.Optional(a, "planque", p => Shape.Required(p, "grant", Shape.Text) && Shape.Required(p, "body", IsApproveBody))
-        && Shape.Optional(a, "kiff", k => Shape.Required(k, "draft", Shape.Text) && Shape.Required(k, "version", Shape.Text))
-        && Shape.Optional(a, "scheme", Shape.Text) && Shape.Optional(a, "request", IsRequest)
-        && (Lenient.Text(a, "step") != BuiltCards || HasOnly(a, BuiltAskKeys));
-
-    /// <summary>
-    /// A <c>built_cards</c> ask's own keys, as the iPhone's strict read: one with any other, or with one written twice, isn't
-    /// read, so nothing tafs cloud adds beside the request is ever taken as part of what's signed.
-    /// </summary>
-    static readonly string[] BuiltAskKeys = ["id", "step", "scheme", "message", "request", "preview", "reason", "key"];
-
-    static bool HasOnly(JsonElement o, string[] keys)
-    {
-        var names = o.EnumerateObject().Select(p => p.Name).ToList();
-        return names.All(n => keys.Contains(n, StringComparer.Ordinal)) && names.Distinct(StringComparer.Ordinal).Count() == names.Count;
-    }
-
-    /// <summary>
-    /// The <c>built_cards</c> request, read whole: exactly <c>id</c>, <c>method</c> and <c>path</c> as text and <c>body</c> as an
-    /// object, each once. Anything else and the answer isn't read. tafs cloud's relayed <c>preview</c> is never read at all.
-    /// </summary>
-    static bool IsRequest(JsonElement r)
-    {
-        if (r.ValueKind != JsonValueKind.Object) return false;
-        var names = r.EnumerateObject().Select(p => p.Name).ToList();
-        return names.Count == 4 && names.Distinct(StringComparer.Ordinal).Count() == 4
-            && ((string[])["id", "method", "path"]).All(n => Shape.Required(r, n, Shape.Text))
-            && r.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.Object;
-    }
+        && Shape.Optional(a, "kiff", k => Shape.Required(k, "draft", Shape.Text) && Shape.Required(k, "version", Shape.Text));
 
     /// <summary>
     /// planque's approve body as the iPad's <c>PlanqueClient.ApproveBody</c>: its digest, and KIFF's profile with both its hashes
@@ -192,18 +131,15 @@ public static class CoachApproval
         var planque = Lenient.Field(a, "planque") is { ValueKind: JsonValueKind.Object } p
             ? new ApprovalPlanque(T(p, "grant"), T(p.GetProperty("body"), "digest"), p.GetProperty("body").Clone()) : null;
         var kiff = Lenient.Field(a, "kiff") is { ValueKind: JsonValueKind.Object } k ? new ApprovalKiff(T(k, "draft"), T(k, "version")) : null;
-        var request = Lenient.Field(a, "request") is { ValueKind: JsonValueKind.Object } r
-            ? new ApprovalRequest(T(r, "id"), T(r, "method"), T(r, "path"), Encoding.UTF8.GetBytes(r.GetProperty("body").GetRawText())) : null;
-        return new ApprovalAsk(T(a, "id"), T(a, "step"), T(a, "message"), T(a, "reason"), planque, kiff, Lenient.Text(a, "key"))
-            { Scheme = Lenient.Text(a, "scheme"), Request = request };
+        return new ApprovalAsk(T(a, "id"), T(a, "step"), T(a, "message"), T(a, "reason"), planque, kiff, Lenient.Text(a, "key"));
     }
 
     /// <summary>
     /// Whether the step asked signs the Card as the card's mark said, as the iPad's <c>stepMatchesMark</c>: <c>card: true</c>
-    /// for <c>cards</c>, <c>key_and_cards</c>, <c>tools_and_cards</c> or <c>built_cards</c>, <c>card: false</c> for any other. No mark: any.
+    /// for <c>cards</c>, <c>key_and_cards</c> or <c>tools_and_cards</c>, <c>card: false</c> for any other. No mark: any.
     /// </summary>
     public static bool StepMatchesMark(CardSigns? signs, string step) =>
-        signs?.Card is not { } card || card == (step is "cards" or "key_and_cards" or "tools_and_cards" or BuiltCards);
+        signs?.Card is not { } card || card == (step is "cards" or "key_and_cards" or "tools_and_cards");
 
     /// <summary>
     /// The message this card's approval may sign, rebuilt from what this device holds, as the iPad's
@@ -267,7 +203,7 @@ public static class CoachApproval
     /// re-ask's own card sends nothing, and no card on that grant connects through the window.</param>
     public static async Task<ApproveResult> ApproveAsync(WordBook w, string coach, CoachCard card, string tenant, string? session,
         string? shownDigest, string? shownDraft, ApproveCalls calls, Tafs.Core.Kiff.ProfileWords? shownWords = null,
-        Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null, bool grantReasked = false, bool offerBuilt = false)
+        Tafs.Core.Approvals.AgentDraft? noAppDraft = null, KindsPicked? kinds = null, bool grantReasked = false)
     {
         var grant = card.Grant;
         // The re-ask's own card (no taf's Card) isn't approved here: nothing is asked, signed or sent from here, and it sends no
@@ -283,10 +219,7 @@ public static class CoachApproval
         }
         var proof = await calls.Proof();
         if (!calls.Current()) return ApproveResult.Stopped;
-        // tafs cloud's built set is offered only for an app's Card this PC can sign it for: never a grant in the owner's own
-        // Chrome (offerBuilt false), whose sites take a phone's approval key.
-        IReadOnlyList<string>? can = offerBuilt && grant is not null && card.Draft is not null && calls.Built is not null ? [BuiltCards] : null;
-        var asked = await calls.Ask(Path(coach, card.Id), AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords, can), proof);
+        var asked = await calls.Ask(Path(coach, card.Id), AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords), proof);
         if (!calls.Current()) return ApproveResult.Stopped;
         if (Decided(w, asked) is not { } decision) return NotReached(w, asked);
         switch (decision.Outcome)
@@ -312,10 +245,6 @@ public static class CoachApproval
         if (!StepMatchesMark(card.Signs, ask.Step)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         // A no-app card signs the Card and nothing else.
         if (grant is null && ask.Step != "cards") return new(w.Get("coach.ask_not_this_cards"));
-        // tafs cloud's built set, only where this PC said it signs it: KIFF's words for exactly its bytes, then the passkey.
-        if (ask.Step == BuiltCards)
-            return can is not null && calls.Built is { } built ? await BuiltCardsAsync(w, coach, card, tenant, session, shownDraft, ask, calls, built)
-                : new(w.Get("coach.ask_not_this_cards"));
         // The last check, not a signing service: only the message this card implies, rebuilt from what this PC holds.
         if (ask.Step is "cards" or "connect" && ask.Message != ExpectedMessage(ask, grant, card.Draft, tenant, shownDigest, shownDraft))
             return new(w.Get("coach.ask_not_this_cards"));
@@ -343,7 +272,7 @@ public static class CoachApproval
         // The person's kinds go on this one confirm, held to KIFF's preview before anything was asked.
         if (ConfirmRequest(kiff, kinds) is not var (path, body)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         if (calls.Phone is { } phone) return await OnPhoneAsync(w, coach, card, calls, phone, path, body, kinds is not null,
-            AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords, can));
+            AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords));
         (string Header, string Value) signature;
         try { signature = await calls.SignConfirm(path, body); }
         // Windows Hello closed: nothing approved, and the card says the request is kept, as Refuse and Your step do.
@@ -370,77 +299,15 @@ public static class CoachApproval
         return await ReportAsync(w, coach, card, tenant, session, ask, result, null, why, calls);
     }
 
-    /// <summary>
-    /// The Cards tafs cloud built from the agreed rules, in place of Coach's (<c>built_cards</c>), as the phones sign them: the ask
-    /// read whole (<c>kiff.request.v1</c>, no message, KIFF's draft route); the card's own draft's agent, read from KIFF; the body
-    /// as its canonical bytes, previewed by KIFF for this PC's session and held to that preview (<see cref="SignCheck.Draft"/>),
-    /// a <c>replaces</c> naming the card's own draft at the version shown;
-    /// KIFF's title and lines alone, on their own screen; on its Approve one Windows Hello, this PC's passkey asserting the
-    /// request over exactly those bytes; then the bytes to KIFF, and the draft KIFF made reported. Cancel sends and reports nothing.
-    /// </summary>
-    static async Task<ApproveResult> BuiltCardsAsync(WordBook w, string coach, CoachCard card, string tenant, string? session, string? shownDraft, ApprovalAsk ask,
-        ApproveCalls calls, BuiltCardsCalls built)
-    {
-        var notThis = new ApproveResult(w.Get("coach.ask_not_this_cards"));
-        if (ask.Scheme != "kiff.request.v1" || ask.Message.Length != 0 || card.Draft is not { } draftId
-            || ask.Request is not { Id: "draft", Method: "POST", Path: CoachStart.DraftPath } request) return notThis;
-        // Whose Cards these are: the card's own draft's agent, from KIFF, never from tafs cloud's request.
-        var read = await built.Draft(draftId);
-        if (!calls.Current()) return ApproveResult.Stopped;
-        if (read.Answer is not { } held) return new(w.Get("connect.approve_not_read", ("why", read.Why ?? "")));
-        if (Lenient.Text(held, "agent_id") is not { } agent || agent.Trim().Length == 0) return notThis;
-        if (SignCheck.Canonical(request.Body) is not { } bytes) return notThis;
-        var previewed = await built.Preview(bytes);
-        if (!calls.Current()) return ApproveResult.Stopped;
-        if (previewed.Answer is not { } preview) return new(w.Get("connect.approve_not_read", ("why", previewed.Why ?? "")));
-        // KIFF's own title heads them: with none, the screen would be headed in tafs cloud's words, so nothing is shown.
-        // A replace names the card's own draft at the version this PC showed (shownDraft), or nothing is signed.
-        if (SignCheck.Draft(bytes, preview, agent, draftId, shownDraft) is not { } shown || shown.CardTitle is not { } title || title.Trim().Length == 0) return notThis;
-        bool approved;
-        try { approved = await built.Show(title, shown.Cards); }
-        catch (OperationCanceledException) { approved = false; }
-        if (!calls.Current()) return ApproveResult.Stopped;
-        if (!approved) return new(w.Get("common.not_done_unconfirmed"));
-        (string Header, string Value) signature;
-        try { signature = await built.Sign(request.Path, bytes); }
-        catch (OperationCanceledException)
-        {
-            return calls.Current() ? new(w.Get("approval.cancelled_nothing_approved_request_kept")) : ApproveResult.Stopped;
-        }
-        catch (Exception e) when (e is PasskeyRefusedException or InvalidDataException or System.Runtime.InteropServices.COMException
-            or System.Security.Cryptography.CryptographicException or InvalidOperationException or UnauthorizedAccessException)
-        {
-            return calls.Current() ? new(e is PasskeyRefusedException ? e.Message : calls.Why(e)) : ApproveResult.Stopped;
-        }
-        if (!calls.Current()) return ApproveResult.Stopped;
-        string result = "confirmed";
-        string? why = null, made = null;
-        try
-        {
-            var (status, answer) = await built.Send(request.Path, bytes, signature);
-            if (status is < 200 or > 299) (result, why) = ("failed", CoachStart.KiffRefused(w, status, answer));
-            else
-            {
-                try { made = JsonDocument.Parse(answer).RootElement is { ValueKind: JsonValueKind.Object } o ? Lenient.Text(o, "id") : null; }
-                catch (JsonException) { made = null; }
-                // tafs cloud approves it only on KIFF's record of the draft KIFF named: none named, nothing to approve.
-                if (made is not { Length: > 0 }) (result, why, made) = ("failed", w.Get("coach.no_draft_named"), null);
-            }
-        }
-        catch (System.Net.Http.HttpRequestException) { (result, why) = ("failed", w.Get("error.offline")); }
-        if (!calls.Current()) return ApproveResult.Stopped;
-        return await ReportAsync(w, coach, card, tenant, session, ask, result, null, why, calls, made);
-    }
-
     /// <summary>What came of the call, reported signed by the device key with a fresh read proof, and tafs cloud's note shown.</summary>
     static async Task<ApproveResult> ReportAsync(WordBook w, string coach, CoachCard card, string tenant, string? session, ApprovalAsk ask,
-        string result, string? status, string? why, ApproveCalls calls, string? draft = null)
+        string result, string? status, string? why, ApproveCalls calls)
     {
         // A fresh read proof: planque takes each signed request once.
         var reportProof = await calls.Proof();
         if (!calls.Current()) return ApproveResult.Stopped;
         var reportPath = ReportPath(coach, card.Id, ask.Id);
-        var report = ReportBody(result, status, why, session, draft);
+        var report = ReportBody(result, status, why, session);
         var signedAt = calls.SignedAt();
         string reportSignature;
         try { reportSignature = ReportSignature(signedAt, await calls.SignReport(ReportMessage(tenant, reportPath, report, signedAt))); }
@@ -505,8 +372,7 @@ public sealed record ApproveCalls(
     Func<string> SignedAt,
     Func<bool> Current,
     Func<Exception, string> Why,
-    Func<ApprovalPlanque, byte[], Task<ConnectCame>>? Connect = null,
-    BuiltCardsCalls? Built = null)
+    Func<ApprovalPlanque, byte[], Task<ConnectCame>>? Connect = null)
 {
     /// <summary>The Card's confirm asked of the phone in place of this PC's signature: none where this PC signs.</summary>
     public Func<string, byte[], Task<PhoneAskEnd>>? Phone { get; init; }
@@ -520,20 +386,6 @@ public sealed record ApproveCalls(
             () => throw Never(), current, why) { Phone = phone };
     }
 }
-
-/// <summary>
-/// What the <c>built_cards</c> step sends, given by the app and faked in tests: KIFF's read of the card's own draft by its id, KIFF's
-/// preview of the canonical bytes as this session, the screen with KIFF's title and Cards (true for its Approve; it may throw
-/// <see cref="OperationCanceledException"/> when closed), the passkey's header over the request (it throws
-/// <see cref="OperationCanceledException"/> when Windows Hello is closed), and the request to KIFF (it throws
-/// <see cref="System.Net.Http.HttpRequestException"/> when not reached).
-/// </summary>
-public sealed record BuiltCardsCalls(
-    Func<string, Task<CloudRead>> Draft,
-    Func<byte[], Task<CloudRead>> Preview,
-    Func<string, IReadOnlyList<CardWords>, Task<bool>> Show,
-    Func<string, byte[], Task<(string Header, string Value)>> Sign,
-    Func<string, byte[], (string Header, string Value), Task<(int Status, string Body)>> Send);
 
 /// <summary>What came of connecting, as the report says it: <c>connected</c>, <c>listed</c>, <c>not_connected</c> with planque's
 /// status, <c>sign_in_closed</c>, or <c>failed</c> with why.</summary>
