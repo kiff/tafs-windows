@@ -90,7 +90,7 @@ public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefus
 
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
-/// "Approve once" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
+/// "Approve on my phone" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
 /// open, "Ask again" after a decline or no answer, and "Check again" where its end couldn't be read. <see cref="AddPhone"/>: no phone can be asked (<see cref="SignDoor.After"/>),
 /// so the screen offers to add this PC with one, and nothing moves until it's done.
 /// </summary>
@@ -99,15 +99,15 @@ public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, 
     /// <summary>Whether the button that asks stands, under any of its names.</summary>
     public bool Button => Asks || AskAgain || CheckAgain;
 
-    /// <summary>What that button says: <paramref name="asks"/> before any ask.</summary>
-    public string ButtonWords(Tafs.Core.Words.WordBook w, string asks) =>
-        CheckAgain ? w.Get("approval.check_again") : AskAgain ? w.Get("approval.ask_again") : asks;
+    /// <summary>What that button says. The same before any ask, whatever the card is: the yes is given on the phone.</summary>
+    public string ButtonWords(Tafs.Core.Words.WordBook w) =>
+        w.Get(CheckAgain ? "approval.check_again" : AskAgain ? "approval.ask_again" : "approval.on_my_phone");
 }
 
 public static class HeldAskScreen
 {
     /// <summary>
-    /// Whether a held call gets "Approve once" sent to the phone as an ask: only when KIFF says it may (<c>askable</c>, by the rule
+    /// Whether a held call gets "Approve on my phone", which sends it there as an ask: only when KIFF says it may (<c>askable</c>, by the rule
     /// KIFF holds the ask to, so a purchase, a sealed fill, an install, a hold past its time or one approving once can't pass is
     /// never offered), and the hold reads whole here, with KIFF's id and accounting version for the ask to name. This PC keeps no
     /// copy of KIFF's rule. The card and the ask itself both go by it.
@@ -129,8 +129,7 @@ public static class HeldAskScreen
     /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
     /// says it didn't go through and the button asks again.
     /// </summary>
-    /// <param name="what">What the button that asks says, for the line when it didn't go through: "Approve once" unless given.</param>
-    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now, string? what = null)
+    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now)
     {
         if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
         if (ask is { Sending: true, Asked: null }) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
@@ -156,7 +155,7 @@ public static class HeldAskScreen
         if (ask.Refused is { } no and (AskRefused.ViewOnly or AskRefused.NotAskable))
             return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
                 AddPhone: SignDoor.After(no) == DoorAnswer.AddPhone);
-        return new(w.Get("common.didnt_go_through", ("what", what ?? w.Get("needs_you.approve_once")), ("why", "")).TrimEnd(), null,
+        return new(w.Get("common.didnt_go_through", ("what", w.Get("approval.on_my_phone")), ("why", "")).TrimEnd(), null,
             Asks: true, Busy: false, Cancel: false, AskAgain: false);
     }
 

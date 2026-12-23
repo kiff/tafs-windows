@@ -97,7 +97,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>
-    /// The step, asked of the phone (3.1): its Give sends KIFF the batch exactly as tafs cloud served it, signed by this PC's device
+    /// The step, asked of the phone (3.1): its button sends KIFF the batch exactly as tafs cloud served it, signed by this PC's device
     /// key with nothing asked of the person, since the ask grants nothing. The phone signs and sends it itself, with its own draft
     /// for a pair. The step shows who it went to and the time left, with Cancel, then how it ended; approved, it closes and
     /// <c>/v1/setup</c> is read again.
@@ -117,9 +117,8 @@ public sealed partial class CoachPanel
         var (open, adds) = (true, false);
         global::Tafs.Core.Kiff.PhoneAsk? ask = null;
         ask = new(calls, () => open, Draw);
-        string GiveWords() => shown.Step?.Give is { Length: > 0 } gw ? gw : w.Get("coach.tools.give");
         string NotNow() => shown.Step?.NotNow is { Length: > 0 } nn ? nn : w.Get("common.not_now");
-        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow, GiveWords());
+        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow);
         void Draw()
         {
             var now = Now();
@@ -132,7 +131,7 @@ public sealed partial class CoachPanel
             (wait.Text, wait.Visibility) = (now.Wait ?? "", now.Wait is null ? Visibility.Collapsed : Visibility.Visible);
             // No phone to ask: the step's button adds one, since nothing can be given until it's done.
             adds = now.AddPhone && AddPhone is not null;
-            dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.ButtonWords(w, GiveWords());
+            dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.ButtonWords(w);
             dialog.IsPrimaryButtonEnabled = (now.Button || adds) && !now.Busy;
             dialog.CloseButtonText = now.Cancel ? w.Get("common.cancel") : NotNow();
         }

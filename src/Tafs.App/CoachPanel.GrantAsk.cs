@@ -60,7 +60,7 @@ public sealed partial class CoachPanel
             none.Children.Add(AddPhoneButton(first));
             return none;
         }
-        var now = HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, w.Get("approval.approve"));
+        var now = HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow);
         var area = new StackPanel { Spacing = 6 };
         AutomationProperties.SetAutomationId(area, "approval.phone-ask");
         if (now.Line is { } line) area.Children.Add(Words(line, 13, "TafsInkText"));
@@ -73,7 +73,7 @@ public sealed partial class CoachPanel
             cancel.Click += (_, _) => _ = phoneAsk.CancelAsync();
             row.Children.Add(cancel);
         }
-        // Approve, before any ask and after a cancelled one; Ask again after a decline or no answer. Only while the card is still
+        // The button that asks, before any ask and after a cancelled one; Ask again after a decline or no answer. Only while the card is still
         // askable: a grant approved, replaced or changed since asks nothing.
         // Check again reads the ask that was sent, so it stands even then.
         if (now.CheckAgain) send ??= () => ReadAskAgainAsync(c.Id);
@@ -82,7 +82,7 @@ public sealed partial class CoachPanel
             var on = !now.Busy && approving is null;
             var approve = new Button
             {
-                Content = now.ButtonWords(w, w.Get("approval.approve")),
+                Content = now.ButtonWords(w),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             AutomationProperties.SetAutomationId(approve, "approval.phone-ask-send");

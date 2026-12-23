@@ -415,7 +415,7 @@ public sealed partial class NeedsYouPage : Page
 
     /// <summary>
     /// The gate with the phone asked (design/2026-12-15-computer-asks-phone.md, the computer's screen), as
-    /// <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says: "Approve once" sends the ask; open, "Sent to {device}. Approve it
+    /// <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says: "Approve on my phone" sends the ask; open, "Sent to {device}. Approve it
     /// there." with the time left, counting down each second, and Cancel; ended, how, with Ask again after a decline or no answer.
     /// "Add this device" stays while no ask is open.
     /// </summary>
@@ -456,7 +456,7 @@ public sealed partial class NeedsYouPage : Page
         panel.Children.Add(add);
         if (shown.Button)
         {
-            var asks = Button(shown.ButtonWords(w, w.Get("needs_you.approve_once")), "TafsOutlineButton", sending: shown.Busy);
+            var asks = Button(shown.ButtonWords(w), "TafsOutlineButton", sending: shown.Busy);
             AutomationProperties.SetAutomationId(asks, shown.CheckAgain ? "approval.check-again" : shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
             asks.Click += (_, _) => AskPhoneChosen?.Invoke(call);
             panel.Children.Add(asks);
@@ -464,7 +464,7 @@ public sealed partial class NeedsYouPage : Page
         return panel;
     }
 
-    /// <summary>"Approve once", or Ask again: this PC can't approve, so its phone is asked.</summary>
+    /// <summary>"Approve on my phone", or Ask again: this PC can't approve, so its phone is asked.</summary>
     public static event Action<HeldCall>? AskPhoneChosen;
 
     /// <summary>Cancel on an open ask of the phone.</summary>

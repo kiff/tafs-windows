@@ -24,6 +24,17 @@ public class HeldAskScreenTests
         Assert.Equal(new AskShown(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false), shown);
     }
 
+    /// <summary>One button for every card a PC hands to the phone, whatever the card is: no screen has its own words for it.</summary>
+    [Fact]
+    public void The_button_that_asks_says_approve_on_my_phone()
+    {
+        foreach (var ask in new HeldAsk?[] { null, new HeldAsk(Sending: true), new HeldAsk(Failed: true), With(AskStatus.Cancelled) })
+            Assert.Equal("Approve on my phone", Shown(ask).ButtonWords(En.Value));
+        Assert.Equal("Ask again", Shown(With(AskStatus.Declined)).ButtonWords(En.Value));
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        Assert.Equal("Check again", unread.ButtonWords(En.Value));
+    }
+
     [Fact]
     public void While_it_is_sent_the_button_stays_but_is_off()
     {
@@ -166,7 +177,7 @@ public class HeldAskScreenTests
     public void Any_other_refusal_says_it_didnt_go_through_and_the_button_asks_again(AskRefused refused)
     {
         var shown = Shown(new HeldAsk(Refused: refused));
-        Assert.Equal("“Approve once” didn't go through.", shown.Line);
+        Assert.Equal("“Approve on my phone” didn't go through.", shown.Line);
         Assert.True(shown.Asks);
         Assert.False(shown.Busy);
         Assert.False(shown.AddPhone);
@@ -176,7 +187,7 @@ public class HeldAskScreenTests
     public void An_ask_that_didnt_get_there_says_so_and_the_button_asks_again()
     {
         var shown = Shown(new HeldAsk(Failed: true));
-        Assert.Equal("“Approve once” didn't go through.", shown.Line);
+        Assert.Equal("“Approve on my phone” didn't go through.", shown.Line);
         Assert.True(shown.Asks);
     }
 
