@@ -114,8 +114,7 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
 {
     /// <summary>
     /// Its Cards exactly as KIFF sent them, every key, as the iPad's <c>AgentDraft.rawCards</c>: the typed <see cref="Cards"/>
-    /// drop keys this PC doesn't know, so a no-app taf's item Cards are judged on these (<see cref="Coach.ItemCards"/>), never on
-    /// the typed copy. None when KIFF sent no <c>cards</c>.
+    /// drop one this PC can't read, so a no-app taf's Cards are counted on these too (<see cref="Coach.CoachCard.NoAppRefusal"/>). None when KIFF sent no <c>cards</c>.
     /// </summary>
     public IReadOnlyList<System.Text.Json.JsonElement>? RawCards { get; init; }
 

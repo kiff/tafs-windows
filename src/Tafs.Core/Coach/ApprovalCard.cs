@@ -34,8 +34,8 @@ public static class ApprovalCard
     /// <summary>
     /// Whether this PC offers Approve on the card, as the iPhone's <c>offersApprove</c>: one that names planque's grant, the
     /// connection and its Card approved together, or a no-app taf's card (KIFF's Cards alone) with tafs cloud's words for it
-    /// (<see cref="CoachCard.NoAppWords"/>). That one is on only once KIFF's draft agrees and its item Cards pass the phones'
-    /// check (<see cref="CoachCard.NoAppApprovable"/>). A no-app card without those words draws the gate line where Approve
+    /// (<see cref="CoachCard.NoAppWords"/>). That one is on only once KIFF's draft agrees and what it holds is said
+    /// (<see cref="CoachCard.NoAppApprovable"/>). A no-app card without those words draws the gate line where Approve
     /// would be, never "Reading the request…" for a grant that will never come.
     /// </summary>
     public static bool OffersApprove(CoachCard c) => c.Grant is not null || c.NoAppWords is not null;
@@ -55,6 +55,24 @@ public static class ApprovalCard
     /// PC can't read (<see cref="PlanqueGrant.Reasked"/>), so it fails closed.
     /// </summary>
     public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
+
+    /// <summary>How long a card may say that it's being read, from when it was first drawn unread; then it says that it couldn't be, as the iPhone's does.</summary>
+    public static readonly TimeSpan ReadsFor = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Whether what <paramref name="c"/> asks for is known here: planque's list holds the grant it names, and tafs cloud has marked what
+    /// approving it signs, where it carries a taf's Card and names no connection, or one that isn't connected yet. Until then nobody knows who can approve it, so
+    /// the card says that it's being read, never that this device can't approve; and never without an end: a list that couldn't be read
+    /// (<paramref name="failed"/>), or a minute with no answer, and it says that it couldn't be read.
+    /// </summary>
+    /// <param name="unread">How long the card has been drawn unread.</param>
+    public static CardRead Reading(CoachCard c, PlanqueGrant? grant, bool failed, TimeSpan unread)
+    {
+        var noGrant = c.Grant is not null && grant is null;
+        var unmarked = c is { Kind: "approval", Waits: "owner", Draft: not null, Signs: null } && (c.IsNoApp || grant is { Connected: false });
+        if (!noGrant && !unmarked) return CardRead.Read;
+        return (noGrant && failed) || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
+    }
 
     /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
@@ -102,7 +120,7 @@ public static class ApprovalCard
     public static bool PhoneCardAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, AgentDraft? draft) =>
         c.Kind == "approval" && c.Waits == "owner" && thread.AnswerTo(c.Id) is null or { Failed: true } && !Replaced(thread, c.Id)
         && draft is { Cards.Count: > 0 } && (draft.Signed || draft.Status == "draft") && draft.Id == c.Draft
-        && (c.Grant is null ? c.NoAppTapped(draft) is not null && !draft.WholeJob
+        && (c.Grant is null ? c.NoAppTapped(draft) is not null
             : grant is { Reasked: false } && grant.Id == c.Grant
                 && (draft.WholeJob ? draft.Status == "draft" && draft.NamesItsApps && grant.DigestMatches && draft.Connects(grant) : grant.Connected));
 
@@ -123,12 +141,23 @@ public static class ApprovalCard
     /// <summary>What a re-ask of Setup's reads says on this PC, in place of Approve or of its approve's answer.</summary>
     public const string ReaskCantApproveHere = "approval.ask_cant_approve_here";
 
-    /// <summary>A newer approval in the thread names the same connection, as the iPad's <c>replaced</c>: this one is history.</summary>
+    /// <summary>
+    /// Whether this card is history: a newer approval in the thread names the same connection, as the iPad's <c>replaced</c>; or this
+    /// one didn't go through and a newer one signed the same draft (a job with two apps names two connections), so nothing is left on it
+    /// to approve or decline. "connected" isn't signed: tafs cloud says it of an app that's connected with its Card still to come.
+    /// </summary>
     public static bool Replaced(CoachThread thread, string id)
     {
-        if (thread.Shown.FirstOrDefault(s => s.Card.Id == id) is not { Card.Grant: { } grant } shown) return false;
-        return thread.Shown.Any(o => o.Card.Id != id && o.Card.Kind == "approval" && o.Card.Grant == grant && o.FirstAt > shown.FirstAt);
+        if (thread.Shown.FirstOrDefault(s => s.Card.Id == id) is not { Card: var card } shown) return false;
+        var failed = card is { Kind: "approval", Draft: not null } && thread.AnswerTo(id) is { Failed: true };
+        return thread.Shown.Any(o => o.Card.Id != id && o.Card.Kind == "approval" && o.FirstAt > shown.FirstAt
+            && (card.Grant is not null && o.Card.Grant == card.Grant || failed && o.Card.Draft == card.Draft && Signed(thread, o)));
     }
+
+    /// <summary>Whether an approval's answer says its draft is signed, and not only its app connected.</summary>
+    static bool Signed(CoachThread thread, ShownCard shown) =>
+        shown.Answer?.Answer?.Trim() != "connected" && thread.AnswerTo(shown.Card.Id) is { Failed: false } a
+        && (a.Text.StartsWith("approved", StringComparison.Ordinal) || a.Text.StartsWith("already approved", StringComparison.Ordinal));
 
     /// <summary>What a replaced card says, folded, as the iPad's <c>replacedLine</c>: what was done with it, then where to look.</summary>
     public static string ReplacedLine(WordBook w, CoachThread thread, string id) => thread.AnswerTo(id) switch
@@ -199,3 +228,6 @@ public static class ApprovalCard
         return v.Length == 0 ? vendor : char.ToUpperInvariant(v[0]) + v[1..].Replace('-', ' ');
     }
 }
+
+/// <summary>Where the reading of a card's request stands (<see cref="ApprovalCard.Reading"/>).</summary>
+public enum CardRead { Read, Reading, NotRead }

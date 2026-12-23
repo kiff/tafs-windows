@@ -203,6 +203,6 @@ public class KiffDraftsTests
         Assert.True((none with { Cards = [new DraftCard(null, null)] }).Says);
         Assert.True((none with { Retires = [("old", null)] }).Says);
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
-        Assert.Contains("(next ? c.Signs?.Words is not null : draft.Says)", page);
+        Assert.Contains("(noApp ? approvable is not null && held.Count > 0 : next ? c.Signs?.Words is not null : draft.Says)", page);
     }
 }

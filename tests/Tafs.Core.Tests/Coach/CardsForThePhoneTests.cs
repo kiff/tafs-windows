@@ -103,4 +103,17 @@ public class CardsForThePhoneTests
         Assert.Contains(rows, r => r.GetProperty("asks").GetString() == "held");
         Assert.Contains(rows, r => r.GetProperty("asks").GetString() is null);
     }
+
+    /// <summary>The cards that are over, and the ones that aren't, as the same table says: folded here on a true row, and only there.</summary>
+    [Fact]
+    public void A_card_is_history_where_the_shared_table_says_it_is()
+    {
+        var rows = Rows("history").EnumerateArray().ToList();
+        Assert.True(rows.Count >= 9, $"history: {rows.Count} rows");
+        var failed = rows.Where(r => ApprovalCard.Replaced(Thread(r), r.GetProperty("card").GetString()!) != r.GetProperty("history").GetBoolean())
+            .Select(r => r.GetProperty("name").GetString());
+        Assert.Empty(failed);
+        Assert.Contains(rows, r => r.GetProperty("history").GetBoolean());
+        Assert.Contains(rows, r => !r.GetProperty("history").GetBoolean());
+    }
 }

@@ -17,7 +17,7 @@ public sealed record MayDoLineShown(string Words, string Category, string? Categ
 public sealed record MayDoGroupShown(MayDoGroup Group, string Title, IReadOnlyList<MayDoLineShown> Lines);
 
 /// <summary>What the Card being approved may do, as drawn: "What this taf may do", the groups that have a line, and the one-approval line.</summary>
-public sealed record MayDoShown(string Heading, IReadOnlyList<MayDoGroupShown> Groups, string OneApproval);
+public sealed record MayDoShown(string Heading, IReadOnlyList<MayDoGroupShown> Groups, string? OneApproval);
 
 /// <summary>
 /// KIFF's lines by category on a draft (<c>lines [{group, category, words}]</c>, cloud#733, tafs#3559), as the iPhone's
@@ -62,10 +62,11 @@ public static class MayDo
     /// What the approval's Card draws for <paramref name="draft"/>: the lines of the draft as shown. With the person's picks
     /// that's KIFF's preview for them once it's read (a preview with none is drawn from its Cards, never the unpicked draft's
     /// lines); until it's read, the draft as drafted, as its Cards' lines are, and Approve reads the preview again instead of
-    /// signing. The Card approved next is the draft as KIFF sent it. None: the Card's own lines, as before.
+    /// signing. The Card approved next is the draft as KIFF sent it, with no "One approval": this one signs the connection, and the Card's is still to come. None: the Card's own lines, as before.
     /// </summary>
     public static MayDoShown? Drawn(WordBook w, AgentDraft draft, KindPicks picks, bool next) =>
-        Shown(w, (next ? draft : picks.PreviewOf(draft) ?? draft).MayDoLines);
+        Shown(w, (next ? draft : picks.PreviewOf(draft) ?? draft).MayDoLines) is not { } shown ? null
+            : next ? shown with { OneApproval = null } : shown;
 
     /// <summary>
     /// The lines as the approval draws them (design/card-lines-apple-mockup): the groups that have a line, in order, each line as

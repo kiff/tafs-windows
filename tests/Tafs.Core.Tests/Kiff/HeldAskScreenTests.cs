@@ -26,13 +26,49 @@ public class HeldAskScreenTests
 
     /// <summary>One button for every card a PC hands to the phone, whatever the card is: no screen has its own words for it.</summary>
     [Fact]
-    public void The_button_that_asks_says_approve_on_my_phone()
+    public void The_button_that_asks_says_approve_as_on_a_PC_that_signs_itself()
     {
-        foreach (var ask in new HeldAsk?[] { null, new HeldAsk(Sending: true), new HeldAsk(Failed: true), With(AskStatus.Cancelled) })
-            Assert.Equal("Approve on my phone", Shown(ask).ButtonWords(En.Value));
+        foreach (var ask in new HeldAsk?[] { null, new HeldAsk(Sending: true), With(AskStatus.Cancelled) })
+            Assert.Equal("Approve", Shown(ask).ButtonWords(En.Value));
         Assert.Equal("Ask again", Shown(With(AskStatus.Declined)).ButtonWords(En.Value));
         var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
         Assert.Equal("Check again", unread.ButtonWords(En.Value));
+    }
+
+    /// <summary>Only a yes from the phone is drawn as approved: not a no, no answer, nor an answer that couldn't be read.</summary>
+    [Fact]
+    public void Only_the_phones_yes_is_drawn_as_approved()
+    {
+        Assert.True(Shown(With(AskStatus.Done)).Approved);
+        foreach (var status in Enum.GetValues<AskStatus>().Where(s => s != AskStatus.Done)) Assert.False(Shown(With(status)).Approved);
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        Assert.Equal((false, true, false), (unread.Approved, unread.CheckAgain, unread.AskAgain));
+    }
+
+    /// <summary>A card can be declined at any time but three: while the phone is being asked, once it said yes, and where its answer couldn't be read.</summary>
+    [Fact]
+    public void A_card_can_still_be_declined_once_its_ask_ended_without_a_yes()
+    {
+        foreach (var status in Enum.GetValues<AskStatus>())
+        {
+            var shown = Shown(With(status));
+            Assert.Equal(!shown.Cancel && !shown.CheckAgain && status != AskStatus.Done, shown.Declinable);
+        }
+        Assert.False(Shown(With(AskStatus.Open)).Declinable);
+        Assert.True(Shown(With(AskStatus.Declined)).Declinable);
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        Assert.Equal((true, false), (unread.CheckAgain, unread.Declinable));
+        Assert.True(AskShown.NoPhoneYet.Declinable && AskShown.NotYet.Declinable);
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PhonePanel.cs"));
+        Assert.Contains("if (!shown.Declinable || acts.Decline is not { } decline) return said;", panel);
+    }
+
+    /// <summary>With no phone yet, and while a request is still being read, the same button stands: the first adds a phone, the second waits.</summary>
+    [Fact]
+    public void The_button_is_the_same_before_there_is_a_phone_and_while_the_card_is_read()
+    {
+        Assert.Equal(("Approve", true, false), (AskShown.NoPhoneYet.ButtonWords(En.Value), AskShown.NoPhoneYet.AddPhone, AskShown.NoPhoneYet.Busy));
+        Assert.Equal(("Approve", false, true), (AskShown.NotYet.ButtonWords(En.Value), AskShown.NotYet.AddPhone, AskShown.NotYet.Busy));
     }
 
     [Fact]
@@ -83,8 +119,8 @@ public class HeldAskScreenTests
         Assert.Equal("Pixel 9", Asked.Phone("\u200bPixel 9"));
         // Each end that names the phone has its own nameless line; "can't approve" names none.
         Assert.Equal("Approved on your phone.", Shown(With(AskStatus.Done, phone: "")).Line);
-        Assert.Equal("Declined on your phone. Nothing was sent.", Shown(With(AskStatus.Declined, phone: "")).Line);
-        Assert.Equal("No answer from your phone. Nothing was sent.", Shown(With(AskStatus.Expired, phone: "")).Line);
+        Assert.Equal("Declined on your phone. Nothing was approved.", Shown(With(AskStatus.Declined, phone: "")).Line);
+        Assert.Equal("No answer from your phone. Nothing was approved.", Shown(With(AskStatus.Expired, phone: "")).Line);
         Assert.Equal("This device can't approve. Approve on another device signed in to your account.", Shown(With(AskStatus.Ended, phone: "")).Line);
     }
 
@@ -120,8 +156,8 @@ public class HeldAskScreenTests
 
     [Theory]
     [InlineData(AskStatus.Done, "Approved on Pixel 9.", false)]
-    [InlineData(AskStatus.Declined, "Declined on Pixel 9. Nothing was sent.", true)]
-    [InlineData(AskStatus.Expired, "No answer from Pixel 9. Nothing was sent.", true)]
+    [InlineData(AskStatus.Declined, "Declined on Pixel 9. Nothing was approved.", true)]
+    [InlineData(AskStatus.Expired, "No answer from Pixel 9. Nothing was approved.", true)]
     [InlineData(AskStatus.Ended, "This device can't approve. Approve on another device signed in to your account.", false)]
     public void An_ended_ask_says_how_with_ask_again_only_after_a_decline_or_no_answer(AskStatus status, string line, bool again)
     {
@@ -177,8 +213,8 @@ public class HeldAskScreenTests
     public void Any_other_refusal_says_it_didnt_go_through_and_the_button_asks_again(AskRefused refused)
     {
         var shown = Shown(new HeldAsk(Refused: refused));
-        Assert.Equal("“Approve on my phone” didn't go through.", shown.Line);
-        Assert.True(shown.Asks);
+        Assert.Equal("“Approve” didn't go through.", shown.Line);
+        Assert.Equal((true, "Ask again"), (shown.Button, shown.ButtonWords(En.Value)));
         Assert.False(shown.Busy);
         Assert.False(shown.AddPhone);
     }
@@ -187,8 +223,8 @@ public class HeldAskScreenTests
     public void An_ask_that_didnt_get_there_says_so_and_the_button_asks_again()
     {
         var shown = Shown(new HeldAsk(Failed: true));
-        Assert.Equal("“Approve on my phone” didn't go through.", shown.Line);
-        Assert.True(shown.Asks);
+        Assert.Equal("“Approve” didn't go through.", shown.Line);
+        Assert.Equal((true, "Ask again"), (shown.Button, shown.ButtonWords(En.Value)));
     }
 
     /// <summary>
@@ -207,7 +243,7 @@ public class HeldAskScreenTests
         foreach (var now in new[] { "2026-12-15T17:04:42Z", "2026-12-15T18:00:00Z" })
         {
             var shown = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse(now));
-            Assert.Equal("No answer from Pixel 9. Nothing was sent.", shown.Line);
+            Assert.Equal("No answer from Pixel 9. Nothing was approved.", shown.Line);
             Assert.True(shown.AskAgain);
             Assert.Null(shown.Wait);
             Assert.False(shown.Cancel);

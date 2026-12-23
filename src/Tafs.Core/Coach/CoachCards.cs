@@ -19,7 +19,7 @@ public sealed record CardQuestion(string Id, string Text, IReadOnlyList<CardChoi
 /// </summary>
 public sealed record CoachCard(string Kind, string Id, string? Title = null, string? Text = null, string? Tone = null,
     IReadOnlyList<CardChoice>? Options = null, IReadOnlyList<CardQuestion>? Questions = null, string? Waits = null,
-    IReadOnlyList<PlanStep>? Steps = null, CardTaf? Taf = null, IReadOnlyList<string>? Tools = null, string? Yes = null)
+    IReadOnlyList<PlanStep>? Steps = null, CardTaf? Taf = null, string? Yes = null)
 {
     public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "app_event", "drive", "door"];
 
@@ -86,24 +86,24 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     static string? Line(string? s) => s is not null && ServedWords.Shows(s) ? Tafs.Core.NeedsYou.KiffHeld.Visible(s).Trim() : null;
 
     /// <summary>
-    /// What a no-app approval says it approves, as tafs cloud checked it: its title ("Set up …") and text, only on its mark that
-    /// this approval signs the draft (<c>signs.card: true</c>), with the draft's version it read. None, and the card offers no
-    /// Approve. As the iPad's <c>noAppWords</c>.
+    /// What a no-app approval says it approves, as tafs cloud checked it: its title ("Set up …") and its text when it has one, only on
+    /// its mark that this approval signs the draft (<c>signs.card: true</c>), with the draft's version it read. None, and the card
+    /// offers no Approve. As the iPad's <c>noAppWords</c>.
     /// </summary>
     public NoAppWords? NoAppWords =>
-        IsNoApp && Signs?.Card == true && Line(Title) is { } title && Line(Text) is { } text && Line(DraftVersion) is { } version
-            ? new NoAppWords(title, text, version) : null;
+        IsNoApp && Signs?.Card == true && Line(Title) is { } title && Line(DraftVersion) is { } version
+            ? new NoAppWords(title, Line(Text), version) : null;
 
     /// <summary>
     /// The words a no-app card may be approved under: tafs cloud's checked words, and this PC's own read of KIFF's draft agreeing
-    /// with them: the card's draft, still a draft (`status` "draft", as tafs cloud takes it), at the very version the words were read at, holding no Card or only tafs cloud's
-    /// item Cards, each exactly as tafs cloud gives it, for the draft's own agent (<see cref="ItemCards"/>, judged on every key
-    /// KIFF sent). Two sources, so what this PC approves with no app is never vouched for by tafs cloud alone. None, and no
-    /// Approve. As the iPad's <c>noAppApprovable</c>.
+    /// with them: the card's draft, still a draft (`status` "draft", as tafs cloud takes it), at the very version the words were read
+    /// at, connecting no app, with what it holds said (<see cref="NoAppRefusal"/>). Two sources, so what this PC approves with no app
+    /// is never vouched for by tafs cloud alone. None, and no Approve. As the iPad's <c>noAppApprovable</c>.
     /// </summary>
+    /// <param name="draft">The draft as drawn: with the person's kinds picked, KIFF's preview for them.</param>
     public NoAppWords? NoAppApprovable(Tafs.Core.Approvals.AgentDraft? draft) =>
-        NoAppWords is { } words && draft is not null && draft.Id == Draft && draft.Status == "draft" && draft.Version == words.DraftVersion
-        && CardsRefusal(draft) is null ? words : null;
+        NoAppWords is { } words && draft is { WholeJob: false } && draft.Id == Draft && draft.Status == "draft" && draft.Version == words.DraftVersion
+        && NoAppRefusal(words, draft) is null ? words : null;
 
     /// <summary>
     /// The words a tap on Approve goes under: those of <see cref="NoAppApprovable"/>, and the same check on a draft that's signed
@@ -113,18 +113,29 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         NoAppApprovable(draft is { Signed: true } ? draft with { Status = "draft" } : draft);
 
     /// <summary>
-    /// Which check refuses a no-app draft's Cards, by name (<see cref="ItemCards.Refusal"/>), or none when it holds no Card or only
-    /// the item Cards; the raw and typed reads must hold as many. Never a word of the Cards. As the iPad's <c>cardsRefusal</c> and
-    /// Android's: a draft whose Cards weren't read (no <c>cards</c> list) is refused, never taken as holding none; no Card is
-    /// accepted only when both reads are an empty list.
+    /// Why a no-app draft isn't approved here, by name, or none. A draft whose Cards weren't read (no <c>cards</c> list) is never taken
+    /// as holding none, and the raw and typed reads must hold as many. One that holds a Card needs KIFF's lines for it
+    /// (<see cref="Tafs.Core.Approvals.AgentDraft.MayDoLines"/>, read whole or not at all): they're what the card draws, so a Card no
+    /// one drew is never signed. One that holds none has only tafs cloud's text to say what it is.
     /// </summary>
-    public static string? CardsRefusal(Tafs.Core.Approvals.AgentDraft draft)
+    public static string? NoAppRefusal(NoAppWords words, Tafs.Core.Approvals.AgentDraft draft)
     {
         if (draft.Cards is not { } typed || draft.RawCards is not { } raw) return "cards_not_read";
-        if (typed.Count == 0 && raw.Count == 0) return null;
-        if (ItemCards.Refusal(raw, draft.AgentId) is { } why) return why;
-        return typed.Count == raw.Count ? null : "cards_read_differently";
+        if (typed.Count != raw.Count) return "cards_read_differently";
+        // KIFF's lines don't say whose Card it is, so a Card for anyone but the draft's own agent is refused here.
+        if (typed.Count > 0 && string.IsNullOrWhiteSpace(draft.AgentId)) return "no_agent";
+        if (typed.Any(c => c.Subject is { } one && one != draft.AgentId || c.Subjects?.Any(s => s != draft.AgentId) == true)) return "subject";
+        if (typed.Count > 0) return draft.MayDoLines.Count > 0 ? null : "lines_missing";
+        return words.Text is null ? "no_text" : null;
     }
+
+    /// <summary>
+    /// KIFF's preview for the person's kinds, as this no-app card takes it: one that couldn't be approved (<see cref="NoAppRefusal"/>)
+    /// is no preview, with why, so what was picked is dropped and said, and the card never loses the Card it drew.
+    /// </summary>
+    public (Tafs.Core.Approvals.AgentDraft? Preview, string? Why) NoAppPreview(Tafs.Core.Approvals.AgentDraft? preview, string? why, Tafs.Core.Words.WordBook w) =>
+        preview is null || NoAppWords is not { } words || NoAppRefusal(words, preview) is not { } refused ? (preview, why)
+            : (null, w.Get(refused == "lines_missing" ? "approval.card_words_missing" : "version.out_of_date_card"));
 
     /// <summary>
     /// A no-app card tafs cloud marked as nothing this PC can sign: <c>signs</c> sent, <c>card</c> false, and no checked words. It
@@ -261,7 +272,7 @@ public sealed record NoticeRowCard(IReadOnlyList<string> Lines, int? Rule)
 public sealed record RuleRows(string? Title, IReadOnlyList<IReadOnlyList<string>> Rows);
 
 /// <summary>A no-app approval's words as tafs cloud checked them: its title, its text, and the draft version they were read at.</summary>
-public sealed record NoAppWords(string Title, string Text, string DraftVersion);
+public sealed record NoAppWords(string Title, string? Text, string DraftVersion);
 
 /// <summary>
 /// What an approval's signature covers, as tafs cloud marks it (the iPad's <c>SetupComponent.Signs</c>): whether the taf's
@@ -399,7 +410,6 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Lenient.Text(c, "tone"), options, questions, Lenient.Text(c, "waits"), steps,
             Lenient.Field(c, "taf") is { ValueKind: JsonValueKind.Object } t
                 ? new CardTaf(Lenient.Text(t, "agent")!, Lenient.Text(t, "name")!, Lenient.Text(t, "improves"), Lenient.Text(t, "note")) : null,
-            Lenient.Field(c, "tools") is { ValueKind: JsonValueKind.Array } tools ? tools.EnumerateArray().Select(x => x.GetString()!).ToList() : null,
             Lenient.Text(c, "yes"))
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),

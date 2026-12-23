@@ -22,7 +22,8 @@ public static class Locale
     static CultureInfo Make(string language)
     {
         CultureInfo culture;
-        try { culture = (CultureInfo)CultureInfo.GetCultureInfo(language).Clone(); }
+        // Only a language that exists: Windows makes one up for any other, with this PC's own way of writing numbers.
+        try { culture = (CultureInfo)CultureInfo.GetCultureInfo(language, predefinedOnly: true).Clone(); }
         catch (CultureNotFoundException) { return CultureInfo.GetCultureInfo("en"); }
         if (language == "ar" && culture.DateTimeFormat.Calendar is not GregorianCalendar)
         {

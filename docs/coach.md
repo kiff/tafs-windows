@@ -141,10 +141,6 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
   - `SignCheck.Draft` holds the bytes to KIFF's answer and answers nothing for: a body that isn't its own JCS, a key a
     draft doesn't carry, another agent (in the body or the preview), a Card the preview doesn't word or one it words that
     the draft doesn't hold, a blank line, or a digest (`openings_digest`, `contract_digest`) other than the preview's.
-  - A built draft that takes the place of the draft the approval card shows carries `replaces`. It's signed only as exactly
-    `{draft, version}`, both non-empty strings, naming the card's own draft at the version the PC showed (`shown_draft`);
-    anything else, or a `replaces` where the step shows no draft (Coach's own start), refuses `replaces`. KIFF decides
-    whether the replace counts.
   - Start's screen and the Card step draw Coach's Cards only from that answer. Start stays off while the preview runs,
     and the out-of-date line (`version.out_of_date_card`) stands in its place when it didn't hold.
   - At the tap, `CoachStart.StartAsync` previews again (`StartCalls.Preview`) and signs and sends those canonical bytes only
@@ -219,7 +215,10 @@ work, where the iPad's decoder fails the thread.
 - **An approval** (as `SetupApproval`):
   - "NEEDS YOU · APPROVE", and planque's own words for the connection, read from planque as this device with its digest
     checked (`PlanqueGrants`); its exact terms under Details; "This request doesn't match what it shows" when the digest
-    doesn't; "Reading the request…" until it's read. A connection already connected says so in one line (tafs cloud's
+    doesn't; "Reading the request…" until it's read, with Approve off. What isn't known yet is planque's request, or tafs cloud's
+    mark of what approving signs (`signs`), on a card that carries a taf's Card. A minute unread, or a read that failed, and it says
+    "Couldn't read what to approve." with **Try again** (`ApprovalCard.Reading`): never that this device can't approve, and never a
+    wait with no end. Each conversation counts its own cards from when they're drawn. A connection already connected says so in one line (tafs cloud's
     `connection`, else "Stripe is connected").
   - The taf's Card as KIFF drafted it (`KiffDrafts`), its title and lines; by tafs cloud's mark (`signs`), as the Card
     approved next, under its words and dimmed. Until it's read, Approve waits and the card says "Reading KIFF's words for
@@ -238,7 +237,8 @@ work, where the iPad's decoder fails the thread.
   - Where it stands (`ApprovalCard.State`): done only by its answer in the thread, never by planque's state alone;
     declined; didn't go through, with why, or planque's reason when it failed the grant.
   - Answered, one line ("Approved · Refunds' Card", "Declined · Stripe"), with the Card KIFF signed under it. A newer
-    request for the same connection folds the earlier one ("Approved · Setup asked for more below").
+    request for the same connection folds the earlier one ("Approved · Setup asked for more below"). With two apps, a card that didn't go through
+    folds too once a later card signed the same draft; while that later card's app is only connected, it stays, with Decline.
   - **Decline** is the card's own answer, `declined`, sent as any card's (`CoachChat.AnswerRequest`).
   - **Approve** (`CoachApproval.ApproveAsync`, as the iPad's `approve`) is given only once the person may use Coach (as
     the answers are), and only to a session that approves with this PC's passkey; any other reads the iPad's gate line in
@@ -305,9 +305,9 @@ work, where the iPad's decoder fails the thread.
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
     - **The phone asked for a connection's approve** (3.1, `ApprovalCard.PhoneGrantAsk`, as the Mac's): where this PC
-      doesn't approve a connection's card, a session that may ask its phone (`Asks.MayAsk`, with its TPM key) gets Approve
-      on my phone (`approval.on_my_phone`, `AskShown.ButtonWords`: the same words on every card a PC hands to the phone, a
-      held call's and Coach's tools' too) in the gate line's place. It sends KIFF planque's approve of the card's grant as an ask
+      doesn't approve a connection's card, a session that may ask its phone (`Asks.MayAsk`, with its TPM key) gets the
+      same Approve as a PC that signs, with Decline beside it at one height. One place draws it for every card, a held call's and Coach's
+      tools' too (`PhonePanel`, from `AskShown`), and with no phone yet that button adds one. It sends KIFF planque's approve of the card's grant as an ask
       (`POST /v1/me/asks`), signed by the TPM device key with nothing asked of the person, since the ask grants nothing.
       The body is the digest this PC shows, and for a grant with a profile the profile's own hash (`ProfileWords.Digest`),
       in JCS bytes (`Asks.GrantApproveBody`); AskFlow holds it to the session's own account. Only a card still waiting on the
@@ -315,9 +315,11 @@ work, where the iPad's decoder fails the thread.
       (`CardSigns.ConnectionAlone`), whose grant planque lists with the digest this PC rebuilt and which still waits on its
       approve (`AppConnections.WaitsOnApprove`: pending, and signed in already only with its tools chosen),
       with no browser or KIFF's hosted one: the owner's own Chrome is paired on this PC, and a browser it can't read is never
-      asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, the card says who it went to and the time left, with Cancel; once
-      it's over, how it ended, with Ask again after a decline, no answer or a change while it waited (`HeldAskScreen.Shown`). An end that
-      couldn't be read is never said as no answer: Check again reads that same ask. Approved, the thread is
+      asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, one panel stands in the buttons' place, as
+      high as they were: who it went to, the time left, and Cancel. Once it's over it says how it ended (`HeldAskScreen.Shown`): approved; or a
+      decline, no answer or a change while it waited, with Ask again, and Decline under the panel (`AskShown.Declinable`). An end that
+      couldn't be read is never said as no answer: Check again reads that same ask, and there's no Decline, since the yes may have gone
+      through. Approved, the thread is
       read again (`CoachPanel.GrantAsk.cs`), planque's grants with it. While they're still behind it (`ApprovalCard.GrantsBehind`: tafs
       cloud says the app is connected and the grant held here waits, or a read of them failed), they're read again each time the
       thread is, so the taf's own Card gets its button with nothing to reopen.
@@ -346,12 +348,15 @@ work, where the iPad's decoder fails the thread.
       `approval.setup-reads-not-read`, `SetupReadsPreviews`). It isn't read again until Try again, and a reason kept for an
       earlier re-ask is never said.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
-    - **A taf with no app** (an approval naming KIFF's draft and no grant), as the phones' (kiff/tafs `ItemCards`):
-      Approve is offered only under tafs cloud's checked words (`signs.card` true, a title, a text and `draft_version`:
-      `CoachCard.NoAppWords`). The card draws those two lines and no Card. Approve is on only once this PC's own read of
-      KIFF's draft agrees (`CoachCard.NoAppApprovable`): the same draft, unsigned, at that version, and every Card one of
-      tafs cloud's two item Cards for the draft's own agent, key for key (`ItemCards.Refusal`, the phones' refusal names
-      in their order). Until then it says it's reading KIFF's words, or that the card is out of date. The ask carries no
+    - **A taf with no app** (an approval naming KIFF's draft and no grant): Approve is offered only under tafs cloud's
+      checked words (`signs.card` true, a title and `draft_version`: `CoachCard.NoAppWords`). Approve is on only once this
+      PC's own read of KIFF's draft agrees (`CoachCard.NoAppApprovable`): the same draft, unsigned, at that version,
+      connecting no app, its Cards for its own agent alone, with what it holds said (`CoachCard.NoAppRefusal`). A preview for "It only
+      reads" that couldn't be approved so drops the pick, and says why (`CoachCard.NoAppPreview`). A draft that holds a Card is drawn by KIFF's
+      lines for it (`category_lines`), and approved only with them whole: with none, or one this PC can't place, there's no
+      Approve, and the card says that KIFF's words are missing. tafs cloud's text is drawn only when the draft holds no
+      Card, and then it's needed. The conversation read says `?can=no_app_cards`: an app that doesn't say it gets such a
+      card with nothing to sign. Until the draft is read the card says so, or that it's out of date. The ask carries no
       grant key and the words' version as the one shown, and only the Card is signed (`cards`): any other step is refused
       before Windows Hello. Without the words it's approved on another device (the gate line); marked by tafs cloud as
       nothing this PC can sign (`signs.card` false), it says so in tafs cloud's words.
@@ -361,7 +366,8 @@ work, where the iPad's decoder fails the thread.
   test? · Test mode".
   - **Agree** is offered only under the rules notice it names (`agrees`: the newest with that id in its chat, at or before
     it), drawn here, and on tafs cloud's `agreeable`. Over a notice served with KIFF's rows, drawn means its rows are
-    (`AgreeableRows`); over one served as before, a row of its text for each rule (`ShowsRules`).
+    (`AgreeableRows`); over one served as before, that it's a rules notice (`RulesDrawn`): whether its
+    text says each rule is tafs cloud's to check.
   - **Approve** on an approval that signs a Card waits for the rules it came with, since that one tap agrees to both: the
     newest rules notice in its chat, at or before it, drawn whole here (`CoachCard.ApprovedNoticeShown`, the same
     `RulesDrawn` as Agree's). Until then the card says the rules didn't come through, with Try again, and Decline stays. An
@@ -438,8 +444,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
   KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
   naming no grant, as a no-app taf's Cards alone: it reads "approve on another device", with no request being read.
-  `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of the two item Cards (`tests/fixtures/no-app`): its
-  title, its text and Approve.
+  `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of two Cards (`tests/fixtures/no-app`): its title,
+  KIFF's lines and Approve.
 
 ## Conversations and writing to Coach (`CoachChats`, `CoachSend`)
 
@@ -607,7 +613,6 @@ any link.
 **Not yet:**
 - **See version 3,** which opens the taf's Versions on the iPad: Versions aren't ported, so the made line shows instead,
   as the iPad does when it can't find the taf.
-- **The conversation read's proof and `?can=`** (they mark approval cards).
 - **After an answer:** the iPad follows the run's stream as it writes; here the thread is read again, until the stream is
   ported.
 - **A drive's end** (what Coach did in the app, `DriveRecap`), placed in the thread on the iPad: with drives.

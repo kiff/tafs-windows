@@ -42,7 +42,7 @@ public class CoachContractTests
         var asked = new List<string>();
         var (thread, error, coach) = await CoachChat.LoadAsync(En, path => { asked.Add(path); return Contract(path); });
 
-        Assert.Equal(new[] { "/v1/setup", "/v1/tafs/taf-c0ac4000000000000000/chats", "/v1/tafs/taf-c0ac4000000000000000/conversation/sess1" }, asked);
+        Assert.Equal(new[] { "/v1/setup", "/v1/tafs/taf-c0ac4000000000000000/chats", "/v1/tafs/taf-c0ac4000000000000000/conversation/sess1?can=no_app_cards" }, asked);
         Assert.Equal(("taf-c0ac4000000000000000", (string?)null), (coach, error));
         Assert.Equal(4, thread!.Messages.Count);
         Assert.Equal("sess1", thread.Working);
@@ -68,7 +68,7 @@ public class CoachContractTests
         Assert.DoesNotContain(thread.Drawn("questions", "notice", "result"), i => i.Card?.Card.Kind == "approval");
     }
 
-    /// <summary>The result tafs cloud answered itself: set up, its taf, its tools in words.</summary>
+    /// <summary>The result tafs cloud answered itself: set up, and its taf.</summary>
     [Fact]
     public async Task The_result_is_set_up_as_tafs_cloud_answered_it()
     {
@@ -77,7 +77,6 @@ public class CoachContractTests
 
         Assert.Equal(new CardTaf("refunds-x", "Refunds"), done.Card.Taf);
         Assert.Equal(HandOverState.SetUp, thread.HandOver(done.Ref, listed: false).State);
-        Assert.Equal("list requests k3f9", CoachChat.ToolWords(Assert.Single(done.Card.Tools!)));
         Assert.True(thread.ReadHomeFor(["rae"], new HashSet<string>()));
     }
 
@@ -96,7 +95,7 @@ public class CoachContractTests
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/conversation/"));
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/messages"));
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/conversation/s1/more"));
-        Assert.Equal("/v1/tafs/taf%2Fc/conversation/s%2F1", CoachChat.ConversationPath("taf/c", "s/1"));
+        Assert.Equal("/v1/tafs/taf%2Fc/conversation/s%2F1?can=no_app_cards", CoachChat.ConversationPath("taf/c", "s/1"));
     }
 
     /// <summary>

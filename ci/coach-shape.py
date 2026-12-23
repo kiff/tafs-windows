@@ -76,6 +76,6 @@ if lines:
     draft_file.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
 if no_app_words:
     kettle = json.loads(pathlib.Path("tests/fixtures/no-app/kiff-item-draft-view.json").read_text(encoding="utf-8"))
-    (out / "kiff-draft.json").write_text(json.dumps({"about": "KIFF's draft for a no-app taf: tafs cloud's two item Cards.",
+    (out / "kiff-draft.json").write_text(json.dumps({"about": "KIFF's draft for a no-app taf: its two Cards, and KIFF's lines for them.",
                                                      "answer": kettle}, ensure_ascii=False, indent=2), encoding="utf-8")
 conversation.write_text(json.dumps(answer, ensure_ascii=False, indent=2), encoding="utf-8")

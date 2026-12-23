@@ -121,6 +121,8 @@ public sealed partial class CoachPanel
         pinner?.Clear();
         conversationGen++;
         (conversation, session, thread, chatError, coachSending, drawnOrder) = (to, to.Session, null, null, false, null);
+        // A card's id is its own chat's: what wasn't read in the last one says nothing of this one's.
+        ReadAnew();
         coachSent.Clear();
         OpenBox(to.Session is { } chat ? ChatPlace.Chat(chat) : ChatPlace.New);
     }
@@ -372,7 +374,7 @@ public sealed partial class CoachPanel
             answered.Clear();
             notes.Clear();
             cards.Clear();
-            grants = null;
+            ForgetReads();
             drafts.Clear();
             draftErrors.Clear();
             kindPicks.Clear();

@@ -107,8 +107,6 @@ public sealed partial class CoachPanel
         var w = App.Words;
         var why = Words("", 13, "TafsNoText");
         why.Visibility = Visibility.Collapsed;
-        var line = Words("", 13, "TafsInkText");
-        var wait = Words("", 12, "TafsDimText");
         var scroll = new ScrollViewer { MaxHeight = 520 };
         var dialog = new ContentDialog
         {
@@ -124,11 +122,8 @@ public sealed partial class CoachPanel
             var now = Now();
             dialog.Title = shown.Step?.Title is { Length: > 0 } t0 ? t0 : w.Get("coach.tools.title");
             var body = StepBody(shown, why);
-            PlaceAt(body, 1, line);
-            PlaceAt(body, 2, wait);
+            if (now.Line is not null) body.Children.Insert(1, PhonePanel.Said(now, Now, ActualTheme));
             scroll.Content = body;
-            (line.Text, line.Visibility) = (now.Line ?? "", now.Line is null ? Visibility.Collapsed : Visibility.Visible);
-            (wait.Text, wait.Visibility) = (now.Wait ?? "", now.Wait is null ? Visibility.Collapsed : Visibility.Visible);
             // No phone to ask: the step's button adds one, since nothing can be given until it's done.
             adds = now.AddPhone && AddPhone is not null;
             dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.ButtonWords(w);
@@ -149,16 +144,6 @@ public sealed partial class CoachPanel
         open = false;
         // Read again: the row goes once they're given.
         await LoadThreadAsync();
-    }
-
-    /// <summary>
-    /// Puts <paramref name="e"/> at <paramref name="index"/> in a freshly built body, taken out of the body it was in first: a
-    /// XAML element has one parent, and inserting one that still has its last draw's body throws.
-    /// </summary>
-    static void PlaceAt(Panel body, int index, FrameworkElement e)
-    {
-        if (e.Parent is Panel before) before.Children.Remove(e);
-        body.Children.Insert(index, e);
     }
 
     /// <summary>The step as tafs cloud words it: intro, groups, and under Details each tool and Coach's Cards in KIFF's words.</summary>
