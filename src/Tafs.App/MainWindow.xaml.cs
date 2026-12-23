@@ -91,6 +91,9 @@ public sealed partial class MainWindow : Window
     /// </summary>
     readonly DispatcherTimer heldClock = new() { Interval = TimeSpan.FromMinutes(1) };
 
+    /// <summary>When Home was last asked for, so a window that comes back reads it again only after a while (HeldWatch.ReadsHome).</summary>
+    DateTimeOffset? homeAskedAt;
+
     /// <summary>When the window was minimised, if it is: past ten minutes the minute's read stops (<see cref="HoldToast.Reads"/>).</summary>
     DateTimeOffset? minimisedSince;
 
@@ -725,6 +728,7 @@ public sealed partial class MainWindow : Window
     {
         var w = App.Words;
         var reading = sessions;
+        homeAskedAt = DateTimeOffset.UtcNow;
         // Answered after another session began: it's the last session's, so it's dropped, as the iPad's accountGeneration.
         var homeRead = await read(HomeList.Path);
         if (reading != sessions) return;

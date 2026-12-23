@@ -18,6 +18,14 @@ public class HeldWatchTests
     }
 
     [Fact]
+    public void AWindowThatComesBackReadsHomeAgainUnlessItJustDid()
+    {
+        Assert.True(HeldWatch.ReadsHome(null, Now));
+        Assert.False(HeldWatch.ReadsHome(Now, Now.AddSeconds(59)));
+        Assert.True(HeldWatch.ReadsHome(Now, Now.AddMinutes(1)));
+    }
+
+    [Fact]
     public void AReadSomeoneAskedForAlwaysReadsTheCapabilities()
     {
         Assert.True(HeldWatch.ReadsMe(timed: false, Now, Now));
