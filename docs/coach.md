@@ -128,7 +128,7 @@ says `talks_first: true` (behind its `TAFS_COACH_TALKS_FIRST`), Coach's first st
 
     The tools batch must connect only the step's tools, as Coach's own server at this app's tafs cloud (`{api}/v1/mcp`,
     `mode: verify`, `control: true`). Anything else, a tool twice, or a limit or `asks` that differs is a mismatch: no
-    button, and "What you're asked to approve changed since it was shown."
+    button, and "What you're asked to approve changed since it was shown. Nothing was approved."
   - **Only what it showed is sent:** at the tap, `/v1/setup` is read again before Windows Hello. If its requests aren't
     byte for byte the ones shown (`FirstStart.SignsAsShown`), or its list no longer matches, nothing is signed or sent,
     and the step is drawn again from that read (`StartOutcome.Changed`). A Card step the person never saw is never signed.
@@ -545,7 +545,7 @@ Ported from the iPad's `ReportAnswerSheet` and `reportable`, `AppModel.canReport
   read with "Setup changed this request: see below" above it, and Give asks again.
   Before Windows Hello too, once tafs cloud marks which tools the draft carries (`in_draft`), those must be exactly what
   the draft and the batch sign (`CoachTools.DraftSigns`, `BatchSigns`, the Card step's `CardStepCheck`); a mismatch signs
-  nothing, with "What you're asked to approve changed since it was shown."
+  nothing, with "What you're asked to approve changed since it was shown. Nothing was approved."
 - **No typing until they're given** (as the iPhone's `composerLocked`, `CoachTools.LocksBox`): while the tools themselves
   are still to give (a batch to connect, alone or in the pair), the box is one locked line in tafs cloud's `row` words,
   else "Coach's tools", which opens the step; the row over it isn't drawn twice. When only Cards for newer tools are

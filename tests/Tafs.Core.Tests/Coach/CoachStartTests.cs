@@ -274,7 +274,7 @@ public class CoachStartTests
     [Fact]
     public async Task After_the_Card_step_only_what_it_showed_is_signed()
     {
-        var changed = new StartResult(StartOutcome.Changed, "What you're asked to approve changed since it was shown. Read it again, then approve.");
+        var changed = new StartResult(StartOutcome.Changed, En.Get("version.out_of_date_card"));
         var shown = FirstStart.Read(Contract("setup-start.json"))!;
         var other = new Stubs { Setup = CloudRead.Of(WithDraft(c => c["aggregates"]![0]!["limit"] = 999)), Shown = shown };
         Assert.Equal(changed, await other.Run(Session(ApprovalMode.Passkey, "AQI")));
