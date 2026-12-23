@@ -726,7 +726,7 @@ public sealed partial class CoachPanel : UserControl
                     {
                         // Not opened: why, where the panel says what went wrong.
                         if (await AttachTray.OpenAsync(c, file, read) is { } why) { chatError = why; ShowChatTools(); }
-                    }));
+                    }, new PhotoChat(c, read, () => ChatPhotos.Of(items.Select(i => i.Message).OfType<ChatMessage>()))));
                 if (m.Answers is not null) said.Children.Add(ChatViews.AnsweredCardLine());
                 // When it was sent, small, under it; a run's start keeps its own line.
                 if (said.Children.Count > 0 && !m.Kickoff) said.Children.Add(ChatViews.SentTime(w, m.At, own: true, Brush));

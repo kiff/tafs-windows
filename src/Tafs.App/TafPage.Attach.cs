@@ -73,6 +73,12 @@ public sealed partial class TafPage
         await Tray.PickAsync(id, send);
     }
 
+    /// <summary>The messages on screen, whose photos the arrows go through.</summary>
+    IReadOnlyList<ChatMessage> shownMessages = [];
+
+    /// <summary>What this chat's photos are read and opened with; none where it can't read a file (the sample).</summary>
+    PhotoChat? Photos() => opening is { CloudId: { } id, Read: { } read } ? new(id, read, () => ChatPhotos.Of(shownMessages)) : null;
+
     async Task OpenFileAsync(ChatFile file)
     {
         if (opening is not { CloudId: { } id, Read: { } read }) return;

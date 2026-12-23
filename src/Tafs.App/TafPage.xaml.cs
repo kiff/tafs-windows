@@ -932,6 +932,7 @@ public sealed partial class TafPage : Page
             if (card.Dated) StartsDay(card.At);
             ChatPane.Children.Add(card.View());
         }
+        shownMessages = [.. items.Select(i => i.Message).OfType<Tafs.Core.Coach.ChatMessage>()];
         for (var i = 0; i < items.Count; i++)
         {
             while (asks.Count > 0 && asks.Peek().At <= items[i].At) Queued();
@@ -960,7 +961,7 @@ public sealed partial class TafPage : Page
                 // Through a door, someone else's words: where they came from, over them.
                 if (m.Door is { } door) said.Children.Add(ChatViews.DoorStamp(door, fromOwner: true, Brush));
                 // Each opens again, full size, in Windows' own app for its kind.
-                if (m.Files is { } files) said.Children.Add(ChatViews.MessageFiles(files, Brush, file => _ = OpenFileAsync(file)));
+                if (m.Files is { } files) said.Children.Add(ChatViews.MessageFiles(files, Brush, file => _ = OpenFileAsync(file), Photos()));
                 if (m.Text.Length > 0) said.Children.Add(ChatViews.OwnerBubble(m.Text, Brush));
                 // Written while a card waited: these words were its answer. Not a door's.
                 if (m is { Answers: not null, Door: null }) said.Children.Add(ChatViews.AnsweredCardLine());

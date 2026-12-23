@@ -1556,6 +1556,8 @@ public sealed partial class MainWindow : Window
         ChatsExport.Remove(ChatsExport.Folder);
         // The files opened again from a chat: a person's own, never left on this PC after them.
         ChatsExport.Remove(AttachTray.Folder);
+        // And the pictures this session read, with the one opened over the window.
+        ChatPhotoViews.Forget();
         ChatsExport.Remove(Tafs.Core.Record.ReceiptsExport.Folder);
         // A file opened from Files, as the iPad's FileCopy: never kept on this PC past its screen or its account.
         FileCopies.RemoveAll();
