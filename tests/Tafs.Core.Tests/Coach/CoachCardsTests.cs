@@ -307,7 +307,6 @@ public class CoachCardsTests
         var setUp = Card("""{"taf_id": "taf-1"}""");
         Assert.Equal((HandOverState.SetUp, (string?)null), On(setUp).HandOver(setUp.Ref, listed: false));
         Assert.Equal(new CardTaf("refunds-x", "Refunds"), setUp.Card.Taf);
-        Assert.Equal(new[] { "list_requests_k3f9" }, setUp.Card.Tools);
 
         var failed = Card("""{"failed": "no draft."}""");
         Assert.Equal((HandOverState.Failed, "no draft."), On(failed).HandOver(failed.Ref, listed: true));

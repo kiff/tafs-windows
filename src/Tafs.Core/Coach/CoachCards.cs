@@ -19,7 +19,7 @@ public sealed record CardQuestion(string Id, string Text, IReadOnlyList<CardChoi
 /// </summary>
 public sealed record CoachCard(string Kind, string Id, string? Title = null, string? Text = null, string? Tone = null,
     IReadOnlyList<CardChoice>? Options = null, IReadOnlyList<CardQuestion>? Questions = null, string? Waits = null,
-    IReadOnlyList<PlanStep>? Steps = null, CardTaf? Taf = null, IReadOnlyList<string>? Tools = null, string? Yes = null)
+    IReadOnlyList<PlanStep>? Steps = null, CardTaf? Taf = null, string? Yes = null)
 {
     public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "app_event", "drive", "door"];
 
@@ -399,7 +399,6 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             Lenient.Text(c, "tone"), options, questions, Lenient.Text(c, "waits"), steps,
             Lenient.Field(c, "taf") is { ValueKind: JsonValueKind.Object } t
                 ? new CardTaf(Lenient.Text(t, "agent")!, Lenient.Text(t, "name")!, Lenient.Text(t, "improves"), Lenient.Text(t, "note")) : null,
-            Lenient.Field(c, "tools") is { ValueKind: JsonValueKind.Array } tools ? tools.EnumerateArray().Select(x => x.GetString()!).ToList() : null,
             Lenient.Text(c, "yes"))
         {
             Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),

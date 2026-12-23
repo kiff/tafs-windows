@@ -68,7 +68,7 @@ public class CoachContractTests
         Assert.DoesNotContain(thread.Drawn("questions", "notice", "result"), i => i.Card?.Card.Kind == "approval");
     }
 
-    /// <summary>The result tafs cloud answered itself: set up, its taf, its tools in words.</summary>
+    /// <summary>The result tafs cloud answered itself: set up, and its taf.</summary>
     [Fact]
     public async Task The_result_is_set_up_as_tafs_cloud_answered_it()
     {
@@ -77,7 +77,6 @@ public class CoachContractTests
 
         Assert.Equal(new CardTaf("refunds-x", "Refunds"), done.Card.Taf);
         Assert.Equal(HandOverState.SetUp, thread.HandOver(done.Ref, listed: false).State);
-        Assert.Equal("list requests k3f9", CoachChat.ToolWords(Assert.Single(done.Card.Tools!)));
         Assert.True(thread.ReadHomeFor(["rae"], new HashSet<string>()));
     }
 

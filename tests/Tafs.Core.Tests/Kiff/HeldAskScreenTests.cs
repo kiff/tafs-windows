@@ -101,8 +101,8 @@ public class HeldAskScreenTests
         Assert.Equal("Pixel 9", Asked.Phone("\u200bPixel 9"));
         // Each end that names the phone has its own nameless line; "can't approve" names none.
         Assert.Equal("Approved on your phone.", Shown(With(AskStatus.Done, phone: "")).Line);
-        Assert.Equal("Declined on your phone. Nothing was sent.", Shown(With(AskStatus.Declined, phone: "")).Line);
-        Assert.Equal("No answer from your phone. Nothing was sent.", Shown(With(AskStatus.Expired, phone: "")).Line);
+        Assert.Equal("Declined on your phone. Nothing was approved.", Shown(With(AskStatus.Declined, phone: "")).Line);
+        Assert.Equal("No answer from your phone. Nothing was approved.", Shown(With(AskStatus.Expired, phone: "")).Line);
         Assert.Equal("This device can't approve. Approve on another device signed in to your account.", Shown(With(AskStatus.Ended, phone: "")).Line);
     }
 
@@ -138,8 +138,8 @@ public class HeldAskScreenTests
 
     [Theory]
     [InlineData(AskStatus.Done, "Approved on Pixel 9.", false)]
-    [InlineData(AskStatus.Declined, "Declined on Pixel 9. Nothing was sent.", true)]
-    [InlineData(AskStatus.Expired, "No answer from Pixel 9. Nothing was sent.", true)]
+    [InlineData(AskStatus.Declined, "Declined on Pixel 9. Nothing was approved.", true)]
+    [InlineData(AskStatus.Expired, "No answer from Pixel 9. Nothing was approved.", true)]
     [InlineData(AskStatus.Ended, "This device can't approve. Approve on another device signed in to your account.", false)]
     public void An_ended_ask_says_how_with_ask_again_only_after_a_decline_or_no_answer(AskStatus status, string line, bool again)
     {
@@ -225,7 +225,7 @@ public class HeldAskScreenTests
         foreach (var now in new[] { "2026-12-15T17:04:42Z", "2026-12-15T18:00:00Z" })
         {
             var shown = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse(now));
-            Assert.Equal("No answer from Pixel 9. Nothing was sent.", shown.Line);
+            Assert.Equal("No answer from Pixel 9. Nothing was approved.", shown.Line);
             Assert.True(shown.AskAgain);
             Assert.Null(shown.Wait);
             Assert.False(shown.Cancel);

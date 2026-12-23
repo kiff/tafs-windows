@@ -920,7 +920,6 @@ public sealed partial class CoachPanel : UserControl
             var open = listed is not null && listed.Name != c.Taf?.Name ? w.Get("coach.result.open", ("taf", name)) : c.Yes ?? w.Get("coach.result.see_it", ("taf", name));
             Eyebrow(w.Get("coach.result.set_up", ("taf", name)));
             Line(c.Text ?? "", 15, "TafsInkText");
-            if (c.Tools is { Count: > 0 } tools) Line(string.Join(" · ", tools.Select(CoachChat.ToolWords)), 13, "TafsSoftText");
             var (state, why) = thread.HandOver(shown.Ref, listed is not null);
             if (state == HandOverState.SetUp)
             {
