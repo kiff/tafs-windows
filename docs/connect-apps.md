@@ -192,9 +192,9 @@ approves with its own passkey. Anyone else sees Connect dimmed.
 - **Starting:** `POST /v1/connect/apps/{entry}` with `{"taf"}` and this PC's grants read proof. A taf that doesn't use the app
   gets tafs cloud's words (`not_needed`); nothing starts. It needs planque set up by this session, as the iPad's.
 - **The approval sheet:** "Connect Gmail", the connection's own words as planque keeps them, and KIFF's words for its profile
-  (`POST /v1/profiles/words`), each checked: for exactly that profile, and the words their digest names. What KIFF can't
+  (`POST /v1/profiles/words?v=2`, `kiff.words.v2`), each checked: for exactly that profile, and the words their digest names. What KIFF can't
   check shows in amber. Approve with Windows Hello is off until KIFF's words are read.
-- **The words' language:** asked as `?lang=<the app's language>` when the app speaks one KIFF writes (its word folders: `fr`,
+- **The words' language:** asked as `&lang=<the app's language>` when the app speaks one KIFF writes (its word folders: `fr`,
   `pt-BR`, `zh-Hant`, `sr-Latn`, ...) and not English; English asks with no `lang` (`ProfileWords.AskedLang`, `PathFor`). KIFF's
   words then carry `"lang"` inside them, so `words_sha256` covers it, and the app reads it from KIFF's answer only, never from
   what it asked; a `lang` that isn't text is no words. A 400 to a request with a `lang` is asked again with none, and those

@@ -151,7 +151,8 @@ A `phone` session approves nothing here, but it may ask the phone that paired it
   goes on, never shown as done. A `401` ends the session.
 - **Which held calls offer it** (`HeldAskScreen.Offers`): only one KIFF serves as `askable: true` on
   `GET /v1/me/card-exceptions`, read whole, with its id and accounting version. KIFF says why not in
-  `askable_reason` (`not_held`, `expired`, `not_approvable_once`, `install`, `phone_only`, `unchecked`), and
+  `askable_reason` (`not_held`, `expired`, `not_approvable_once`, `install`, `phone_only`, `unchecked`; a new version of a taf is askable where the
+  phone draws one), and
   `POST /v1/me/asks` checks the same rule, so this PC keeps no copy of it. A hold KIFF says nothing about is
   never offered.
 - **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, declined, no answer and paused each

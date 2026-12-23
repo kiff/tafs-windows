@@ -109,7 +109,9 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
   call's taf in Coach (they manage it and may use Coach). Coach opens improving that taf: a lasting change is Coach's.
 - **The Card's next steps and Refuse**, in a row, outlined, Refuse in red. Windows Hello asks for the person first (the
   iPad's Face ID or passcode for the device key), then the device key signs.
-- **A PC that doesn't approve** keeps the gate where Approve would be: why it can't, and **Add this Windows PC**. Only a
+- **A PC that doesn't approve** hands Approve once to the phone, for a call KIFF lets a phone answer (`HeldAskScreen.Offers`): the one
+  button and panel of every card ([coach](coach.md), `PhonePanel`), which with no phone yet adds one. For any other answer it keeps the
+  gate where Approve would be: why it can't, and **Add this Windows PC**. Only a
   Passkey session that knows its passkey approves (`HeldAnswers.Approves`); a Key session, a passkey session with no id
   and a view session keep the gate. Refuse and the next steps stay.
 - **Someone without `holds.answer`** reads "Someone who approves on this account answers this." and no answers.
