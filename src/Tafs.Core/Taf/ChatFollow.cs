@@ -62,7 +62,7 @@ public sealed class ChatFollow
         var end = thread.Messages.Count > 0 ? thread.Messages[^1] : null;
         // A run's result card that changes (a new run's, or one that fills in) moves it too.
         var results = string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}:{r.Result is not null}:{r.Answer?.Length}"));
-        var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.Text}"));
+        var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.State}:{s.Answer?.Words}"));
         return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}|{results}|{cards}";
     }
 
