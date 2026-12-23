@@ -146,10 +146,16 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     /// <summary>Whether ask <paramref name="id"/> is still this screen's, and open.</summary>
     bool Current(string id) => here() && State?.Asked is { } asked && asked.Id == id && !asked.Status.IsOver();
 
+    /// <summary>
+    /// Keeps where the ask is, and has it drawn when that's something else: a read every few seconds says the same until the phone
+    /// answers, and drawing it each time would close what the person has open on the card and be read out again. A read that failed
+    /// shows nothing by itself: past the ask's end, <see cref="WaitAsync"/> has it drawn.
+    /// </summary>
     void Show(HeldAsk? state)
     {
+        var same = state is not null && State is { } was && state with { LastReadFailed = was.LastReadFailed } == was;
         State = state;
-        changed();
+        if (!same) changed();
     }
 
     static async Task<Checked> CalledAsync(Func<Asked, Task<Checked>> call, Asked asked)

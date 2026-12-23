@@ -75,6 +75,14 @@ public static class ApprovalCard
     }
 
     /// <summary>
+    /// Whether the taf's Card that <paramref name="c"/> carries isn't read here yet, or couldn't be: its rules aren't on the card, so nothing
+    /// is signed here or asked of the phone until they are. A draft that came with no Cards in it isn't read either. The card says so in
+    /// their place, with Try again.
+    /// </summary>
+    public static bool DraftUnread(CoachCard c, AgentDraft? draft) =>
+        c.Draft is { } id && (draft?.Id != id || draft.Cards is null);
+
+    /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
     /// (<see cref="ApprovedHere"/> false) isn't approved on any device people have yet, so it never sends anyone to another
     /// device: it says the request can't be approved here and that they can decline it (<c>approval.ask_cant_approve_here</c>).

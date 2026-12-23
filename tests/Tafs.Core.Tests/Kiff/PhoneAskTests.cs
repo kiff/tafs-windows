@@ -16,11 +16,11 @@ public class PhoneAskTests
     static Asked An(AskStatus status, string phone = "") => new("ask_1", status, "2026-12-22T20:05:00Z", phone);
     static Checked Now(AskStatus status) => new(CheckedKind.Now, An(status));
 
-    PhoneAsk Of(Sent sent, Checked? cancel = null, Action? duringSend = null, string act = "") => new(
+    PhoneAsk Of(Sent sent, Checked? cancel = null, Action? duringSend = null, string act = "", Action? changed = null) => new(
         new(() => { sends++; duringSend?.Invoke(); return Task.FromResult(sent); },
             _ => Task.FromResult(reads.Count > 0 ? reads.Dequeue() : new(CheckedKind.Failed)),
             a => { cancelled.Add(a.Id); return Task.FromResult(cancel ?? Now(AskStatus.Cancelled)); }),
-        () => here, () => { }, () => now, t => { now += t; return Task.CompletedTask; }) { Act = act };
+        () => here, changed ?? (() => { }), () => now, t => { now += t; return Task.CompletedTask; }) { Act = act };
 
     static Sent Asked => new(SentKind.Asked, An(AskStatus.Open, "Pixel"));
 
@@ -34,6 +34,33 @@ public class PhoneAskTests
         Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
         Assert.Equal((AskStatus.Done, "Pixel"), (ask.State!.Asked!.Status, ask.State.Asked.PhoneName));
         Assert.False(ask.Waits);
+    }
+
+    /// <summary>
+    /// A read that says the same draws nothing, answered or not: once as it's sent, once as it waits, and once as it ends. The
+    /// card isn't built anew under somebody who reads its Details, and nothing is read out again.
+    /// </summary>
+    [Fact]
+    public async Task While_it_waits_the_card_is_drawn_only_when_something_changed()
+    {
+        for (var i = 0; i < 9; i++) reads.Enqueue(i % 3 == 1 ? new(CheckedKind.Failed) : Now(AskStatus.Open));
+        reads.Enqueue(Now(AskStatus.Done));
+        var drawn = new List<string>();
+        PhoneAsk? ask = null;
+        ask = Of(Asked, changed: () => drawn.Add(ask!.State is { Sending: true } ? "sending" : ask.State!.Asked!.Status.ToString()));
+        Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
+        Assert.Equal(["sending", "Open", "Done"], drawn);
+    }
+
+    /// <summary>Its end passed with no read answered: that's drawn, though the reads that failed weren't.</summary>
+    [Fact]
+    public async Task An_ask_whose_end_isnt_known_is_drawn_once_it_is_over()
+    {
+        var unread = new List<bool>();
+        PhoneAsk? ask = null;
+        ask = Of(Asked, changed: () => unread.Add(ask!.Unread));
+        Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
+        Assert.Equal([false, false, true], unread);
     }
 
     [Theory]

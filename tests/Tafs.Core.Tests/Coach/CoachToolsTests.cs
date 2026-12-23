@@ -288,7 +288,7 @@ public class CoachToolsTests
         var stubs = new Stubs();
         stubs.Reads.Enqueue(Setup(change: Tamper));
         var given = await CoachToolsGive.GiveAsync(En, stubs.Make(), tampered);
-        Assert.Equal("What you're asked to approve changed since it was shown. Read it again, then approve.", given.Why);
+        Assert.Equal(En.Get("version.out_of_date_card"), given.Why);
         Assert.Equal(["read"], stubs.Calls);
 
         // A batch that connects another server: nothing signed either.
