@@ -247,7 +247,7 @@ public partial class App : Application
         if (activation.Kind != Microsoft.Windows.AppLifecycle.ExtendedActivationKind.Protocol) return true;
         if (activation.Data is not Windows.ApplicationModel.Activation.IProtocolActivatedEventArgs protocol) return false;
         if (protocol.Uri.Scheme == Tafs.Core.SignIn.AppSignIn.Scheme) return AppSignInFlow.Takes(protocol.Uri.OriginalString);
-        return Tafs.Core.Kiff.PlanqueSignIn.Read(protocol.Uri) is not null || Tafs.Core.Taf.WhatsAppDoor.Read(protocol.Uri) is not null
+        return Tafs.Core.Kiff.PlanqueSignIn.Read(protocol.Uri) is not null || Tafs.Core.Kiff.PlanqueSignIn.IsBack(protocol.Uri) || Tafs.Core.Taf.WhatsAppDoor.Read(protocol.Uri) is not null
             || Tafs.Core.Usage.UpgradeLink.IsBack(protocol.Uri);
     }
 
