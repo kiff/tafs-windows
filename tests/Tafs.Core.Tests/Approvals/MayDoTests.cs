@@ -99,6 +99,15 @@ public class MayDoTests
         Assert.Equal(3, MayDo.Drawn(En, d, kept, next: true)!.Groups.Count);
     }
 
+    /// <summary>"One approval" is said of the approval that signs the Card: never on the connection's, whose Card is approved next.</summary>
+    [Fact]
+    public void One_approval_is_said_only_where_the_card_is_signed()
+    {
+        var d = Draft(Lines);
+        Assert.Equal(En.Get("may_do.one_approval"), MayDo.Drawn(En, d, new KindPicks(), next: false)!.OneApproval);
+        Assert.Null(MayDo.Drawn(En, d, new KindPicks(), next: true)!.OneApproval);
+    }
+
     [Fact]
     public void Every_shipped_language_has_the_titles_and_the_names()
     {
@@ -108,7 +117,7 @@ public class MayDoTests
             var m = MayDo.Shown(w, Draft(Lines).MayDoLines)!;
             Assert.All(m.Groups, g => Assert.NotEmpty(g.Title));
             Assert.NotEmpty(m.Heading);
-            Assert.NotEmpty(m.OneApproval);
+            Assert.NotEmpty(m.OneApproval!);
             Assert.All(m.Groups.SelectMany(g => g.Lines).Where(l => l.Category != "teleport"), l => Assert.NotEmpty(l.CategoryName!));
         }
     }

@@ -1495,11 +1495,10 @@ public sealed partial class CoachPanel : UserControl
             if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)
                 card.Children.Add(KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id));
             // Right above Approve: the one approval is the agreement.
-            if (mayDo is not null)
+            if (mayDo?.OneApproval is { } agreement)
             {
-                var one = Words(mayDo.OneApproval, 13, "TafsSoftText");
+                var one = Words(agreement, 13, "TafsSoftText");
                 one.Margin = new Thickness(0, 10, 0, 0);
-                if (next) one.Opacity = 0.6;
                 AutomationProperties.SetAutomationId(one, "may-do.one-approval");
                 card.Children.Add(one);
             }
