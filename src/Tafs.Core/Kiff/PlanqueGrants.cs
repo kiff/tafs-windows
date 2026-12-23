@@ -101,6 +101,11 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// </summary>
     public string? Reconnect { get; init; }
     public bool DigestMatches { get; init; }
+    /// <summary>
+    /// The digest of the request alone, worked out by this PC from the request as received, whatever language planque listed the
+    /// grant in: the one a draft names its connections by (<c>AgentDraft.Connects</c>). None for a request JCS refuses.
+    /// </summary>
+    public string? RequestDigest { get; init; }
     /// <summary>The connection's <c>kiff.profile.v1</c> in the request, as planque sent it: its digest covers it.</summary>
     public JcsValue? Profile { get; init; }
     /// <summary>
@@ -185,11 +190,17 @@ public static class PlanqueGrants
         {
             var raw = raws[i];
             if (raw["id"]?.AsString != grant.Id || raw["request"] is not { } request) return grant;
-            grant = grant with { Profile = request["profile"] };
+            grant = grant with { Profile = request["profile"], RequestDigest = DigestOf(request) };
             if (DigestCovers(raw) is not { } covered) return grant;
-            try { return grant with { DigestMatches = Convert.ToHexString(SHA256.HashData(Jcs.Canonical(covered))).ToLowerInvariant() == grant.Digest }; }
-            catch (Jcs.Failure) { return grant; }
+            return grant with { DigestMatches = DigestOf(covered) is { } digest && digest == grant.Digest };
         }).ToList();
+    }
+
+    /// <summary>The SHA-256 of a value's canonical JSON, as planque writes it. None for one JCS refuses.</summary>
+    static string? DigestOf(JcsValue value)
+    {
+        try { return Convert.ToHexString(SHA256.HashData(Jcs.Canonical(value))).ToLowerInvariant(); }
+        catch (Jcs.Failure) { return null; }
     }
 
     /// <summary>

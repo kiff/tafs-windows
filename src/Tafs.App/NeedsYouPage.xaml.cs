@@ -223,6 +223,7 @@ public sealed partial class NeedsYouPage : Page
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     IReadOnlyList<HeldCallView> views = [];
     int heldUnread;
+    HeldList list = new(Read: false);
     IReadOnlyList<Unproven> unproven = [];
     IReadOnlyList<YourStep> steps = [];
 
@@ -236,8 +237,8 @@ public sealed partial class NeedsYouPage : Page
         Unloaded += (_, _) => clock.Stop();
     }
 
-    /// <summary>What Needs you opens with: KIFF's held calls as read, and how many it couldn't read.</summary>
-    internal sealed record Opened(IReadOnlyList<HeldCall> Calls, int Unread);
+    /// <summary>What Needs you opens with: KIFF's held calls as read, how many it couldn't read, and whether the list itself was read.</summary>
+    internal sealed record Opened(IReadOnlyList<HeldCall> Calls, int Unread, HeldList List);
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -246,17 +247,23 @@ public sealed partial class NeedsYouPage : Page
         (EmptyLead.Text, EmptyHint.Text) = NeedsYouScreen.Empty(w);
         // The holds this app couldn't read come with the calls, so the first draw never says nothing waits while some do.
         var opened = e.Parameter as Opened;
-        Show(opened?.Calls ?? [], opened?.Unread ?? 0);
+        ReadAgain.Content = w.Get("common.try_again");
+        Show(opened?.Calls ?? [], opened?.Unread ?? 0, opened?.List ?? new(Read: false));
     }
 
     /// <summary>
     /// The held calls, each on its card, or that nothing waits: drawn again with each read of KIFF's. Those KIFF holds that this
     /// app couldn't read (<paramref name="unread"/>) are never silent: a line says how many, and that none goes ahead without
-    /// the person's approval (<c>needs_you.held_unread</c>), as the iPad's.
+    /// the person's approval (<c>needs_you.held_unread</c>), as the iPad's. A list that couldn't be read says why, over the calls
+    /// read before.
     /// </summary>
-    internal void Show(IReadOnlyList<HeldCall> calls, int unread)
+    internal void Show(IReadOnlyList<HeldCall> calls, int unread, HeldList read)
     {
         var w = App.Words;
+        list = read;
+        var why = NeedsYouScreen.NotRead(w, list);
+        NotReadWhy.Text = why ?? "";
+        NotRead.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
         Unread.Text = unread > 0 ? w.Count("needs_you.held_unread", unread) : "";
         Unread.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
         heldUnread = unread;
@@ -267,6 +274,8 @@ public sealed partial class NeedsYouPage : Page
         if (views.Count > 0) clock.Start();
         else clock.Stop();
     }
+
+    void OnReadAgain(object sender, RoutedEventArgs e) => RefreshChosen?.Invoke();
 
     void OnAddThisDevice(object sender, RoutedEventArgs e) => AddThisDeviceChosen?.Invoke();
 
@@ -406,7 +415,7 @@ public sealed partial class NeedsYouPage : Page
 
     /// <summary>
     /// The gate with the phone asked (design/2026-12-15-computer-asks-phone.md, the computer's screen), as
-    /// <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says: "Approve once" sends the ask; open, "Sent to {device}. Approve it
+    /// <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says: "Approve on my phone" sends the ask; open, "Sent to {device}. Approve it
     /// there." with the time left, counting down each second, and Cancel; ended, how, with Ask again after a decline or no answer.
     /// "Add this device" stays while no ask is open.
     /// </summary>
@@ -445,17 +454,17 @@ public sealed partial class NeedsYouPage : Page
             return panel;
         }
         panel.Children.Add(add);
-        if (shown.Asks || shown.AskAgain)
+        if (shown.Button)
         {
-            var asks = Button(shown.AskAgain ? w.Get("approval.ask_again") : w.Get("needs_you.approve_once"), "TafsOutlineButton", sending: shown.Busy);
-            AutomationProperties.SetAutomationId(asks, shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
+            var asks = Button(shown.ButtonWords(w), "TafsOutlineButton", sending: shown.Busy);
+            AutomationProperties.SetAutomationId(asks, shown.CheckAgain ? "approval.check-again" : shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
             asks.Click += (_, _) => AskPhoneChosen?.Invoke(call);
             panel.Children.Add(asks);
         }
         return panel;
     }
 
-    /// <summary>"Approve once", or Ask again: this PC can't approve, so its phone is asked.</summary>
+    /// <summary>"Approve on my phone", or Ask again: this PC can't approve, so its phone is asked.</summary>
     public static event Action<HeldCall>? AskPhoneChosen;
 
     /// <summary>Cancel on an open ask of the phone.</summary>
@@ -473,10 +482,10 @@ public sealed partial class NeedsYouPage : Page
         return b;
     }
 
-    /// <summary>Nothing waiting only with no held call and no call to say about, as the iPad's.</summary>
+    /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = views.Count == 0 && heldUnread == 0 && unproven.Count == 0 && steps.Count == 0 && waitingShown == 0 && signInsShown == 0 && handsShown == 0 && refusalsShown == 0 && questionsShown == 0 && cardUnitsShown == 0 && knockedShown == 0
+        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + knockedShown)
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();

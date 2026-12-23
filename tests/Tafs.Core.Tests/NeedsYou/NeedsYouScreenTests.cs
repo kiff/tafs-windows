@@ -24,6 +24,34 @@ public class NeedsYouScreenTests
     public void The_countdown_reads_minutes_and_seconds_then_expired(int seconds, string expected) =>
         Assert.Equal(expected, NeedsYouScreen.Left(En, Call(TimeSpan.FromSeconds(seconds)), Now));
 
+    /// <summary>"Nothing is waiting." is a promise: said only of a list that was read, and whose last read went.</summary>
+    [Theory]
+    [InlineData(true, null, 0, true)]
+    [InlineData(true, null, 1, false)]
+    [InlineData(false, null, 0, false)]
+    [InlineData(false, "It didn't reach the server.", 0, false)]
+    [InlineData(true, "It didn't reach the server.", 0, false)]
+    public void Nothing_waits_is_said_only_of_a_list_that_was_read(bool read, string? why, int shown, bool said) =>
+        Assert.Equal(said, NeedsYouScreen.NothingWaits(new(read, why), shown));
+
+    [Fact]
+    public void A_list_that_couldnt_be_read_says_why()
+    {
+        Assert.Equal("Needs you couldn't be read: It didn't reach the server.", NeedsYouScreen.NotRead(En, new(true, "It didn't reach the server.")));
+        Assert.Null(NeedsYouScreen.NotRead(En, new(true)));
+        Assert.Null(NeedsYouScreen.NotRead(En, new(false)));
+    }
+
+    /// <summary>Both reads that can fail, Home's own and KIFF's, say so on the page, and Try again works before any read went.</summary>
+    [Fact]
+    public void Each_failed_read_reaches_the_page()
+    {
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("HeldNotRead(homeRead);", window, StringComparison.Ordinal);
+        Assert.Contains("HeldNotRead(asked);", window, StringComparison.Ordinal);
+        Assert.Contains("(cloudRead ?? homeAskedBy) is not { } read", window, StringComparison.Ordinal);
+    }
+
     /// <summary>The countdown's "expired" and the answers giving way turn at the same moment.</summary>
     [Theory]
     [InlineData(1000, false)]

@@ -65,6 +65,14 @@ public static class AppConnections
     /// <summary>A request nobody answered yet, holding no sign-in: cancelled, since nothing was connected.</summary>
     public static bool PendingRequest(PlanqueGrant g) => g.Status == "pending" && !g.HoldsSignIn && !g.Connected;
 
+    /// <summary>
+    /// A request that waits on the owner's approve: nobody answered it, and either it holds no sign-in yet, or it's signed in
+    /// already (the app was connected for another taf) and its tools are chosen. planque takes the same approve for both, over the
+    /// same digest; signed in with no tool chosen, it takes none.
+    /// </summary>
+    public static bool WaitsOnApprove(PlanqueGrant g) =>
+        g.Status == "pending" && !g.Connected && (!g.HoldsSignIn || g.Request.Tools.Count > 0);
+
     public static bool Cancellable(PlanqueGrant g) => WaitingSignIn(g) || PendingRequest(g);
 
     /// <summary>

@@ -22,6 +22,13 @@ public static class HeldWatch
     public static TimeSpan Wait(double unit) => Every * (1 - Jitter + 2 * Jitter * Math.Clamp(unit, 0, 1));
 
     /// <summary>
+    /// Whether a window that comes back to the front reads Home again, so what was done on another device meanwhile shows (a
+    /// taf made on the phone): once on coming back, as <c>docs/scale.md</c> asks, but not when Home was asked for less than
+    /// <see cref="Every"/> ago, since going from one window to another and back isn't being away.
+    /// </summary>
+    public static bool ReadsHome(DateTimeOffset? homeAskedAt, DateTimeOffset now) => homeAskedAt is not { } at || now - at >= Every;
+
+    /// <summary>
     /// Whether a read of held calls reads the capabilities too: always for a read someone asked for (<paramref name="timed"/>
     /// false), and for a timed one only when none were read yet this session, or the last read was
     /// <see cref="MeEvery"/> ago or more.

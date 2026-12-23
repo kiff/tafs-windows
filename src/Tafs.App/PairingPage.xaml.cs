@@ -21,6 +21,9 @@ namespace Tafs.App;
 /// </summary>
 public sealed partial class PairingPage : Page
 {
+    /// <summary>The page's width from which the QR sits beside the steps: its card, the margins, and 300 for the steps and the check code.</summary>
+    const double BesideFrom = 720;
+
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     CancellationTokenSource cancel = new();
     PairingOffer? offer;
@@ -51,6 +54,13 @@ public sealed partial class PairingPage : Page
     public PairingPage()
     {
         InitializeComponent();
+        // The QR beside the steps only where both fit: else under them, so the check code is never cut.
+        SizeChanged += (_, e) =>
+        {
+            var beside = e.NewSize.Width >= BesideFrom;
+            Grid.SetColumn(QrCard, beside ? 1 : 0);
+            Grid.SetRow(QrCard, beside ? 0 : 1);
+        };
         clock.Tick += (_, _) =>
         {
             if (offer is not null && offer.IsExpired(DateTimeOffset.UtcNow))

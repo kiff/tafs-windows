@@ -100,6 +100,9 @@ public sealed record DraftCard(IReadOnlyList<DraftGrant>? Grants, IReadOnlyList<
     public bool HasTerms => Grants is { Count: > 0 } || Totals is { Count: > 0 };
 }
 
+/// <summary>A connection a draft names: the one yes on the draft connects this app too, at the digest KIFF read.</summary>
+public sealed record DraftConnection(string Grant, string Digest);
+
 /// <summary>
 /// A draft of a taf's Cards in KIFF, as the iPad's <c>AgentDraft</c>: its status (<c>draft</c>, <c>confirming</c>,
 /// <c>confirmed</c>, <c>claimed</c>…), the version a confirmation signs, the Cards it would issue, and the name it was
@@ -121,6 +124,25 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// (<see cref="MayDo.Read"/>): the approval draws these in place of its Cards' lines when it has them.
     /// </summary>
     public IReadOnlyList<MayDoLine> MayDoLines { get; init; } = [];
+
+    /// <summary>The apps the draft's one yes connects too (KIFF's <c>connections</c>): none for a draft of Cards alone.</summary>
+    public IReadOnlyList<DraftConnection> Connections { get; init; } = [];
+
+    /// <summary>One yes for the whole job, its Cards and its apps. Only a phone's key gives it, whatever this PC can sign.</summary>
+    public bool WholeJob => Connections.Count > 0;
+
+    /// <summary>
+    /// Whether that yes connects <paramref name="grant"/> as planque asks for it now: by the digest of its request alone, since
+    /// the draft is one for every reader and the listed digest covers the words in this reader's language too.
+    /// </summary>
+    public bool Connects(Kiff.PlanqueGrant grant) =>
+        grant.RequestDigest is { } asked && Connections.Any(c => c.Grant == grant.Id && c.Digest == asked);
+
+    /// <summary>
+    /// Whether the lines drawn name every app that yes connects: KIFF writes one <c>connection</c> line for each, or no lines at
+    /// all, and then the Cards' own lines are drawn, which name none.
+    /// </summary>
+    public bool NamesItsApps => MayDoLines.Count(l => l.Category == "connection") == Connections.Count;
 
     public bool Confirmed => Status == "confirmed";
     /// <summary>KIFF took the signature for it: confirmed, or confirmed and its key claimed since.</summary>
@@ -286,7 +308,8 @@ public static class KiffDrafts
         if (!required.All(n => Shape.Required(d, n, Shape.Text)) || !optional.All(n => Shape.Optional(d, n, Shape.Text))
             || !Shape.Optional(d, "card_ids", v => Shape.List(v, Shape.Text)) || !Shape.Optional(d, "no_tools", Shape.Bool)
             || !Shape.Optional(d, "cards", v => Shape.List(v, c => IsTerms(c, card: true)))
-            || !Shape.Optional(d, "retires", v => Shape.List(v, r => Shape.Required(r, "id", Shape.Text) && Shape.Optional(r, "current", c => IsTerms(c, card: false)))))
+            || !Shape.Optional(d, "retires", v => Shape.List(v, r => Shape.Required(r, "id", Shape.Text) && Shape.Optional(r, "current", c => IsTerms(c, card: false))))
+            || !Shape.Optional(d, "connections", v => Shape.List(v, c => Shape.Required(c, "grant", Shape.Text) && Shape.Required(c, "digest", Shape.Text))))
             return null;
         string? T(string n) => Lenient.Text(d, n);
         return new AgentDraft(T("id")!, T("agent_id")!, T("status")!, T("version")!,
@@ -301,6 +324,8 @@ public static class KiffDrafts
         {
             RawCards = Lenient.Field(d, "cards") is { ValueKind: JsonValueKind.Array } raw ? raw.EnumerateArray().Select(c => c.Clone()).ToList() : null,
             MayDoLines = MayDo.Read(d),
+            Connections = Lenient.Field(d, "connections") is { ValueKind: JsonValueKind.Array } named
+                ? named.EnumerateArray().Select(c => new DraftConnection(Lenient.Text(c, "grant")!, Lenient.Text(c, "digest")!)).ToList() : [],
         };
     }
 

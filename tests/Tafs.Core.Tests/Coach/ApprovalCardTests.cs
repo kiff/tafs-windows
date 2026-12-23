@@ -234,7 +234,7 @@ public class ApprovalCardTests
         Assert.Contains("var approvable = noApp ? c.NoAppTapped(draft) : null;", card);
         Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
-        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
+        Assert.Contains("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
         Assert.Contains("ApprovalCard.GateLine(w, c, grant)", card);
         Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
@@ -265,11 +265,13 @@ public class ApprovalCardTests
 
     const string AskGrant = "grt_AbCd-_0123456789";
     const string AskDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    /// <summary>The same request with no words covered, as a draft names it: never the listed digest, which covers them.</summary>
+    const string AskedDigest = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
     static string WaitingConnect(string id = "a1", string at = "2026-11-15T09:00:05Z", string more = "", string answer = "") =>
         $$$"""{"at": "{{{at}}}", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "{{{id}}}", "waits": "owner", "grant": "{{{AskGrant}}}", "service": "mcp.stripe.com"{{{more}}}}{{{answer}}}}""";
 
-    static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, DigestMatches = true };
+    static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, RequestDigest = AskedDigest, DigestMatches = true };
 
     /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
@@ -290,11 +292,19 @@ public class ApprovalCardTests
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = "connected" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Reasked = true }, "t1"));
-        // Only while the grant waits on its approve: any other status, or a pending one that already holds a sign-in, isn't asked.
+        // Only while the grant waits on its approve: any other status isn't asked, nor one signed in with no tool chosen.
         foreach (var status in new[] { "approved", "listed", "needs_reconnect", "signed_in", "revoked", "cancelled", "failed" })
             Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = status }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = true }, "t1"));
         Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = false }, "t1"));
+        // A second taf on an app that's connected: its request is signed in from the start and its tools are chosen, and it still
+        // waits on the owner, so the phone is asked for the same approve.
+        var chosen = new GrantRequest("https://mcp.stripe.com", "refunds", [new GrantTool("list_refunds")]);
+        var second = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { SignedIn = true, Request = chosen }, "t1")!.Value;
+        Assert.Equal(ask.Path, second.Path);
+        Assert.Equal(ask.Body, second.Body);
+        foreach (var status in new[] { "connected", "approved", "listed", "revoked" })
+            Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Status = status, SignedIn = true, Request = chosen }, "t1"));
         // KIFF's hosted browser is asked; the owner's own Chrome (its pairing is this PC's) and a browser this PC can't read aren't.
         Assert.NotNull(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.Hosted }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Browser = GrantBrowser.OwnChrome }, "t1"));
@@ -315,6 +325,17 @@ public class ApprovalCardTests
         // A card with the taf's Card: the phone's approve connects the app only, so it isn't asked.
         var withCard = Thread(WaitingConnect(more: ", \"draft\": \"d_01\""));
         Assert.Null(ApprovalCard.PhoneGrantAsk(withCard, withCard.Shown[0].Card, AskableGrant(), "t1"));
+        // Marked as the connection's alone, its Card next: asked, as a second taf's first approval on a connected app is.
+        (string Path, byte[] Body)? Marked(string signs)
+        {
+            var marked = Thread(WaitingConnect(more: ", \"draft\": \"d_01\", \"signs\": " + signs));
+            return ApprovalCard.PhoneGrantAsk(marked, marked.Shown[0].Card, AskableGrant() with { SignedIn = true, Request = chosen }, "t1");
+        }
+        foreach (var next in new[] { "{\"card\": false}", "{\"card\": false, \"takes\": \"tap\"}", "{\"card\": false, \"takes\": \"fingerprint\"}" })
+            Assert.Equal(ask.Body, Marked(next)!.Value.Body);
+        // Its Card in it, an approve that signs nothing, or no mark yet: the phone isn't asked to connect the app alone.
+        foreach (var not in new[] { "{\"card\": true}", "{\"card\": false, \"takes\": \"none\"}", "{}", "null" })
+            Assert.Null(Marked(not));
         // Answered, replaced by a newer card for the same grant, or not waiting on the person: nothing is asked.
         var answered = Thread(WaitingConnect(answer: Answered("Approved")));
         Assert.Null(ApprovalCard.PhoneGrantAsk(answered, answered.Shown[0].Card, AskableGrant(), "t1"));
@@ -351,6 +372,143 @@ public class ApprovalCardTests
         Assert.False(ApprovalCard.PhoneCardAsk(replaced, replaced.Shown[0].Card, connected, draft));
     }
 
+    /// <summary>
+    /// One card for a whole job goes to the phone before its apps are connected: only while KIFF's draft names this card's app as
+    /// planque asks for it now. Its marks don't tell it, since a PC with its own key gets the ones an old card has.
+    /// </summary>
+    [Fact]
+    public void A_whole_jobs_card_goes_to_the_phone_while_its_draft_names_this_app()
+    {
+        static Tafs.Core.Approvals.AgentDraft? Draft(string more) => Tafs.Core.Approvals.KiffDrafts.Read(JsonDocument.Parse(
+            """{"id": "d_01", "agent_id": "agt_1", "status": "draft", "version": "v3", "cards": [{"id": "c1", "lines": ["Read mail"]}]""" + more + "}").RootElement);
+        static string Names(string grant, string digest) => $$""", "connections": [{"grant": "{{grant}}", "digest": "{{digest}}", "app": "Mail"}], "category_lines": [{"group": "goes_ahead", "category": "connection", "words": "Connects Mail"}]""";
+        var grant = AskableGrant();
+        var draft = Draft(Names(AskGrant, AskedDigest))!;
+        foreach (var signs in new[] { "", ", \"signs\": {\"card\": true, \"takes\": \"fingerprint\"}", ", \"signs\": {\"card\": false, \"takes\": \"none\"}" })
+        {
+            var thread = Thread(WaitingConnect(more: ", \"draft\": \"d_01\"" + signs));
+            var c = thread.Shown[0].Card;
+            Assert.True(ApprovalCard.WholeJob(c, draft));
+            Assert.True(ApprovalCard.PhoneCardAsk(thread, c, grant, draft));
+            Assert.True(ApprovalCard.PhoneCardAsk(thread, c, grant with { Status = "connected" }, draft));
+            // Never beside an ask for the connection alone.
+            Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, grant, "t1"));
+            // Other apps only, or this one as it was asked for before: what's drawn isn't what would connect.
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names("grt_other", AskedDigest))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names(AskGrant, new string('0', 64)))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names(AskGrant, AskDigest))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { DigestMatches = false }, draft));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { Reasked = true }, draft));
+            // An app the lines drawn here don't name, or no lines that read: the phone isn't asked for what this card doesn't say.
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Connections = [.. draft.Connections, .. Draft(Names("grt_other", AskedDigest))!.Connections] }));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { MayDoLines = [] }));
+            // Signed already, tafs cloud goes on by itself: nothing to ask, nor to tell.
+            foreach (var status in new[] { "confirming", "confirmed", "claimed" })
+                Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Status = status }));
+            // Another card's draft makes it no whole job, and neither does one that names no app.
+            Assert.False(ApprovalCard.WholeJob(c, draft with { Id = "d_02" }));
+            Assert.False(ApprovalCard.WholeJob(c, Draft("")));
+            Assert.False(ApprovalCard.WholeJob(c, Draft(", \"connections\": []")));
+            Assert.False(ApprovalCard.WholeJob(c, null));
+        }
+        // A connection it can't read fails the draft, as any other part of it does.
+        foreach (var bad in new[] { "[{\"grant\": \"g\"}]", "[{\"digest\": \"d\"}]", "[1]", "{}" })
+            Assert.Null(Draft(", \"connections\": " + bad));
+    }
+
+    /// <summary>The panel never signs a whole job's card with this PC's key, and the window gives it the phone on every PC that may ask.</summary>
+    [Fact]
+    public void A_whole_jobs_card_is_never_signed_by_this_PC()
+    {
+        static string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        var panel = App("CoachPanel.xaml.cs");
+        Assert.Contains("if (Approves && !job && ApprovalCard.OffersApprove(c)", panel);
+        Assert.Contains("ApprovalCard.WholeJob(c, drafts.GetValueOrDefault(its)) ? null : Approve;", panel);
+        Assert.Contains("        if (CoachMode.AskPhone is not null)\n            CoachMode.ApproveOnPhone =", App("MainWindow.xaml.cs").ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
+    /// An approval or a sign-in that waits is followed, since the phone may answer it and nothing tells this PC; answered, replaced
+    /// or not the person's, it isn't. The phone's answer moves the thread's signature, so it's drawn again.
+    /// </summary>
+    [Fact]
+    public void A_card_the_phone_may_answer_is_followed_until_its_answered()
+    {
+        var waits = Thread(WaitingConnect());
+        Assert.True(Tafs.Core.Taf.ChatFollow.CardWaits(waits));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(null));
+        var answered = Thread(WaitingConnect(answer: Answered("approved")));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(answered));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(Thread(WaitingConnect().Replace("\"waits\": \"owner\"", "\"waits\": \"service\""))));
+        Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(Thread(WaitingConnect().Replace("\"type\": \"approval\"", "\"type\": \"questions\""))));
+        Assert.Equal(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(Thread(WaitingConnect()), 0));
+        // A mark tafs cloud didn't have yet comes with a later read: the card is drawn again with it.
+        string Later(Func<CoachCard, CoachCard> with) =>
+            Tafs.Core.Taf.ChatFollow.Signature(waits with { Cards = waits.Shown.Select(s => s with { Card = with(s.Card) }).ToList() }, 0);
+        Assert.NotEqual(Later(c => c with { Signs = null }), Later(c => c with { Signs = new(false, "Its Card: you approve it next", null) }));
+        Assert.NotEqual(Later(c => c with { ConnectionDone = null }), Later(c => c with { ConnectionDone = "Stripe is connected" }));
+        Assert.NotEqual(Later(c => c with { Wider = null }), Later(c => c with { Wider = "This sign-in asks for more than the job." }));
+        Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
+    }
+
+    /// <summary>
+    /// The phone's yes connects the app at planque, and nothing tells this PC: while tafs cloud says it's connected and the grant held here
+    /// still waits, or was never read, planque is read again, so the taf's own Card gets its button with nothing to reopen.
+    /// </summary>
+    [Fact]
+    public void Grants_held_as_older_than_their_card_are_read_again()
+    {
+        const string done = """, "connection": {"done": true, "words": "Stripe is connected"}""";
+        var waiting = AskableGrant();
+        var connected = Grant("connected") with { Id = AskGrant };
+        Assert.True(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done)), [waiting]));
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done)), [connected]));
+        // Waiting on both sides, nothing is behind; not read at all, it is.
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect()), [waiting]));
+        Assert.True(ApprovalCard.GrantsBehind(Thread(WaitingConnect()), null));
+        Assert.True(ApprovalCard.GrantsBehind(Thread(WaitingConnect()), [waiting with { Id = "g_other" }]));
+        // A grant planque ended, a card answered, one that waits on nobody here, and no thread: nothing more to read.
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done)), [waiting with { Status = "disconnected" }]));
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done, answer: Answered("approved"))), [waiting]));
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done).Replace("\"waits\": \"owner\"", "\"waits\": \"service\"")), [waiting]));
+        Assert.False(ApprovalCard.GrantsBehind(null, [waiting]));
+        // The panel reads them again in the look it takes while only a card waits.
+        Assert.Contains("ApprovalCard.GrantsBehind(same, grants)) await ReadApprovalsAsync(same, gen);",
+            File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs")));
+    }
+
+    /// <summary>
+    /// Coach goes on from an answered card by itself, a moment later: the thread is read on until something is written after the
+    /// answer, and five minutes at most. An answer with no time, and a card nobody answers on a phone, isn't followed.
+    /// </summary>
+    [Fact]
+    public void An_answered_card_is_followed_until_Coach_goes_on_from_it()
+    {
+        static bool Follows(CoachThread? t, string now) => Tafs.Core.Taf.ChatFollow.Follows(t, DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture));
+        static string At(string at) => $$""", "answer": {"state": "answered", "words": "Approved", "at": "{{at}}"}""";
+        var answered = Thread(WaitingConnect(answer: At("2026-11-15T09:03:00Z")));
+        Assert.True(Follows(answered, "2026-11-15T09:03:02Z"));
+        Assert.True(Follows(answered, "2026-11-15T09:07:59Z"));
+        Assert.False(Follows(answered, "2026-11-15T09:08:00Z"));
+        // Coach wrote after it: the thread has gone on.
+        Assert.False(Follows(answered with { Messages = [answered.Messages[0] with { At = answered.Shown[0].Answer!.At!.Value.AddSeconds(4) }] }, "2026-11-15T09:03:10Z"));
+        Assert.False(Follows(Thread(WaitingConnect(answer: Answered("Approved"))), "2026-11-15T09:03:02Z"));
+        Assert.False(Follows(Thread(WaitingConnect(answer: At("2026-11-15T09:03:00Z")).Replace("\"type\": \"approval\"", "\"type\": \"questions\"")), "2026-11-15T09:03:02Z"));
+        // One that waits is followed as before, and nothing read isn't.
+        Assert.True(Follows(Thread(WaitingConnect()), "2026-11-15T12:00:00Z"));
+        Assert.False(Follows(null, "2026-11-15T09:03:02Z"));
+    }
+
+    /// <summary>KIFF's words for a connection are read on every PC that shows its card, one that can't sign too.</summary>
+    [Fact]
+    public void Kiffs_words_are_read_where_this_pc_cant_sign_too()
+    {
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var words = window.IndexOf("CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);", StringComparison.Ordinal);
+        Assert.True(words > window.IndexOf("if (!mayUseCoach) return;", StringComparison.Ordinal));
+        Assert.True(words < window.IndexOf("session.PasskeyId is { } ownPasskey)", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void The_card_asks_the_phone_only_where_this_pc_cant_approve_and_reads_the_thread_on_done()
     {
@@ -360,7 +518,7 @@ public class ApprovalCardTests
         var window = Read("MainWindow.xaml.cs");
         // The ask's area takes the gate line's place only on the branch where this PC doesn't approve; Approve itself is unchanged.
         var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant, signCard) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
-        Assert.True(gate > page.IndexOf("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
+        Assert.True(gate > page.IndexOf("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
         // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
         Assert.Contains("var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
         Assert.Contains("CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, \"POST\", path, body) : null;", window);

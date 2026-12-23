@@ -153,12 +153,16 @@ public sealed record HeldCallLines(
     public bool AsksInBand { get; init; }
 }
 
+/// <summary>
+/// KIFF's held calls as this PC has them: whether they were read this session, and why the last read failed (none when it went).
+/// </summary>
+public sealed record HeldList(bool Read, string? Why = null);
+
 /// <summary>Needs you (the iPad's NeedsYouView): the held calls, each on its card, or that nothing waits.</summary>
 public static class NeedsYouScreen
 {
     public static string Title(WordBook w) => w.Get("needs_you.title");
 
-    /// <summary>With nothing waiting: the panel's two lines.</summary>
     /// <summary>
     /// The tafs with a knock waiting at one of their doors, in Home's order, each with its line ("Someone knocked at its door.
     /// Nothing was done."), as the iPad's NeedsYouView: a knock waits for the owner too, answered on the taf's Activity.
@@ -166,6 +170,14 @@ public static class NeedsYouScreen
     public static IReadOnlyList<(Tafs.Core.Home.HomeTaf Taf, string Line)> Knocked(WordBook w, IEnumerable<Tafs.Core.Home.HomeTaf> tafs) =>
         tafs.Where(t => t.Knocks > 0).Select(t => (t, w.Count("needs_you.knocks", t.Knocks))).ToList();
 
+    /// <summary>"Nothing is waiting.": only once KIFF's held calls were read, the last read too, and nothing else is on the page.</summary>
+    public static bool NothingWaits(HeldList list, int shown) => list is { Read: true, Why: null } && shown == 0;
+
+    /// <summary>The line for held calls that couldn't be read, with why, over those read before; none when the last read went.</summary>
+    public static string? NotRead(WordBook w, HeldList list) =>
+        list.Why is { } why ? w.Get("common.could_not_read_why", ("what", Title(w)), ("why", why)) : null;
+
+    /// <summary>With nothing waiting: the panel's two lines.</summary>
     public static (string Lead, string Hint) Empty(WordBook w) => (w.Get("needs_you.nothing_waiting"), w.Get("needs_you.empty_hint"));
 
     /// <summary>

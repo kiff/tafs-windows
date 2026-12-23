@@ -70,18 +70,19 @@ public static class ApprovalCard
     /// Where this PC doesn't approve, the ask its phone is sent for a connection's card (3.1): planque's approve of the card's grant,
     /// its body the digest this PC shows, in its JCS bytes (<see cref="Asks.GrantApproveBody"/>). Only for a sign-in card not answered
     /// (or one that failed, to try again), or an approval card still waiting on the person and not replaced, whose grant planque lists with the digest this PC rebuilt (<c>DigestMatches</c>), still
-    /// waiting on its approve (<see cref="AppConnections.PendingRequest"/>: pending, holding no sign-in), not on the owner's own
+    /// waiting on its approve (<see cref="AppConnections.WaitsOnApprove"/>: pending, and signed in already only with its tools chosen), not on the owner's own
     /// Chrome or a browser this PC can't read (<see cref="GrantBrowser"/>: that pairing is this PC's), not a re-ask of Setup's reads, on the session's own account. A grant with a profile is asked by the profile's own
     /// hash (<see cref="ProfileWords.Digest"/>): KIFF's words for it are in the phone's language, so the phone reads them, shows
-    /// them and adds their hash when it signs, as on the Mac and Linux. A card with the taf's Card (a draft) isn't asked: the
-    /// phone's approve connects the app only, and the Card would stay unsigned. None for anything else, and none KIFF wouldn't
+    /// them and adds their hash when it signs, as on the Mac and Linux. A card whose approve covers the taf's Card (a draft) isn't
+    /// asked: the phone's approve connects the app only, and the Card would stay unsigned. One tafs cloud marks as the
+    /// connection's alone, its Card next (<see cref="CardSigns.ConnectionAlone"/>), is. None for anything else, and none KIFF wouldn't
     /// take as an ask.
     /// </summary>
     public static (string Path, byte[] Body)? PhoneGrantAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, string tenant)
     {
         // A sign-in card asks for the same approve: the phone that signs it opens the vendor's page and confirms.
-        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || c.Draft is not null
-            || grant is null || grant.Id != c.Grant || !AppConnections.PendingRequest(grant)
+        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || (c.Draft is not null && c.Signs?.ConnectionAlone != true)
+            || grant is null || grant.Id != c.Grant || !AppConnections.WaitsOnApprove(grant)
             || grant.Browser is not (GrantBrowser.None or GrantBrowser.Hosted) || grant.Reasked || !grant.DigestMatches
             || tenant.Length == 0 || Asks.GrantApproveBody(grant.Digest, grant.Profile is { } p ? ProfileWords.Digest(p) : null) is not { } body)
             return null;
@@ -94,11 +95,30 @@ public static class ApprovalCard
     /// replaced, whose Card is drawn here whole, once its app is connected, or for a taf with no app only as the phones' own check
     /// passes it (<see cref="CoachCard.NoAppTapped"/>). Never on a grant asked again for Setup's reads. A Card signed already, on a
     /// card that still waits, keeps its Approve: tafs cloud never heard of it, and answers that tap before any phone is asked.
+    /// <para>One card for the whole job (<see cref="AgentDraft.WholeJob"/>) is asked before its apps are connected, on a PC that signs
+    /// too: its yes connects them. Only while the draft names this card's app as planque asks for it now, and the lines drawn
+    /// here name every app. Signed, nothing is left to ask or to tell: tafs cloud goes on by itself.</para>
     /// </summary>
     public static bool PhoneCardAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, AgentDraft? draft) =>
         c.Kind == "approval" && c.Waits == "owner" && thread.AnswerTo(c.Id) is null or { Failed: true } && !Replaced(thread, c.Id)
         && draft is { Cards.Count: > 0 } && (draft.Signed || draft.Status == "draft") && draft.Id == c.Draft
-        && (c.Grant is null ? c.NoAppTapped(draft) is not null : grant is { Connected: true, Reasked: false } && grant.Id == c.Grant);
+        && (c.Grant is null ? c.NoAppTapped(draft) is not null && !draft.WholeJob
+            : grant is { Reasked: false } && grant.Id == c.Grant
+                && (draft.WholeJob ? draft.Status == "draft" && draft.NamesItsApps && grant.DigestMatches && draft.Connects(grant) : grant.Connected));
+
+    /// <summary>
+    /// Whether planque's grants as last read are behind the thread: a card that waits names one that wasn't read, or one tafs cloud says is
+    /// connected and this PC still holds as waiting. A yes given on the phone changes the grant at planque and nothing tells this PC,
+    /// so they're read again until they agree: the taf's own Card has its button only once its app is connected here too.
+    /// </summary>
+    public static bool GrantsBehind(CoachThread? thread, IReadOnlyList<PlanqueGrant>? grants) =>
+        thread?.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval" or "sign_in", Grant: { } id } && thread.AnswerTo(s.Card.Id) is null or { Failed: true }
+            && !Replaced(thread, s.Card.Id)
+            && (grants?.FirstOrDefault(g => g.Id == id) is not { } held
+                || s.Card.ConnectionDone is not null && held is { Connected: false, Status: not ("failed" or "disconnected") })) == true;
+
+    /// <summary>Whether <paramref name="draft"/> is this card's, and one yes for the whole job: a phone's, never this PC's.</summary>
+    public static bool WholeJob(CoachCard c, AgentDraft? draft) => draft is { WholeJob: true } && draft.Id == c.Draft;
 
     /// <summary>What a re-ask of Setup's reads says on this PC, in place of Approve or of its approve's answer.</summary>
     public const string ReaskCantApproveHere = "approval.ask_cant_approve_here";

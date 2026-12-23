@@ -72,6 +72,23 @@ public class PhoneCardTests
         Assert.Equal(2, sent.Count);
     }
 
+    /// <summary>
+    /// A whole job's yes on a PC with its own passkey: tafs cloud's checks passed and it says the yes is the phone's, so the phone is
+    /// asked for the version shown here. Any other reason to read again asks nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_whole_jobs_yes_goes_to_the_phone_when_tafs_cloud_says_its_the_phones()
+    {
+        const string phoneOnly = """{"outcome":"read_again","note":"Approve this one in tafs on your phone","code":"phone_only"}""";
+        Assert.Equal(new ApproveResult("Already approved", ReadAgain: true), await Approve(PhoneAskEnd.Approved, phoneOnly));
+        Assert.Equal([Tapped, """phone /v1/me/agent-drafts/d_01/confirm {"version":"v3"}""", Tapped], sent);
+        sent.Clear();
+        Assert.Equal("Approve this one in tafs on your phone", (await Approve(PhoneAskEnd.Approved, phoneOnly, shownDraft: null)).Note);
+        foreach (var code in new[] { "\"out_of_date\"", "\"connecting\"", "null" })
+            Assert.Equal(new ApproveResult("n", ReadAgain: true), await Approve(PhoneAskEnd.Approved, $$"""{"outcome":"read_again","note":"n","code":{{code}}}"""));
+        Assert.DoesNotContain(sent, s => s.StartsWith("phone", StringComparison.Ordinal));
+    }
+
     /// <summary>A step that isn't the Card alone is never signed with this PC's keys on the way: it's another device's.</summary>
     [Fact]
     public async Task A_step_with_more_than_the_Card_is_another_devices()
