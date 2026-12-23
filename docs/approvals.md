@@ -149,13 +149,16 @@ and the Card step's confirm carrying the person's kinds.
   own rule ("Reads · always allowed"), then `closed`, `asks` ("asks you every time" for money), `limits` (KIFF's daily
   safety limit alone with `gate_limit: guard`), `open`, and `unknown`. A grant with no gate, or one this app doesn't
   know (`Gate.Missing`), reads "not known", never a softer line. With `gate_when` the rule is drawn inside
-  `may_do.kind.rule_when`, with KIFF's own words for the values it holds for. With `gate_why: access`, the lines under
-  the heading say which calls ask or are closed, then what the tool's other calls get (`gate_else`), or that every call
-  can give someone access when there's no `gate_else` (`ToolKinds.AccessLines`). Rows of one kind with different gates
+  `may_do.kind.rule_when`, with KIFF's own words for the values it holds for. With `gate_why: access`, `gate` is
+  only what the calls that let somebody in get. The heading says what the tool's other calls get (`gate_else`,
+  `ToolKindRow.HeadGate`), and the line under it says that those calls ask, or are closed (`ToolKinds.AccessLines`): a new
+  sheet is under Changes, and asks only in a folder others share. With no `gate_else`, the heading is `gate`'s own, and the
+  line says that every call can give someone access. While KIFF can't say `gate`, the heading reads "not known", and the
+  line says what the other calls get. Rows of one kind with different gates
   are different headings: one heading never holds two rules. Nothing reads a grant's openings or the Card's counts for this.
 - **How sure KIFF is:** "✓ known" from `kind_known`, "? guessed" where the floor is below the class, and no mark
   otherwise. "not known" from `kind_unknown`, or for any row whose gate is `unknown` or not served. Tapping a mark says
-  why, by the gate (`ToolKinds.UnknownWhyKey`): asks says it asks each time (on a read floor this PC offers the pick
+  why, by the heading's gate (`ToolKinds.UnknownWhyKey`): asks says it asks each time (on a read floor this PC offers the pick
   on, that the app marks it read-only), closed that KIFF refuses it, unknown that KIFF can't yet say whether a call
   hands out access, and no gate that it isn't known. A tool signed a read and counted (`limits`, `open`) has no why. The
   count of tools KIFF doesn't know (`kind_unknown`) is said under the heading.

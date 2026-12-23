@@ -54,7 +54,19 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
 
     /// <summary>KIFF served no gate, or can't say yet whether a call hands out access: the row is marked not known and says why.</summary>
     /// <remarks><c>none</c> on a kind stricter than a change also reads not known (<see cref="ToolKinds.RuleKey"/>): the row says so too.</remarks>
-    public bool GateNotKnown => Gate is Gate.Unknown or Gate.Missing || (Gate == Gate.None && Kind > ToolKind.Write);
+    public bool GateNotKnown => HeadGate is Gate.Unknown or Gate.Missing || (HeadGate == Gate.None && FiledUnder > ToolKind.Write);
+
+    /// <summary>
+    /// Whether <see cref="Gate"/> is only what the calls that let somebody in get, asking or closed, and KIFF serves what the others
+    /// get. A gate it can't say yet stays the row's own: not known, never a softer line.
+    /// </summary>
+    bool OthersHead => Access && Gate is Gate.Asks or Gate.Closed && GateElse is not null;
+
+    /// <summary>
+    /// The gate the row's heading says: the ordinary calls', so that it never says a call asks when it runs. The ask, or the refusal,
+    /// of the calls that let somebody in is the line under it (<see cref="ToolKinds.AccessLines"/>).
+    /// </summary>
+    public Gate HeadGate => OthersHead ? GateElse!.Value : Gate;
 
     /// <summary>
     /// KIFF doesn't know the tool and its app marks it read-only (<c>kind_floor: read</c> above a read class, with KIFF's
@@ -66,8 +78,10 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     /// <summary>
     /// The kind whose heading the row goes under: its kind, except a read the person signed that KIFF marks (<see cref="SaidReads"/>),
     /// which goes under its class, as KIFF classes the tool: the heading's rule is still true there, and the mark names the person's word.
+    /// A tool stricter than a change only for the calls that let somebody in is a change in the others (<c>gate_else: none</c>): a new
+    /// sheet goes under Changes.
     /// </summary>
-    public ToolKind FiledUnder => SaidReads ? ToolClass : Kind;
+    public ToolKind FiledUnder => SaidReads ? ToolClass : OthersHead && GateElse == Gate.None && Kind > ToolKind.Write ? ToolKind.Write : Kind;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
@@ -205,14 +219,14 @@ public static class ToolKinds
             .Select(r => (r, picks[r.Action])).ToList();
 
     /// <summary>
-    /// The rows by kind (a read the person signed, KIFF marking it, under its class: <see cref="ToolKindRow.FiledUnder"/>), reads first and money last, and within a kind by what KIFF serves for their calls (its gate, the values it
-    /// holds for, and for an access gate what the other calls get), so one heading never holds two rules: a refund that asks and a
+    /// The rows by kind (a read the person signed, KIFF marking it, under its class: <see cref="ToolKindRow.FiledUnder"/>), reads first and money last, and within a kind by what KIFF serves for their calls (the gate its
+    /// heading says, the values it holds for, and what the calls that let somebody in get), so one heading never holds two rules: a refund that asks and a
     /// lookup that's closed are two headings, and so are two asks that hold for different values.
     /// </summary>
     public static IReadOnlyList<(ToolKind Kind, IReadOnlyList<ToolKindRow> Rows)> Groups(IReadOnlyList<ToolKindRow> rows) =>
-        All.SelectMany(k => Enum.GetValues<Gate>().SelectMany(gate => rows.Where(r => r.FiledUnder == k && r.Gate == gate)
+        All.SelectMany(k => Enum.GetValues<Gate>().SelectMany(gate => rows.Where(r => r.FiledUnder == k && r.HeadGate == gate)
                 // The guard limit splits a group only where it changes a line: a limits gate, or other calls within limits.
-                .GroupBy(r => (r.GateWhen, r.Access, r.GateElse, r.GuardLimit && (r.Gate == Gate.Limits || r.GateElse == Gate.Limits)))
+                .GroupBy(r => (r.GateWhen, r.Access, r.Gate, r.GateElse, r.GuardLimit && (r.Gate == Gate.Limits || r.GateElse == Gate.Limits)))
                 .Select(g => (k, (IReadOnlyList<ToolKindRow>)g.ToList()))))
             .ToList();
 
@@ -227,13 +241,13 @@ public static class ToolKinds
     });
 
     /// <summary>
-    /// How a row's calls run, from the gate KIFF serves for them, never from the kind alone: a money lookup its Card doesn't open is
+    /// How a row's ordinary calls run (<see cref="ToolKindRow.HeadGate"/>), from the gate KIFF serves for them, never from the kind alone: a money lookup its Card doesn't open is
     /// closed, never "asks you every time". With <c>gate_when</c>, the rule holds only for the values KIFF names in its own words,
     /// and every other call is closed. A gate KIFF didn't serve, or can't say yet, reads "not known", never a softer line.
     /// </summary>
     public static string Rule(WordBook w, ToolKindRow row)
     {
-        var rule = w.Get(RuleKey(row.Gate, row.Kind, row.GuardLimit));
+        var rule = w.Get(RuleKey(row.HeadGate, row.FiledUnder, row.GuardLimit));
         return row.GateWhen is { } when ? w.Get("may_do.kind.rule_when", ("rule", rule), ("when", when)) : rule;
     }
 
@@ -254,8 +268,9 @@ public static class ToolKinds
     };
 
     /// <summary>
-    /// For an access gate, the lines under the heading: the calls that can give someone access ask, or are closed, and then what
-    /// the tool's other calls get; or, when every call of the tool can give someone access, that alone. Empty otherwise.
+    /// For an access gate, the line under the heading: the calls that can give someone access ask, or are closed, the heading saying
+    /// what the others get; or, when every call of the tool can give someone access, that. Under a heading that's not known, what the
+    /// other calls get. Empty otherwise.
     /// </summary>
     public static IReadOnlyList<string> AccessLines(WordBook w, ToolKindRow row)
     {
@@ -264,22 +279,21 @@ public static class ToolKinds
         // one this app doesn't know, says neither (the heading reads not known), never a softer line.
         var first = row.Gate switch { Gate.Asks => "may_do.kind.access_asks", Gate.Closed => "may_do.kind.access_closed", _ => null };
         if (row.GateElse is not { } other) return first is null ? [] : [w.Get("may_do.kind.access_every")];
-        var elseLine = w.Get("may_do.kind.access_else", ("rule", w.Get(RuleKey(other, row.Kind, row.GuardLimit))));
-        return first is null ? [elseLine] : [w.Get(first), elseLine];
+        return [first is null ? w.Get("may_do.kind.access_else", ("rule", w.Get(RuleKey(other, row.Kind, row.GuardLimit)))) : w.Get(first)];
     }
 
     /// <summary>
-    /// The why key under a not-known row, by the gate KIFF serves: asks says it asks each time (or, on a read floor this PC offers
+    /// The why key under a not-known row, by the gate its heading says: asks says it asks each time (or, on a read floor this PC offers
     /// the pick on, that its app marks it read-only), closed that KIFF refuses it, unknown that KIFF can't yet say whether a call
     /// hands out access, and no gate served that it isn't known. A Card that signs it a read and counts it needs no why line.
     /// </summary>
-    public static string? UnknownWhyKey(ToolKindRow row, bool offersReads) => row.Gate switch
+    public static string? UnknownWhyKey(ToolKindRow row, bool offersReads) => row.HeadGate switch
     {
         Gate.Asks => offersReads ? "may_do.kind.unknown_why" : "may_do.kind.unknown_why_write",
         Gate.Closed => "may_do.kind.unknown_why_closed_write",
         Gate.Unknown => "may_do.kind.unknown_why_hands_out",
         Gate.Missing => "may_do.kind.unknown_why_gate_missing",
-        Gate.None when row.Kind > ToolKind.Write => "may_do.kind.unknown_why_gate_missing",
+        Gate.None when row.FiledUnder > ToolKind.Write => "may_do.kind.unknown_why_gate_missing",
         _ => null,
     };
 
@@ -322,7 +336,7 @@ public static class ToolKinds
                 Sureness.Guessed => new KindRowLine(r.Action, r.Title, r.Sureness, "? " + w.Get("may_do.kind.guessed"), w.Get("may_do.kind.guessed_why")),
                 _ => new KindRowLine(r.Action, r.Title, r.Sureness, null, null),
             };
-        // Each group's heading is the rule KIFF serves for its calls, and for an access gate the lines under it.
+        // Each group's heading is the rule KIFF serves for its ordinary calls, and for an access gate the line under it.
         var groups = Groups(rows).Select(g => new KindGroup(g.Kind, $"{Name(w, g.Kind)} · {Rule(w, g.Rows[0])}",
             g.Rows.Select(Line).ToList()) { Lines = AccessLines(w, g.Rows[0]) }).ToList();
         return new KindLines(w.Get("may_do.heading"), unknown > 0 ? w.Count("may_do.kind.unknown_count", unknown) : null, groups);

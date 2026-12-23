@@ -678,7 +678,9 @@ public class ToolKindsTests
         var l = ToolKinds.Lines(En, rows, "Stripe")!;
         Assert.Equal(4, l.Groups.Count);
         Assert.Equal(["invite"], l.Groups[0].Rows.Select(r => r.Action));
-        Assert.Equal(2, l.Groups[0].Lines.Count);
+        // The invite asks; what its tool does otherwise runs within the Card's limits, and that's what the heading says.
+        Assert.Equal(En.Get("may_do.kind.irreversible") + " · " + En.Get("may_do.kind.opened_limits"), l.Groups[0].Heading);
+        Assert.Equal([En.Get("may_do.kind.access_asks")], l.Groups[0].Lines);
         Assert.All(l.Groups.Skip(1), g => Assert.Empty(g.Lines));
         Assert.Equal([["refund"], ["test_refund"], ["payouts"]], l.Groups.Skip(1).Select(g => g.Rows.Select(r => r.Action).ToArray()));
         Assert.Contains("only when livemode is false", l.Groups[2].Heading);
@@ -692,6 +694,33 @@ public class ToolKindsTests
         Assert.Equal(En.Get("may_do.kind.unknown"), bare.Groups.Single().Rows.Single().Mark);
         Assert.Equal(En.Get("may_do.kind.unknown_why_gate_missing"), bare.Groups.Single().Rows.Single().Why);
         Assert.EndsWith(En.Get("may_do.kind.unknown"), bare.Groups.Single().Heading);
+    }
+
+    /// <summary>
+    /// A new sheet runs by itself, and asks only in a folder others share: under Changes, its heading saying so and the ask on the line
+    /// under it. A sheet whose shared calls are closed is another heading, and so is a tool whose every call lets somebody in.
+    /// </summary>
+    [Fact]
+    public void A_heading_never_says_that_a_call_asks_when_it_runs()
+    {
+        const string Tool = "\"tool_class\":\"irreversible\",\"kind_choices\":[\"irreversible\",\"delete\"],\"gate_why\":\"access\"";
+        var l = ToolKinds.Lines(En, ToolKinds.Rows(Cards($$"""
+            {"action":"new_sheet","title":"New sheet",{{Tool}},"gate":"asks","gate_else":"none"},
+            {"action":"add_row","title":"Add a row","tool_class":"write","kind_choices":["write","irreversible","delete"],"gate":"none"},
+            {"action":"new_folder","title":"New folder",{{Tool}},"gate":"closed","gate_else":"none"},
+            {"action":"share","title":"Share a file",{{Tool}},"gate":"asks"}
+            """)), "Google Sheets")!;
+        var change = En.Get("may_do.kind.change") + " · " + En.Get("may_do.kind.change_rule");
+        Assert.Equal([change, change, change, En.Get("may_do.kind.irreversible") + " · " + En.Get("may_do.kind.asks_each")], l.Groups.Select(g => g.Heading));
+        KindGroup Of(string action) => l.Groups.Single(g => g.Rows.Any(r => r.Action == action));
+        Assert.Equal([En.Get("may_do.kind.access_asks")], Of("new_sheet").Lines);
+        Assert.Empty(Of("add_row").Lines);
+        Assert.Equal([En.Get("may_do.kind.access_closed")], Of("new_folder").Lines);
+        Assert.Equal([En.Get("may_do.kind.access_every")], Of("share").Lines);
+        // What the others get, not said yet: the heading and the row say not known.
+        var unsaid = Assert.Single(ToolKinds.Lines(En, ToolKinds.Rows(Cards($$"""{"action":"x",{{Tool}},"gate":"asks","gate_else":"unknown"}""")), "Stripe")!.Groups);
+        Assert.EndsWith(En.Get("may_do.kind.unknown"), unsaid.Heading);
+        Assert.Equal(En.Get("may_do.kind.unknown"), Assert.Single(unsaid.Rows).Mark);
     }
 
     /// <summary>
@@ -767,17 +796,17 @@ public class ToolKindsTests
         }
         // Signed a read but not marked (KIFF can't say yet whether a call hands out access, or some calls do): it reads already,
         // so "It only reads" isn't offered again, and its why never says the person can say so.
-        foreach (var (g, why) in new[]
+        foreach (var (g, why) in new (string, string?)[]
         {
             (Signed.Replace("\"gate\":\"limits\",\"gate_from\":\"person_read\"", "\"gate\":\"unknown\""), "may_do.kind.unknown_why_hands_out"),
-            (Signed.Replace("\"gate\":\"limits\",\"gate_from\":\"person_read\"", "\"gate\":\"asks\",\"gate_why\":\"access\",\"gate_else\":\"limits\""), "may_do.kind.unknown_why_write"),
+            (Signed.Replace("\"gate\":\"limits\",\"gate_from\":\"person_read\"", "\"gate\":\"asks\",\"gate_why\":\"access\",\"gate_else\":\"limits\""), null),
         })
         {
             var row = Assert.Single(ToolKinds.Rows(Cards(g)));
             Assert.False(row.SaysReads, g);
             var line = Assert.Single(ToolKinds.Lines(En, [row], "Stripe", None)!.Groups).Rows.Single();
             Assert.Null(line.SayReads);
-            Assert.Equal(En.Get(why, ("app", "Stripe")), line.Why);
+            Assert.Equal(why is null ? null : En.Get(why, ("app", "Stripe")), line.Why);
         }
     }
 
