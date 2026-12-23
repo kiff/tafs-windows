@@ -103,6 +103,12 @@ public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, 
     /// <summary>The button while the card can't be asked for yet: a request still being read, or rules not on the screen.</summary>
     public static readonly AskShown NotYet = new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
 
+    /// <summary>
+    /// Whether the card's own Decline stands: always, but while the phone is being asked, where Cancel does, and once it said yes. An
+    /// ask that ended any other way leaves the card as it was, so a person who won't ask again can still decline it.
+    /// </summary>
+    public bool Declinable => !Cancel && !Approved;
+
     /// <summary>Whether the button that asks stands, under any of its names.</summary>
     public bool Button => Asks || AskAgain || CheckAgain;
 

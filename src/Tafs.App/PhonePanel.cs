@@ -20,7 +20,7 @@ static class PhonePanel
 
     /// <summary>What a card offers around its ask. None of <see cref="Ask"/>: nothing here can be sent, and the button is off.</summary>
     /// <param name="Now">Its lines read again each second, for the time left.</param>
-    /// <param name="Decline">The card's own Decline, beside Approve; and alone under a panel with nothing else to press, so a card can always be declined.</param>
+    /// <param name="Decline">The card's own Decline: beside Approve, and under the panel once its ask is over (<see cref="AskShown.Declinable"/>).</param>
     public sealed record Acts(Func<AskShown> Now, Action? Ask, Action? Cancel, Action? AddPhone, Button? Decline, ElementTheme Theme);
 
     public static FrameworkElement Draw(AskShown shown, Acts acts)
@@ -36,8 +36,7 @@ static class PhonePanel
         };
         var link = act is null ? null : Link(words, id, act, acts.Theme);
         var said = Said(shown, acts.Now, acts.Theme, link);
-        if (link is not null || shown.Approved || acts.Decline is not { } decline) return said;
-        // It can't be asked again from here: the card can still be declined.
+        if (!shown.Declinable || acts.Decline is not { } decline) return said;
         return new StackPanel { Spacing = 10, Children = { said, Sized(decline) } };
     }
 

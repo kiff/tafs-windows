@@ -45,6 +45,22 @@ public class HeldAskScreenTests
         Assert.Equal((false, true, false), (unread.Approved, unread.CheckAgain, unread.AskAgain));
     }
 
+    /// <summary>A card can be declined at any time but two: while the phone is being asked, where Cancel stands, and once it said yes.</summary>
+    [Fact]
+    public void A_card_can_still_be_declined_once_its_ask_ended_without_a_yes()
+    {
+        foreach (var status in Enum.GetValues<AskStatus>())
+        {
+            var shown = Shown(With(status));
+            Assert.Equal(!shown.Cancel && status != AskStatus.Done, shown.Declinable);
+        }
+        Assert.False(Shown(With(AskStatus.Open)).Declinable);
+        Assert.True(Shown(With(AskStatus.Declined)).Declinable);
+        Assert.True(AskShown.NoPhoneYet.Declinable && AskShown.NotYet.Declinable);
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PhonePanel.cs"));
+        Assert.Contains("if (!shown.Declinable || acts.Decline is not { } decline) return said;", panel);
+    }
+
     /// <summary>With no phone yet, and while a request is still being read, the same button stands: the first adds a phone, the second waits.</summary>
     [Fact]
     public void The_button_is_the_same_before_there_is_a_phone_and_while_the_card_is_read()
