@@ -43,7 +43,7 @@ public sealed partial class CoachPanel
     /// <summary>The window came back: Coach's thread, open, whose following stopped while Coach still works or a card waits, is read once.</summary>
     internal void CameBack()
     {
-        if (IsOpen && !coachSending && !coachClock.IsEnabled && (Moving || ChatFollow.CardWaits(thread))) _ = LoadThreadAsync();
+        if (IsOpen && !coachSending && !coachClock.IsEnabled && (Moving || ChatFollow.Follows(thread, DateTimeOffset.UtcNow))) _ = LoadThreadAsync();
     }
 
     /// <summary>The thread's items as drawn, by id, so a read again keeps their order; none for a conversation not drawn yet.</summary>
@@ -284,7 +284,7 @@ public sealed partial class CoachPanel
     /// </summary>
     void Follow()
     {
-        if ((Moving || ChatFollow.CardWaits(thread))
+        if ((Moving || ChatFollow.Follows(thread, DateTimeOffset.UtcNow))
             && coachFollow.Next(ChatFollow.Signature(thread, coachSent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             coachClock.Interval = wait;

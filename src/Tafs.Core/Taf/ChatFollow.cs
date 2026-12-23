@@ -5,7 +5,7 @@ namespace Tafs.Core.Taf;
 /// <summary>
 /// How often a thread (a taf's chat, Coach's) is read again while something happens in it: the scale review's finding 4
 /// (kiff/tafs <c>docs/scale.md</c>). A Windows PC gets no push, so it polls, but only while the thread
-/// moves or a card waits that a phone may answer (<see cref="CardWaits"/>): every 2 s for the first minute after its last change, then every 15 s, then every minute after 10 minutes, each
+/// moves, a card waits that a phone may answer, or Coach is still to go on from one (<see cref="Follows"/>): every 2 s for the first minute after its last change, then every 15 s, then every minute after 10 minutes, each
 /// wait jittered ±20% so windows don't read in step. Thirty minutes with no change, it stops: opening the tab again, F5,
 /// writing, or coming back to the window while the run still works reads again and starts over.
 /// </summary>
@@ -73,4 +73,15 @@ public sealed class ChatFollow
     /// </summary>
     public static bool CardWaits(CoachThread? thread) =>
         thread?.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval" or "sign_in" } && s.Answer is null && !ApprovalCard.Replaced(thread, s.Card.Id)) == true;
+
+    /// <summary>How long after a card's answer Coach is waited for.</summary>
+    public static readonly TimeSpan GoesOnFor = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Whether a thread with no run at work is read again all the same: a card waits (<see cref="CardWaits"/>), or one was just
+    /// answered and nothing was written since. Coach goes on from the answer by itself, a moment later, and nobody writes to it.
+    /// </summary>
+    public static bool Follows(CoachThread? thread, DateTimeOffset now) => CardWaits(thread)
+        || thread?.Shown.Any(s => s.Card.Kind is "approval" or "sign_in" && s.Answer?.At is { } at && now - at < GoesOnFor
+            && !thread.Messages.Any(m => m.At > at)) == true;
 }

@@ -393,6 +393,28 @@ public class ApprovalCardTests
         Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
     }
 
+    /// <summary>
+    /// Coach goes on from an answered card by itself, a moment later: the thread is read on until something is written after the
+    /// answer, and five minutes at most. An answer with no time, and a card nobody answers on a phone, isn't followed.
+    /// </summary>
+    [Fact]
+    public void An_answered_card_is_followed_until_Coach_goes_on_from_it()
+    {
+        static bool Follows(CoachThread? t, string now) => Tafs.Core.Taf.ChatFollow.Follows(t, DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture));
+        static string At(string at) => $$""", "answer": {"state": "answered", "words": "Approved", "at": "{{at}}"}""";
+        var answered = Thread(WaitingConnect(answer: At("2026-11-15T09:03:00Z")));
+        Assert.True(Follows(answered, "2026-11-15T09:03:02Z"));
+        Assert.True(Follows(answered, "2026-11-15T09:07:59Z"));
+        Assert.False(Follows(answered, "2026-11-15T09:08:00Z"));
+        // Coach wrote after it: the thread has gone on.
+        Assert.False(Follows(answered with { Messages = [answered.Messages[0] with { At = answered.Shown[0].Answer!.At!.Value.AddSeconds(4) }] }, "2026-11-15T09:03:10Z"));
+        Assert.False(Follows(Thread(WaitingConnect(answer: Answered("Approved"))), "2026-11-15T09:03:02Z"));
+        Assert.False(Follows(Thread(WaitingConnect(answer: At("2026-11-15T09:03:00Z")).Replace("\"type\": \"approval\"", "\"type\": \"questions\"")), "2026-11-15T09:03:02Z"));
+        // One that waits is followed as before, and nothing read isn't.
+        Assert.True(Follows(Thread(WaitingConnect()), "2026-11-15T12:00:00Z"));
+        Assert.False(Follows(null, "2026-11-15T09:03:02Z"));
+    }
+
     /// <summary>KIFF's words for a connection are read on every PC that shows its card, one that can't sign too.</summary>
     [Fact]
     public void Kiffs_words_are_read_where_this_pc_cant_sign_too()
