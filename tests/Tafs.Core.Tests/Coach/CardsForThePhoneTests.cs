@@ -92,7 +92,10 @@ public class CardsForThePhoneTests
         foreach (var row in rows)
         {
             var name = row.GetProperty("name").GetString()!;
-            using var list = JsonDocument.Parse($$"""{"exceptions": [{{row.GetProperty("held").GetRawText()}}]}""");
+            // KIFF sends every held call with its breaches, none or some; the table's rows leave them out.
+            var call = JsonNode.Parse(row.GetProperty("held").GetRawText())!.AsObject();
+            call["breaches"] ??= new JsonArray();
+            using var list = JsonDocument.Parse(new JsonObject { ["exceptions"] = new JsonArray(call) }.ToJsonString());
             var held = KiffHeld.ToHeldCall(w, Assert.Single(KiffHeld.ReadEach(list.RootElement)!.Holds), "Refunds", 0);
             var asks = HeldAskScreen.Offers(held) ? "held" : null;
             Assert.True(asks == row.GetProperty("asks").GetString(), $"{name}: {asks ?? "nothing"} asked");
