@@ -108,8 +108,8 @@ public static class HeldAskScreen
 {
     /// <summary>
     /// Whether a held call gets "Approve on my phone", which sends it there as an ask: only when KIFF says it may (<c>askable</c>, by the rule
-    /// KIFF holds the ask to, so a purchase, a sealed fill, an install, a hold past its time or one approving once can't pass is
-    /// never offered), and the hold reads whole here, with KIFF's id and accounting version for the ask to name. This PC keeps no
+    /// KIFF holds the ask to: a purchase, a sealed fill, a hold past its time or one approving once can't pass is never offered,
+    /// and a new version of a taf is where the phone draws one), and the hold reads whole here, with KIFF's id and accounting version for the ask to name. This PC keeps no
     /// copy of KIFF's rule. The card and the ask itself both go by it.
     /// </summary>
     public static bool Offers(Tafs.Core.NeedsYou.HeldCall call) =>
