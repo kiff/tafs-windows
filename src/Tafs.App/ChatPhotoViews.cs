@@ -58,7 +58,9 @@ static class ChatPhotoViews
     {
         var w = App.Words;
         // Its place is kept while it's read, so the chat never jumps.
-        var image = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        // Painted on a rounded border: an Image's own corners stay square, whatever holds it.
+        var paint = new ImageBrush { Stretch = Stretch.UniformToFill };
+        var image = new Border { CornerRadius = new CornerRadius(12), Width = width, Height = width * 3 / 4, Background = paint };
         var picture = new Button { Content = image, Width = width, Height = width * 3 / 4, CornerRadius = new CornerRadius(12), Background = brush("TafsPanel"),
             Style = (Style)Application.Current.Resources["TafsBox"] };
         AutomationProperties.SetName(picture, w.Get("chat.file.open", ("name", file.Name)));
@@ -109,7 +111,7 @@ static class ChatPhotoViews
         async Task DrawAsync()
         {
             var key = (chat.Taf, file.Id);
-            if (small.TryGetValue(key, out var drawn)) { image.Source = drawn; return; }
+            if (small.TryGetValue(key, out var drawn)) { paint.ImageSource = drawn; return; }
             var (bytes, _) = await BytesAsync(chat, file);
             // Not read, and nobody asked for it: a photo's mark in its place, nothing said. A click opens it, which reads it again and says why.
             if (bytes is null || await PictureAsync(bytes, width * 2, width * 2) is not { } made)
@@ -117,7 +119,7 @@ static class ChatPhotoViews
                 picture.Content = new FontIcon { Glyph = "\uEB9F", FontSize = 28, Foreground = brush("TafsSoft") };
                 return;
             }
-            image.Source = small[key] = made;
+            paint.ImageSource = small[key] = made;
         }
     }
 

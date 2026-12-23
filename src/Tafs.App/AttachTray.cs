@@ -223,8 +223,8 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
             {
                 row.Children.Clear();
                 var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                var small = new Image { Width = 40, Height = 40, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
-                face.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Child = small, Background = ChatViews.ThemeBrush(theme, "TafsRaised") });
+                var small = new Microsoft.UI.Xaml.Media.ImageBrush { Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
+                face.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = small });
                 face.Children.Add(words);
                 var look = new Button { Content = face, Style = (Style)Application.Current.Resources["TafsBox"], CornerRadius = new CornerRadius(8) };
                 AutomationProperties.SetName(look, w.Get("chat.file.open", ("name", f.Name)));
@@ -254,10 +254,10 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
     // The tray is drawn again at each step of an upload: its small pictures are made once, and go with their files.
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<PickedFile, Microsoft.UI.Xaml.Media.Imaging.BitmapImage> thumbs = [];
 
-    async Task ThumbAsync(Image into, PickedFile file, byte[] picture)
+    async Task ThumbAsync(Microsoft.UI.Xaml.Media.ImageBrush into, PickedFile file, byte[] picture)
     {
         if (!thumbs.TryGetValue(file, out var made) && await ChatPhotoViews.PictureAsync(picture, 80, 80) is { } now) thumbs.AddOrUpdate(file, made = now);
-        into.Source = made;
+        into.ImageSource = made;
     }
 
     /// <summary>The folder a sent file is opened from: under the temporary folder, removed at every sign-out.</summary>
