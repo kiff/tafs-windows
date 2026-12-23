@@ -234,7 +234,7 @@ public class ApprovalCardTests
         Assert.Contains("var approvable = noApp ? c.NoAppTapped(draft) : null;", card);
         Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
-        Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
+        Assert.Contains("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
         Assert.Contains("ApprovalCard.GateLine(w, c, grant)", card);
         Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
@@ -485,7 +485,7 @@ public class ApprovalCardTests
         var window = Read("MainWindow.xaml.cs");
         // The ask's area takes the gate line's place only on the branch where this PC doesn't approve; Approve itself is unchanged.
         var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant, signCard) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
-        Assert.True(gate > page.IndexOf("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
+        Assert.True(gate > page.IndexOf("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
         // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
         Assert.Contains("var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
         Assert.Contains("CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, \"POST\", path, body) : null;", window);
