@@ -1911,8 +1911,8 @@ public sealed partial class MainWindow : Window
             CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
         }
-        // A PC that can't sign asks its phone for the taf's Card.
-        else if (CoachMode.AskPhone is not null)
+        // The phone is asked for the taf's Card where this PC can't sign it, and for a whole job's one yes where it can.
+        if (CoachMode.AskPhone is not null)
             CoachMode.ApproveOnPhone = (card, conversation, digest, version, noAppDraft, kinds, grant, phone) =>
                 ApproveOnPhoneAsync(session, card, conversation, digest, version, noAppDraft, kinds, grant, phone);
     }

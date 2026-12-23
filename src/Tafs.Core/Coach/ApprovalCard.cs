@@ -95,11 +95,19 @@ public static class ApprovalCard
     /// replaced, whose Card is drawn here whole, once its app is connected, or for a taf with no app only as the phones' own check
     /// passes it (<see cref="CoachCard.NoAppTapped"/>). Never on a grant asked again for Setup's reads. A Card signed already, on a
     /// card that still waits, keeps its Approve: tafs cloud never heard of it, and answers that tap before any phone is asked.
+    /// <para>One card for the whole job (<see cref="AgentDraft.WholeJob"/>) is asked before its apps are connected, on a PC that signs
+    /// too: its yes connects them. Only while the draft names this card's app as planque asks for it now. Signed, nothing is left to
+    /// ask or to tell: tafs cloud goes on by itself.</para>
     /// </summary>
     public static bool PhoneCardAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, AgentDraft? draft) =>
         c.Kind == "approval" && c.Waits == "owner" && thread.AnswerTo(c.Id) is null or { Failed: true } && !Replaced(thread, c.Id)
         && draft is { Cards.Count: > 0 } && (draft.Signed || draft.Status == "draft") && draft.Id == c.Draft
-        && (c.Grant is null ? c.NoAppTapped(draft) is not null : grant is { Connected: true, Reasked: false } && grant.Id == c.Grant);
+        && (c.Grant is null ? c.NoAppTapped(draft) is not null && !draft.WholeJob
+            : grant is { Reasked: false } && grant.Id == c.Grant
+                && (draft.WholeJob ? draft.Status == "draft" && grant.DigestMatches && draft.Connects(grant) : grant.Connected));
+
+    /// <summary>Whether <paramref name="draft"/> is this card's, and one yes for the whole job: a phone's, never this PC's.</summary>
+    public static bool WholeJob(CoachCard c, AgentDraft? draft) => draft is { WholeJob: true } && draft.Id == c.Draft;
 
     /// <summary>What a re-ask of Setup's reads says on this PC, in place of Approve or of its approve's answer.</summary>
     public const string ReaskCantApproveHere = "approval.ask_cant_approve_here";

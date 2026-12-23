@@ -371,6 +371,57 @@ public class ApprovalCardTests
     }
 
     /// <summary>
+    /// One card for a whole job goes to the phone before its apps are connected: only while KIFF's draft names this card's app as
+    /// planque asks for it now. Its marks don't tell it, since a PC with its own key gets the ones an old card has.
+    /// </summary>
+    [Fact]
+    public void A_whole_jobs_card_goes_to_the_phone_while_its_draft_names_this_app()
+    {
+        static Tafs.Core.Approvals.AgentDraft? Draft(string more) => Tafs.Core.Approvals.KiffDrafts.Read(JsonDocument.Parse(
+            """{"id": "d_01", "agent_id": "agt_1", "status": "draft", "version": "v3", "cards": [{"id": "c1", "lines": ["Read mail"]}]""" + more + "}").RootElement);
+        static string Names(string grant, string digest) => $$""", "connections": [{"grant": "{{grant}}", "digest": "{{digest}}", "app": "Mail"}]""";
+        var grant = AskableGrant();
+        var draft = Draft(Names(AskGrant, AskDigest))!;
+        foreach (var signs in new[] { "", ", \"signs\": {\"card\": true, \"takes\": \"fingerprint\"}", ", \"signs\": {\"card\": false, \"takes\": \"none\"}" })
+        {
+            var thread = Thread(WaitingConnect(more: ", \"draft\": \"d_01\"" + signs));
+            var c = thread.Shown[0].Card;
+            Assert.True(ApprovalCard.WholeJob(c, draft));
+            Assert.True(ApprovalCard.PhoneCardAsk(thread, c, grant, draft));
+            Assert.True(ApprovalCard.PhoneCardAsk(thread, c, grant with { Status = "connected" }, draft));
+            // Never beside an ask for the connection alone.
+            Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, grant, "t1"));
+            // Other apps only, or this one as it was asked for before: what's drawn isn't what would connect.
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names("grt_other", AskDigest))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names(AskGrant, new string('0', 64)))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { DigestMatches = false }, draft));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { Reasked = true }, draft));
+            // Signed already, tafs cloud goes on by itself: nothing to ask, nor to tell.
+            foreach (var status in new[] { "confirming", "confirmed", "claimed" })
+                Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Status = status }));
+            // Another card's draft makes it no whole job, and neither does one that names no app.
+            Assert.False(ApprovalCard.WholeJob(c, draft with { Id = "d_02" }));
+            Assert.False(ApprovalCard.WholeJob(c, Draft("")));
+            Assert.False(ApprovalCard.WholeJob(c, Draft(", \"connections\": []")));
+            Assert.False(ApprovalCard.WholeJob(c, null));
+        }
+        // A connection it can't read fails the draft, as any other part of it does.
+        foreach (var bad in new[] { "[{\"grant\": \"g\"}]", "[{\"digest\": \"d\"}]", "[1]", "{}" })
+            Assert.Null(Draft(", \"connections\": " + bad));
+    }
+
+    /// <summary>The panel never signs a whole job's card with this PC's key, and the window gives it the phone on every PC that may ask.</summary>
+    [Fact]
+    public void A_whole_jobs_card_is_never_signed_by_this_PC()
+    {
+        static string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        var panel = App("CoachPanel.xaml.cs");
+        Assert.Contains("if (Approves && !job && ApprovalCard.OffersApprove(c)", panel);
+        Assert.Contains("ApprovalCard.WholeJob(c, drafts.GetValueOrDefault(its)) ? null : Approve;", panel);
+        Assert.Contains("        if (CoachMode.AskPhone is not null)\n            CoachMode.ApproveOnPhone =", App("MainWindow.xaml.cs").ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>
     /// An approval or a sign-in that waits is followed, since the phone may answer it and nothing tells this PC; answered, replaced
     /// or not the person's, it isn't. The phone's answer moves the thread's signature, so it's drawn again.
     /// </summary>

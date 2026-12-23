@@ -25,7 +25,8 @@ public sealed record ApprovalKiff(string Draft, string Version);
 /// tafs cloud's decision on an approval card, as the iPad's <c>TafsCloud.ApprovalDecision</c>: <c>answered</c> (Coach heard
 /// <paramref name="Answer"/>; <paramref name="Note"/> is the card's line), <c>read_again</c>, or <c>sign</c> with its ask.
 /// </summary>
-public sealed record ApprovalDecision(string Outcome, string? Answer, string? Note, ApprovalAsk? Ask, string? Session, string? Run);
+public sealed record ApprovalDecision(string Outcome, string? Answer, string? Note, ApprovalAsk? Ask, string? Session, string? Run,
+    string? Code = null);
 
 /// <summary>
 /// Approve on Coach's approval card, as the iPad's <c>AppModel.approve</c>: what's asked of tafs cloud, what this device
@@ -35,6 +36,9 @@ public static class CoachApproval
 {
     /// <summary>tafs cloud's code when a sign-in planque holds isn't confirmed yet, as the iPad's <c>signInNotConfirmed</c>.</summary>
     public const string SignInNotConfirmed = "sign_in_not_confirmed";
+
+    /// <summary>tafs cloud's code when its checks passed and the yes takes the phone's key: a whole job's, on a PC with its own passkey.</summary>
+    public const string PhoneOnly = "phone_only";
 
     static readonly JsonSerializerOptions Plain = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -108,7 +112,8 @@ public static class CoachApproval
         if (!Shape.Required(d, "outcome", Shape.Text) || !((string[])["answer", "note", "session", "run"]).All(n => Shape.Optional(d, n, Shape.Text))
             || !Shape.Optional(d, "ask", IsAsk)) return null;
         return new ApprovalDecision(Lenient.Text(d, "outcome")!, Lenient.Text(d, "answer"), Lenient.Text(d, "note"),
-            Lenient.Field(d, "ask") is { ValueKind: JsonValueKind.Object } ask ? Ask(ask) : null, Lenient.Text(d, "session"), Lenient.Text(d, "run"));
+            Lenient.Field(d, "ask") is { ValueKind: JsonValueKind.Object } ask ? Ask(ask) : null, Lenient.Text(d, "session"), Lenient.Text(d, "run"),
+            Lenient.Text(d, "code"));
     }
 
     static bool IsAsk(JsonElement a) =>
@@ -226,6 +231,11 @@ public static class CoachApproval
         {
             case "answered":
                 return new(decision.Note, ReadAgain: true);
+            // Its checks passed, and the yes is the phone's: it's asked for the Card at the version shown here.
+            case "read_again" when decision.Code == PhoneOnly && calls.Phone is { } onPhone && card.Draft is { } job && shownDraft is { } shown:
+                var (confirm, at) = ConfirmRequest(new(job, shown))!.Value;
+                return await OnPhoneAsync(w, coach, card, calls, onPhone, confirm, at, kinds is not null,
+                    AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords));
             case "read_again":
                 return new(decision.Note ?? w.Get("version.out_of_date_card"), ReadAgain: true);
             case "sign":
@@ -379,7 +389,7 @@ public sealed record ApproveCalls(
     /// <summary>The Card's confirm asked of the phone in place of this PC's signature: none where this PC signs.</summary>
     public Func<string, byte[], Task<PhoneAskEnd>>? Phone { get; init; }
 
-    /// <summary>Approve on a PC that can't sign: it asks tafs cloud, then the phone, and has nothing here to sign or confirm with.</summary>
+    /// <summary>Approve where the yes is the phone's: this PC asks tafs cloud, then the phone, and has nothing here to sign or confirm with.</summary>
     public static ApproveCalls OnPhone(Func<Task<string?>> proof, Func<string, byte[], string?, Task<CloudRead>> ask, Func<bool> current,
         Func<Exception, string> why, Func<string, byte[], Task<PhoneAskEnd>> phone)
     {

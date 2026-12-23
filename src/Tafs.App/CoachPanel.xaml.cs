@@ -1449,7 +1449,10 @@ public sealed partial class CoachPanel : UserControl
         // The taf's Card as this approval signs it, or, by tafs cloud's mark, as the one approved next: under its words and
         // dimmed, never as if signed now. Marked next with no words, it isn't drawn.
         // A no-app card draws its words above and no Card, as the iPhone's: never lines its words don't say.
-        var next = c.Signs?.CardNext == true;
+        // A whole job's one card is signed by this very approval, on the phone: a PC with its own key gets the same mark as "next".
+        var job = ApprovalCard.WholeJob(c, draft);
+        var next = !job && c.Signs?.CardNext == true;
+        if (job && c.Signs is { CardNext: true, Words: { } jobWords }) box.Children.Add(Words(jobWords, 13, "TafsSoftText"));
         // tafs cloud's words for the Card signed now, above it and outside its box, read before Approve: on every approval card
         // tafs cloud serves them on, a taf with no app's too, and whether or not its draft is read yet.
         if (ApprovalCard.CardNowWords(c) is { } cardNow)
@@ -1528,7 +1531,7 @@ public sealed partial class CoachPanel : UserControl
         // re-ask of Setup's reads, whose approve takes the approval key this PC doesn't hold: never a tap in KIFF's window.
         // One tap agrees to the rules and signs the Card, here or on the phone: the notice this approval came with is drawn whole first.
         var rulesShown = shown is not null && CoachCard.ApprovedNoticeShown(shown, thread.Shown);
-        if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))
+        if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))
         {
             if (!rulesShown) RulesNotShown(box, "coach.approval");
             // What's signed is seen first: a card with the taf's Card waits until that Card is read and drawn above.
@@ -1548,7 +1551,8 @@ public sealed partial class CoachPanel : UserControl
             Grid.SetColumn(approve, 1);
             buttons.Children.Add(approve);
         }
-        else
+        // A whole job signed already: tafs cloud connects its apps by itself, so nothing here says it can't be approved.
+        else if (!(job && draft!.Signed) || grantAsks.ContainsKey(c.Id))
         {
             // The iPad's ApprovalGate: this PC doesn't approve, and says so where Approve would be. A re-ask's card sends no one
             // to another device, since none people have approves it yet (ApprovalCard.GateLine).
@@ -1664,7 +1668,8 @@ public sealed partial class CoachPanel : UserControl
     async Task ApproveAsync(CoachCard c, string? shownDigest, string? shownDraft, Tafs.Core.Kiff.ProfileWords? shownWords = null,
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
-        var approve = Approve;
+        // A whole job's yes is the phone's, on a PC that signs too.
+        var approve = c.Draft is { } its && ApprovalCard.WholeJob(c, drafts.GetValueOrDefault(its)) ? null : Approve;
         if (approve is null && ApproveOnPhone is { } onPhone)
             approve = (card, conversation, digest, version, _, noApp, picked, grant) => onPhone(card, conversation, digest, version, noApp, picked, grant,
                 (path, body) => AskOnCardAsync(card.Id, path, body));
@@ -1706,8 +1711,8 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>
-    /// Approve where this PC can't sign: tafs cloud's checks, then the taf's Card asked of the phone (the last argument sends it
-    /// and waits), as this session. None for a session that signs here, or that can't ask.
+    /// Approve where the yes is the phone's: tafs cloud's checks, then the taf's Card asked of the phone (the last argument sends it
+    /// and waits), as this session. Every card where this PC can't sign, a whole job's where it can. None for a session that can't ask.
     /// </summary>
     public Func<CoachCard, string?, string?, string?, Tafs.Core.Approvals.AgentDraft?, KindsPicked?, Tafs.Core.Kiff.PlanqueGrant?,
         Func<string, byte[], Task<Tafs.Core.Kiff.PhoneAskEnd>>, Task<ApproveResult>>? ApproveOnPhone { get; set; }
