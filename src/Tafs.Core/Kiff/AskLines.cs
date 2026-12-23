@@ -90,24 +90,31 @@ public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefus
 
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
-/// "Approve on my phone" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
+/// Approve, which sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
 /// open, "Ask again" after a decline or no answer, and "Check again" where its end couldn't be read. <see cref="AddPhone"/>: no phone can be asked (<see cref="SignDoor.After"/>),
 /// so the screen offers to add this PC with one, and nothing moves until it's done.
 /// </summary>
-public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false, bool CheckAgain = false)
+public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false, bool CheckAgain = false,
+    bool Approved = false)
 {
+    /// <summary>What stands before any ask on a PC with no phone yet: the same button, which adds one.</summary>
+    public static readonly AskShown NoPhoneYet = new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false, AddPhone: true);
+
+    /// <summary>The button while the card can't be asked for yet: a request still being read, or rules not on the screen.</summary>
+    public static readonly AskShown NotYet = new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
+
     /// <summary>Whether the button that asks stands, under any of its names.</summary>
     public bool Button => Asks || AskAgain || CheckAgain;
 
     /// <summary>What that button says. The same before any ask, whatever the card is: the yes is given on the phone.</summary>
     public string ButtonWords(Tafs.Core.Words.WordBook w) =>
-        w.Get(CheckAgain ? "approval.check_again" : AskAgain ? "approval.ask_again" : "approval.on_my_phone");
+        w.Get(CheckAgain ? "approval.check_again" : AskAgain ? "approval.ask_again" : "approval.approve");
 }
 
 public static class HeldAskScreen
 {
     /// <summary>
-    /// Whether a held call gets "Approve on my phone", which sends it there as an ask: only when KIFF says it may (<c>askable</c>, by the rule
+    /// Whether a held call's Approve sends it to the phone as an ask: only when KIFF says it may (<c>askable</c>, by the rule
     /// KIFF holds the ask to: a purchase, a sealed fill, a hold past its time or one approving once can't pass is never offered,
     /// and a new version of a taf is where the phone draws one), and the hold reads whole here, with KIFF's id and accounting version for the ask to name. This PC keeps no
     /// copy of KIFF's rule. The card and the ask itself both go by it.
@@ -147,7 +154,7 @@ public static class HeldAskScreen
                     AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
                     Asks: false, Busy: false, Cancel: true, AskAgain: false);
             return new(AskLines.EndKey(asked.Status) is { } end ? PhoneLine(w, end, phone) : null, null,
-                Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status));
+                Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status), Approved: asked.Status == AskStatus.Done);
         }
         if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
             return new(PhoneLine(w, key, ask.RefusedPhone), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
@@ -155,8 +162,8 @@ public static class HeldAskScreen
         if (ask.Refused is { } no and (AskRefused.ViewOnly or AskRefused.NotAskable))
             return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
                 AddPhone: SignDoor.After(no) == DoorAnswer.AddPhone);
-        return new(w.Get("common.didnt_go_through", ("what", w.Get("approval.on_my_phone")), ("why", "")).TrimEnd(), null,
-            Asks: true, Busy: false, Cancel: false, AskAgain: false);
+        return new(w.Get("common.didnt_go_through", ("what", w.Get("approval.approve")), ("why", "")).TrimEnd(), null,
+            Asks: false, Busy: false, Cancel: false, AskAgain: true);
     }
 
     /// <summary>

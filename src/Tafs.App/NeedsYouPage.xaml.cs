@@ -392,12 +392,12 @@ public sealed partial class NeedsYouPage : Page
             var gate = NeedsYouScreen.Gate(w);
             var add = Button(gate.Add, "TafsOutlineButton", sending: false);
             add.Click += (_, _) => AddThisDeviceChosen?.Invoke();
-            // "Approve on your phone instead": the gate goes, nothing is handed over; the call is answered on the phone.
-            // A session that may ask its phone (KIFF's approved_by), on Approve once of a call it answers: the ask goes to the phone,
-            // which reads the call itself and signs its own answer. Any other: the gate goes, and it's answered on the phone.
-            if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.AskOf is { } askOf &&
-                Answering.CanAnswer(call))
-                return AskPanel(w, call, gate, add, askOf(call));
+            // Approve once of a call KIFF lets a phone answer: the one button, which hands it to the phone, or, with no phone yet, adds one.
+            // The phone reads the call itself and signs its own answer.
+            if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.CanAnswer(call))
+                return Answering.AskOf is { } askOf ? AskPanel(w, call, askOf(call))
+                    : PhonePanel.Draw(Tafs.Core.Kiff.AskShown.NoPhoneYet, new(() => Tafs.Core.Kiff.AskShown.NoPhoneYet, null, null, () => AddThisDeviceChosen?.Invoke(), null, ChatViews.WindowTheme));
+            // Any other: the gate goes, and it's answered on the phone.
             var onPhone = Button(gate.OnPhone, "TafsOutlineButton", sending: false);
             AutomationProperties.SetAutomationId(onPhone, "approval.on-phone");
             var panel = new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText"), add, onPhone } };
@@ -414,57 +414,17 @@ public sealed partial class NeedsYouPage : Page
     }
 
     /// <summary>
-    /// The gate with the phone asked (design/2026-12-15-computer-asks-phone.md, the computer's screen), as
-    /// <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says: "Approve on my phone" sends the ask; open, "Sent to {device}. Approve it
-    /// there." with the time left, counting down each second, and Cancel; ended, how, with Ask again after a decline or no answer.
-    /// "Add this device" stays while no ask is open.
+    /// The phone asked (design/card-on-a-computer), as <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says and <see cref="PhonePanel"/>
+    /// draws it. Refuse keeps its own place among the call's other answers.
     /// </summary>
-    static UIElement AskPanel(WordBook w, HeldCall call, GateLines gate, Button add, Tafs.Core.Kiff.HeldAsk? ask)
+    static UIElement AskPanel(WordBook w, HeldCall call, Tafs.Core.Kiff.HeldAsk? ask)
     {
-        var shown = Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow);
-        var panel = new StackPanel { Spacing = 8 };
-        if (!shown.Cancel) panel.Children.Add(Line(gate.Lead, 13, "TafsSoftText"));
-        if (shown.Line is { } line)
-        {
-            var said = Line(line, 13, "TafsInkText", semibold: shown.Cancel);
-            AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-            panel.Children.Add(said);
-        }
-        if (shown.Wait is { } wait && ask?.Asked is { } asked)
-        {
-            var left = Line(wait, 13, "TafsSoftText");
-            AutomationProperties.SetAutomationId(left, "approval.ask-wait-left");
-            panel.Children.Add(left);
-            // Each second, while the card is shown: the time left from the ask's end, never the PC's count.
-            var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            tick.Tick += (_, _) =>
-            {
-                if (Tafs.Core.Kiff.HeldAskScreen.Shown(w, new Tafs.Core.Kiff.HeldAsk(Asked: asked), DateTimeOffset.UtcNow).Wait is { } now) left.Text = App.Drawn(now);
-                else tick.Stop();
-            };
-            left.Loaded += (_, _) => tick.Start();
-            left.Unloaded += (_, _) => tick.Stop();
-        }
-        if (shown.Cancel)
-        {
-            var cancel = Button(w.Get("common.cancel"), "TafsOutlineButton", sending: false);
-            AutomationProperties.SetAutomationId(cancel, "approval.ask-cancel");
-            cancel.Click += (_, _) => AskCancelChosen?.Invoke(call);
-            panel.Children.Add(cancel);
-            return panel;
-        }
-        panel.Children.Add(add);
-        if (shown.Button)
-        {
-            var asks = Button(shown.ButtonWords(w), "TafsOutlineButton", sending: shown.Busy);
-            AutomationProperties.SetAutomationId(asks, shown.CheckAgain ? "approval.check-again" : shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
-            asks.Click += (_, _) => AskPhoneChosen?.Invoke(call);
-            panel.Children.Add(asks);
-        }
-        return panel;
+        Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow);
+        return PhonePanel.Draw(Now(), new(Now, () => AskPhoneChosen?.Invoke(call), () => AskCancelChosen?.Invoke(call),
+            () => AddThisDeviceChosen?.Invoke(), null, ChatViews.WindowTheme));
     }
 
-    /// <summary>"Approve on my phone", or Ask again: this PC can't approve, so its phone is asked.</summary>
+    /// <summary>Approve handed to the phone, or Ask again: this PC can't approve, so its phone is asked.</summary>
     public static event Action<HeldCall>? AskPhoneChosen;
 
     /// <summary>Cancel on an open ask of the phone.</summary>

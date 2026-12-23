@@ -1176,7 +1176,11 @@ public sealed partial class CoachPanel : UserControl
             box.Children.Add(waits);
         }
         else if (Approves && grant is { DigestMatches: false }) box.Children.Add(Words(w.Get("connect.request_does_not_match_what"), 13, "TafsNoText"));
-        else box.Children.Add(GrantAskArea(thread, c, grant) ?? Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
+        else
+        {
+            if (ApprovalCard.StillReading(c, grants is not null)) box.Children.Add(Words(w.Get("connect.reading_request"), 14, "TafsDimText"));
+            box.Children.Add(GrantAskArea(thread, c, grant) ?? Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
+        }
         var opens = Mono(SignInCard.Opens(w, c), 12, "TafsDim");
         opens.HorizontalAlignment = HorizontalAlignment.Center;
         box.Children.Add(opens);
@@ -1527,13 +1531,10 @@ public sealed partial class CoachPanel : UserControl
         // on this one while its answer is on its way.
         var shown = thread.CardFor(c.Id);
         var busy = approving is not null || (shown is not null && answered.Contains(shown.Ref) && !failed);
-        var buttons = new Grid { ColumnSpacing = 10 };
-        buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        buttons.ColumnDefinitions.Add(new ColumnDefinition());
+        FrameworkElement buttons;
         var decline = new Button { Content = w.Get("coach.approval.decline"), Style = (Style)Application.Current.Resources["TafsOutlineButton"],
             IsEnabled = answer is not null && !busy };
         decline.Click += (_, _) => _ = AnswerAsync(thread, c.Id, "declined");
-        buttons.Children.Add(decline);
         // A no-app taf's card without tafs cloud's words for it is approved on another device: the gate line below. So is a
         // re-ask of Setup's reads, whose approve takes the approval key this PC doesn't hold: never a tap in KIFF's window.
         // One tap agrees to the rules and signs the Card, here or on the phone: the notice this approval came with is drawn whole first.
@@ -1555,8 +1556,7 @@ public sealed partial class CoachPanel : UserControl
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft);
-            Grid.SetColumn(approve, 1);
-            buttons.Children.Add(approve);
+            buttons = PhonePanel.Buttons(approve, decline);
         }
         // A whole job signed already: tafs cloud connects its apps by itself, so nothing here says it can't be approved.
         else if (!(job && draft!.Signed) || grantAsks.ContainsKey(c.Id))
@@ -1569,10 +1569,14 @@ public sealed partial class CoachPanel : UserControl
             if (signs && !rulesShown) RulesNotShown(box, "coach.approval");
             Func<Task>? signCard = signs && rulesShown && answer is not null && !(shown is not null && answered.Contains(shown.Ref) && !failed)
                 ? () => ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, null, noAppDraft) : null;
-            var gate = GrantAskArea(thread, c, grant, signCard) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
-            Grid.SetColumn(gate, 1);
-            buttons.Children.Add(gate);
+            if (GrantAskArea(thread, c, grant, decline, signCard, signs) is { } onPhone) buttons = onPhone;
+            else
+            {
+                box.Children.Add(Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText"));
+                buttons = PhonePanel.Buttons(null, decline);
+            }
         }
+        else buttons = PhonePanel.Buttons(null, decline);
         box.Children.Add(buttons);
         if (notes.GetValueOrDefault(c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
         return Framed(box, failed);

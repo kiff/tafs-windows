@@ -57,6 +57,12 @@ public static class ApprovalCard
     public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
 
     /// <summary>
+    /// Whether what <paramref name="c"/> asks for isn't read yet: it names a grant, and planque's list hasn't been read here. Then nobody
+    /// knows who can approve it, and the card says that it's being read, never that this device can't approve.
+    /// </summary>
+    public static bool StillReading(CoachCard c, bool grantsRead) => c.Grant is not null && !grantsRead;
+
+    /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
     /// (<see cref="ApprovedHere"/> false) isn't approved on any device people have yet, so it never sends anyone to another
     /// device: it says the request can't be approved here and that they can decline it (<c>approval.ask_cant_approve_here</c>).

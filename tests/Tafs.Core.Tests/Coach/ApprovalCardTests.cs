@@ -543,7 +543,7 @@ public class ApprovalCardTests
         var ask = Read("CoachPanel.GrantAsk.cs");
         var window = Read("MainWindow.xaml.cs");
         // The ask's area takes the gate line's place only on the branch where this PC doesn't approve; Approve itself is unchanged.
-        var gate = page.IndexOf("var gate = GrantAskArea(thread, c, grant, signCard) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, \"TafsSoftText\");", StringComparison.Ordinal);
+        var gate = page.IndexOf("if (GrantAskArea(thread, c, grant, decline, signCard, signs) is { } onPhone) buttons = onPhone;", StringComparison.Ordinal);
         Assert.True(gate > page.IndexOf("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
         // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
         Assert.Contains("var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
@@ -558,10 +558,41 @@ public class ApprovalCardTests
         var sent = ask.IndexOf("if (await AskOnCardAsync(card, path, body) != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
         Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", StringComparison.Ordinal) > sent);
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
-        Assert.Contains("if (now.AddPhone && AddPhone is { } add) row.Children.Add(AddPhoneButton(add));", ask);
+        Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);
         // Coach lies over the pages, so it closes before the page that adds this PC opens.
         var adds = window[window.IndexOf("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>", StringComparison.Ordinal)..];
         Assert.InRange(adds.IndexOf("CoachMode.Close();", StringComparison.Ordinal), 1, adds.IndexOf("OpenPairing();", StringComparison.Ordinal));
         Assert.Contains("CoachMode.AddPhone = null;", window);
+        // A request not read yet is said to be read, before anything is said of who can approve it.
+        Assert.InRange(ask.IndexOf("if (asked is null && ApprovalCard.StillReading(c, grants is not null)) return PhonePanel.Draw(AskShown.NotYet, Acts(null));", StringComparison.Ordinal),
+            1, ask.IndexOf("AskPhone is not null ? ApprovalCard.PhoneGrantAsk", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A card whose request isn't read yet never says that this device can't approve it: nobody knows yet. Read, or naming no request,
+    /// it isn't being read any more.
+    /// </summary>
+    [Fact]
+    public void A_card_is_still_being_read_only_until_planques_list_is()
+    {
+        var named = Thread(Approval()).Shown[0].Card;
+        Assert.True(ApprovalCard.StillReading(named, grantsRead: false));
+        Assert.False(ApprovalCard.StillReading(named, grantsRead: true));
+        Assert.False(ApprovalCard.StillReading(named with { Grant = null }, grantsRead: false));
+    }
+
+    /// <summary>One place draws the buttons and the panel, for Coach's cards, its tools and Needs you alike: no screen makes its own.</summary>
+    [Fact]
+    public void Every_screen_that_asks_the_phone_draws_the_one_panel()
+    {
+        var app = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
+        foreach (var file in new[] { "CoachPanel.GrantAsk.cs", "CoachPanel.Tools.cs", "NeedsYouPage.xaml.cs" })
+            Assert.Contains("PhonePanel.", File.ReadAllText(Path.Combine(app, file)));
+        foreach (var file in Directory.GetFiles(app, "*.cs").Where(f => Path.GetFileName(f) != "PhonePanel.cs"))
+        {
+            var code = File.ReadAllText(file);
+            Assert.False(code.Contains("approval.phone-ask", StringComparison.Ordinal), file);
+            Assert.False(code.Contains("approval.on_my_phone", StringComparison.Ordinal), file);
+        }
     }
 }

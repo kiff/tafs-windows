@@ -26,72 +26,39 @@ public sealed partial class CoachPanel
     /// <summary>Adding this PC with a phone (<see cref="DoorAnswer.AddPhone"/>), where this session doesn't approve here; none otherwise.</summary>
     public Action? AddPhone { get; set; }
 
-    /// <summary>"Add this Windows PC", under a line that says it can't approve: what makes the approval possible, one tap away.</summary>
-    static Button AddPhoneButton(Action add)
-    {
-        var button = new Button { Content = global::Tafs.Core.Pairing.PairingScreen.ViewOnly(App.Words).Add, Style = (Style)Application.Current.Resources["TafsPrimary"] };
-        AutomationProperties.SetAutomationId(button, "approval.add-phone");
-        button.Click += (_, _) => add();
-        return button;
-    }
-
     /// <summary>Each card's ask, by the card's id: none before the first.</summary>
     readonly Dictionary<string, PhoneAsk> grantAsks = [];
 
     /// <summary>
-    /// The ask's area in Approve's place, or none where this PC can't ask for this card: then the gate line stays. A card with an
-    /// ask under way keeps its area while it's drawn again, even when the grant no longer reads as askable, so its end is shown.
+    /// What stands in the buttons' place where this PC doesn't approve the card (<see cref="PhonePanel"/>), or none where it can't be
+    /// asked for here either: then the gate line stays. A card with an ask under way keeps its panel while it's drawn again, even when
+    /// the grant no longer reads as askable, so its end is shown.
     /// </summary>
     /// <param name="signCard">Asking for the taf's own Card, where that's what waits (<see cref="ApproveOnPhone"/>).</param>
-    FrameworkElement? GrantAskArea(CoachThread thread, CoachCard c, PlanqueGrant? grant, Func<Task>? signCard = null)
+    /// <param name="signs">That the taf's own Card is what waits, though it can't be asked for yet: its button stands, off.</param>
+    FrameworkElement? GrantAskArea(CoachThread thread, CoachCard c, PlanqueGrant? grant, Button? decline = null, Func<Task>? signCard = null, bool signs = false)
     {
         var w = App.Words;
         var phoneAsk = grantAsks.GetValueOrDefault(c.Id);
         var asked = phoneAsk?.State;
+        AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow);
+        PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving is not null ? null : () => _ = send(),
+            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
+        // Not known yet, so nothing is said of who can approve it: the card says it's being read, and the button waits.
+        if (asked is null && ApprovalCard.StillReading(c, grants is not null)) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
         var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;
         var send = ask is { } a ? () => AskGrantAsync(c.Id, a.Path, a.Body) : signCard;
         if (send is null && asked is null)
         {
-            // Not added with a phone yet, so there's none to ask: the gate's line, and the way to add one. Not under a request no
-            // phone approves either.
-            if (AskPhone is not null || AddPhone is not { } first || !ApprovalCard.ApprovedHere(c, grant)) return null;
-            var none = new StackPanel { Spacing = 6 };
-            none.Children.Add(Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText"));
-            none.Children.Add(AddPhoneButton(first));
-            return none;
+            if (AskPhone is not null) return signs ? PhonePanel.Draw(AskShown.NotYet, Acts(null)) : null;
+            // Not added with a phone yet, so there's none to ask: the same button adds one. Not under a request no phone approves either.
+            return AddPhone is null || !ApprovalCard.ApprovedHere(c, grant) ? null : PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null));
         }
-        var now = HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow);
-        var area = new StackPanel { Spacing = 6 };
-        AutomationProperties.SetAutomationId(area, "approval.phone-ask");
-        if (now.Line is { } line) area.Children.Add(Words(line, 13, "TafsInkText"));
-        if (now.Wait is { } wait) area.Children.Add(Words(wait, 12, "TafsDimText"));
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        if (now.Cancel && phoneAsk is not null)
-        {
-            var cancel = new Button { Content = w.Get("common.cancel"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
-            AutomationProperties.SetAutomationId(cancel, "approval.phone-ask-cancel");
-            cancel.Click += (_, _) => _ = phoneAsk.CancelAsync();
-            row.Children.Add(cancel);
-        }
-        // The button that asks, before any ask and after a cancelled one; Ask again after a decline or no answer. Only while the card is still
-        // askable: a grant approved, replaced or changed since asks nothing.
-        // Check again reads the ask that was sent, so it stands even then.
+        var now = Now();
+        // Check again reads the ask that was sent, so it stands even on a card that no longer asks for anything new; the other
+        // buttons only while the card is still askable: a grant approved, replaced or changed since asks nothing.
         if (now.CheckAgain) send ??= () => ReadAskAgainAsync(c.Id);
-        if (send is not null && now.Button)
-        {
-            var on = !now.Busy && approving is null;
-            var approve = new Button
-            {
-                Content = now.ButtonWords(w),
-                Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
-            };
-            AutomationProperties.SetAutomationId(approve, "approval.phone-ask-send");
-            approve.Click += (_, _) => _ = send();
-            row.Children.Add(approve);
-        }
-        if (now.AddPhone && AddPhone is { } add) row.Children.Add(AddPhoneButton(add));
-        if (row.Children.Count > 0) area.Children.Add(row);
-        return area;
+        return PhonePanel.Draw(now, Acts(send));
     }
 
     /// <summary>

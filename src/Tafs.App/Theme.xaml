@@ -37,6 +37,8 @@
       <SolidColorBrush x:Key="TafsNoEdge" Color="#80DB1F25" />
       <SolidColorBrush x:Key="TafsNoLine" Color="#66DB1F25" />
       <SolidColorBrush x:Key="TafsOkLine" Color="#66198056" />
+      <SolidColorBrush x:Key="TafsOkWash" Color="#1F198056" />
+      <SolidColorBrush x:Key="TafsBlueLine" Color="#662A64F5" />
       <!-- The taf's own words on a held call: the soft colour at 8%. -->
       <SolidColorBrush x:Key="TafsSoftWash" Color="#144F4A5E" />
       <!-- The sidebar's chosen row: a rounded fill of the ink, as the iPad's list draws it, not a side bar. -->
@@ -88,6 +90,8 @@
       <SolidColorBrush x:Key="TafsNoEdge" Color="#80FF8A73" />
       <SolidColorBrush x:Key="TafsNoLine" Color="#66FF8A73" />
       <SolidColorBrush x:Key="TafsOkLine" Color="#664CC38A" />
+      <SolidColorBrush x:Key="TafsOkWash" Color="#294CC38A" />
+      <SolidColorBrush x:Key="TafsBlueLine" Color="#667FA2FF" />
       <SolidColorBrush x:Key="TafsSoftWash" Color="#14A8A49C" />
       <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#24F2EFE9" />
       <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#2EF2EFE9" />
