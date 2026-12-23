@@ -4,7 +4,10 @@ using System.Text.Json.Nodes;
 using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
 using Tafs.Core.Kiff;
+using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Coach;
 
@@ -77,5 +80,24 @@ public class CardsForThePhoneTests
         // The table holds every answer there is, so a rule that always says the same fails.
         foreach (var answer in ownKey ? new[] { "card", null } : ["connection", "card", "told", null])
             Assert.Contains(rows, r => r.GetProperty("asks").GetString() == answer);
+    }
+
+    /// <summary>The held calls of the same table, as Needs you reads them from KIFF: asked where KIFF says so, and only there.</summary>
+    [Fact]
+    public void Every_held_call_of_the_shared_table_is_asked_of_the_phone_as_it_says()
+    {
+        var w = WordBook.Load(SharedFiles.Strings, "en");
+        var rows = Rows("held").EnumerateArray().ToList();
+        Assert.True(rows.Count >= 3, $"held: {rows.Count} rows");
+        foreach (var row in rows)
+        {
+            var name = row.GetProperty("name").GetString()!;
+            using var list = JsonDocument.Parse($$"""{"exceptions": [{{row.GetProperty("held").GetRawText()}}]}""");
+            var held = KiffHeld.ToHeldCall(w, Assert.Single(KiffHeld.ReadEach(list.RootElement)!.Holds), "Refunds", 0);
+            var asks = HeldAskScreen.Offers(held) ? "held" : null;
+            Assert.True(asks == row.GetProperty("asks").GetString(), $"{name}: {asks ?? "nothing"} asked");
+        }
+        Assert.Contains(rows, r => r.GetProperty("asks").GetString() == "held");
+        Assert.Contains(rows, r => r.GetProperty("asks").GetString() is null);
     }
 }
