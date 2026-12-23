@@ -445,10 +445,10 @@ public sealed partial class NeedsYouPage : Page
             return panel;
         }
         panel.Children.Add(add);
-        if (shown.Asks || shown.AskAgain)
+        if (shown.Button)
         {
-            var asks = Button(shown.AskAgain ? w.Get("approval.ask_again") : w.Get("needs_you.approve_once"), "TafsOutlineButton", sending: shown.Busy);
-            AutomationProperties.SetAutomationId(asks, shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
+            var asks = Button(shown.ButtonWords(w, w.Get("needs_you.approve_once")), "TafsOutlineButton", sending: shown.Busy);
+            AutomationProperties.SetAutomationId(asks, shown.CheckAgain ? "approval.check-again" : shown.AskAgain ? "approval.ask-again" : "approval.on-phone");
             asks.Click += (_, _) => AskPhoneChosen?.Invoke(call);
             panel.Children.Add(asks);
         }

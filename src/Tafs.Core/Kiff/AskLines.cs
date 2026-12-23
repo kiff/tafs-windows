@@ -13,8 +13,8 @@ public static class AskLines
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// How long past its end an ask KIFF still says is open is waited on: past it, the card says no answer came, whatever the
-    /// last read said (a read that failed for the last minute included).
+    /// How long past its end an ask KIFF still says is open is waited on: past it, the card says no answer came, or, when the last
+    /// read failed, that it couldn't be read (<see cref="HeldAskScreen.Unread"/>).
     /// </summary>
     public static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
@@ -82,17 +82,27 @@ public static class AskLines
 
 /// <summary>
 /// A held call's ask, as Needs you keeps it while this PC can't approve: being sent, KIFF's ask once it took it (open, then how it
-/// ended), why KIFF didn't take it (with the phone it named in a pause), or that it didn't get there.
+/// ended), why KIFF didn't take it (with the phone it named in a pause), or that it didn't get there. <see cref="LastReadFailed"/>:
+/// <see cref="Asked"/> is what KIFF said before a read that got no answer. Sending with an ask is that ask being read again.
 /// </summary>
-public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefused? Refused = null, bool Failed = false, string RefusedPhone = "");
+public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefused? Refused = null, bool Failed = false, string RefusedPhone = "",
+    bool LastReadFailed = false);
 
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
 /// "Approve once" that sends it (<see cref="Asks"/>, off while <see cref="Busy"/>), Cancel while it's
-/// open, and "Ask again" after a decline or no answer. <see cref="AddPhone"/>: no phone can be asked (<see cref="SignDoor.After"/>),
+/// open, "Ask again" after a decline or no answer, and "Check again" where its end couldn't be read. <see cref="AddPhone"/>: no phone can be asked (<see cref="SignDoor.After"/>),
 /// so the screen offers to add this PC with one, and nothing moves until it's done.
 /// </summary>
-public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false);
+public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false, bool CheckAgain = false)
+{
+    /// <summary>Whether the button that asks stands, under any of its names.</summary>
+    public bool Button => Asks || AskAgain || CheckAgain;
+
+    /// <summary>What that button says: <paramref name="asks"/> before any ask.</summary>
+    public string ButtonWords(Tafs.Core.Words.WordBook w, string asks) =>
+        CheckAgain ? w.Get("approval.check_again") : AskAgain ? w.Get("approval.ask_again") : asks;
+}
 
 public static class HeldAskScreen
 {
@@ -106,6 +116,13 @@ public static class HeldAskScreen
         call is { KiffId: not null, AccountingVersion: not null, Askable: true, PartlyRead: false };
 
     /// <summary>
+    /// Whether <paramref name="asked"/> is past its end with its last read failed: how it ended isn't known here, and it's never
+    /// said as no answer from the phone, which may have approved it.
+    /// </summary>
+    public static bool Unread(HeldAsk ask, Asked asked, DateTimeOffset now) =>
+        ask.LastReadFailed && !asked.Status.IsOver() && AskLines.PastGrace(asked, now);
+
+    /// <summary>
     /// The card's ask lines, in <paramref name="w"/>'s words, at <paramref name="now"/>. No ask, or this PC's own Cancel: the gate's
     /// button that asks, as before. Open: "Sent to {device}. Approve it there." and the time left, with Cancel. Ended: its line
     /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause or no
@@ -116,11 +133,14 @@ public static class HeldAskScreen
     public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now, string? what = null)
     {
         if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
-        if (ask.Sending) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
+        if (ask is { Sending: true, Asked: null }) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
         if (ask.Asked is { } asked)
         {
             var phone = asked.PhoneName;
             if (asked.Status == AskStatus.Cancelled) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
+            if (Unread(ask, asked, now))
+                return new(w.Get("needs_you.request_not_read", ("why", "")).TrimEnd(), null,
+                    Asks: false, Busy: ask.Sending, Cancel: false, AskAgain: false, CheckAgain: true);
             // Open past its end and the grace: no answer came, as KIFF's own expiry says it.
             if (!asked.Status.IsOver() && AskLines.PastGrace(asked, now)) asked = asked with { Status = AskStatus.Expired };
             if (!asked.Status.IsOver())

@@ -1,4 +1,6 @@
 using Tafs.Core.Kiff;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Kiff;
 
@@ -14,11 +16,11 @@ public class PhoneAskTests
     static Asked An(AskStatus status, string phone = "") => new("ask_1", status, "2026-12-22T20:05:00Z", phone);
     static Checked Now(AskStatus status) => new(CheckedKind.Now, An(status));
 
-    PhoneAsk Of(Sent sent, Checked? cancel = null, Action? duringSend = null) => new(
+    PhoneAsk Of(Sent sent, Checked? cancel = null, Action? duringSend = null, string act = "") => new(
         new(() => { sends++; duringSend?.Invoke(); return Task.FromResult(sent); },
             _ => Task.FromResult(reads.Count > 0 ? reads.Dequeue() : new(CheckedKind.Failed)),
             a => { cancelled.Add(a.Id); return Task.FromResult(cancel ?? Now(AskStatus.Cancelled)); }),
-        () => here, () => { }, () => now, t => { now += t; return Task.CompletedTask; });
+        () => here, () => { }, () => now, t => { now += t; return Task.CompletedTask; }) { Act = act };
 
     static Sent Asked => new(SentKind.Asked, An(AskStatus.Open, "Pixel"));
 
@@ -56,6 +58,50 @@ public class PhoneAskTests
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.InRange(now - began, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(6));
         Assert.False(ask.Waits);
+    }
+
+    /// <summary>
+    /// The phone may have signed it while no read got through: that's said as not read, never as no answer, and the next tap reads
+    /// the same ask, however often it fails.
+    /// </summary>
+    [Fact]
+    public async Task An_ask_whose_end_couldnt_be_read_is_read_again_and_never_sent_twice()
+    {
+        var w = WordBook.Load(SharedFiles.Strings, "en");
+        var ask = Of(Asked);
+        Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
+        Assert.True(ask.Unread);
+        Assert.Equal(new AskShown("That request couldn't be read.", null, Asks: false, Busy: false, Cancel: false, AskAgain: false, CheckAgain: true),
+            HeldAskScreen.Shown(w, ask.State, now));
+        Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
+        Assert.True(ask.Unread);
+        reads.Enqueue(Now(AskStatus.Done));
+        Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
+        Assert.Equal((1, "Pixel"), (sends, ask.State!.Asked!.PhoneName));
+    }
+
+    /// <summary>A Card at another version is another question: the unread ask for the old one isn't read for it.</summary>
+    [Fact]
+    public async Task An_unread_ask_is_read_again_only_for_the_act_it_sent()
+    {
+        var (path, sent, later) = ("/v1/me/agent-drafts/d_1/confirm", "{\"version\":\"v3\"}"u8.ToArray(), "{\"version\":\"v4\"}"u8.ToArray());
+        var ask = Of(Asked, act: PhoneAsk.ActOf(path, sent));
+        Assert.False(ask.ReadsAgain(PhoneAsk.ActOf(path, sent)));
+        await ask.AskAsync();
+        Assert.True(ask.ReadsAgain(PhoneAsk.ActOf(path, sent)));
+        Assert.False(ask.ReadsAgain(PhoneAsk.ActOf(path, later)));
+    }
+
+    /// <summary>Read, and still open past its end: the phone didn't answer, and it can be asked again.</summary>
+    [Fact]
+    public async Task An_ask_read_as_still_open_past_its_end_says_no_answer_came()
+    {
+        var ask = Of(Asked);
+        await ask.AskAsync();
+        reads.Enqueue(Now(AskStatus.Open));
+        Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
+        Assert.False(ask.Unread);
+        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now).AskAgain);
     }
 
     [Fact]

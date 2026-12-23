@@ -25,9 +25,10 @@ public sealed partial class MainWindow
         if (heldAsks.TryGetValue(id, out var before) && before.Waits) return;
         if (!Asks.MayAsk(session) || !TpmKey.Exists(session.KeyName) || !HeldAnswers.CanAnswer(call, session.Tenant, true)) return;
         var reading = sessions;
-        PhoneAsk? ask = null;
+        // One whose end couldn't be read is read again, never sent twice.
+        var ask = before is { Unread: true } ? before : null;
         bool Here() => reading == sessions && heldAsks.GetValueOrDefault(id) == ask;
-        ask = new PhoneAsk(AskCalls(session, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
+        ask ??= new PhoneAsk(AskCalls(session, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
         heldAsks[id] = ask;
         // Approved, Home is read again so the call leaves Needs you with the phone's answer.
         if (await ask.AskAsync() == PhoneAskEnd.Approved && cloudRead is { } read) await ReadHomeAsync(read);

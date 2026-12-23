@@ -36,13 +36,32 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     /// <summary>Whether an ask is being sent, or waits on the phone.</summary>
     public bool Waits => State is { Sending: true } || State?.Asked is { } asked && !asked.Status.IsOver() && !AskLines.PastGrace(asked, now());
 
+    /// <summary>
+    /// Whether the ask is past its end and its last read failed: the phone may have answered, so nobody is told it didn't, and the
+    /// next tap reads this ask again and never sends a second.
+    /// </summary>
+    public bool Unread => State is { Asked: { } asked } state && HeldAskScreen.Unread(state, asked, now());
+
+    /// <summary>The act that was asked, its path and its exact body: set where a card can come to ask for another one.</summary>
+    public string Act { get; init; } = "";
+
+    /// <summary>The name <see cref="Act"/> goes by.</summary>
+    public static string ActOf(string path, byte[] body) => path + "\n" + Convert.ToBase64String(body);
+
+    /// <summary>
+    /// Whether a tap for <paramref name="act"/> reads this ask again: only for the very act it sent. A card drawn at another
+    /// version since is another question, and a yes to the old one is never taken for it.
+    /// </summary>
+    public bool ReadsAgain(string act) => Unread && Act == act;
+
     /// <summary>How the ask with this id ended, from a read or from Cancel.</summary>
     (string Id, PhoneAskEnd End)? ended;
 
-    /// <summary>Asks the phone, and waits for its answer: its end is told here once, a cancelled one's too. One at a time: a second tap sends nothing.</summary>
+    /// <summary>Asks the phone, and waits for its answer: its end is told here once, a cancelled one's too. One at a time: a second tap sends nothing, and one after an <see cref="Unread"/> ask reads that one again.</summary>
     public async Task<PhoneAskEnd> AskAsync()
     {
         if (Waits) return PhoneAskEnd.Dropped;
+        if (Unread) return await ReadAgainAsync(State!.Asked!);
         Show(new(Sending: true));
         Sent sent;
         try { sent = await calls.Send(); }
@@ -93,6 +112,15 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         return PhoneAskEnd.NotApproved;
     }
 
+    /// <summary>One more read of an ask whose end couldn't be read: how it ended, or that it still can't be read.</summary>
+    async Task<PhoneAskEnd> ReadAgainAsync(Asked asked)
+    {
+        Show(State! with { Sending = true });
+        Take(asked.Id, await CalledAsync(calls.Read, asked));
+        if (ended is { } e && e.Id == asked.Id) return e.End;
+        return Current(asked.Id) ? PhoneAskEnd.NotApproved : PhoneAskEnd.Dropped;
+    }
+
     /// <summary>What a read or a cancel said, shown, and its end kept.</summary>
     void Take(string id, Checked read)
     {
@@ -105,8 +133,8 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         }
         if (read is not { Kind: CheckedKind.Now, Asked: { } fresh })
         {
-            // Not answered: drawn again, for the time left.
-            changed();
+            // Not answered: drawn again, for the time left, and past it as an ask whose end isn't known.
+            Show(State! with { Sending = false, LastReadFailed = true });
             return;
         }
         // KIFF names the phone when it's asked; a later read may not.

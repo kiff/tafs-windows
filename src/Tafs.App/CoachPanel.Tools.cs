@@ -132,8 +132,8 @@ public sealed partial class CoachPanel
             (wait.Text, wait.Visibility) = (now.Wait ?? "", now.Wait is null ? Visibility.Collapsed : Visibility.Visible);
             // No phone to ask: the step's button adds one, since nothing can be given until it's done.
             adds = now.AddPhone && AddPhone is not null;
-            dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.AskAgain ? w.Get("approval.ask_again") : GiveWords();
-            dialog.IsPrimaryButtonEnabled = (now.Asks || now.AskAgain || adds) && !now.Busy;
+            dialog.PrimaryButtonText = adds ? global::Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add : now.ButtonWords(w, GiveWords());
+            dialog.IsPrimaryButtonEnabled = (now.Button || adds) && !now.Busy;
             dialog.CloseButtonText = now.Cancel ? w.Get("common.cancel") : NotNow();
         }
         Draw();

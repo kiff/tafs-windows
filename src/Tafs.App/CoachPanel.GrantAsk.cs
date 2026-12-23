@@ -75,12 +75,14 @@ public sealed partial class CoachPanel
         }
         // Approve, before any ask and after a cancelled one; Ask again after a decline or no answer. Only while the card is still
         // askable: a grant approved, replaced or changed since asks nothing.
-        if (send is not null && (now.Asks || now.AskAgain))
+        // Check again reads the ask that was sent, so it stands even then.
+        if (now.CheckAgain) send ??= () => ReadAskAgainAsync(c.Id);
+        if (send is not null && now.Button)
         {
             var on = !now.Busy && approving is null;
             var approve = new Button
             {
-                Content = w.Get(now.AskAgain ? "approval.ask_again" : "approval.approve"),
+                Content = now.ButtonWords(w, w.Get("approval.approve")),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             AutomationProperties.SetAutomationId(approve, "approval.phone-ask-send");
@@ -103,14 +105,25 @@ public sealed partial class CoachPanel
         SettleAsk(card);
     }
 
+    /// <summary>An ask whose end couldn't be read, read again on a card that no longer asks for anything new.</summary>
+    async Task ReadAskAgainAsync(string card)
+    {
+        if (grantAsks.GetValueOrDefault(card) is not { Unread: true } ask || await ask.AskAsync() != PhoneAskEnd.Approved) return;
+        await LoadThreadAsync();
+        SettleAsk(card);
+    }
+
     /// <summary>One act asked of the phone from a card, its lines drawn there while it waits.</summary>
     async Task<PhoneAskEnd> AskOnCardAsync(string card, string path, byte[] body)
     {
         if (AskPhone is not { } calls || grantAsks.GetValueOrDefault(card) is { Waits: true }) return PhoneAskEnd.Dropped;
+        // One whose end couldn't be read is read again, never sent twice.
+        var act = PhoneAsk.ActOf(path, body);
+        if (grantAsks.GetValueOrDefault(card) is { } before && before.ReadsAgain(act)) return await before.AskAsync();
         var gen = generation;
         PhoneAsk? ask = null;
         bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;
-        ask = new PhoneAsk(calls(path, body), Here, () => { if (Here()) Redraw(); });
+        ask = new PhoneAsk(calls(path, body), Here, () => { if (Here()) Redraw(); }) { Act = act };
         grantAsks[card] = ask;
         return await ask.AskAsync();
     }
