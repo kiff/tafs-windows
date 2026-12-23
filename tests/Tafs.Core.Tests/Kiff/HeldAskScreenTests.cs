@@ -45,17 +45,19 @@ public class HeldAskScreenTests
         Assert.Equal((false, true, false), (unread.Approved, unread.CheckAgain, unread.AskAgain));
     }
 
-    /// <summary>A card can be declined at any time but two: while the phone is being asked, where Cancel stands, and once it said yes.</summary>
+    /// <summary>A card can be declined at any time but three: while the phone is being asked, once it said yes, and where its answer couldn't be read.</summary>
     [Fact]
     public void A_card_can_still_be_declined_once_its_ask_ended_without_a_yes()
     {
         foreach (var status in Enum.GetValues<AskStatus>())
         {
             var shown = Shown(With(status));
-            Assert.Equal(!shown.Cancel && status != AskStatus.Done, shown.Declinable);
+            Assert.Equal(!shown.Cancel && !shown.CheckAgain && status != AskStatus.Done, shown.Declinable);
         }
         Assert.False(Shown(With(AskStatus.Open)).Declinable);
         Assert.True(Shown(With(AskStatus.Declined)).Declinable);
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        Assert.Equal((true, false), (unread.CheckAgain, unread.Declinable));
         Assert.True(AskShown.NoPhoneYet.Declinable && AskShown.NotYet.Declinable);
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PhonePanel.cs"));
         Assert.Contains("if (!shown.Declinable || acts.Decline is not { } decline) return said;", panel);
