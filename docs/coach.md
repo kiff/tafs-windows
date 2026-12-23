@@ -318,7 +318,9 @@ work, where the iPad's decoder fails the thread.
       asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, the card says who it went to and the time left, with Cancel; once
       it's over, how it ended, with Ask again after a decline, no answer or a change while it waited (`HeldAskScreen.Shown`). An end that
       couldn't be read is never said as no answer: Check again reads that same ask. Approved, the thread is
-      read again (`CoachPanel.GrantAsk.cs`).
+      read again (`CoachPanel.GrantAsk.cs`), planque's grants with it. While they're still behind it (`ApprovalCard.GrantsBehind`: tafs
+      cloud says the app is connected and the grant held here waits, or a read of them failed), they're read again each time the
+      thread is, so the taf's own Card gets its button with nothing to reopen.
     - **One yes for a whole job** (`ApprovalCard.WholeJob`: KIFF's draft names its connections) goes to the phone from every
       PC, one that signs too, since only the phone's key gives it. Asked only while the draft isn't signed and names this
       card's app by its request's own digest, worked out here (`PlanqueGrant.RequestDigest`: the listed one covers the words

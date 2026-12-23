@@ -299,7 +299,8 @@ public sealed partial class CoachPanel
 
     /// <summary>
     /// While only a card waits, the thread is read and drawn again just when it changed: what the person has open on the card, its
-    /// Details or a button under the pointer, stays as it is.
+    /// Details or a button under the pointer, stays as it is. planque's grants are read again too while they're behind what the thread
+    /// says (<see cref="ApprovalCard.GrantsBehind"/>): a read that failed, or one made before the phone's yes was through.
     /// </summary>
     async Task LookAgainAsync()
     {
@@ -309,7 +310,11 @@ public sealed partial class CoachPanel
         var loaded = await CoachChat.LoadAsync(App.Words, reader, conversation);
         if (gen != generation || mine != conversationGen || !IsOpen) return;
         if (loaded.Thread is { } now && ChatFollow.Signature(now, coachSent.Count) != ChatFollow.Signature(thread, coachSent.Count)) await LoadThreadAsync();
-        else Follow();
+        else
+        {
+            if (thread is { } same && ApprovalCard.GrantsBehind(same, grants)) await ReadApprovalsAsync(same, gen);
+            if (gen == generation && mine == conversationGen && IsOpen) Follow();
+        }
     }
 
     ChatPinner? pinner;

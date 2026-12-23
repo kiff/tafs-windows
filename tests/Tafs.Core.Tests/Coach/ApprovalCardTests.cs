@@ -446,8 +446,35 @@ public class ApprovalCardTests
         string Later(Func<CoachCard, CoachCard> with) =>
             Tafs.Core.Taf.ChatFollow.Signature(waits with { Cards = waits.Shown.Select(s => s with { Card = with(s.Card) }).ToList() }, 0);
         Assert.NotEqual(Later(c => c with { Signs = null }), Later(c => c with { Signs = new(false, "Its Card: you approve it next", null) }));
+        Assert.NotEqual(Later(c => c with { ConnectionDone = null }), Later(c => c with { ConnectionDone = "Stripe is connected" }));
         Assert.NotEqual(Later(c => c with { Wider = null }), Later(c => c with { Wider = "This sign-in asks for more than the job." }));
         Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
+    }
+
+    /// <summary>
+    /// The phone's yes connects the app at planque, and nothing tells this PC: while tafs cloud says it's connected and the grant held here
+    /// still waits, or was never read, planque is read again, so the taf's own Card gets its button with nothing to reopen.
+    /// </summary>
+    [Fact]
+    public void Grants_held_as_older_than_their_card_are_read_again()
+    {
+        const string done = """, "connection": {"done": true, "words": "Stripe is connected"}""";
+        var waiting = AskableGrant();
+        var connected = Grant("connected") with { Id = AskGrant };
+        Assert.True(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done)), [waiting]));
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done)), [connected]));
+        // Waiting on both sides, nothing is behind; not read at all, it is.
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect()), [waiting]));
+        Assert.True(ApprovalCard.GrantsBehind(Thread(WaitingConnect()), null));
+        Assert.True(ApprovalCard.GrantsBehind(Thread(WaitingConnect()), [waiting with { Id = "g_other" }]));
+        // A grant planque ended, a card answered, one that waits on nobody here, and no thread: nothing more to read.
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done)), [waiting with { Status = "disconnected" }]));
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done, answer: Answered("approved"))), [waiting]));
+        Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done).Replace("\"waits\": \"owner\"", "\"waits\": \"service\"")), [waiting]));
+        Assert.False(ApprovalCard.GrantsBehind(null, [waiting]));
+        // The panel reads them again in the look it takes while only a card waits.
+        Assert.Contains("ApprovalCard.GrantsBehind(same, grants)) await ReadApprovalsAsync(same, gen);",
+            File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs")));
     }
 
     /// <summary>

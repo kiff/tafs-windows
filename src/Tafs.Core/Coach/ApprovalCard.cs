@@ -106,6 +106,17 @@ public static class ApprovalCard
             : grant is { Reasked: false } && grant.Id == c.Grant
                 && (draft.WholeJob ? draft.Status == "draft" && draft.NamesItsApps && grant.DigestMatches && draft.Connects(grant) : grant.Connected));
 
+    /// <summary>
+    /// Whether planque's grants as last read are behind the thread: a card that waits names one that wasn't read, or one tafs cloud says is
+    /// connected and this PC still holds as waiting. A yes given on the phone changes the grant at planque and nothing tells this PC,
+    /// so they're read again until they agree: the taf's own Card has its button only once its app is connected here too.
+    /// </summary>
+    public static bool GrantsBehind(CoachThread? thread, IReadOnlyList<PlanqueGrant>? grants) =>
+        thread?.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval" or "sign_in", Grant: { } id } && thread.AnswerTo(s.Card.Id) is null or { Failed: true }
+            && !Replaced(thread, s.Card.Id)
+            && (grants?.FirstOrDefault(g => g.Id == id) is not { } held
+                || s.Card.ConnectionDone is not null && held is { Connected: false, Status: not ("failed" or "disconnected") })) == true;
+
     /// <summary>Whether <paramref name="draft"/> is this card's, and one yes for the whole job: a phone's, never this PC's.</summary>
     public static bool WholeJob(CoachCard c, AgentDraft? draft) => draft is { WholeJob: true } && draft.Id == c.Draft;
 
