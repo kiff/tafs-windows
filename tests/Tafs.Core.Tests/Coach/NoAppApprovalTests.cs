@@ -87,6 +87,28 @@ public class NoAppApprovalTests
         Assert.Null(KiffDrafts.Read(JsonDocument.Parse(notList.ToJsonString()).RootElement));
     }
 
+    /// <summary>KIFF's lines don't say whose Card it is: one for another agent, alone or among others, or a draft that names none, isn't approved.</summary>
+    [Fact]
+    public void A_Card_for_another_agent_is_never_approved()
+    {
+        Assert.Null(CoachCard.NoAppRefusal(Words, Draft(o => CardAt(o, 0)["subject"] = "kettle-x1")));
+        Assert.Equal("subject", CoachCard.NoAppRefusal(Words, Draft(o => CardAt(o, 1)["subject"] = "nora")));
+        Assert.Equal("subject", CoachCard.NoAppRefusal(Words, Draft(o => CardAt(o, 0)["subjects"] = new JsonArray("kettle-x1", "nora"))));
+        Assert.Equal("no_agent", CoachCard.NoAppRefusal(Words, Draft() with { AgentId = " " }));
+    }
+
+    /// <summary>A preview for "It only reads" that this card couldn't be approved by drops the pick, with why: the Card as drafted stays drawn.</summary>
+    [Fact]
+    public void A_preview_without_KIFF_s_lines_never_takes_the_Card_off_the_screen()
+    {
+        var card = Card();
+        var whole = Draft();
+        Assert.Equal((whole, null), card.NoAppPreview(whole, null, En));
+        Assert.Equal((null, "KIFF's reason"), card.NoAppPreview(null, "KIFF's reason", En));
+        Assert.Equal((null, En.Get("approval.card_words_missing")), card.NoAppPreview(Draft(o => o.Remove("category_lines")), null, En));
+        Assert.Contains("= noApp.NoAppPreview(preview, why, App.Words);", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")));
+    }
+
     /// <summary>
     /// Approve is offered only under tafs cloud's words (signs.card true, a title and the draft's version), and on only when this
     /// PC's read of the draft agrees: the same id, unsigned, at that version, connecting no app, with what it holds said.

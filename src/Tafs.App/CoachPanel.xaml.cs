@@ -1426,6 +1426,8 @@ public sealed partial class CoachPanel : UserControl
                     box.Children.Add(noAppDraft is null ? DraftNotRead(wantedDraft)
                         : Words(w.Get(CoachCard.NoAppRefusal(noAppWords, noAppDraft) == "lines_missing" ? "approval.card_words_missing" : "version.out_of_date_card"), 13, "TafsNoText"));
             }
+            // Not marked by tafs cloud yet, so nobody knows who can approve it: it's being read, or couldn't be.
+            else if (ReadOf(c, null) is var unmarked and not CardRead.Read) box.Children.Add(ReadLine(unmarked));
             // Read, and marked by tafs cloud as nothing Windows Hello can sign here: said at once, in its words when it sends some.
             else if (c.UnsignableNoApp)
             {
@@ -1675,7 +1677,9 @@ public sealed partial class CoachPanel : UserControl
         var (gen, seq) = (generation, kindPicks.Seq);
         var (preview, why) = await read(path);
         if (gen != generation) return;
-        // Refused, the picks go with KIFF's reason, as on the iPhone and the Mac.
+        // Refused, the picks go with KIFF's reason, as on the iPhone and the Mac. A no-app card is drawn by KIFF's lines alone, so a
+        // preview that lacks them is refused too: the pick goes, and the Card as drafted stays on the screen.
+        if (thread?.Shown.Select(s => s.Card).LastOrDefault(c => c.IsNoApp && c.Draft == id) is { } noApp) (preview, why) = noApp.NoAppPreview(preview, why, App.Words);
         kindPicks.TookPreview(ToolKinds.PickKey(draft), picks, seq, preview, why, App.Words.Get("version.out_of_date_card"));
         Redraw();
     }

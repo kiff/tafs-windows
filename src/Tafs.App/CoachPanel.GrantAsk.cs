@@ -35,10 +35,17 @@ public sealed partial class CoachPanel
     /// <summary>Draws once more when a card has been unread for as long as it may say that it's being read.</summary>
     DispatcherTimer? unreadClock;
 
-    /// <summary>Another account or conversation: what was read for the last one goes, and since when it wasn't.</summary>
+    /// <summary>Another account: what was read for the last one goes, and since when it wasn't.</summary>
     void ForgetReads()
     {
-        (grants, grantsFailed) = (null, false);
+        grants = null;
+        ReadAnew();
+    }
+
+    /// <summary>Another conversation, or Try again: every card's reading is counted from now. The account's list, once read, stays.</summary>
+    void ReadAnew()
+    {
+        grantsFailed = false;
         unreadSince.Clear();
         unreadClock?.Stop();
     }
@@ -82,8 +89,7 @@ public sealed partial class CoachPanel
         {
             again.IsEnabled = false;
             var gen = generation;
-            grantsFailed = false;
-            unreadSince.Clear();
+            ReadAnew();
             Redraw();
             await LoadThreadAsync();
             if (gen == generation && thread is { } now) await ReadApprovalsAsync(now, gen);

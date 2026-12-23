@@ -122,9 +122,20 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     {
         if (draft.Cards is not { } typed || draft.RawCards is not { } raw) return "cards_not_read";
         if (typed.Count != raw.Count) return "cards_read_differently";
+        // KIFF's lines don't say whose Card it is, so a Card for anyone but the draft's own agent is refused here.
+        if (typed.Count > 0 && string.IsNullOrWhiteSpace(draft.AgentId)) return "no_agent";
+        if (typed.Any(c => c.Subject is { } one && one != draft.AgentId || c.Subjects?.Any(s => s != draft.AgentId) == true)) return "subject";
         if (typed.Count > 0) return draft.MayDoLines.Count > 0 ? null : "lines_missing";
         return words.Text is null ? "no_text" : null;
     }
+
+    /// <summary>
+    /// KIFF's preview for the person's kinds, as this no-app card takes it: one that couldn't be approved (<see cref="NoAppRefusal"/>)
+    /// is no preview, with why, so what was picked is dropped and said, and the card never loses the Card it drew.
+    /// </summary>
+    public (Tafs.Core.Approvals.AgentDraft? Preview, string? Why) NoAppPreview(Tafs.Core.Approvals.AgentDraft? preview, string? why, Tafs.Core.Words.WordBook w) =>
+        preview is null || NoAppWords is not { } words || NoAppRefusal(words, preview) is not { } refused ? (preview, why)
+            : (null, w.Get(refused == "lines_missing" ? "approval.card_words_missing" : "version.out_of_date_card"));
 
     /// <summary>
     /// A no-app card tafs cloud marked as nothing this PC can sign: <c>signs</c> sent, <c>card</c> false, and no checked words. It

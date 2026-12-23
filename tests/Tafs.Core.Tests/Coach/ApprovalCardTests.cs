@@ -601,10 +601,29 @@ public class ApprovalCardTests
         Assert.Equal(CardRead.Reading, Of(card, Grant(), false, 0));
         Assert.Equal(CardRead.Reading, Of(card, Grant(), true, 0));
         Assert.Equal(CardRead.NotRead, Of(card, Grant(), false, 60));
+        // A taf's rules, or a taf with no app: the card names no connection, and waits for the same mark.
+        var rules = card with { Grant = null };
+        Assert.True(rules.IsNoApp);
+        Assert.Equal((CardRead.Reading, CardRead.NotRead), (Of(rules, null, false, 59), Of(rules, null, false, 60)));
+        Assert.Equal(CardRead.Read, Of(rules with { Signs = new CardSigns(false, null, null) }, null, false, 60));
+        Assert.Contains("else if (ReadOf(c, null) is var unmarked and not CardRead.Read) box.Children.Add(ReadLine(unmarked));",
+            File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")));
         // Marked, connected already, or with no taf's Card on it: nothing is missing.
         Assert.Equal(CardRead.Read, Of(card with { Signs = new CardSigns(false, null, null) }, Grant(), false, 0));
         Assert.Equal(CardRead.Read, Of(card, Grant("connected"), false, 0));
         Assert.Equal(CardRead.Read, Of(card with { Draft = null }, Grant(), false, 0));
+    }
+
+    /// <summary>A card's id repeats from one chat to the next: another chat's cards are counted from when they're drawn, never from the last one's.</summary>
+    [Fact]
+    public void Another_chat_starts_with_nothing_counted_as_unread()
+    {
+        string Read(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Replace("\r\n", "\n");
+        string Body(string code, string of) => code[code.IndexOf(of, StringComparison.Ordinal)..].Split("\n    }")[0];
+        Assert.Contains("ReadAnew();", Body(Read("CoachPanel.Chats.cs"), "void ShowOther(CoachConversation to)"));
+        var ask = Read("CoachPanel.GrantAsk.cs");
+        Assert.Contains("ReadAnew();", Body(ask, "void ForgetReads()"));
+        foreach (var line in new[] { "grantsFailed = false;", "unreadSince.Clear();", "unreadClock?.Stop();" }) Assert.Contains(line, Body(ask, "void ReadAnew()"));
     }
 
     /// <summary>One place draws the buttons and the panel, for Coach's cards, its tools and Needs you alike: no screen makes its own.</summary>

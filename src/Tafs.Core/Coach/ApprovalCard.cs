@@ -61,7 +61,7 @@ public static class ApprovalCard
 
     /// <summary>
     /// Whether what <paramref name="c"/> asks for is known here: planque's list holds the grant it names, and tafs cloud has marked what
-    /// approving it signs, where its app isn't connected yet and it carries a taf's Card. Until then nobody knows who can approve it, so
+    /// approving it signs, where it carries a taf's Card and names no connection, or one that isn't connected yet. Until then nobody knows who can approve it, so
     /// the card says that it's being read, never that this device can't approve; and never without an end: a list that couldn't be read
     /// (<paramref name="failed"/>), or a minute with no answer, and it says that it couldn't be read.
     /// </summary>
@@ -69,7 +69,7 @@ public static class ApprovalCard
     public static CardRead Reading(CoachCard c, PlanqueGrant? grant, bool failed, TimeSpan unread)
     {
         var noGrant = c.Grant is not null && grant is null;
-        var unmarked = c is { Kind: "approval", Waits: "owner", Draft: not null, Signs: null } && grant is { Connected: false };
+        var unmarked = c is { Kind: "approval", Waits: "owner", Draft: not null, Signs: null } && (c.IsNoApp || grant is { Connected: false });
         if (!noGrant && !unmarked) return CardRead.Read;
         return (noGrant && failed) || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
     }
