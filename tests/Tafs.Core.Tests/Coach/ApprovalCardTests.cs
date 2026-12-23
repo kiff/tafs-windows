@@ -265,11 +265,13 @@ public class ApprovalCardTests
 
     const string AskGrant = "grt_AbCd-_0123456789";
     const string AskDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    /// <summary>The same request with no words covered, as a draft names it: never the listed digest, which covers them.</summary>
+    const string AskedDigest = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
     static string WaitingConnect(string id = "a1", string at = "2026-11-15T09:00:05Z", string more = "", string answer = "") =>
         $$$"""{"at": "{{{at}}}", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "{{{id}}}", "waits": "owner", "grant": "{{{AskGrant}}}", "service": "mcp.stripe.com"{{{more}}}}{{{answer}}}}""";
 
-    static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, DigestMatches = true };
+    static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, RequestDigest = AskedDigest, DigestMatches = true };
 
     /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
@@ -381,7 +383,7 @@ public class ApprovalCardTests
             """{"id": "d_01", "agent_id": "agt_1", "status": "draft", "version": "v3", "cards": [{"id": "c1", "lines": ["Read mail"]}]""" + more + "}").RootElement);
         static string Names(string grant, string digest) => $$""", "connections": [{"grant": "{{grant}}", "digest": "{{digest}}", "app": "Mail"}], "category_lines": [{"group": "goes_ahead", "category": "connection", "words": "Connects Mail"}]""";
         var grant = AskableGrant();
-        var draft = Draft(Names(AskGrant, AskDigest))!;
+        var draft = Draft(Names(AskGrant, AskedDigest))!;
         foreach (var signs in new[] { "", ", \"signs\": {\"card\": true, \"takes\": \"fingerprint\"}", ", \"signs\": {\"card\": false, \"takes\": \"none\"}" })
         {
             var thread = Thread(WaitingConnect(more: ", \"draft\": \"d_01\"" + signs));
@@ -392,12 +394,13 @@ public class ApprovalCardTests
             // Never beside an ask for the connection alone.
             Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, grant, "t1"));
             // Other apps only, or this one as it was asked for before: what's drawn isn't what would connect.
-            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names("grt_other", AskDigest))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names("grt_other", AskedDigest))));
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names(AskGrant, new string('0', 64)))));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, Draft(Names(AskGrant, AskDigest))));
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { DigestMatches = false }, draft));
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant with { Reasked = true }, draft));
             // An app the lines drawn here don't name, or no lines that read: the phone isn't asked for what this card doesn't say.
-            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Connections = [.. draft.Connections, .. Draft(Names("grt_other", AskDigest))!.Connections] }));
+            Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { Connections = [.. draft.Connections, .. Draft(Names("grt_other", AskedDigest))!.Connections] }));
             Assert.False(ApprovalCard.PhoneCardAsk(thread, c, grant, draft with { MayDoLines = [] }));
             // Signed already, tafs cloud goes on by itself: nothing to ask, nor to tell.
             foreach (var status in new[] { "confirming", "confirmed", "claimed" })

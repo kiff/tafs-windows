@@ -116,6 +116,41 @@ public class PlanqueGrantsTests
     }
 
     /// <summary>
+    /// A draft names a connection by its request's digest alone, one for every reader, while the list gives a digest over the
+    /// words in the reader's language: listed in either language, or with no words covered, it's the same connection.
+    /// </summary>
+    [Fact]
+    public void A_draft_s_connection_is_the_same_in_every_language_the_grant_is_listed_in()
+    {
+        const string request = "adcf390e1971e767d02d3ca528a4156047bf6de4648b720f91b75b07bd6050b6";
+        static string Digested(string lang, string text)
+        {
+            var covered = PlanqueGrants.DigestCovers(Jcs.Parse(Bytes(V2Grant(lang: lang, text: text))))!;
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Jcs.Canonical(covered))).ToLowerInvariant();
+        }
+        const string english = "books will be able to read your invoices on mcp.qonto.com";
+        var french = Listed(V2Grant())[0];
+        var inEnglish = Listed(V2Grant(Digested("en", english), "en", english))[0];
+        var noWords = Listed(V2Grant(request, null).Replace("\"digest_v\":2,", ""))[0];
+        Assert.NotEqual(french.Digest, inEnglish.Digest);
+
+        static Tafs.Core.Approvals.AgentDraft Naming(string digest) => Tafs.Core.Approvals.KiffDrafts.Read(System.Text.Json.JsonDocument.Parse(
+            $$"""{"id": "d_01", "agent_id": "agt_1", "status": "draft", "version": "v3", "cards": [{"id": "c1", "lines": ["Read invoices"]}], "connections": [{"grant": "g_02", "digest": "{{digest}}", "app": "Qonto"}]}""").RootElement)!;
+        foreach (var grant in new[] { french, inEnglish, noWords })
+        {
+            Assert.True(grant.DigestMatches);
+            Assert.Equal(request, grant.RequestDigest);
+            Assert.True(Naming(request).Connects(grant));
+            Assert.False(Naming(new string('0', 64)).Connects(grant));
+        }
+        // The words' digest is never the draft's, and another request under the same id is another connection.
+        Assert.False(Naming(V2Digest).Connects(french));
+        Assert.False(Naming(request).Connects(Listed(V2Grant().Replace("list_invoices", "pay_invoices"))[0]));
+        // A request JCS refuses has no digest, so no draft connects it.
+        Assert.Null(Listed(V2Grant().Replace("\"v\":", "\"n\":9007199254740993,\"v\":"))[0].RequestDigest);
+    }
+
+    /// <summary>
     /// Each grant is checked against its own bytes, by its place in the list: a second entry with the same id, asking for
     /// another request under the first's digest, never reads as matching. A repeated id fails the read.
     /// </summary>

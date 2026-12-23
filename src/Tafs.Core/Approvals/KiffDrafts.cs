@@ -131,8 +131,12 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// <summary>One yes for the whole job, its Cards and its apps. Only a phone's key gives it, whatever this PC can sign.</summary>
     public bool WholeJob => Connections.Count > 0;
 
-    /// <summary>Whether that yes connects <paramref name="grant"/> as planque asks for it now.</summary>
-    public bool Connects(Kiff.PlanqueGrant grant) => Connections.Any(c => c.Grant == grant.Id && c.Digest == grant.Digest);
+    /// <summary>
+    /// Whether that yes connects <paramref name="grant"/> as planque asks for it now: by the digest of its request alone, since
+    /// the draft is one for every reader and the listed digest covers the words in this reader's language too.
+    /// </summary>
+    public bool Connects(Kiff.PlanqueGrant grant) =>
+        grant.RequestDigest is { } asked && Connections.Any(c => c.Grant == grant.Id && c.Digest == asked);
 
     /// <summary>
     /// Whether the lines drawn name every app that yes connects: KIFF writes one <c>connection</c> line for each, or no lines at
