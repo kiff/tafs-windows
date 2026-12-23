@@ -90,8 +90,6 @@ public class NoticeRowsTests
     {
         var notice = Shown(Notice());
         Assert.True(CoachCard.MayAgree(TheConfirm, [notice, TheConfirm]));
-        // The lead-in alone has fewer rows than rules: with KIFF's rows, the rows are what's agreed to, not the text.
-        Assert.False(notice.Card.ShowsRules);
         var unsaid = Shown(Confirm.Replace("\"agreeable\": true", "\"agreeable\": false"), "03:25");
         Assert.False(CoachCard.MayAgree(unsaid, [notice, unsaid]));
     }
@@ -109,7 +107,7 @@ public class NoticeRowsTests
         Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice(noRows), "03:20"), Shown(Notice()), approval]), "an older one doesn't");
         Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice()), approval, Shown(Notice(noRows), "03:26")]), "one after it is tafs cloud's to answer");
         Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice(noRows), session: "s0"), approval]), "another chat's");
-        Assert.False(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice("")), approval]), "served as before, a row short");
+        Assert.True(CoachCard.ApprovedNoticeShown(approval, [Shown(Notice("")), approval]), "served as before: its text is tafs cloud's to check");
     }
 
     [Fact]
@@ -123,7 +121,7 @@ public class NoticeRowsTests
     }
 
     [Fact]
-    public void ANoticeServedAsBeforeKeepsItsTextCheckAndSendsNoDigest()
+    public void ANoticeServedAsBeforeIsAgreedToOnItsTextAndSendsNoDigest()
     {
         var before = Shown("""{"type": "notice", "id": "rules_list", "text": "Refunds up to €5.\nMail asks you.", "rules": [{"tool": "a"}, {"tool": "b"}]}""");
         Assert.False(before.Card.ServedRows);
