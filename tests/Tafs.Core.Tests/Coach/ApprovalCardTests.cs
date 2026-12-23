@@ -374,6 +374,11 @@ public class ApprovalCardTests
         Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(Thread(WaitingConnect().Replace("\"waits\": \"owner\"", "\"waits\": \"service\""))));
         Assert.False(Tafs.Core.Taf.ChatFollow.CardWaits(Thread(WaitingConnect().Replace("\"type\": \"approval\"", "\"type\": \"questions\""))));
         Assert.Equal(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(Thread(WaitingConnect()), 0));
+        // A mark tafs cloud didn't have yet comes with a later read: the card is drawn again with it.
+        string Later(Func<CoachCard, CoachCard> with) =>
+            Tafs.Core.Taf.ChatFollow.Signature(waits with { Cards = waits.Shown.Select(s => s with { Card = with(s.Card) }).ToList() }, 0);
+        Assert.NotEqual(Later(c => c with { Signs = null }), Later(c => c with { Signs = new(false, "Its Card: you approve it next", null) }));
+        Assert.NotEqual(Later(c => c with { Wider = null }), Later(c => c with { Wider = "This sign-in asks for more than the job." }));
         Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
     }
 
