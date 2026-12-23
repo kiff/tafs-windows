@@ -131,7 +131,7 @@ public static class Attachments
     static readonly char[] NotInName = ['<', '>', ':', '"', '/', '\\', '|', '?', '*', .. Enumerable.Range(0, 32).Select(c => (char)c)];
 
     /// <summary>A name's last part after either slash, with what Windows doesn't take in a name left out.</summary>
-    static string SafeName(string name)
+    public static string SafeName(string name)
     {
         var last = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
         return string.Concat(last.Split(NotInName)).Trim().TrimEnd('.');

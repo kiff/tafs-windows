@@ -1393,7 +1393,7 @@ public sealed partial class CoachPanel : UserControl
         // A no-app taf's card (KIFF's Cards alone) has nothing of planque's to draw, as the iPhone's: tafs cloud's checked words
         // say what Windows Hello approves, and only those. Approve waits for KIFF's own draft to agree, and says so.
         var noApp = c.IsNoApp;
-        var approvable = noApp ? c.NoAppApprovable(draft) : null;
+        var approvable = noApp ? c.NoAppTapped(draft) : null;
         // A grant still being read; a card that names none has no request to read.
         if (grant is null)
         {
@@ -1535,7 +1535,7 @@ public sealed partial class CoachPanel : UserControl
             var connected = grant?.Connected == true;
             // A grant with a profile is approved only with KIFF's words for exactly it read and shown.
             var shownWords = grant is { Profile: not null } && !connected ? WordsFor(grant).Words : null;
-            // A no-app card is ready only as the phones' check says (NoAppApprovable); any other, with its grant as before.
+            // A no-app card is ready only as the phones' check says (NoAppTapped); any other, with its grant as before.
             var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null);
             var on = Approve is not null && answer is not null && ready && rulesShown && !busy;

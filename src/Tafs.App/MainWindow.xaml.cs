@@ -1496,7 +1496,11 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
-        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : OpenPairing;
+        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>
+        {
+            CoachMode.Close();
+            OpenPairing();
+        };
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.

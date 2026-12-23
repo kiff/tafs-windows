@@ -228,10 +228,10 @@ public class ApprovalCardTests
         // A card with no grant never reads one: the grant's lines are drawn only once there is one.
         Assert.Contains("if (grant is null)\n        {\n            if (c.Grant is not null) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
         Assert.Contains("        }\n        else if ((c.ConnectionDone ?? (grant.Connected", card);
-        // A no-app card draws tafs cloud's words and no Card, and its Approve is on only as NoAppApprovable says.
+        // A no-app card draws tafs cloud's words and no Card, and its Approve is on only as NoAppTapped says.
         Assert.Contains("else if (c.NoAppWords is { } noAppWords)", card);
         Assert.Contains("if (!noApp && draft?.Cards is not null", card);
-        Assert.Contains("var approvable = noApp ? c.NoAppApprovable(draft) : null;", card);
+        Assert.Contains("var approvable = noApp ? c.NoAppTapped(draft) : null;", card);
         Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
         Assert.Contains("if (Approves && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
@@ -340,7 +340,9 @@ public class ApprovalCardTests
         Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected with { Id = "grt_other" }, draft));
         Assert.False(ApprovalCard.PhoneCardAsk(thread, c, null, draft));
         Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, null));
-        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Status = "confirmed" }));
+        Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Status = "expired" }));
+        // Signed on the phone, and tafs cloud not told of it (no network, tafs closed): Approve stays, to tell it.
+        Assert.True(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Status = "confirmed" }));
         Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Id = "d_02" }));
         Assert.False(ApprovalCard.PhoneCardAsk(thread, c, connected, draft with { Cards = [] }));
         var answered = Thread(WaitingConnect(more: named, answer: Answered("approved")));
@@ -373,7 +375,9 @@ public class ApprovalCardTests
         Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", StringComparison.Ordinal) > sent);
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("if (now.AddPhone && AddPhone is { } add) row.Children.Add(AddPhoneButton(add));", ask);
-        Assert.Contains("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : OpenPairing;", window);
+        // Coach lies over the pages, so it closes before the page that adds this PC opens.
+        var adds = window[window.IndexOf("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>", StringComparison.Ordinal)..];
+        Assert.InRange(adds.IndexOf("CoachMode.Close();", StringComparison.Ordinal), 1, adds.IndexOf("OpenPairing();", StringComparison.Ordinal));
         Assert.Contains("CoachMode.AddPhone = null;", window);
     }
 }

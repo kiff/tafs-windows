@@ -24,8 +24,8 @@ static class ChatPhotoViews
     const double Alone = 240, Side = 168;
 
     static readonly PhotoShelf shelf = new();
-    // The pictures as drawn, kept so a chat that redraws doesn't blink.
-    static readonly Dictionary<(string Taf, string File), BitmapImage> small = [];
+    // The latest pictures as drawn, kept so a chat that redraws doesn't blink.
+    static readonly Recent<(string Taf, string File), BitmapImage> small = new(80, _ => 1);
 
     /// <summary>Another session: nothing the last one read stays, and what it had open closes.</summary>
     public static void Forget()
@@ -35,8 +35,8 @@ static class ChatPhotoViews
         small.Clear();
     }
 
-    public static Task<(byte[]? Bytes, string? Why)> BytesAsync(PhotoChat chat, ChatFile file) =>
-        shelf.GetAsync(chat.Taf, file, () => AttachTray.ReadAsync(chat.Taf, file, chat.Read));
+    public static Task<(byte[]? Bytes, string? Why)> BytesAsync(PhotoChat chat, ChatFile file, bool asked = true) =>
+        shelf.GetAsync(chat.Taf, file, () => AttachTray.ReadAsync(chat.Taf, file, chat.Read), asked);
 
     public static Grid Pictures(IReadOnlyList<ChatFile> photos, PhotoChat chat, Func<string, Brush> brush)
     {
@@ -111,15 +111,16 @@ static class ChatPhotoViews
         async Task DrawAsync()
         {
             var key = (chat.Taf, file.Id);
-            if (small.TryGetValue(key, out var drawn)) { paint.ImageSource = drawn; return; }
-            var (bytes, _) = await BytesAsync(chat, file);
+            if (small.TryGet(key, out var drawn)) { paint.ImageSource = drawn; return; }
+            var (bytes, _) = await BytesAsync(chat, file, asked: false);
             // Not read, and nobody asked for it: a photo's mark in its place, nothing said. A click opens it, which reads it again and says why.
             if (bytes is null || await PictureAsync(bytes, width * 2, width * 2) is not { } made)
             {
                 picture.Content = new FontIcon { Glyph = "\uEB9F", FontSize = 28, Foreground = brush("TafsSoft") };
                 return;
             }
-            paint.ImageSource = small[key] = made;
+            small.Keep(key, made);
+            paint.ImageSource = made;
         }
     }
 
@@ -166,7 +167,7 @@ static class PhotoActions
     {
         var (bytes, why) = await ChatPhotoViews.BytesAsync(chat, file);
         if (bytes is null) return why;
-        if (await AttachTray.KeepAsync(file, bytes) is not { } path) return App.Words.Get("attachment.not_taken");
+        if (await AttachTray.KeepAsync(file, bytes) is not { } path) return AttachTray.NotOpened(file);
         ShareFiles.Show([path], file.Name);
         return null;
     }
@@ -176,8 +177,9 @@ static class PhotoActions
     {
         var (bytes, why) = await ChatPhotoViews.BytesAsync(chat, file);
         if (bytes is null) return why;
-        var ext = Path.GetExtension(file.Name);
-        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(file.Name) };
+        var name = Attachments.SafeName(file.Name);
+        var ext = Path.GetExtension(name);
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = Path.GetFileNameWithoutExtension(name) };
         picker.FileTypeChoices.Add(App.Words.Get("attachment.photo"), [ext.Length > 0 ? ext : ".jpg"]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
         if (await picker.PickSaveFileAsync() is not { } target) return null;

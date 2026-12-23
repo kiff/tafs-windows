@@ -275,20 +275,32 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         return await KiffHttp.DownloadAsync(link, Attachments.MostDownloaded) is { } bytes ? (bytes, null) : NotOpened(w.Get("chat.file.could_not_open"));
     }
 
-    /// <summary>A sent file kept in <see cref="Folder"/> under a name that stays in it, to open or to share; none for a name that wouldn't.</summary>
+    /// <summary>A sent file kept in <see cref="Folder"/> under a name that stays in it, to open or to share; none for a name that wouldn't, or a file that can't be written.</summary>
     public static async Task<string?> KeepAsync(ChatFile file, byte[] bytes)
     {
         if (Attachments.OpenableName(file) is not { } name) return null;
         var folder = Path.GetFullPath(Folder);
         var path = Path.GetFullPath(Path.Combine(folder, name));
         if (!path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
-        Directory.CreateDirectory(folder);
-        await File.WriteAllBytesAsync(path, bytes);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            await File.WriteAllBytesAsync(path, bytes);
+        }
+        // Open in another app from the last time: it's the same file, by its id, unless it was changed there.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return File.Exists(path) && new FileInfo(path).Length == bytes.Length ? path : null;
+        }
         // From the internet, as Windows marks a download: Office opens it in Protected View, and SmartScreen can ask.
         try { await File.WriteAllTextAsync(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\n"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException) { }
         return path;
     }
+
+    /// <summary>That a sent file couldn't be opened, in the app's words.</summary>
+    public static string NotOpened(ChatFile file) =>
+        App.Words.Get("chat.file.not_opened", ("file", file.Name), ("why", App.Words.Get("chat.file.could_not_open")));
 
     /// <summary>A sent file that isn't a photo opened again, as the iPad's Quick Look: in Windows' own app for its kind.</summary>
     /// <returns>Why it wasn't opened, in the app's words; none once Windows opened it.</returns>
@@ -297,7 +309,6 @@ sealed class AttachTray(StackPanel tray, Button paperclip, Func<FrameworkElement
         var (bytes, why) = await ReadAsync(taf, file, read);
         if (bytes is null) return why;
         var stored = await KeepAsync(file, bytes) is { } path ? await Windows.Storage.StorageFile.GetFileFromPathAsync(path) : null;
-        return stored is not null && await Windows.System.Launcher.LaunchFileAsync(stored) ? null
-            : App.Words.Get("chat.file.not_opened", ("file", file.Name), ("why", App.Words.Get("chat.file.could_not_open")));
+        return stored is not null && await Windows.System.Launcher.LaunchFileAsync(stored) ? null : NotOpened(file);
     }
 }

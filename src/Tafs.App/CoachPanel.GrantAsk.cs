@@ -52,8 +52,9 @@ public sealed partial class CoachPanel
         var send = ask is { } a ? () => AskGrantAsync(c.Id, a.Path, a.Body) : signCard;
         if (send is null && asked is null)
         {
-            // Not added with a phone yet, so there's none to ask: the gate's line, and the way to add one.
-            if (AskPhone is not null || AddPhone is not { } first) return null;
+            // Not added with a phone yet, so there's none to ask: the gate's line, and the way to add one. Not under a request no
+            // phone approves either.
+            if (AskPhone is not null || AddPhone is not { } first || !ApprovalCard.ApprovedHere(c, grant)) return null;
             var none = new StackPanel { Spacing = 6 };
             none.Children.Add(Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText"));
             none.Children.Add(AddPhoneButton(first));

@@ -33,23 +33,41 @@ public class ChatPhotosTests
         Assert.Null(ChatPhotos.Beside(photos, "gone", 1));
     }
 
+    /// <summary>A chat is drawn again at every step of an answer: a photo that failed isn't read at each, only when a person asks or a minute on.</summary>
     [Fact]
-    public async Task A_photo_is_read_once_and_one_that_failed_is_asked_again()
+    public async Task A_photo_is_read_once_and_one_that_failed_waits_for_a_person_or_a_minute()
     {
         var reads = new List<string>();
         var fails = true;
-        var shelf = new PhotoShelf();
-        Task<(byte[]? Bytes, string? Why)> Get(string id) => shelf.GetAsync("taf", File(id), () =>
+        var now = DateTimeOffset.UnixEpoch;
+        var shelf = new PhotoShelf(() => now);
+        Task<(byte[]? Bytes, string? Why)> Get(string id, bool asked = false) => shelf.GetAsync("taf", File(id), () =>
         {
             reads.Add(id);
             return Task.FromResult<(byte[]?, string?)>(id == "b" && fails ? (null, "offline") : ([1], null));
-        });
+        }, asked);
         await Get("a");
-        await Get("a");
+        await Get("a", asked: true);
         Assert.Equal("offline", (await Get("b")).Why);
+        Assert.Equal("offline", (await Get("b")).Why);
+        Assert.Equal(["a", "b"], reads);
+        Assert.Equal("offline", (await Get("b", asked: true)).Why);
+        Assert.Equal(["a", "b", "b"], reads);
+        now += TimeSpan.FromMinutes(2);
         fails = false;
         Assert.NotNull((await Get("b")).Bytes);
-        Assert.Equal(["a", "b", "b"], reads);
+        await Get("b");
+        Assert.Equal(["a", "b", "b", "b"], reads);
+    }
+
+    [Fact]
+    public async Task What_was_used_longest_ago_goes_once_there_is_too_much()
+    {
+        var reads = new List<string>();
+        var shelf = new PhotoShelf(most: 25);
+        async Task Get(string id) => await shelf.GetAsync("taf", File(id), () => { reads.Add(id); return Task.FromResult<(byte[]?, string?)>((new byte[10], null)); }, asked: false);
+        foreach (var id in new[] { "a", "b", "a", "c", "a", "b" }) await Get(id);
+        Assert.Equal(["a", "b", "c", "b"], reads);
     }
 
     [Fact]
@@ -57,7 +75,7 @@ public class ChatPhotosTests
     {
         var gates = new List<TaskCompletionSource<(byte[]?, string?)>>();
         var shelf = new PhotoShelf();
-        Task<(byte[]? Bytes, string? Why)> Get(string id) => shelf.GetAsync("taf", File(id), () => { var g = new TaskCompletionSource<(byte[]?, string?)>(); gates.Add(g); return g.Task; });
+        Task<(byte[]? Bytes, string? Why)> Get(string id) => shelf.GetAsync("taf", File(id), () => { var g = new TaskCompletionSource<(byte[]?, string?)>(); gates.Add(g); return g.Task; }, asked: false);
         var all = new[] { Get("a"), Get("b"), Get("c") };
         Assert.Equal(2, gates.Count);
         gates[0].SetResult(([1], null));
@@ -76,7 +94,7 @@ public class ChatPhotosTests
         var late = new TaskCompletionSource<(byte[]?, string?)>();
         var reads = 0;
         var shelf = new PhotoShelf();
-        Task<(byte[]? Bytes, string? Why)> Get() => shelf.GetAsync("taf", File("a"), () => ++reads == 1 ? late.Task : Task.FromResult<(byte[]?, string?)>(([2], null)));
+        Task<(byte[]? Bytes, string? Why)> Get() => shelf.GetAsync("taf", File("a"), () => ++reads == 1 ? late.Task : Task.FromResult<(byte[]?, string?)>(([2], null)), asked: false);
         var before = Get();
         shelf.Clear();
         late.SetResult(([1], null));

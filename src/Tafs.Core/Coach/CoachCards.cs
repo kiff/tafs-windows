@@ -106,6 +106,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         && CardsRefusal(draft) is null ? words : null;
 
     /// <summary>
+    /// The words a tap on Approve goes under: those of <see cref="NoAppApprovable"/>, and the same check on a draft that's signed
+    /// already while its card still waits. tafs cloud never heard of that signature: the tap tells it, and signs nothing more.
+    /// </summary>
+    public NoAppWords? NoAppTapped(Tafs.Core.Approvals.AgentDraft? draft) =>
+        NoAppApprovable(draft is { Signed: true } ? draft with { Status = "draft" } : draft);
+
+    /// <summary>
     /// Which check refuses a no-app draft's Cards, by name (<see cref="ItemCards.Refusal"/>), or none when it holds no Card or only
     /// the item Cards; the raw and typed reads must hold as many. Never a word of the Cards. As the iPad's <c>cardsRefusal</c> and
     /// Android's: a draft whose Cards weren't read (no <c>cards</c> list) is refused, never taken as holding none; no Card is

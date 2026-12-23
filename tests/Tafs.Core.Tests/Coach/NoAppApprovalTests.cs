@@ -135,6 +135,10 @@ public class NoAppApprovalTests
         Assert.Null(card.NoAppApprovable(Draft(o => o["version"] = "v2")));
         Assert.Null(card.NoAppApprovable(Draft(o => o["id"] = "drf_other")));
         Assert.Null(card.NoAppApprovable(Draft(o => o["status"] = "confirmed")));
+        // Signed, and tafs cloud not told of it: a tap tells it, under the same check. Never for a draft that ended another way.
+        Assert.Equal(card.NoAppWords, card.NoAppTapped(Draft(o => o["status"] = "confirmed")));
+        Assert.Null(card.NoAppTapped(Draft(o => (o["status"], o["version"]) = ("confirmed", "v2"))));
+        Assert.Null(card.NoAppTapped(Draft(o => o["status"] = "expired")));
         // KIFF's draft read with no Cards list: Approve stays off, so Windows Hello never signs tafs.cards.v1 for it.
         Assert.Null(card.NoAppApprovable(Draft(o => o.Remove("cards"))));
         Assert.Null(card.NoAppApprovable(Draft(o => CardAt(o, 0)["on_exceed"] = "hold")));
@@ -190,6 +194,21 @@ public class NoAppApprovalTests
         Assert.Equal(new ApproveResult("Approved", ReadAgain: true), result);
         Assert.Equal("""{"draft":"drf_01KETTLE","shown_draft":"v1","session":"s1"}""", calls.Asked);
         Assert.Equal(["ask", """hello {"version":"v1"}""", "confirm", "sign report", "report"], calls.Sent);
+    }
+
+    /// <summary>Signed already, with tafs cloud not told: the tap tells it, and Windows Hello never signs that Card again, whatever it answers.</summary>
+    [Fact]
+    public async Task A_Card_signed_already_is_told_of_and_never_signed_again()
+    {
+        var signed = Draft(o => o["status"] = "confirmed");
+        var told = new Calls("""{"outcome": "answered", "answer": "already approved", "note": "Already approved"}""");
+        Assert.Equal(new ApproveResult("Already approved", ReadAgain: true),
+            await CoachApproval.ApproveAsync(En, "taf_coach", Card(), "t_01", "s1", null, "v1", told.For, noAppDraft: signed));
+        Assert.Equal(["ask"], told.Sent);
+        var asked = new Calls(CardsAsk);
+        Assert.Equal(new ApproveResult(En.Get("version.out_of_date_card"), ReadAgain: true),
+            await CoachApproval.ApproveAsync(En, "taf_coach", Card(), "t_01", "s1", null, "v1", asked.For, noAppDraft: signed));
+        Assert.Equal(["ask"], asked.Sent);
     }
 
     /// <summary>Without its words and KIFF's draft agreeing, nothing is sent; asked to sign anything but the Card, nothing is signed.</summary>

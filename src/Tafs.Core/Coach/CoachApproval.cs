@@ -211,7 +211,7 @@ public static class CoachApproval
         if (grant is not null && grantReasked && card.Draft is null) return new(w.Get(ApprovalCard.ReaskCantApproveHere));
         if (grant is null)
         {
-            if (card.NoAppApprovable(noAppDraft) is not { } words) return new(null);
+            if (card.NoAppTapped(noAppDraft) is not { } words) return new(null);
             // What the card showed is the words' version, and nothing about an app: no digest, no profile words.
             shownDraft = words.DraftVersion;
             shownDigest = null;
@@ -234,6 +234,8 @@ public static class CoachApproval
                 return new(w.Get("coach.unknown_answer"));
         }
         if (decision.Ask is not { } ask) return new(null);
+        // Signed already: this tap only told tafs cloud, and nothing is signed twice.
+        if (noAppDraft is { Signed: true }) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         // Connecting a grant planque has asked again for Setup's reads, or a connect that takes the approval key (tafs cloud's
         // "critical", as a re-ask's approve is sent), is never this PC's: nothing is tapped or sent. The Card step keeps its
         // key, "critical" included: this PC signs it with its passkey, as the approval flow's cases say. On a re-asked grant it

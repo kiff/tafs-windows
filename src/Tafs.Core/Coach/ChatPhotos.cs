@@ -47,23 +47,87 @@ public static class ChatPhotos
     }
 }
 
+/// <summary>What was used last, up to a total weight: past it, what was used longest ago goes first.</summary>
+public sealed class Recent<TKey, TValue>(long most, Func<TValue, long> weigh) where TKey : notnull
+{
+    readonly Dictionary<TKey, LinkedListNode<(TKey Key, TValue Value)>> held = [];
+    readonly LinkedList<(TKey Key, TValue Value)> order = new();
+    long weight;
+
+    public bool TryGet(TKey key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out TValue value)
+    {
+        value = default;
+        if (!held.TryGetValue(key, out var node)) return false;
+        order.Remove(node);
+        order.AddLast(node);
+        value = node.Value.Value;
+        return true;
+    }
+
+    public void Keep(TKey key, TValue value)
+    {
+        if (held.Remove(key, out var before)) Drop(before);
+        held[key] = order.AddLast((key, value));
+        weight += weigh(value);
+        // The newest always stays, however large it is alone.
+        while (weight > most && order.Count > 1)
+        {
+            held.Remove(order.First!.Value.Key);
+            Drop(order.First);
+        }
+    }
+
+    public void Clear()
+    {
+        held.Clear();
+        order.Clear();
+        weight = 0;
+    }
+
+    void Drop(LinkedListNode<(TKey Key, TValue Value)> node)
+    {
+        weight -= weigh(node.Value.Value);
+        order.Remove(node);
+    }
+}
+
 /// <summary>
-/// The bytes of a chat's photos, each read once while this session lasts, at most two at a time. One that couldn't be read is
-/// asked again the next time it's drawn, and what a session read is gone with it (<see cref="Clear"/>).
+/// The bytes of a chat's photos, at most two read at a time, the latest kept up to <see cref="Most"/>. One that couldn't be read
+/// is read again when a person asks for it, or a minute later when it's drawn again, never at each draw. What a session read is
+/// gone with it (<see cref="Clear"/>).
 /// </summary>
-public sealed class PhotoShelf
+public sealed class PhotoShelf(Func<DateTimeOffset>? clock = null, long most = PhotoShelf.Most)
 {
     const int AtOnce = 2;
+    public const long Most = 48 * 1024 * 1024;
+    static readonly TimeSpan Again = TimeSpan.FromMinutes(1);
 
+    readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.UtcNow);
     readonly SemaphoreSlim turns = new(AtOnce);
-    readonly Dictionary<(string Taf, string File), Task<(byte[]? Bytes, string? Why)>> kept = [];
+    readonly Recent<(string Taf, string File), byte[]> kept = new(most, b => b.Length);
+    readonly Dictionary<(string Taf, string File), Task<(byte[]? Bytes, string? Why)>> reading = [];
+    readonly Dictionary<(string Taf, string File), (string? Why, DateTimeOffset At)> failed = [];
     int session;
 
-    public Task<(byte[]? Bytes, string? Why)> GetAsync(string taf, ChatFile file, Func<Task<(byte[]? Bytes, string? Why)>> read)
+    /// <param name="asked">A person asked for it (a click, Share, Download): one that failed is read again at once.</param>
+    public async Task<(byte[]? Bytes, string? Why)> GetAsync(string taf, ChatFile file, Func<Task<(byte[]? Bytes, string? Why)>> read, bool asked)
     {
         var key = (taf, file.Id);
-        if (kept.TryGetValue(key, out var held) && !(held.IsCompletedSuccessfully && held.Result.Bytes is null) && !held.IsFaulted) return held;
-        return kept[key] = ReadAsync(read, session);
+        if (kept.TryGet(key, out var bytes)) return (bytes, null);
+        if (reading.TryGetValue(key, out var under)) return await under;
+        if (!asked && failed.TryGetValue(key, out var no) && now() - no.At < Again) return (null, no.Why);
+        var of = session;
+        var task = ReadAsync(read, of);
+        reading[key] = task;
+        try
+        {
+            var came = await task;
+            if (of != session) return (null, null);
+            if (came.Bytes is { } got) { kept.Keep(key, got); failed.Remove(key); }
+            else failed[key] = (came.Why, now());
+            return came;
+        }
+        finally { if (of == session) reading.Remove(key); }
     }
 
     async Task<(byte[]? Bytes, string? Why)> ReadAsync(Func<Task<(byte[]? Bytes, string? Why)>> read, int of)
@@ -84,5 +148,7 @@ public sealed class PhotoShelf
     {
         session++;
         kept.Clear();
+        reading.Clear();
+        failed.Clear();
     }
 }

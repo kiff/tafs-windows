@@ -143,8 +143,9 @@ public sealed partial class CoachPanel
             if (adds) { dialog.Hide(); AddPhone?.Invoke(); return; }
             if (await ask.AskAsync() is global::Tafs.Core.Kiff.PhoneAskEnd.Approved or global::Tafs.Core.Kiff.PhoneAskEnd.SignedOut) dialog.Hide();
         };
-        // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way.
-        dialog.CloseButtonClick += (_, _) => _ = ask.CancelAsync();
+        // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way. One still being sent is
+        // cancelled when KIFF's answer comes, since the step is gone by then.
+        dialog.CloseButtonClick += (_, _) => { _ = ask.CancelAsync(); open = false; };
         await dialog.ShowAsync();
         open = false;
         // Read again: the row goes once they're given.
