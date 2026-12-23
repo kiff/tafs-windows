@@ -10,9 +10,8 @@ using Tafs.Core.Words;
 namespace Tafs.Core.Tests.Coach;
 
 /// <summary>
-/// A no-app taf's approval (KIFF's Cards alone, no grant), as the phones approve it: tafs cloud's checked words, this PC's own
-/// read of KIFF's draft at their version, and every Card one of tafs cloud's item Cards (<see cref="ItemCards"/>), judged here.
-/// KIFF's draft is tafs cloud's fixture as KIFF answers it (kiff/tafs <c>runtime/test/fixtures/kiff-item-draft-view.json</c>).
+/// A no-app taf's approval (KIFF's Cards alone, no grant): tafs cloud's checked words, this PC's own read of KIFF's draft at their
+/// version, and KIFF's lines for the Card it holds, whole. The draft is KIFF's own answer for one (tests/fixtures/no-app).
 /// </summary>
 [Part("coach")]
 public class NoAppApprovalTests
@@ -38,89 +37,59 @@ public class NoAppApprovalTests
                "draft": "drf_01KETTLE", "draft_version": "{{{version}}}", "title": "{{{title}}}", "text": "{{{text}}}", "signs": {{{signs}}}}}]}
             """).RootElement)!.Shown[0].Card;
 
-    /// <summary>KIFF's draft as it answers it reads here whole, both item Cards kept as sent, and passes the check.</summary>
+    static readonly NoAppWords Words = new("Set up Kettle cleaning reminder", "No app to connect.", "v1");
+
+    /// <summary>KIFF's draft as it answers it reads here whole: its Cards, and its lines by category in the groups they're drawn in.</summary>
     [Fact]
-    public void KIFF_s_draft_with_the_two_item_Cards_passes()
+    public void KIFF_s_draft_reads_with_its_Cards_and_its_lines()
     {
         var draft = Draft();
         Assert.Equal(("drf_01KETTLE", "kettle-x1", "v1"), (draft.Id, draft.AgentId, draft.Version));
-        Assert.Equal(2, draft.Cards!.Count);
-        Assert.Equal(2, draft.RawCards!.Count);
-        Assert.False(draft.Signed);
-        Assert.Null(CoachCard.CardsRefusal(draft));
-        Assert.True(ItemCards.Only(draft.RawCards, draft.AgentId));
-        // The ids under the draft's own agent are the same Cards; under another agent's, never.
-        Assert.Null(CoachCard.CardsRefusal(Draft(o => CardAt(o, 0)["id"] = "kettle-x1-items-write")));
-        Assert.Equal("not_an_item_card", CoachCard.CardsRefusal(Draft(o => CardAt(o, 0)["id"] = "other-items-write")));
+        Assert.Equal((2, 2, 6), (draft.Cards!.Count, draft.RawCards!.Count, draft.MayDoLines.Count));
+        Assert.False(draft.Signed || draft.WholeJob || draft.Unworded);
+        Assert.Null(CoachCard.NoAppRefusal(Words, draft));
+        var shown = MayDo.Shown(En, draft.MayDoLines)!;
+        Assert.Equal(["goes_ahead", "cant"], shown.Groups.Select(g => MayDo.Id(g.Group)));
+        Assert.Equal(6, shown.Groups.Sum(g => g.Lines.Count));
     }
 
-    /// <summary>One refusal per term, by its name and in the phones' order: a Card that isn't exactly tafs cloud's is never approved.</summary>
-    [Theory]
-    [InlineData("no_agent")]
-    [InlineData("card_not_object")]
-    [InlineData("not_an_item_card")]
-    [InlineData("item_card_twice")]
-    [InlineData("card_key")]
-    [InlineData("revises_other")]
-    [InlineData("unchanged_not_bool")]
-    [InlineData("subject")]
-    [InlineData("domain")]
-    [InlineData("on_exceed")]
-    [InlineData("grants")]
-    [InlineData("grant_key")]
-    [InlineData("actions")]
-    [InlineData("aggregates")]
-    [InlineData("count_key")]
-    [InlineData("count")]
-    public void Each_term_that_differs_is_refused_by_its_name(string why)
-    {
-        var raw = Draft().RawCards!.Select(c => JsonNode.Parse(c.GetRawText())!.AsObject()).ToList();
-        var agent = "kettle-x1";
-        var w = raw[0];
-        switch (why)
-        {
-            case "no_agent": agent = " "; break;
-            case "card_not_object": raw.Insert(0, null!); break;
-            case "not_an_item_card": w["id"] = "items-delete"; break;
-            case "item_card_twice": raw[1] = JsonNode.Parse(w.ToJsonString())!.AsObject(); break;
-            case "card_key": w["environment"] = "prod"; break;
-            case "revises_other": w["revises"] = "items-read"; break;
-            case "unchanged_not_bool": w["unchanged"] = "yes"; break;
-            case "subject": w["subject"] = "another-taf"; break;
-            case "domain": w["domain"] = "browser"; break;
-            case "on_exceed": w["on_exceed"] = "hold"; break;
-            case "grants": w.Remove("grants"); break;
-            case "grant_key": w["grants"]![0]!.AsObject()["vendor"] = "x"; break;
-            case "actions": w["grants"]!.AsArray().Add(new JsonObject { ["action"] = "tafs_delete_item" }); break;
-            case "aggregates": w["aggregates"]!.AsArray().Add(JsonNode.Parse(w["aggregates"]![0]!.ToJsonString())); break;
-            case "count_key": w["aggregates"]![0]!.AsObject()["per"] = "item"; break;
-            case "count": w["aggregates"]![0]!.AsObject()["limit"] = 501; break;
-        }
-        var cards = raw.Select(c => c is null ? JsonDocument.Parse("null").RootElement : JsonDocument.Parse(c.ToJsonString()).RootElement).ToList();
-        Assert.Equal(why, ItemCards.Refusal(cards, agent));
-    }
-
-    /// <summary>A hold's expiry is a key no item Card has (card_key, as the iPhone's test reads it), and no Cards at all is no_cards.</summary>
+    /// <summary>
+    /// What a no-app draft holds is said, or it isn't approved: a Card by KIFF's lines, all of them placed, whatever its terms are;
+    /// no Card by tafs cloud's text. A text never stands in for the lines.
+    /// </summary>
     [Fact]
-    public void A_hold_expiry_and_no_Cards_are_refused_by_name()
+    public void A_Card_is_approved_only_by_KIFF_s_lines_whole_and_no_Card_only_by_a_text()
     {
-        var w = JsonNode.Parse(Draft().RawCards![0].GetRawText())!.AsObject();
-        w["hold_expiry"] = "P1D";
-        Assert.Equal("card_key", ItemCards.Refusal([JsonDocument.Parse(w.ToJsonString()).RootElement], "kettle-x1"));
-        Assert.Equal("no_cards", ItemCards.Refusal([], "kettle-x1"));
-        // A draft with no Card at all (an empty list) carries nothing to refuse: the words alone say what's approved.
-        Assert.Null(CoachCard.CardsRefusal(Draft(o => o["cards"] = new JsonArray())));
-        // One whose Cards weren't read at all (no list) is refused, as both phones refuse it: never signed. A cards that isn't a
-        // list never makes a draft at all.
-        Assert.Equal("cards_not_read", CoachCard.CardsRefusal(Draft(o => o.Remove("cards"))));
+        static AgentDraft Lines(Action<JsonObject> change) => Draft(o => change(o["category_lines"]![0]!.AsObject()));
+        foreach (var words in new[] { Words, Words with { Text = null } })
+        {
+            Assert.Null(CoachCard.NoAppRefusal(words, Draft()));
+            // The Card's own terms are KIFF's to say, and no list of this PC's: another action or limit is approved by its lines too.
+            Assert.Null(CoachCard.NoAppRefusal(words, Draft(o =>
+            {
+                CardAt(o, 0)["id"] = "phone-claim";
+                CardAt(o, 0)["on_exceed"] = "owner";
+                CardAt(o, 0)["grants"]![0]!["action"] = "phone_number_claim";
+            })));
+            foreach (var unsaid in new[] { Draft(o => o.Remove("category_lines")), Draft(o => o["category_lines"] = new JsonArray()),
+                         Lines(l => l["group"] = "goes_sideways"), Lines(l => l.Remove("category")), Lines(l => l["words"] = "\u200B") })
+                Assert.Equal("lines_missing", CoachCard.NoAppRefusal(words, unsaid));
+            // Cards that weren't read are never taken as none, and one this PC can't read is never left out.
+            Assert.Equal("cards_not_read", CoachCard.NoAppRefusal(words, Draft(o => o.Remove("cards"))));
+            Assert.Equal("cards_read_differently", CoachCard.NoAppRefusal(words, Draft() with { Cards = [Draft().Cards![0]] }));
+        }
+        var none = Draft(o => o["cards"] = new JsonArray());
+        Assert.Null(CoachCard.NoAppRefusal(Words, none));
+        Assert.Equal("no_text", CoachCard.NoAppRefusal(Words with { Text = null }, none));
+        // A cards that isn't a list never makes a draft at all.
         var notList = JsonNode.Parse(FixtureText)!.AsObject();
         notList["cards"] = "none";
         Assert.Null(KiffDrafts.Read(JsonDocument.Parse(notList.ToJsonString()).RootElement));
     }
 
     /// <summary>
-    /// Approve is offered only under tafs cloud's words (signs.card true, a title, a text and the draft's version), and on only
-    /// when this PC's read of the draft agrees: the same id, unsigned, at that version, its Cards passing the check.
+    /// Approve is offered only under tafs cloud's words (signs.card true, a title and the draft's version), and on only when this
+    /// PC's read of the draft agrees: the same id, unsigned, at that version, connecting no app, with what it holds said.
     /// </summary>
     [Fact]
     public void Approve_is_on_only_when_the_words_and_KIFF_s_draft_agree()
@@ -141,10 +110,14 @@ public class NoAppApprovalTests
         Assert.Null(card.NoAppTapped(Draft(o => o["status"] = "expired")));
         // KIFF's draft read with no Cards list: Approve stays off, so Windows Hello never signs tafs.cards.v1 for it.
         Assert.Null(card.NoAppApprovable(Draft(o => o.Remove("cards"))));
-        Assert.Null(card.NoAppApprovable(Draft(o => CardAt(o, 0)["on_exceed"] = "hold")));
+        Assert.Null(card.NoAppApprovable(Draft(o => o.Remove("category_lines"))));
+        // A draft that connects an app is approved with it, never as a taf with none.
+        Assert.Null(card.NoAppApprovable(Draft(o => o["connections"] = JsonNode.Parse("""[{"grant": "g_01", "digest": "d", "app": "Mail"}]"""))));
+        // With no text, its lines say what the Card is.
+        Assert.Equal(new NoAppWords("Set up Kettle cleaning reminder", null, "v1"), Card(text: "").NoAppApprovable(Draft()));
 
         // No words, no Approve: the gate line, as before.
-        foreach (var unworded in new[] { Card(signs: """{"card": false}"""), Card(signs: "null"), Card(version: ""), Card(title: " "), Card(text: "") })
+        foreach (var unworded in new[] { Card(signs: """{"card": false}"""), Card(signs: "null"), Card(version: ""), Card(title: " ") })
         {
             Assert.Null(unworded.NoAppWords);
             Assert.False(ApprovalCard.OffersApprove(unworded));
@@ -216,7 +189,7 @@ public class NoAppApprovalTests
     public async Task Nothing_is_sent_or_signed_outside_the_no_app_rule()
     {
         foreach (var (card, draft) in new[] { (Card(), (AgentDraft?)null), (Card(), Draft(o => o["version"] = "v2")),
-                     (Card(), Draft(o => CardAt(o, 1)["subject"] = "another-taf")), (Card(signs: """{"card": false}"""), Draft()) })
+                     (Card(), Draft(o => o.Remove("category_lines"))), (Card(signs: """{"card": false}"""), Draft()) })
         {
             var calls = new Calls(CardsAsk);
             Assert.Equal(new ApproveResult(null), await CoachApproval.ApproveAsync(En, "taf_coach", card, "t_01", "s1", null, "v1", calls.For, noAppDraft: draft));
@@ -241,14 +214,14 @@ public class NoAppApprovalTests
         }
     }
 
-    /// <summary>A no-app approval whose title or text draws nothing has no words, so no Approve (table B, B2g/B2h).</summary>
+    /// <summary>A title that draws nothing is no words, so no Approve; a text that draws nothing is no text (table B, B2g/B2h).</summary>
     [Fact]
     public void No_Approve_under_words_that_draw_nothing()
     {
         var unseen = Card(title: "\\u200B");
         Assert.Null(unseen.NoAppWords);
         Assert.False(ApprovalCard.OffersApprove(unseen));
-        Assert.Null(Card(text: "\\u2060\\uFEFF").NoAppWords);
+        Assert.Null(Card(text: "\\u2060\\uFEFF").NoAppWords!.Text);
     }
 
     /// <summary>

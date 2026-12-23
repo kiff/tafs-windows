@@ -623,7 +623,7 @@ public class ToolKindsTests
         Assert.DoesNotContain("var gate = Words(w.Get(\"approval.device_can_not_approve_approve\")", page);
         Assert.DoesNotContain("ShownDigest", page);
         Assert.DoesNotContain("reasked", page);
-        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", page);
+        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft)", page);
         Assert.Contains("&& !(connected && draft is null)", page);
         Assert.Contains("CoachMode.KiffAt = path => KiffReadAsync(bearer, path);", main);
         Assert.Contains("CoachMode.KiffAt = null;", main);

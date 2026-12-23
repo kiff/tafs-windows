@@ -42,7 +42,7 @@ public class CoachContractTests
         var asked = new List<string>();
         var (thread, error, coach) = await CoachChat.LoadAsync(En, path => { asked.Add(path); return Contract(path); });
 
-        Assert.Equal(new[] { "/v1/setup", "/v1/tafs/taf-c0ac4000000000000000/chats", "/v1/tafs/taf-c0ac4000000000000000/conversation/sess1" }, asked);
+        Assert.Equal(new[] { "/v1/setup", "/v1/tafs/taf-c0ac4000000000000000/chats", "/v1/tafs/taf-c0ac4000000000000000/conversation/sess1?can=no_app_cards" }, asked);
         Assert.Equal(("taf-c0ac4000000000000000", (string?)null), (coach, error));
         Assert.Equal(4, thread!.Messages.Count);
         Assert.Equal("sess1", thread.Working);
@@ -96,7 +96,7 @@ public class CoachContractTests
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/conversation/"));
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/messages"));
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/conversation/s1/more"));
-        Assert.Equal("/v1/tafs/taf%2Fc/conversation/s%2F1", CoachChat.ConversationPath("taf/c", "s/1"));
+        Assert.Equal("/v1/tafs/taf%2Fc/conversation/s%2F1?can=no_app_cards", CoachChat.ConversationPath("taf/c", "s/1"));
     }
 
     /// <summary>

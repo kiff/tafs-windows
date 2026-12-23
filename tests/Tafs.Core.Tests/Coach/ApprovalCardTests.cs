@@ -228,12 +228,15 @@ public class ApprovalCardTests
         // A card with no grant never reads one: the grant's lines are drawn only once there is one.
         Assert.Contains("if (grant is null)\n        {\n            if (c.Grant is not null) box.Children.Add(Words(w.Get(\"connect.reading_request\")", card);
         Assert.Contains("        }\n        else if ((c.ConnectionDone ?? (grant.Connected", card);
-        // A no-app card draws tafs cloud's words and no Card, and its Approve is on only as NoAppTapped says.
+        // A no-app card draws the Card it holds once this PC may approve it, its text only when it holds none, and its Approve is on only
+        // as NoAppTapped says of the draft as drawn, the person's kinds included.
         Assert.Contains("else if (c.NoAppWords is { } noAppWords)", card);
-        Assert.Contains("if (!noApp && draft?.Cards is not null", card);
-        Assert.Contains("var approvable = noApp ? c.NoAppTapped(draft) : null;", card);
+        Assert.Contains("if (draft?.Cards is { } held && (noApp ? approvable is not null && held.Count > 0 : ", card);
+        Assert.Contains("if (noAppWords.Text is { } noAppText && draft?.Cards is { Count: 0 })", card);
+        Assert.Contains("var noAppDraft = noApp && draft is not null ? kindPicks.PreviewOf(draft) ?? draft : null;", card);
+        Assert.Contains("var approvable = noApp ? c.NoAppTapped(noAppDraft) : null;", card);
         Assert.Contains("var ready = noApp ? approvable is not null : grant is not null", card);
-        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null)", card);
+        Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft)", card);
         Assert.Contains("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", card);
         Assert.DoesNotContain("if (Approves)\n", card);
         Assert.Contains("ApprovalCard.GateLine(w, c, grant)", card);

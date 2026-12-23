@@ -342,12 +342,14 @@ work, where the iPad's decoder fails the thread.
       `approval.setup-reads-not-read`, `SetupReadsPreviews`). It isn't read again until Try again, and a reason kept for an
       earlier re-ask is never said.
     - **A sign-out meanwhile** sends nothing more and shows nothing.
-    - **A taf with no app** (an approval naming KIFF's draft and no grant), as the phones' (kiff/tafs `ItemCards`):
-      Approve is offered only under tafs cloud's checked words (`signs.card` true, a title, a text and `draft_version`:
-      `CoachCard.NoAppWords`). The card draws those two lines and no Card. Approve is on only once this PC's own read of
-      KIFF's draft agrees (`CoachCard.NoAppApprovable`): the same draft, unsigned, at that version, and every Card one of
-      tafs cloud's two item Cards for the draft's own agent, key for key (`ItemCards.Refusal`, the phones' refusal names
-      in their order). Until then it says it's reading KIFF's words, or that the card is out of date. The ask carries no
+    - **A taf with no app** (an approval naming KIFF's draft and no grant): Approve is offered only under tafs cloud's
+      checked words (`signs.card` true, a title and `draft_version`: `CoachCard.NoAppWords`). Approve is on only once this
+      PC's own read of KIFF's draft agrees (`CoachCard.NoAppApprovable`): the same draft, unsigned, at that version,
+      connecting no app, with what it holds said (`CoachCard.NoAppRefusal`). A draft that holds a Card is drawn by KIFF's
+      lines for it (`category_lines`), and approved only with them whole: with none, or one this PC can't place, there's no
+      Approve, and the card says that KIFF's words are missing. tafs cloud's text is drawn only when the draft holds no
+      Card, and then it's needed. The conversation read says `?can=no_app_cards`: an app that doesn't say it gets such a
+      card with nothing to sign. Until the draft is read the card says so, or that it's out of date. The ask carries no
       grant key and the words' version as the one shown, and only the Card is signed (`cards`): any other step is refused
       before Windows Hello. Without the words it's approved on another device (the gate line); marked by tafs cloud as
       nothing this PC can sign (`signs.card` false), it says so in tafs cloud's words.
@@ -435,8 +437,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
   KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
   naming no grant, as a no-app taf's Cards alone: it reads "approve on another device", with no request being read.
-  `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of the two item Cards (`tests/fixtures/no-app`): its
-  title, its text and Approve.
+  `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of two Cards (`tests/fixtures/no-app`): its title,
+  KIFF's lines and Approve.
 
 ## Conversations and writing to Coach (`CoachChats`, `CoachSend`)
 
@@ -604,7 +606,6 @@ any link.
 **Not yet:**
 - **See version 3,** which opens the taf's Versions on the iPad: Versions aren't ported, so the made line shows instead,
   as the iPad does when it can't find the taf.
-- **The conversation read's proof and `?can=`** (they mark approval cards).
 - **After an answer:** the iPad follows the run's stream as it writes; here the thread is read again, until the stream is
   ported.
 - **A drive's end** (what Coach did in the app, `DriveRecap`), placed in the thread on the iPad: with drives.

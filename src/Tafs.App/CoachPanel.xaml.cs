@@ -1390,10 +1390,12 @@ public sealed partial class CoachPanel : UserControl
         var eyebrow = Words(w.Get(failed ? "coach.answer.failed_short" : "coach.needs_you_approve").ToUpper(upper), 11, "TafsEyebrow");
         eyebrow.Foreground = Brush(failed ? "TafsNo" : "TafsAmber");
         box.Children.Add(eyebrow);
-        // A no-app taf's card (KIFF's Cards alone) has nothing of planque's to draw, as the iPhone's: tafs cloud's checked words
-        // say what Windows Hello approves, and only those. Approve waits for KIFF's own draft to agree, and says so.
+        // A no-app taf's card has nothing of planque's to draw, as the iPhone's: tafs cloud's checked title, then KIFF's lines for the
+        // Card it holds, or tafs cloud's text when it holds none. Approve waits for KIFF's own draft to agree, and says so.
         var noApp = c.IsNoApp;
-        var approvable = noApp ? c.NoAppTapped(draft) : null;
+        // The draft as drawn, and so as judged: with the person's kinds, KIFF's preview for them.
+        var noAppDraft = noApp && draft is not null ? kindPicks.PreviewOf(draft) ?? draft : null;
+        var approvable = noApp ? c.NoAppTapped(noAppDraft) : null;
         // A grant still being read; a card that names none has no request to read.
         if (grant is null)
         {
@@ -1404,11 +1406,16 @@ public sealed partial class CoachPanel : UserControl
                 title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 AutomationProperties.SetAutomationId(title, "approval.no-app-title");
                 box.Children.Add(title);
-                var said = Words(noAppWords.Text, 15, "TafsInkText");
-                AutomationProperties.SetAutomationId(said, "approval.no-app-text");
-                box.Children.Add(said);
+                // The text says that there's no Card: never above one, nor before the draft is read.
+                if (noAppWords.Text is { } noAppText && draft?.Cards is { Count: 0 })
+                {
+                    var said = Words(noAppText, 15, "TafsInkText");
+                    AutomationProperties.SetAutomationId(said, "approval.no-app-text");
+                    box.Children.Add(said);
+                }
                 if (approvable is null && c.Draft is { } wantedDraft && !(thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref)))
-                    box.Children.Add(draft is null ? DraftNotRead(wantedDraft) : Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
+                    box.Children.Add(noAppDraft is null ? DraftNotRead(wantedDraft)
+                        : Words(w.Get(CoachCard.NoAppRefusal(noAppWords, noAppDraft) == "lines_missing" ? "approval.card_words_missing" : "version.out_of_date_card"), 13, "TafsNoText"));
             }
             // Read, and marked by tafs cloud as nothing Windows Hello can sign here: said at once, in its words when it sends some.
             else if (c.UnsignableNoApp)
@@ -1448,7 +1455,7 @@ public sealed partial class CoachPanel : UserControl
         }
         // The taf's Card as this approval signs it, or, by tafs cloud's mark, as the one approved next: under its words and
         // dimmed, never as if signed now. Marked next with no words, it isn't drawn.
-        // A no-app card draws its words above and no Card, as the iPhone's: never lines its words don't say.
+        // A no-app card draws the Card it holds the same way, and only by KIFF's lines, once this PC may approve it.
         // A whole job's one card is signed by this very approval, on the phone: a PC with its own key gets the same mark as "next".
         var job = ApprovalCard.WholeJob(c, draft);
         var next = !job && c.Signs?.CardNext == true;
@@ -1461,7 +1468,7 @@ public sealed partial class CoachPanel : UserControl
             AutomationProperties.SetAutomationId(nowWords, "approval.card-words");
             box.Children.Add(nowWords);
         }
-        if (!noApp && draft?.Cards is not null && (next ? c.Signs?.Words is not null : draft.Says))
+        if (draft?.Cards is { } held && (noApp ? approvable is not null && held.Count > 0 : next ? c.Signs?.Words is not null : draft.Says))
         {
             var card = new StackPanel { Spacing = 6 };
             if (next) card.Children.Add(Words(c.Signs!.Words!, 13, "TafsSoftText"));
@@ -1538,7 +1545,7 @@ public sealed partial class CoachPanel : UserControl
             var connected = grant?.Connected == true;
             // A grant with a profile is approved only with KIFF's words for exactly it read and shown.
             var shownWords = grant is { Profile: not null } && !connected ? WordsFor(grant).Words : null;
-            // A no-app card is ready only as the phones' check says (NoAppTapped); any other, with its grant as before.
+            // A no-app card is ready only as its own check says (NoAppTapped); any other, with its grant as before.
             var ready = noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && (c.Draft is null || draft is not null) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null);
             var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
@@ -1547,7 +1554,7 @@ public sealed partial class CoachPanel : UserControl
                 Content = w.Get(approving == c.Id ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
-            approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noApp ? draft : null);
+            approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft);
             Grid.SetColumn(approve, 1);
             buttons.Children.Add(approve);
         }
@@ -1561,7 +1568,7 @@ public sealed partial class CoachPanel : UserControl
             var signs = ApproveOnPhone is not null && ApprovalCard.PhoneCardAsk(thread, c, grant, draft);
             if (signs && !rulesShown) RulesNotShown(box, "coach.approval");
             Func<Task>? signCard = signs && rulesShown && answer is not null && !(shown is not null && answered.Contains(shown.Ref) && !failed)
-                ? () => ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, null, noApp ? draft : null) : null;
+                ? () => ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, null, noAppDraft) : null;
             var gate = GrantAskArea(thread, c, grant, signCard) ?? Words(ApprovalCard.GateLine(w, c, grant), 13, "TafsSoftText");
             Grid.SetColumn(gate, 1);
             buttons.Children.Add(gate);

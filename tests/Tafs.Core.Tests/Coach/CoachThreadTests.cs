@@ -132,7 +132,7 @@ public class CoachThreadTests
 
         var (thread, error, coach) = await CoachChat.LoadAsync(En, Read);
 
-        Assert.Equal(new[] { "/v1/setup", "/v1/tafs/taf-coach%2F1/chats", "/v1/tafs/taf-coach%2F1/conversation/new" }, asked);
+        Assert.Equal(new[] { "/v1/setup", "/v1/tafs/taf-coach%2F1/chats", "/v1/tafs/taf-coach%2F1/conversation/new?can=no_app_cards" }, asked);
         Assert.Equal(4, thread!.Messages.Count);
         Assert.Null(error);
         Assert.Equal("taf-coach/1", coach);
@@ -172,7 +172,7 @@ public class CoachThreadTests
 
         var (thread, error, _) = await CoachChat.LoadAsync(En, Read);
 
-        Assert.Equal("/v1/tafs/c/conversation", asked[^1]);
+        Assert.Equal("/v1/tafs/c/conversation?can=no_app_cards", asked[^1]);
         Assert.Equal((true, (string?)null), (thread is not null, error));
     }
 

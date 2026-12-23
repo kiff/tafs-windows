@@ -34,8 +34,8 @@ public static class ApprovalCard
     /// <summary>
     /// Whether this PC offers Approve on the card, as the iPhone's <c>offersApprove</c>: one that names planque's grant, the
     /// connection and its Card approved together, or a no-app taf's card (KIFF's Cards alone) with tafs cloud's words for it
-    /// (<see cref="CoachCard.NoAppWords"/>). That one is on only once KIFF's draft agrees and its item Cards pass the phones'
-    /// check (<see cref="CoachCard.NoAppApprovable"/>). A no-app card without those words draws the gate line where Approve
+    /// (<see cref="CoachCard.NoAppWords"/>). That one is on only once KIFF's draft agrees and what it holds is said
+    /// (<see cref="CoachCard.NoAppApprovable"/>). A no-app card without those words draws the gate line where Approve
     /// would be, never "Reading the request…" for a grant that will never come.
     /// </summary>
     public static bool OffersApprove(CoachCard c) => c.Grant is not null || c.NoAppWords is not null;
@@ -102,7 +102,7 @@ public static class ApprovalCard
     public static bool PhoneCardAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, AgentDraft? draft) =>
         c.Kind == "approval" && c.Waits == "owner" && thread.AnswerTo(c.Id) is null or { Failed: true } && !Replaced(thread, c.Id)
         && draft is { Cards.Count: > 0 } && (draft.Signed || draft.Status == "draft") && draft.Id == c.Draft
-        && (c.Grant is null ? c.NoAppTapped(draft) is not null && !draft.WholeJob
+        && (c.Grant is null ? c.NoAppTapped(draft) is not null
             : grant is { Reasked: false } && grant.Id == c.Grant
                 && (draft.WholeJob ? draft.Status == "draft" && draft.NamesItsApps && grant.DigestMatches && draft.Connects(grant) : grant.Connected));
 

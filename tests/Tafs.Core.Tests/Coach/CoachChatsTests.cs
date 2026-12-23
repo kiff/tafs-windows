@@ -85,12 +85,12 @@ public class CoachChatsTests
         }
 
         var reopened = await CoachChat.LoadAsync(En, Read, CoachConversation.Of("old"));
-        Assert.Equal(["/v1/setup", "/v1/tafs/c/conversation/old"], asked);
+        Assert.Equal(["/v1/setup", "/v1/tafs/c/conversation/old?can=no_app_cards"], asked);
         Assert.Equal(("c", "old", 1), (reopened.Coach, reopened.Session, reopened.Thread!.Messages.Count));
 
         asked.Clear();
         var newest = await CoachChat.LoadAsync(En, Read, CoachConversation.Newest);
-        Assert.Equal(["/v1/setup", "/v1/tafs/c/chats", "/v1/tafs/c/conversation/new"], asked);
+        Assert.Equal(["/v1/setup", "/v1/tafs/c/chats", "/v1/tafs/c/conversation/new?can=no_app_cards"], asked);
         Assert.Equal("new", newest.Session);
 
         asked.Clear();
