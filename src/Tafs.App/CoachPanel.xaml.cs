@@ -1458,7 +1458,7 @@ public sealed partial class CoachPanel : UserControl
             AutomationProperties.SetAutomationId(nowWords, "approval.card-words");
             box.Children.Add(nowWords);
         }
-        if (!noApp && draft?.Cards is not null && !(next && c.Signs?.Words is null))
+        if (!noApp && draft?.Cards is not null && (next ? c.Signs?.Words is not null : draft.Says))
         {
             var card = new StackPanel { Spacing = 6 };
             if (next) card.Children.Add(Words(c.Signs!.Words!, 13, "TafsSoftText"));

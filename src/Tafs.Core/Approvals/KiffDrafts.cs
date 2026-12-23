@@ -142,6 +142,12 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
         }
     }
 
+    /// <summary>
+    /// Whether it has anything to show: a Card, a line by category, or a Card it retires. One with none draws no box, since an
+    /// empty "…'s Card" would say there is one. A Card with no line of its own still shows: only no Card at all is nothing.
+    /// </summary>
+    public bool Says => Cards is { Count: > 0 } || MayDoLines.Count > 0 || Retires is { Count: > 0 };
+
     /// <summary>Each Card's lines, KIFF's own (<see cref="DraftCard.Lines"/>).</summary>
     public IReadOnlyList<IReadOnlyList<string>> CardLines => (Cards ?? []).Select(c => c.Lines).ToList();
 
