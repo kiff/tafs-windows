@@ -68,11 +68,12 @@ public class CoachShapeTests
         Assert.Equal([ShapeStepState.Done, ShapeStepState.NeedsYou, ShapeStepState.ToDo, ShapeStepState.Skipped], shape.Steps.Select(s => s.State));
     }
 
-    /// <summary>The Card is the latest an approval names that KIFF has shown: a draft until confirmed; one with no tools isn't shown.</summary>
+    /// <summary>The Card is the latest an approval names that KIFF has shown: a draft until it's signed, and signed still once its key is claimed; one with no tools isn't shown.</summary>
     [Theory]
     [InlineData("pending", false)]
     [InlineData("confirmed", true)]
-    public void The_card_is_the_draft_an_approval_names(string status, bool confirmed)
+    [InlineData("claimed", true)]
+    public void The_card_is_the_draft_an_approval_names(string status, bool signed)
     {
         var answer = System.Text.Json.Nodes.JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("coach-conversation.json")).GetRawText())!;
         foreach (var c in answer["components"]!.AsArray().Concat(answer["items"]!.AsArray().Select(i => i?["card"])))
@@ -81,7 +82,7 @@ public class CoachShapeTests
         AgentDraft Draft(string more = "") => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "drf_1", "agent_id": "refunds", "status": "{{status}}", "version": "v1", "label": "Refunds", "cards": [{"lines": ["Refund a payment: up to €100 each"], "grants": [{"action": "stripe.refund_payment", "title": "Refund a payment"}]}]{{more}}}""").RootElement)!;
 
         var card = CoachShape.Of(En, thread, [], new Dictionary<string, AgentDraft> { ["drf_1"] = Draft() }).Card!;
-        Assert.Equal(("Refunds' Card", confirmed), (card.Title, card.Confirmed));
+        Assert.Equal(("Refunds' Card", signed), (card.Title, card.Signed));
         Assert.NotEmpty(card.Lines);
         Assert.Null(CoachShape.Of(En, thread, [], new Dictionary<string, AgentDraft> { ["drf_1"] = Draft(""", "no_tools": true""") }).Card);
         // The result's draft isn't an approval's: none shown from it alone.

@@ -152,7 +152,7 @@ public sealed partial class CoachPanel
     {
         var w = App.Words;
         var view = new StackPanel { Spacing = 10 };
-        view.Children.Add(Eyebrow(w.Get(card.Confirmed ? "card.card_confirmed_kiff" : "card.card_draft_kiff")));
+        view.Children.Add(Eyebrow(w.Get(card.Signed ? "card.card_confirmed_kiff" : "card.card_draft_kiff")));
         var mono = Monospace.Face;
         var lines = new StackPanel { Spacing = 6, Padding = new Thickness(14) };
         lines.Children.Add(new TextBlock { Text = card.Title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontFamily = mono,
@@ -163,14 +163,14 @@ public sealed partial class CoachPanel
         var edge = new Microsoft.UI.Xaml.Shapes.Rectangle
         {
             RadiusX = 14, RadiusY = 14, StrokeThickness = 1, Fill = Brush("TafsPanel"),
-            Stroke = card.Confirmed ? Brush("TafsOk") : Faint("TafsInk", 0.25),
+            Stroke = card.Signed ? Brush("TafsOk") : Faint("TafsInk", 0.25),
         };
-        if (!card.Confirmed) edge.StrokeDashArray = [5, 4];
+        if (!card.Signed) edge.StrokeDashArray = [5, 4];
         var box = new Grid();
         box.Children.Add(edge);
         box.Children.Add(lines);
         view.Children.Add(box);
-        if (!card.Confirmed) view.Children.Add(Words(w.Get("coach.shape.draft_until_approved"), 12, "TafsDimText"));
+        if (!card.Signed) view.Children.Add(Words(w.Get("coach.shape.draft_until_approved"), 12, "TafsDimText"));
         return view;
     }
 }

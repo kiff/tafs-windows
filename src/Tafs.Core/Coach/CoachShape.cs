@@ -14,8 +14,8 @@ public enum ShapeToolState { Connected, SignedIn, Waiting, Failed }
 /// <summary>A vendor the conversation connects, from planque's grant: where it stands, why it failed, and its tools once connected.</summary>
 public sealed record ShapeTool(string Id, string Vendor, ShapeToolState State, string? Why, IReadOnlyList<string> Actions);
 
-/// <summary>The taf's Card as KIFF drafted it: a draft until the person approves it.</summary>
-public sealed record ShapeCard(string Title, IReadOnlyList<string> Lines, bool Confirmed);
+/// <summary>The taf's Card as KIFF drafted it: a draft until the person approves it, and signed for good after, its key claimed or not.</summary>
+public sealed record ShapeCard(string Title, IReadOnlyList<string> Lines, bool Signed);
 
 /// <summary>
 /// What Coach's conversation has made so far, for "Taking shape" beside it on a wide panel, as the iPad's
@@ -130,7 +130,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
         // The latest draft an approval names that KIFF has shown this PC, with tools.
         var draft = shown.Where(s => s.Card.Kind == "approval").Select(s => s.Card.Draft is { } d ? drafts.GetValueOrDefault(d) : null)
             .LastOrDefault(d => d is not null && d.NoTools != true);
-        var card = draft is null ? null : new ShapeCard(draft.CardTitle(w), draft.CardLines.SelectMany(l => l).ToList(), draft.Confirmed);
+        var card = draft is null ? null : new ShapeCard(draft.CardTitle(w), draft.CardLines.SelectMany(l => l).ToList(), draft.Signed);
         return new(name, title, steps, tools, card);
     }
 }
