@@ -2348,24 +2348,12 @@ public sealed partial class MainWindow : Window
             },
             () => SigningTime.Next(DateTimeOffset.UtcNow), () => gen == sessions, SessionStore.Why,
             // Connecting the app the card asks for (P9): in KIFF's window, opened with this PC's passkey.
-            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)),
-            // The Cards tafs cloud built (built_cards): the card's draft's agent and KIFF's preview of the canonical bytes, read as
-            // this session; KIFF's words on their own screen; this PC's passkey over those bytes; then the bytes to KIFF.
-            new Tafs.Core.Coach.BuiltCardsCalls(
-                id => KiffReadAsync(bearer, Tafs.Core.Approvals.KiffDrafts.Path(id)),
-                bytes => PreviewAsync(bearer, new Tafs.Core.Coach.StartRequest("draft", "POST", Tafs.Core.Coach.CoachStart.DraftPath, false, bytes, [], null, []), null),
-                (title, cards) => BuiltCardsDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, title, cards),
-                async (path, body) =>
-                {
-                    var passkey = new PasskeyApprover(new NamedHello(), KiffSigning.FromBase64Url(passkeyId), Features.WindowsPasskeyApprovals);
-                    return (PasskeyApprover.HeaderName, await passkey.ApproveAsync(session.Tenant, "POST", path, body, SigningTime.Next(DateTimeOffset.UtcNow)));
-                },
-                (path, body, signature) => KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), body, bearer, w.Language, signature: signature)));
+            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)));
         // Windows Hello names the act: the card's own title, as Coach shows it, or else the card's own heading ("Coach asks
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
         try { return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shownDigest, shownDraft, calls, shownWords, noAppDraft, kinds,
-            grantReasked: grant?.Reasked == true, offerBuilt: Tafs.Core.Coach.CoachApproval.OffersBuilt(grant, shownDigest)); }
+            grantReasked: grant?.Reasked == true); }
         // A kept passkey id that can't be read, or anything else unforeseen: the card says why, and never stays waiting.
         catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {
