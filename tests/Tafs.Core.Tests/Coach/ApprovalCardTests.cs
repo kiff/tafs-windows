@@ -631,9 +631,10 @@ public class ApprovalCardTests
         Assert.Equal(CardRead.Read, Of(rules with { Signs = new CardSigns(false, null, null) }, null, false, 60));
         Assert.Contains("else if (ReadOf(c, null) is var unmarked and not CardRead.Read) box.Children.Add(ReadLine(unmarked));",
             File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")));
-        // Marked, connected already, or with no taf's Card on it: nothing is missing.
+        // Connected already, it waits for its mark all the same: the mark's words say whom a taf hands its result to, and are read before a yes.
+        // Marked, or with no taf's Card on it: nothing is missing.
         Assert.Equal(CardRead.Read, Of(card with { Signs = new CardSigns(false, null, null) }, Grant(), false, 0));
-        Assert.Equal(CardRead.Read, Of(card, Grant("connected"), false, 0));
+        Assert.Equal((CardRead.Reading, CardRead.NotRead), (Of(card, Grant("connected"), false, 0), Of(card, Grant("connected"), false, 60)));
         Assert.Equal(CardRead.Read, Of(card with { Draft = null }, Grant(), false, 0));
     }
 
