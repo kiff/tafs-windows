@@ -323,6 +323,17 @@ public class ApprovalCardTests
         // A card with the taf's Card: the phone's approve connects the app only, so it isn't asked.
         var withCard = Thread(WaitingConnect(more: ", \"draft\": \"d_01\""));
         Assert.Null(ApprovalCard.PhoneGrantAsk(withCard, withCard.Shown[0].Card, AskableGrant(), "t1"));
+        // Marked as the connection's alone, its Card next: asked, as a second taf's first approval on a connected app is.
+        (string Path, byte[] Body)? Marked(string signs)
+        {
+            var marked = Thread(WaitingConnect(more: ", \"draft\": \"d_01\", \"signs\": " + signs));
+            return ApprovalCard.PhoneGrantAsk(marked, marked.Shown[0].Card, AskableGrant() with { SignedIn = true, Request = chosen }, "t1");
+        }
+        foreach (var next in new[] { "{\"card\": false}", "{\"card\": false, \"takes\": \"tap\"}", "{\"card\": false, \"takes\": \"fingerprint\"}" })
+            Assert.Equal(ask.Body, Marked(next)!.Value.Body);
+        // Its Card in it, an approve that signs nothing, or no mark yet: the phone isn't asked to connect the app alone.
+        foreach (var not in new[] { "{\"card\": true}", "{\"card\": false, \"takes\": \"none\"}", "{}", "null" })
+            Assert.Null(Marked(not));
         // Answered, replaced by a newer card for the same grant, or not waiting on the person: nothing is asked.
         var answered = Thread(WaitingConnect(answer: Answered("Approved")));
         Assert.Null(ApprovalCard.PhoneGrantAsk(answered, answered.Shown[0].Card, AskableGrant(), "t1"));

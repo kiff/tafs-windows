@@ -73,14 +73,15 @@ public static class ApprovalCard
     /// waiting on its approve (<see cref="AppConnections.WaitsOnApprove"/>: pending, and signed in already only with its tools chosen), not on the owner's own
     /// Chrome or a browser this PC can't read (<see cref="GrantBrowser"/>: that pairing is this PC's), not a re-ask of Setup's reads, on the session's own account. A grant with a profile is asked by the profile's own
     /// hash (<see cref="ProfileWords.Digest"/>): KIFF's words for it are in the phone's language, so the phone reads them, shows
-    /// them and adds their hash when it signs, as on the Mac and Linux. A card with the taf's Card (a draft) isn't asked: the
-    /// phone's approve connects the app only, and the Card would stay unsigned. None for anything else, and none KIFF wouldn't
+    /// them and adds their hash when it signs, as on the Mac and Linux. A card whose approve covers the taf's Card (a draft) isn't
+    /// asked: the phone's approve connects the app only, and the Card would stay unsigned. One tafs cloud marks as the
+    /// connection's alone, its Card next (<see cref="CardSigns.ConnectionAlone"/>), is. None for anything else, and none KIFF wouldn't
     /// take as an ask.
     /// </summary>
     public static (string Path, byte[] Body)? PhoneGrantAsk(CoachThread thread, CoachCard c, PlanqueGrant? grant, string tenant)
     {
         // A sign-in card asks for the same approve: the phone that signs it opens the vendor's page and confirms.
-        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || c.Draft is not null
+        if (!(c.Kind == "sign_in" || (c.Kind == "approval" && c.Waits == "owner")) || (thread.AnswerTo(c.Id) is { } said && !(c.Kind == "sign_in" && said.Failed)) || Replaced(thread, c.Id) || (c.Draft is not null && c.Signs?.ConnectionAlone != true)
             || grant is null || grant.Id != c.Grant || !AppConnections.WaitsOnApprove(grant)
             || grant.Browser is not (GrantBrowser.None or GrantBrowser.Hosted) || grant.Reasked || !grant.DigestMatches
             || tenant.Length == 0 || Asks.GrantApproveBody(grant.Digest, grant.Profile is { } p ? ProfileWords.Digest(p) : null) is not { } body)

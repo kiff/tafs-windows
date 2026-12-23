@@ -272,6 +272,9 @@ public sealed record CardSigns(bool? Card, string? Words, string? Takes)
 {
     /// <summary>The Card isn't signed by this approval: it comes next.</summary>
     public bool CardNext => Card == false;
+
+    /// <summary>The approve is for the connection alone, and it signs something: tafs cloud marks one that signs nothing <c>takes: none</c>.</summary>
+    public bool ConnectionAlone => CardNext && Takes != "none";
 }
 
 /// <summary>
