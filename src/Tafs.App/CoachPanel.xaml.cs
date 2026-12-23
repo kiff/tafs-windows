@@ -1772,7 +1772,9 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>The thread drawn again: after an answer, and when Home's list changes, so a result card finds its taf.</summary>
     public void Redraw()
     {
-        if (ThreadView.Visibility == Visibility.Visible && coach is not null) ShowConversation(toEnd: false);
+        // Somebody at the chat's end stays there when a card grows: a button drawn under it isn't left below the edge.
+        var atEnd = ThreadScroll.VerticalOffset >= ThreadScroll.ScrollableHeight - 1;
+        if (ThreadView.Visibility == Visibility.Visible && coach is not null) ShowConversation(toEnd: atEnd);
         else if (thread is not null) ShowThread(thread);
     }
 

@@ -112,7 +112,12 @@ static class PhonePanel
             tick.Tick += (_, _) =>
             {
                 if (again().Wait is { } now) left.Text = App.Drawn(now);
-                else tick.Stop();
+                else
+                {
+                    // Its time is over and nothing else is known yet: no last second left standing.
+                    tick.Stop();
+                    left.Visibility = Visibility.Collapsed;
+                }
             };
             left.Loaded += (_, _) => tick.Start();
             left.Unloaded += (_, _) => tick.Stop();
