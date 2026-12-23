@@ -205,7 +205,7 @@ public class ConnectFlowTests
     public void KIFF_s_words_are_shown_only_for_exactly_the_profile()
     {
         var profile = Jcs.Parse("""{"server":"gmail","ops":["send"]}"""u8.ToArray());
-        var words = """{"v":"kiff.words.v1","lines":[{"op":"send","kind":"write","text":"It can send mail as you."}]}""";
+        var words = """{"v":"kiff.words.v2","lines":[{"op":"send","kind":"write","text":"It can send mail as you."}]}""";
         var wordsSha = ProfileWords.Digest(Jcs.Parse(Encoding.UTF8.GetBytes(words)));
         var answer = Encoding.UTF8.GetBytes($$"""{"profile_sha256":"{{ProfileWords.Digest(profile)}}","words_sha256":"{{wordsSha}}","words":{{words}}}""");
         var (read, why) = ProfileWords.Checked(En, answer, profile);
@@ -218,12 +218,27 @@ public class ConnectFlowTests
         Assert.Equal("KIFF's words don't match their check. Nothing can be approved.", ProfileWords.Checked(En, tampered, profile).Why);
     }
 
+    /// <summary>The words asked for are the ones without KIFF's own bookkeeping, and only those are drawn: the older version is no words here.</summary>
+    [Fact]
+    public void Only_KIFF_s_second_version_of_its_words_is_drawn()
+    {
+        var profile = Jcs.Parse("""{"server":"gmail","ops":["send"]}"""u8.ToArray());
+        (ProfileWords? Words, string? Why) Read(string v)
+        {
+            var words = $$"""{"v":"{{v}}","lines":[{"op":"send","kind":"does","text":"It can send mail as you."}]}""";
+            var sha = ProfileWords.Digest(Jcs.Parse(Encoding.UTF8.GetBytes(words)));
+            return ProfileWords.Checked(En, Encoding.UTF8.GetBytes($$"""{"profile_sha256":"{{ProfileWords.Digest(profile)}}","words_sha256":"{{sha}}","words":{{words}}}"""), profile);
+        }
+        Assert.NotNull(Read("kiff.words.v2").Words);
+        Assert.Equal((null, En.Get("connect.kiff_words_connection_could_not")), Read("kiff.words.v1"));
+    }
+
     /// <summary>KIFF's English answer for <c>{"server":"gmail","ops":["send"]}</c>, as the test above, made French: KIFF's words
     /// carry <c>lang</c> and a French line, and their digest is recomputed over them, lang included.</summary>
     static (JcsValue Profile, byte[] Answer, string WordsSha) FrenchAnswer(string langJson = "\"fr\"")
     {
         var profile = Jcs.Parse("""{"server":"gmail","ops":["send"]}"""u8.ToArray());
-        var words = $$"""{"v":"kiff.words.v1","lang":{{langJson}},"lines":[{"op":"send","kind":"write","text":"Il peut envoyer des e-mails en votre nom."}]}""";
+        var words = $$"""{"v":"kiff.words.v2","lang":{{langJson}},"lines":[{"op":"send","kind":"write","text":"Il peut envoyer des e-mails en votre nom."}]}""";
         var wordsSha = ProfileWords.Digest(Jcs.Parse(Encoding.UTF8.GetBytes(words)));
         return (profile, Encoding.UTF8.GetBytes($$"""{"profile_sha256":"{{ProfileWords.Digest(profile)}}","words_sha256":"{{wordsSha}}","words":{{words}}}"""), wordsSha);
     }
@@ -259,7 +274,7 @@ public class ConnectFlowTests
     public async Task English_words_sign_no_language()
     {
         var profile = Jcs.Parse("""{"server":"gmail","ops":["send"]}"""u8.ToArray());
-        var words = """{"v":"kiff.words.v1","lines":[{"op":"send","kind":"write","text":"It can send mail as you."}]}""";
+        var words = """{"v":"kiff.words.v2","lines":[{"op":"send","kind":"write","text":"It can send mail as you."}]}""";
         var wordsSha = ProfileWords.Digest(Jcs.Parse(Encoding.UTF8.GetBytes(words)));
         var answer = Encoding.UTF8.GetBytes($$"""{"profile_sha256":"{{ProfileWords.Digest(profile)}}","words_sha256":"{{wordsSha}}","words":{{words}}}""");
         var read = ProfileWords.Checked(En, answer, profile).Words!;
@@ -274,14 +289,14 @@ public class ConnectFlowTests
     }
 
     [Theory]
-    [InlineData("fr", "fr", "/v1/profiles/words?lang=fr")]
-    [InlineData("en", null, "/v1/profiles/words")]
-    [InlineData("pt-BR", "pt-BR", "/v1/profiles/words?lang=pt-BR")]
-    [InlineData("zh-Hant", "zh-Hant", "/v1/profiles/words?lang=zh-Hant")]
-    [InlineData("sr-Latn", "sr-Latn", "/v1/profiles/words?lang=sr-Latn")]
-    [InlineData("pt", "pt", "/v1/profiles/words?lang=pt")]
-    [InlineData("xx", null, "/v1/profiles/words")]
-    [InlineData(null, null, "/v1/profiles/words")]
+    [InlineData("fr", "fr", "/v1/profiles/words?v=2&lang=fr")]
+    [InlineData("en", null, "/v1/profiles/words?v=2")]
+    [InlineData("pt-BR", "pt-BR", "/v1/profiles/words?v=2&lang=pt-BR")]
+    [InlineData("zh-Hant", "zh-Hant", "/v1/profiles/words?v=2&lang=zh-Hant")]
+    [InlineData("sr-Latn", "sr-Latn", "/v1/profiles/words?v=2&lang=sr-Latn")]
+    [InlineData("pt", "pt", "/v1/profiles/words?v=2&lang=pt")]
+    [InlineData("xx", null, "/v1/profiles/words?v=2")]
+    [InlineData(null, null, "/v1/profiles/words?v=2")]
     public void Words_are_asked_in_the_app_s_language_when_KIFF_writes_it(string? app, string? lang, string path)
     {
         Assert.Equal(lang, ProfileWords.AskedLang(app));
@@ -305,7 +320,7 @@ public class ConnectFlowTests
         Assert.False(ProfileWords.AskAgainInEnglish(200, "fr"));
         Assert.False(ProfileWords.AskAgainInEnglish(500, "fr"));
         Assert.False(ProfileWords.AskAgainInEnglish(401, "fr"));
-        Assert.Equal("/v1/profiles/words", ProfileWords.PathFor(null));
+        Assert.Equal("/v1/profiles/words?v=2", ProfileWords.PathFor(null));
     }
 
     [Fact]

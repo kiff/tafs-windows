@@ -6,23 +6,23 @@ namespace Tafs.Core.Kiff;
 /// <summary>One of KIFF's lines for a connection: the operation it's about (none for the whole connection), its kind and its text.</summary>
 public sealed record ProfileLine(string? Op, string Kind, string Text)
 {
-    /// <summary>What KIFF can't check for this connection (missing, probation, an unpinned vendor): shown in amber.</summary>
-    public bool Caution => Kind is "missing" or "probation" or "unpinned";
+    /// <summary>What KIFF can't check for this connection (missing, probation): shown in amber.</summary>
+    public bool Caution => Kind is "missing" or "probation";
 }
 
 /// <summary>
-/// KIFF's words for a connection's profile (<c>kiff.words.v1</c>), as the iPad's <c>ProfileWords</c>: what the person reads
+/// KIFF's words for a connection's profile (<c>kiff.words.v2</c>, the words without KIFF's own bookkeeping), as the iPad's <c>ProfileWords</c>: what the person reads
 /// before approving a connection, and signs. KIFF writes them, never Coach or the app: each line's text is shown verbatim, in
-/// order. They're read with the session (<c>POST /v1/profiles/words</c>, the profile's RFC 8785 form as the body) and checked
+/// order. They're read with the session (<c>POST /v1/profiles/words?v=2</c>, the profile's RFC 8785 form as the body) and checked
 /// against the profile shown before they're shown: approving then signs both digests into planque's approve body. They're asked
-/// in the app's language (<c>?lang=</c>) when it's one KIFF writes and not English; <see cref="Lang"/> is the language KIFF's
+/// in the app's language (<c>lang=</c>) when it's one KIFF writes and not English; <see cref="Lang"/> is the language KIFF's
 /// answer says its words are in (inside the words, so their digest covers it), none for English, and is signed as
 /// <c>words_lang</c> only when it's there.
 /// </summary>
 public sealed record ProfileWords(IReadOnlyList<ProfileLine> Lines, string ProfileSha256, string WordsSha256, string? Lang = null)
 {
-    public const string Path = "/v1/profiles/words";
-    public const string Version = "kiff.words.v1";
+    public const string Path = "/v1/profiles/words?v=2";
+    public const string Version = "kiff.words.v2";
 
     /// <summary>
     /// The languages KIFF writes words in besides English, by KIFF's exact tags. Every word folder the app ships other than en is
@@ -39,8 +39,8 @@ public sealed record ProfileWords(IReadOnlyList<ProfileLine> Lines, string Profi
     public static string? AskedLang(string? appLanguage) =>
         appLanguage is { } l && l != "en" && KiffLanguages.Contains(l) ? l : null;
 
-    /// <summary>The words route, with <c>?lang=</c> when <paramref name="lang"/> is a language to ask for.</summary>
-    public static string PathFor(string? lang) => lang is null ? Path : Path + "?lang=" + Uri.EscapeDataString(lang);
+    /// <summary>The words route, with <c>&amp;lang=</c> when <paramref name="lang"/> is a language to ask for.</summary>
+    public static string PathFor(string? lang) => lang is null ? Path : Path + "&lang=" + Uri.EscapeDataString(lang);
 
     /// <summary>
     /// Whether KIFF's answer to a request asked in <paramref name="sentLang"/> is to be asked again in English (no <c>lang</c>):
