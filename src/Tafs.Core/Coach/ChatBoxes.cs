@@ -27,7 +27,7 @@ public sealed class ChatBox
 {
     internal ChatBox(ChatPlace place) => Place = place;
 
-    internal ChatPlace Place;
+    public ChatPlace Place { get; internal set; }
 
     /// <summary>A message is on its way in a conversation with no name yet: the next new one is another.</summary>
     internal bool Sending;

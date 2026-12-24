@@ -159,6 +159,22 @@ public sealed class WaitingMessagesTests
         Assert.Same(box, boxes.Open(ChatPlace.Chat("s9")));
     }
 
+    /// <summary>
+    /// And that chat is the one shown from then on, by the one way a message sent at once takes: read as a new one still, it showed what
+    /// Coach is for, with the message gone from the screen.
+    /// </summary>
+    [Fact]
+    public void Its_new_chat_is_the_one_shown()
+    {
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs"));
+        string From(string start) => panel[panel.IndexOf(start, StringComparison.Ordinal)..];
+        foreach (var way in new[] { "async Task<bool?> SendCoachAsync(", "async void OnWaitingWent(" })
+        {
+            var body = From(way);
+            Assert.Contains("await ShowSentIntoAsync(into", body[..body.IndexOf("\n    }", StringComparison.Ordinal)]);
+        }
+    }
+
     [Fact]
     public async Task Signed_out_nothing_goes()
     {

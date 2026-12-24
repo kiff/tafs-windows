@@ -595,21 +595,27 @@ public sealed partial class CoachPanel
             // Refused for want of the AI-data consent: its screen says why, and the words go back in the box, as the iPad's.
             return refused.Consent ? null : false;
         }
-        if (improves is not null)
+        await ShowSentIntoAsync(into!);
+        return true;
+    }
+
+    /// <summary>A message of the conversation shown went into tafs cloud's chat <paramref name="into"/>, a new one included (new_chat, or after a hand-over): it's the one shown from now on.</summary>
+    async Task ShowSentIntoAsync(string into)
+    {
+        // A taf's first message to Coach went by its improve route: the next ones are Coach's as usual.
+        if (improving is not null)
         {
             improving = null;
             ShowImproving();
         }
-        // The conversation it went into, a new one included (new_chat, or after a hand-over), is the one shown from now on.
         if (into != session || conversation.Fresh)
         {
             conversationGen++;
-            (conversation, session) = (CoachConversation.Of(into!), into);
+            (conversation, session) = (CoachConversation.Of(into), into);
             // Another conversation: drawn as read.
             if (thread is not null && into != thread.Working && thread.Messages.All(m => m.Session != into)) drawnOrder = null;
         }
         await LoadThreadAsync();
-        return true;
     }
 
     /// <summary>The failed run whose Try again was pressed: pressed once, it sends once, and the button goes for that run.</summary>
@@ -660,9 +666,9 @@ public sealed partial class CoachPanel
     /// <summary>What waited here went: Coach's answer is read as after any message.</summary>
     async void OnWaitingWent(ChatBox box)
     {
-        if (box != Box) return;
+        if (box != Box || box.Place.Session is not { } into) return;
         ShowBox();
-        await LoadThreadAsync();
+        await ShowSentIntoAsync(into);
     }
 
     /// <summary>Coach is at work on an answer (tafs cloud's <c>working</c>): a new message waits for it.</summary>

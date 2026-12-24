@@ -20,11 +20,16 @@ static class Internet
     /// <summary>It went or came back, on the window's thread.</summary>
     public static event Action? Changed;
 
-    /// <param name="shownOff">A picture of the app with no internet: said so, and never looked at.</param>
-    public static void Start(DispatcherQueue on, bool shownOff)
+    /// <param name="offFor">A picture or a try of the app with no internet: said so, and looked at only after this long.</param>
+    public static void Start(DispatcherQueue on, TimeSpan? offFor)
     {
         queue = on;
-        if (shownOff) { Here = false; return; }
+        if (offFor is { } off)
+        {
+            Here = false;
+            _ = Task.Delay(off).ContinueWith(_ => Start(on, null), TaskScheduler.Default);
+            return;
+        }
         NetworkInformation.NetworkStatusChanged += _ => _ = LookAsync();
         _ = LookAsync();
     }
