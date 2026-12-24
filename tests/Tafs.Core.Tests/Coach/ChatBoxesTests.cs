@@ -262,12 +262,15 @@ public sealed class ChatBoxesTests
         Assert.False(went);
     }
 
-    /// <summary>Both chats hold Send by the one rule, and the app sends the files up again when Windows says the network is back.</summary>
+    /// <summary>
+    /// Both chats hold Send by the one rule, but for a message that waits for the internet, which takes its files with it (<see cref="ChatBox.Wait"/>);
+    /// and the app sends the files up again once the internet is back, before any message.
+    /// </summary>
     [Fact]
     public void Both_chats_wait_for_every_file_above_the_box()
     {
         string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
-        Assert.Contains("if (FilesHoldSend) return;", App("TafPage.xaml.cs"));
+        Assert.Contains("if (FilesHoldSend && !waits) return;", App("TafPage.xaml.cs"));
         // Every other way to send goes through these two: an example, Retry, Try again.
         foreach (var (page, send, held) in new[] { ("TafPage.xaml.cs", "Task<bool?> SendTextAsync(", "if (FilesHoldSend)"), ("CoachPanel.Chats.cs", "Task<bool?> SendCoachAsync(", "if (from.Files.HoldsSend)") })
         {
@@ -277,9 +280,11 @@ public sealed class ChatBoxesTests
             Assert.Contains("from.Files.PutBack(going);", body);
         }
         Assert.Contains("bool FilesHoldSend => Tray.Files.HoldsSend;", App("TafPage.Attach.cs"));
-        Assert.Contains("if (Box.Files.HoldsSend) return;", App("CoachPanel.Chats.cs"));
+        Assert.Contains("if (Box.Files.HoldsSend && !waits) return;", App("CoachPanel.Chats.cs"));
         foreach (var page in new[] { "TafPage.xaml.cs", "TafPage.Attach.cs", "CoachPanel.Chats.cs" }) Assert.DoesNotContain("Files.Uploading", App(page));
-        Assert.Contains("DispatcherQueue.TryEnqueue(() => _ = App.Boxes.RetryFilesAsync());", App("MainWindow.xaml.cs"));
+        Assert.Contains("Internet.Changed += OnInternet;", App("MainWindow.xaml.cs"));
+        var back = App("MainWindow.Waiting.cs");
+        Assert.True(back.IndexOf("await App.Boxes.RetryFilesAsync();", StringComparison.Ordinal) is > 0 and var up && up < back.IndexOf("App.Boxes.GoAsync(", StringComparison.Ordinal));
         Assert.Contains("if (f.CanRetry)", App("AttachTray.cs"));
     }
 

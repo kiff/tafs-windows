@@ -13,6 +13,9 @@ public sealed record ChatPlace(string? Session = null, string? Improves = null, 
     public static ChatPlace Improving(string taf) => new(Improves: taf);
     public static ChatPlace Chat(string session) => new(Session: session);
     public static ChatPlace WithTaf(string taf, bool trial) => new(Taf: taf, Trial: trial);
+
+    /// <summary>Its route takes a message's id, so one sent twice is one. Not a trial's, nor the first message that improves a taf.</summary>
+    public bool TakesId => !Trial && Improves is null;
 }
 
 /// <summary>
@@ -51,6 +54,59 @@ public sealed class ChatBox
     /// <summary>Messages tafs cloud didn't take, kept after the thread until Retry, Edit or Delete takes them.</summary>
     public List<UnsentMessage> Unsent = [];
 
+    /// <summary>Messages written with no internet, in order: they go by themselves once it's back (<see cref="ChatBoxes.GoAsync"/>).</summary>
+    public IReadOnlyList<WaitingMessage> Waiting => waiting;
+
+    List<WaitingMessage> waiting = [];
+
+    /// <summary>The one that was tried, and may have reached tafs cloud: it goes again as it was, never joined with another.</summary>
+    string? tried;
+
+    /// <summary>One send of what waits at a time.</summary>
+    internal bool Going;
+
+    /// <summary>Written with no internet, with every file in the tray, up or not.</summary>
+    public void Wait(string text, string id)
+    {
+        var box = Now;
+        var files = box.Files.All.Take(FilePrep.PerMessage).ToList();
+        foreach (var file in files) box.Files.Remove(file);
+        box.waiting.Add(new(id, text, files));
+        box.Tell();
+    }
+
+    /// <summary>A message that was on its way when the internet went, under the id it was sent under: it may have landed.</summary>
+    public void WaitAgain(string text, string id, IReadOnlyList<PickedFile> files)
+    {
+        var box = Now;
+        box.waiting.Insert(0, new(id, text, files));
+        box.tried = id;
+        box.Tell();
+    }
+
+    /// <summary>Don't send: its words are back in the box, and its files in the tray. Not while it's on its way.</summary>
+    public bool DontSend(string id)
+    {
+        var box = Now;
+        if (box.Going || box.waiting.Find(m => m.Id == id) is not { } message) return false;
+        box.waiting.Remove(message);
+        box.Files.PutBack(message.Files);
+        box.GiveBack(message.Text);
+        box.Tell();
+        return true;
+    }
+
+    internal (WaitingMessage Message, int Count) NextToGo(int limit) => Coach.Waiting.Next(waiting, limit, tried);
+
+    internal void Tried(string id) => tried = id;
+
+    /// <summary>It went, or tafs cloud said no to it: it waits no more.</summary>
+    internal void Went(int count)
+    {
+        waiting.RemoveRange(0, count);
+        tried = null;
+    }
+
     /// <summary>The message Edit put back in the words.</summary>
     public SentBefore Before { get; } = new();
 
@@ -72,9 +128,11 @@ public sealed class ChatBox
             ? (Both(Words, to.Words), Either(Queued, to.Queued))
             : (Both(to.Words, Words), Either(to.Queued, Queued));
         to.Unsent = writtenFirst ? [.. Unsent, .. to.Unsent] : [.. to.Unsent, .. Unsent];
+        to.waiting = writtenFirst ? [.. waiting, .. to.waiting] : [.. to.waiting, .. waiting];
+        to.tried ??= tried;
         Files.Join(to.Files, writtenFirst);
         to.Before.Join(Before);
-        (Words, Queued, Unsent, joined) = ("", null, [], to);
+        (Words, Queued, Unsent, waiting, tried, joined) = ("", null, [], [], null, to);
     }
 
     static string? Either(string? first, string? then) => first is null ? then : then is null ? first : Both(first, then);
@@ -150,6 +208,64 @@ public sealed class ChatBoxes
 
     /// <summary>The network is back: the files that didn't go up go now, in every conversation, on screen or not.</summary>
     public Task RetryFilesAsync() => Task.WhenAll(kept.ToList().Select(b => b.Files.RetryAsync()));
+
+    /// <summary>
+    /// The internet is back: what waits goes now, in every conversation, on screen or not, one message for each. An approval is
+    /// never among them. Not reached again, it waits on, under the same id, while there's no internet, and is kept as not sent
+    /// when there is; refused, it's kept as not sent, with why.
+    /// </summary>
+    /// <param name="send">Sends it to where its conversation is, and says which chat it went into, or why it wasn't taken.</param>
+    public Task GoAsync(int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck) =>
+        Task.WhenAll(kept.Where(b => b is { Going: false, Waiting.Count: > 0 }).ToList().Select(b => GoAsync(b, limit, send, online, stuck)));
+
+    async Task GoAsync(ChatBox box, int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck)
+    {
+        box.Going = true;
+        try
+        {
+            var (message, count) = box.NextToGo(limit);
+            foreach (var file in message.Files.Where(f => f.CanRetry || f.Uploading && f.Up is not null)) await box.Files.SendUpAsync(file);
+            if (!Has(box)) return;
+            if (!message.FilesUp)
+            {
+                if (message.Stuck is null && !online()) return;
+                Keep(box, message, count, new Refusal(message.Files.First(f => f.Ready is null).Why ?? stuck, Status: 400));
+                return;
+            }
+            box.Now.Tried(message.Id);
+            var (session, why) = await send(box.Now.Place, message);
+            // Signed out meanwhile: nothing of the last account's is kept.
+            if (!Has(box)) return;
+            if (why is null)
+            {
+                box.Now.Went(count);
+                if (session is not null) Named(box, session);
+                box.Tell();
+                Went?.Invoke(box.Now);
+            }
+            else if (why.Status == 0 && !online() && box.Now.Place.TakesId) box.Tell();
+            else Keep(box, message, count, why);
+        }
+        finally { (box.Going, box.Now.Going) = (false, false); }
+    }
+
+    bool Has(ChatBox box) => kept.Contains(box.Now);
+
+    /// <summary>What waited in a chat went: whoever shows that chat reads it again.</summary>
+    public event Action<ChatBox>? Went;
+
+    /// <summary>Something waits in a conversation with Coach, whose id a send needs.</summary>
+    public bool WaitsForCoach => kept.Exists(b => b.Place.Taf is null && b.Waiting.Count > 0);
+
+    static void Keep(ChatBox box, WaitingMessage message, int count, Refusal why)
+    {
+        box = box.Now;
+        box.Went(count);
+        box.Files.PutBack(message.Files);
+        if (why.Consent) box.GiveBack(message.Text);
+        else box.Unsent.Add(UnsentMessage.After(message.Text, why, DateTimeOffset.UtcNow, box.Place.TakesId ? message.Id : null, message.FileIds));
+        box.Tell();
+    }
 
     /// <summary>Signed out: nothing written for the last account stays, and a send of theirs that ends later finds no box here.</summary>
     public void Forget()

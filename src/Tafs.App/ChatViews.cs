@@ -138,6 +138,35 @@ static class ChatViews
     }
 
     /// <summary>
+    /// Written with no internet: in the chat with a dashed edge, plainly not sent, with "Waiting to send" and Don't send under it.
+    /// </summary>
+    public static StackPanel WaitingBubble(Tafs.Core.Words.WordBook w, Tafs.Core.Coach.WaitingMessage m, Func<string, Brush> brush, Action dontSend)
+    {
+        var said = new StackPanel { Spacing = 4, Margin = new Thickness(16, 10, 16, 10) };
+        foreach (var file in m.Files) said.Children.Add(new TextBlock { Text = file.Name, FontSize = 14, Foreground = brush("TafsSoft"), TextTrimming = TextTrimming.CharacterEllipsis });
+        if (m.Text.Length > 0) said.Children.Add(new TextBlock { Text = m.Text, FontSize = 16, Foreground = brush("TafsInk"), TextWrapping = TextWrapping.Wrap });
+        var bubble = new Grid { HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 520 };
+        bubble.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { RadiusX = 18, RadiusY = 18, Stroke = brush("TafsDim"), StrokeThickness = 1, StrokeDashArray = [4, 3] });
+        bubble.Children.Add(said);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bubble, $"{m.Text}. {w.Get("chat.queued.waiting")}");
+        var under = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+        under.Children.Add(new TextBlock { Text = w.Get("chat.queued.waiting"), FontSize = 13, Foreground = brush("TafsDim"), VerticalAlignment = VerticalAlignment.Center });
+        var dont = new HyperlinkButton { Content = w.Get("chat.queued.dont_send"), FontSize = 13, Padding = new Thickness(0), Foreground = brush("TafsInk"),
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
+        dont.Click += (_, _) => dontSend();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dont, "waiting.dont-send");
+        under.Children.Add(dont);
+        return new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(48, 0, 0, 0), Children = { bubble, under } };
+    }
+
+    /// <summary>The line above a chat's box while there's no internet: what waits goes by itself, or that writing goes on.</summary>
+    public static void ShowNoInternet(Border line, TextBlock text, Tafs.Core.Coach.ChatBox box)
+    {
+        line.Visibility = Internet.Here ? Visibility.Collapsed : Visibility.Visible;
+        text.Text = App.Words.Get(box.Waiting.Count > 0 ? "chat.offline.waiting" : "chat.offline.line");
+    }
+
+    /// <summary>
     /// A message that wasn't taken, kept where it was written, as the iPad's <c>UnsentBubble</c>: the person's bubble faded,
     /// "Not sent · why" in red under it, then Edit (its words back in the box) and Retry (sent again once). Copy and Delete
     /// in its menu. Narrator reads it as one line, with Retry and Edit as its actions' buttons.

@@ -275,10 +275,19 @@
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
+      <!-- No internet: one quiet line, just above the box. -->
+      <Border x:Name="NoInternet" Visibility="Collapsed" CornerRadius="10" Padding="12,8" Background="{ThemeResource TafsSoftWash}"
+              AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="chat.no-internet">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <FontIcon Glyph="&#xEB5E;" FontSize="15" Foreground="{ThemeResource TafsSoft}" AutomationProperties.AccessibilityView="Raw" />
+          <TextBlock x:Name="NoInternetText" FontSize="14" TextWrapping="Wrap" MaxWidth="560" Foreground="{ThemeResource TafsInk}" />
+        </StackPanel>
+      </Border>
       <!-- The files picked for the next message, as the iPad's tray: going up, ready, or why not; each with Remove. -->
-      <StackPanel x:Name="FileTray" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="chat.tray" />
-      <Border Grid.Row="1" Style="{StaticResource TafsComposer}">
+      <StackPanel x:Name="FileTray" Grid.Row="1" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="chat.tray" />
+      <Border Grid.Row="2" Style="{StaticResource TafsComposer}">
         <StackPanel Spacing="4">
           <TextBox x:Name="Draft" Style="{StaticResource TafsComposerField}" PreviewKeyDown="OnDraftKey" TextChanged="OnDraftChanged"
                    AutomationProperties.AutomationId="chat.draft">

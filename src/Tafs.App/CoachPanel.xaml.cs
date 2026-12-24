@@ -459,6 +459,8 @@ public sealed partial class CoachPanel : UserControl
         // Start asks Windows Hello: while it can't confirm here, why and what to do in Start's place (beside it, in its cell:
         // a button the page's markup names stays where the markup put it).
         HelloState.Changed += () => DispatcherQueue.TryEnqueue(ShowStart);
+        Internet.Changed += ShowInternet;
+        boxes.Went += OnWaitingWent;
         // Board 9; it paints itself in the panel's theme, and again when that changes.
         IntroArt.Child = Illustrations.CoachStarting();
         var w = App.Words;
@@ -1530,13 +1532,15 @@ public sealed partial class CoachPanel : UserControl
             // A no-app card is ready only as its own check says (NoAppTapped); any other, with its grant as before.
             var ready = read == CardRead.Read && (noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null));
-            var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
+            var on = Approve is not null && answer is not null && ready && rulesShown && !busy && Internet.Here;
             var approve = new Button
             {
                 Content = w.Get(approving == c.Id ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft);
+            // An approval never waits for the internet, and never goes by itself.
+            if (!Internet.Here) box.Children.Add(Words(w.Get("chat.offline.approve"), 13, "TafsSoftText"));
             buttons = PhonePanel.Buttons(approve, decline);
         }
         // A whole job signed already: tafs cloud connects its apps by itself, so nothing here says it can't be approved.
