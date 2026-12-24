@@ -46,13 +46,27 @@ public static class PairingScreen
     /// <summary>This computer, in the person's language: "Windows PC".</summary>
     public static string Device(WordBook w) => w.Get("device.windows");
 
-    /// <summary>The name the QR gives this computer, "tafs on this Windows PC", cut to KIFF's limit.</summary>
-    public static string DeviceName(WordBook w)
+    /// <summary>
+    /// The name this computer goes by at KIFF, "tafs on Reception": it's read on other devices, the phone it asks first of
+    /// all, so it says the PC's own name and never "this PC". Within KIFF's limit and with no control character, which KIFF
+    /// refuses, nor a direction mark, which nobody sees: a long name is cut, and never the line around it. With no name to read, "tafs on Windows PC".
+    /// </summary>
+    /// <param name="computer">The PC's name, as Windows has it (<see cref="ThisComputer"/>).</param>
+    public static string DeviceName(WordBook w, string computer)
     {
-        var name = w.Get("pair.device_name", ("device", Device(w)));
-        if (name.Length <= NameLimit) return name;
-        var cut = char.IsHighSurrogate(name[NameLimit - 1]) ? NameLimit - 1 : NameLimit;
-        return name[..cut];
+        string Line(string of) => Locale.WithoutDirection(w.Get("pair.device_name_of", ("name", of)));
+        var name = Locale.WithoutDirection(string.Concat(computer.Where(c => !char.IsControl(c)))).Trim();
+        if (name.Length == 0) name = Device(w);
+        var room = NameLimit - Line("").Length;
+        if (name.Length > room) name = name[..(char.IsHighSurrogate(name[room - 1]) ? room - 1 : room)].TrimEnd();
+        return Line(name);
+    }
+
+    /// <summary>This PC's name as its person or Windows gave it, whole; the short one where Windows can't say it.</summary>
+    public static string ThisComputer()
+    {
+        try { return System.Net.Dns.GetHostName(); }
+        catch (System.Net.Sockets.SocketException) { return Environment.MachineName; }
     }
 
     /// <summary>
