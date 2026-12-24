@@ -46,6 +46,8 @@ public sealed partial class CoachPanel
     void ReadAnew()
     {
         grantsFailed = false;
+        draftErrors.Clear();
+        ForgetUnreadWords();
         unreadSince.Clear();
         unreadClock?.Stop();
     }
@@ -55,7 +57,7 @@ public sealed partial class CoachPanel
     {
         var now = DateTimeOffset.UtcNow;
         var since = unreadSince.GetValueOrDefault(c.Id, now);
-        var read = ApprovalCard.Reading(c, grant, grantsFailed, now - since);
+        var read = ApprovalCard.Reading(c, grant, c.Draft is { } id ? drafts.GetValueOrDefault(id) : null, grantsFailed, DraftWhy(c) is not null, now - since);
         if (read == CardRead.Read) unreadSince.Remove(c.Id);
         else unreadSince[c.Id] = since;
         if (read == CardRead.Reading && unreadClock is not { IsEnabled: true })
@@ -68,8 +70,14 @@ public sealed partial class CoachPanel
         return read;
     }
 
-    /// <summary>That the card is being read; or that it couldn't be, with Try again, which reads the chat and planque's list once more.</summary>
-    StackPanel ReadLine(CardRead read)
+    /// <summary>Why the draft that <paramref name="c"/> names isn't here, as its last read ended: none while none failed.</summary>
+    string? DraftWhy(CoachCard c) => c.Draft is { } id && !drafts.ContainsKey(id) ? draftErrors.GetValueOrDefault(id) : null;
+
+    /// <summary>
+    /// That the card is being read; or that it couldn't be, with why where a read said it, and Try again, which reads all of it once
+    /// more: the chat, planque's list, KIFF's draft and its words.
+    /// </summary>
+    StackPanel ReadLine(CardRead read, string? why = null)
     {
         var w = App.Words;
         var box = new StackPanel { Spacing = 6 };
@@ -79,7 +87,7 @@ public sealed partial class CoachPanel
             return box;
         }
         AutomationProperties.SetAutomationId(box, "approval.card-not-read");
-        box.Children.Add(Words(w.Get("connect.approve_not_read", ("why", "")).TrimEnd(), 14, "TafsNoText"));
+        box.Children.Add(Words(w.Get("connect.approve_not_read", ("why", why ?? "")).TrimEnd(), 14, "TafsNoText"));
         var again = new HyperlinkButton
         {
             Content = w.Get("common.try_again"), FontSize = 14, Padding = new Thickness(0), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush("TafsBlue"),
@@ -116,18 +124,13 @@ public sealed partial class CoachPanel
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving is not null ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
-        // Not known yet, so nothing is said of who can approve it: the card says where its reading stands, and the button waits.
-        var read = ReadOf(c, grant);
-        if (asked is null && read != CardRead.Read && grant is null) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
-        // Nor is anything asked over rules that aren't on the card: they say in their place that they weren't read, with Try again.
-        if (asked is null && Drafts is not null && ApprovalCard.DraftUnread(c, c.Draft is { } id ? drafts.GetValueOrDefault(id) : null))
-            return PhonePanel.Draw(AskShown.NotYet, Acts(null));
+        // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands
+        // (ReadLine), and the button waits.
+        if (asked is null && ReadOf(c, grant) != CardRead.Read) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
         var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;
         var send = ask is { } a ? () => AskGrantAsync(c.Id, a.Path, a.Body) : signCard;
         if (send is null && asked is null)
         {
-            if (AskPhone is not null && read != CardRead.Read)
-                return new StackPanel { Spacing = 10, Children = { ReadLine(read), PhonePanel.Draw(AskShown.NotYet, Acts(null)) } };
             if (AskPhone is not null) return signs ? PhonePanel.Draw(AskShown.NotYet, Acts(null)) : null;
             // Not added with a phone yet, so there's none to ask: the same button adds one. Not under a request no phone approves either.
             return AddPhone is null || !ApprovalCard.ApprovedHere(c, grant) ? null : PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null));

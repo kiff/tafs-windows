@@ -215,15 +215,14 @@ work, where the iPad's decoder fails the thread.
 - **An approval** (as `SetupApproval`):
   - "NEEDS YOU · APPROVE", and planque's own words for the connection, read from planque as this device with its digest
     checked (`PlanqueGrants`); its exact terms under Details; "This request doesn't match what it shows" when the digest
-    doesn't; "Reading the request…" until it's read, with Approve off. What isn't known yet is planque's request, or tafs cloud's
-    mark of what approving signs (`signs`), on a card that carries a taf's Card. A minute unread, or a read that failed, and it says
-    "Couldn't read what to approve." with **Try again** (`ApprovalCard.Reading`): never that this device can't approve, and never a
-    wait with no end. Each conversation counts its own cards from when they're drawn. A connection already connected says so in one line (tafs cloud's
-    `connection`, else "Stripe is connected").
+    doesn't. A connection already connected says so in one line (tafs cloud's `connection`, else "Stripe is connected").
+  - **What of it isn't here yet** (`ApprovalCard.Reading`, the shared table's `late` rows): planque's request, tafs cloud's mark of what
+    approving signs (`signs`), or KIFF's draft with its Cards, on a card that carries a taf's Card. One line where Approve will be says
+    "Reading the request…", with Approve off; a minute on, or once a read failed, "Couldn't read what to approve." with why where the
+    read said it, and **Try again**, which reads all of it. Never that this device can't approve, and never a wait with no end. Each
+    conversation counts its own cards from when they're drawn.
   - The taf's Card as KIFF drafted it (`KiffDrafts`), its title and lines; by tafs cloud's mark (`signs`), as the Card
-    approved next, under its words and dimmed. Until it's read, Approve waits and the card says "Reading KIFF's words for
-    this connection…"; when KIFF refuses the read, or answers what can't be read, it says why
-    (`coach.card_draft_not_read`) with **Try again**, as the iPad's `setupDraftErrors`. A draft read before stays drawn.
+    approved next, under its words and dimmed. A draft read before stays drawn.
   - What the taf may do for this job, by category, when the draft as shown carries KIFF's `category_lines` (a top-level `lines` is no longer read; `MayDo`,
     design/card-lines.md), in place of the Cards' lines, as the Apple frames draw it (frame 5): "What this taf may do",
     then two columns, Goes ahead and Asks you first, then Hands to you and Can't (one column, in the same order, in a panel

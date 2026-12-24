@@ -116,7 +116,8 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// Why a no-app draft isn't approved here, by name, or none. A draft whose Cards weren't read (no <c>cards</c> list) is never taken
     /// as holding none, and the raw and typed reads must hold as many. One that holds a Card needs KIFF's lines for it
     /// (<see cref="Tafs.Core.Approvals.AgentDraft.MayDoLines"/>, read whole or not at all): they're what the card draws, so a Card no
-    /// one drew is never signed. One that holds none has only tafs cloud's text to say what it is.
+    /// one drew is never signed, and tafs cloud's text beside them, said of a draft with no Card, isn't so. One that holds none has only
+    /// that text to say what it is.
     /// </summary>
     public static string? NoAppRefusal(NoAppWords words, Tafs.Core.Approvals.AgentDraft draft)
     {
@@ -125,7 +126,7 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         // KIFF's lines don't say whose Card it is, so a Card for anyone but the draft's own agent is refused here.
         if (typed.Count > 0 && string.IsNullOrWhiteSpace(draft.AgentId)) return "no_agent";
         if (typed.Any(c => c.Subject is { } one && one != draft.AgentId || c.Subjects?.Any(s => s != draft.AgentId) == true)) return "subject";
-        if (typed.Count > 0) return draft.MayDoLines.Count > 0 ? null : "lines_missing";
+        if (typed.Count > 0) return words.Text is not null ? "text_and_cards" : draft.MayDoLines.Count > 0 ? null : "lines_missing";
         return words.Text is null ? "no_text" : null;
     }
 

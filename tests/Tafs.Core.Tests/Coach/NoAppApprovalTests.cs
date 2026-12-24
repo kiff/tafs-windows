@@ -30,14 +30,14 @@ public class NoAppApprovalTests
     static JsonObject CardAt(JsonObject draft, int i) => draft["cards"]![i]!.AsObject();
 
     static CoachCard Card(string signs = """{"card": true}""", string version = "v1", string title = "Set up Kettle cleaning reminder",
-        string text = "No app to connect. Approve the Card that lets it keep its own items.") =>
+        string text = "") =>
         CoachThread.Read(JsonDocument.Parse($$$"""
             {"messages": [{"at": "2026-12-08T09:00:00Z", "from": "owner", "text": "Remind me to clean the kettle", "session": "s1"}],
              "components": [{"at": "2026-12-08T09:00:05Z", "session": "s1", "run": "r1", "component": {"type": "approval", "id": "a1",
                "draft": "drf_01KETTLE", "draft_version": "{{{version}}}", "title": "{{{title}}}", "text": "{{{text}}}", "signs": {{{signs}}}}}]}
             """).RootElement)!.Shown[0].Card;
 
-    static readonly NoAppWords Words = new("Set up Kettle cleaning reminder", "No app to connect.", "v1");
+    static readonly NoAppWords Words = new("Set up Kettle cleaning reminder", null, "v1");
 
     /// <summary>KIFF's draft as it answers it reads here whole: its Cards, and its lines by category in the groups they're drawn in.</summary>
     [Fact]
@@ -55,32 +55,31 @@ public class NoAppApprovalTests
 
     /// <summary>
     /// What a no-app draft holds is said, or it isn't approved: a Card by KIFF's lines, all of them placed, whatever its terms are;
-    /// no Card by tafs cloud's text. A text never stands in for the lines.
+    /// no Card by tafs cloud's text. A text never stands in for the lines, and never stands beside them: it's said of a draft with no Card.
     /// </summary>
     [Fact]
     public void A_Card_is_approved_only_by_KIFF_s_lines_whole_and_no_Card_only_by_a_text()
     {
         static AgentDraft Lines(Action<JsonObject> change) => Draft(o => change(o["category_lines"]![0]!.AsObject()));
-        foreach (var words in new[] { Words, Words with { Text = null } })
+        var text = Words with { Text = "It has no Card, so it can't move money." };
+        Assert.Equal("text_and_cards", CoachCard.NoAppRefusal(text, Draft()));
+        Assert.Null(CoachCard.NoAppRefusal(Words, Draft()));
+        // The Card's own terms are KIFF's to say, and no list of this PC's: another action or limit is approved by its lines too.
+        Assert.Null(CoachCard.NoAppRefusal(Words, Draft(o =>
         {
-            Assert.Null(CoachCard.NoAppRefusal(words, Draft()));
-            // The Card's own terms are KIFF's to say, and no list of this PC's: another action or limit is approved by its lines too.
-            Assert.Null(CoachCard.NoAppRefusal(words, Draft(o =>
-            {
-                CardAt(o, 0)["id"] = "phone-claim";
-                CardAt(o, 0)["on_exceed"] = "owner";
-                CardAt(o, 0)["grants"]![0]!["action"] = "phone_number_claim";
-            })));
-            foreach (var unsaid in new[] { Draft(o => o.Remove("category_lines")), Draft(o => o["category_lines"] = new JsonArray()),
-                         Lines(l => l["group"] = "goes_sideways"), Lines(l => l.Remove("category")), Lines(l => l["words"] = "\u200B") })
-                Assert.Equal("lines_missing", CoachCard.NoAppRefusal(words, unsaid));
-            // Cards that weren't read are never taken as none, and one this PC can't read is never left out.
-            Assert.Equal("cards_not_read", CoachCard.NoAppRefusal(words, Draft(o => o.Remove("cards"))));
-            Assert.Equal("cards_read_differently", CoachCard.NoAppRefusal(words, Draft() with { Cards = [Draft().Cards![0]] }));
-        }
+            CardAt(o, 0)["id"] = "phone-claim";
+            CardAt(o, 0)["on_exceed"] = "owner";
+            CardAt(o, 0)["grants"]![0]!["action"] = "phone_number_claim";
+        })));
+        foreach (var unsaid in new[] { Draft(o => o.Remove("category_lines")), Draft(o => o["category_lines"] = new JsonArray()),
+                     Lines(l => l["group"] = "goes_sideways"), Lines(l => l.Remove("category")), Lines(l => l["words"] = "\u200B") })
+            Assert.Equal("lines_missing", CoachCard.NoAppRefusal(Words, unsaid));
+        // Cards that weren't read are never taken as none, and one this PC can't read is never left out.
+        Assert.Equal("cards_not_read", CoachCard.NoAppRefusal(Words, Draft(o => o.Remove("cards"))));
+        Assert.Equal("cards_read_differently", CoachCard.NoAppRefusal(Words, Draft() with { Cards = [Draft().Cards![0]] }));
         var none = Draft(o => o["cards"] = new JsonArray());
-        Assert.Null(CoachCard.NoAppRefusal(Words, none));
-        Assert.Equal("no_text", CoachCard.NoAppRefusal(Words with { Text = null }, none));
+        Assert.Null(CoachCard.NoAppRefusal(text, none));
+        Assert.Equal("no_text", CoachCard.NoAppRefusal(Words, none));
         // A cards that isn't a list never makes a draft at all.
         var notList = JsonNode.Parse(FixtureText)!.AsObject();
         notList["cards"] = "none";
@@ -118,7 +117,7 @@ public class NoAppApprovalTests
     {
         var card = Card();
         Assert.True(card.IsNoApp);
-        Assert.Equal(new NoAppWords("Set up Kettle cleaning reminder", "No app to connect. Approve the Card that lets it keep its own items.", "v1"), card.NoAppWords);
+        Assert.Equal(new NoAppWords("Set up Kettle cleaning reminder", null, "v1"), card.NoAppWords);
         Assert.True(ApprovalCard.OffersApprove(card));
         Assert.Equal(card.NoAppWords, card.NoAppApprovable(Draft()));
 
@@ -135,8 +134,11 @@ public class NoAppApprovalTests
         Assert.Null(card.NoAppApprovable(Draft(o => o.Remove("category_lines"))));
         // A draft that connects an app is approved with it, never as a taf with none.
         Assert.Null(card.NoAppApprovable(Draft(o => o["connections"] = JsonNode.Parse("""[{"grant": "g_01", "digest": "d", "app": "Mail"}]"""))));
-        // With no text, its lines say what the Card is.
-        Assert.Equal(new NoAppWords("Set up Kettle cleaning reminder", null, "v1"), Card(text: "").NoAppApprovable(Draft()));
+        // A text beside its lines is said of a draft with no Card: the card couldn't be read, and offers nothing.
+        var both = Card(text: "It has no Card, so it can't move money.");
+        Assert.Null(both.NoAppApprovable(Draft()));
+        Assert.Equal(CardRead.NotRead, ApprovalCard.Reading(both, null, Draft(), false, false, TimeSpan.Zero));
+        Assert.Equal(CardRead.Read, ApprovalCard.Reading(card, null, Draft(), false, false, TimeSpan.Zero));
 
         // No words, no Approve: the gate line, as before.
         foreach (var unworded in new[] { Card(signs: """{"card": false}"""), Card(signs: "null"), Card(version: ""), Card(title: " ") })
