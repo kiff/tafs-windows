@@ -140,15 +140,20 @@ public class ConnectFlowTests
         Assert.Empty(changed.Said);
     }
 
-    /// <summary>Files picked on planque's page go with the tap's confirm as they are: nothing is signed there.</summary>
+    /// <summary>Files picked are signed by name whatever opened the sign-in: with no yes to them, a tap's confirm doesn't go.</summary>
     [Fact]
-    public async Task Files_picked_go_with_the_tap()
+    public async Task Files_picked_are_signed_by_name_after_a_tap_too()
     {
-        var calls = new Calls { Now = [ByTap()], After = [Grant("listed") with { Picking = new Picking([new PickedFile("f_1", "Budget")], false) }] };
-        calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o"}"""));
-        calls.Taps.Enqueue((200, """{"status": "listed"}"""));
-        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make())).Connected);
-        Assert.Equal("""session /v1/accounts/t_1/grants/grt_1/sign-in/confirm {"confirm":"c_42","picked":["f_1"]}""", calls.Said[^1]);
+        foreach (var yes in new[] { true, false })
+        {
+            var calls = new Calls { Now = [ByTap()], After = [Grant("listed") with { Picking = new Picking([new PickedFile("f_1", "Budget")], false) }] };
+            calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o"}"""));
+            calls.Taps.Enqueue((200, """{"status": "listed"}"""));
+            var made = calls.Make() with { SignPicked = words => { calls.Said.Add("hello: " + words); return Task.FromResult(yes); } };
+            Assert.Equal(yes, (await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, made)).Connected);
+            Assert.Contains(calls.Said, s => s.StartsWith("hello: ", StringComparison.Ordinal) && s.Contains("Budget", StringComparison.Ordinal));
+            Assert.Equal(yes, calls.Said.Contains("""session /v1/accounts/t_1/grants/grt_1/sign-in/confirm {"confirm":"c_42","picked":["f_1"]}"""));
+        }
     }
 
     /// <summary>The session's token goes to planque for these two steps and for nothing else there, and to no other address.</summary>

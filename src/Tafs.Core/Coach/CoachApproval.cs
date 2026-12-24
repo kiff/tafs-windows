@@ -342,7 +342,7 @@ public static class CoachApproval
     static async Task<ApproveResult> OnPhoneAsync(WordBook w, string coach, CoachCard card, ApproveCalls calls,
         Func<string, byte[], Task<PhoneAskEnd>> phone, string path, byte[] body, bool kinds, byte[] tapped)
     {
-        if (kinds || Tafs.Core.Kiff.Ask.Of("POST", path, body) is null) return new(w.Get("approval.device_can_not_approve_approve"));
+        if (kinds || Tafs.Core.Kiff.Ask.Of(Tafs.Core.Kiff.AskService.Kiff, "POST", path, body) is null) return new(w.Get("approval.device_can_not_approve_approve"));
         var end = await phone(path, body);
         if (!calls.Current() || end == PhoneAskEnd.SignedOut) return ApproveResult.Stopped;
         // Declined, cancelled, refused or no answer: the ask's own line says which.

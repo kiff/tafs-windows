@@ -1522,7 +1522,7 @@ public sealed partial class MainWindow : Window
         // Coach's tools another device's to give, and a connection's approval card this PC doesn't approve: a session that may ask
         // its phone asks for them (3.1), signed by its TPM key.
         var mayAsk = Tafs.Core.Kiff.Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
-        CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, "POST", path, body) : null;
+        CoachMode.AskPhone = mayAsk ? (service, path, body) => AskCalls(session, service, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
         CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>

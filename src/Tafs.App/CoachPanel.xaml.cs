@@ -1668,7 +1668,7 @@ public sealed partial class CoachPanel : UserControl
         var approve = c.Draft is { } its && ApprovalCard.WholeJob(c, drafts.GetValueOrDefault(its)) ? null : Approve;
         if (approve is null && ApproveOnPhone is { } onPhone)
             approve = (card, conversation, digest, version, _, noApp, picked, grant) => onPhone(card, conversation, digest, version, noApp, picked, grant,
-                (path, body) => AskOnCardAsync(card.Id, path, body));
+                (path, body) => AskOnCardAsync(card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
         if (approve is null || thread is not { } shownThread) return;
         // The person's kinds, held to KIFF's preview read for exactly those picks: none read for them, nothing is asked.
         KindsPicked? kinds = null;

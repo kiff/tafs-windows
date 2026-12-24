@@ -124,7 +124,7 @@ public static class ConnectFlow
                 if (!calls.Current()) return none;
                 if (code is null) return answer.SignIn is not null ? none : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
                 // A sign-in that came back through planque's picker page signs exactly the files picked for it, named.
-                var (go, picked) = await PickedForConfirmAsync(w, grant.Id, calls, tap);
+                var (go, picked) = await PickedForConfirmAsync(w, grant.Id, calls);
                 if (!calls.Current() || !go) return none;
 
                 var confirmed = await send(confirmPath, ApprovalWindow.ConfirmBody(code, picked));
@@ -191,13 +191,12 @@ public static class ConnectFlow
     /// Before a confirm, as the iPhone's <c>confirmSignIn</c>: the grant read again, and the files picked for this sign-in
     /// (<see cref="PlanqueGrant.PickedForSignIn"/>), if any, signed under a Windows Hello whose prompt names them; then their ids
     /// go with the confirm, exactly those. For any other app there are none, and the confirm is as it always was. Refused, or
-    /// no Windows Hello to ask, it doesn't go. On a sign-in by a tap nothing is signed, and the files just picked go as they are.
+    /// no Windows Hello to ask, it doesn't go.
     /// </summary>
-    static async Task<(bool Go, IReadOnlyList<string>? Picked)> PickedForConfirmAsync(WordBook w, string grantId, ConnectCalls calls, bool tap = false)
+    static async Task<(bool Go, IReadOnlyList<string>? Picked)> PickedForConfirmAsync(WordBook w, string grantId, ConnectCalls calls)
     {
         var grants = await calls.Grants();
         if (grants?.FirstOrDefault(g => g.Id == grantId) is not { PickedForSignIn: { } files } grant) return (true, null);
-        if (tap) return (true, files.Select(f => f.Id).ToList());
         if (calls.SignPicked is not { } sign) return (false, null);
         var words = w.Get("connect.picked.sign", ("app", grant.Vendor), ("files", PlanqueGrant.ShownTitles(files)));
         return await sign(words) ? (true, files.Select(f => f.Id).ToList()) : (false, null);

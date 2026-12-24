@@ -99,7 +99,7 @@ public class PhoneAskTests
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.True(ask.Unread);
         Assert.Equal(new AskShown("That request couldn't be read.", null, Asks: false, Busy: false, Cancel: false, AskAgain: false, CheckAgain: true),
-            HeldAskScreen.Shown(w, ask.State, now));
+            HeldAskScreen.Shown(w, ask.State, now, HeldAskScreen.InNeedsYou));
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.True(ask.Unread);
         reads.Enqueue(Now(AskStatus.Done));
@@ -128,7 +128,7 @@ public class PhoneAskTests
         reads.Enqueue(Now(AskStatus.Open));
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.False(ask.Unread);
-        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now).AskAgain);
+        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now, HeldAskScreen.InNeedsYou).AskAgain);
     }
 
     [Fact]
@@ -165,9 +165,9 @@ public class PhoneAskTests
     [Fact]
     public async Task What_KIFF_refused_is_kept_for_the_screen_and_a_sign_out_leaves_nothing()
     {
-        var refused = Of(new(SentKind.Refused, Refused: AskRefused.NoPhone));
+        var refused = Of(new(SentKind.Refused, Refused: AskRefused.NoPhone, GoOn: GoOn.AddPhone));
         Assert.Equal(PhoneAskEnd.NotApproved, await refused.AskAsync());
-        Assert.Equal(DoorAnswer.AddPhone, SignDoor.After(refused.State!.Refused!.Value));
+        Assert.Equal(DoorAnswer.AddPhone, SignDoor.After(refused.State!.Refused!.Value, refused.State.GoOn));
         var ended = Of(new(SentKind.SignedOut));
         Assert.Equal(PhoneAskEnd.SignedOut, await ended.AskAsync());
         Assert.Null(ended.State);

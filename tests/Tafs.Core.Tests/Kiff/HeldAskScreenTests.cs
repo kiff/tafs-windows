@@ -13,7 +13,7 @@ public class HeldAskScreenTests
     /// <summary>The pinned English, with the ask's lines (kiff/tafs's approval.json).</summary>
     static readonly Lazy<WordBook> En = new(() => WordBook.Load(SharedFiles.Strings, "en"));
 
-    static AskShown Shown(HeldAsk? ask) => HeldAskScreen.Shown(En.Value, ask, Now);
+    static AskShown Shown(HeldAsk? ask) => HeldAskScreen.Shown(En.Value, ask, Now, HeldAskScreen.InNeedsYou);
 
     static HeldAsk With(AskStatus status, string phone = "Pixel 9") => new(Asked: new Asked("a1", status, Ends, phone));
 
@@ -31,7 +31,7 @@ public class HeldAskScreenTests
         foreach (var ask in new HeldAsk?[] { null, new HeldAsk(Sending: true), With(AskStatus.Cancelled) })
             Assert.Equal("Approve", Shown(ask).ButtonWords(En.Value));
         Assert.Equal("Ask again", Shown(With(AskStatus.Declined)).ButtonWords(En.Value));
-        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"), HeldAskScreen.InNeedsYou);
         Assert.Equal("Check again", unread.ButtonWords(En.Value));
     }
 
@@ -41,7 +41,7 @@ public class HeldAskScreenTests
     {
         Assert.True(Shown(With(AskStatus.Done)).Approved);
         foreach (var status in Enum.GetValues<AskStatus>().Where(s => s != AskStatus.Done)) Assert.False(Shown(With(status)).Approved);
-        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"), HeldAskScreen.InNeedsYou);
         Assert.Equal((false, true, false), (unread.Approved, unread.CheckAgain, unread.AskAgain));
     }
 
@@ -56,7 +56,7 @@ public class HeldAskScreenTests
         }
         Assert.False(Shown(With(AskStatus.Open)).Declinable);
         Assert.True(Shown(With(AskStatus.Declined)).Declinable);
-        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"));
+        var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"), HeldAskScreen.InNeedsYou);
         Assert.Equal((true, false), (unread.CheckAgain, unread.Declinable));
         Assert.True(AskShown.NoPhoneYet.Declinable && AskShown.NotYet.Declinable);
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PhonePanel.cs"));
@@ -147,8 +147,8 @@ public class HeldAskScreenTests
             (new HeldAsk(Refused: AskRefused.Paused), "approval.ask_paused"),
         })
         {
-            var line = HeldAskScreen.Shown(w, ask, Now).Line;
-            Assert.Equal(w.Get(key + "_unnamed"), line);
+            var line = HeldAskScreen.Shown(w, ask, Now, HeldAskScreen.InNeedsYou).Line;
+            Assert.Equal(w.Get(key + "_unnamed") + (key == "approval.ask_paused" ? " " + w.Get("approval.ask_paused_how") : ""), line);
             Assert.NotEqual(w.Get(key, ("device", unnamed)), line);
             Assert.DoesNotContain("{device}", line);
         }
@@ -176,12 +176,13 @@ public class HeldAskScreenTests
     }
 
     [Fact]
-    public void A_pause_says_so_and_offers_no_way_to_ask_from_here()
+    public void A_pause_says_how_it_ends_and_asks_again_for_whoever_lifted_it()
     {
         var shown = Shown(new HeldAsk(Refused: AskRefused.Paused));
-        Assert.StartsWith("This computer can't ask your phone for now.", shown.Line);
+        Assert.Equal("This computer can't ask your phone for now. To let it ask again, open Devices in tafs on your phone and choose “Let this computer ask again”.", shown.Line);
         Assert.False(shown.Asks);
-        Assert.False(shown.AskAgain);
+        Assert.True(shown.AskAgain && shown.Declinable);
+        Assert.Equal(En.Value.Get("approval.ask_again"), shown.ButtonWords(En.Value));
     }
 
     [Fact]
@@ -193,12 +194,12 @@ public class HeldAskScreenTests
     }
 
     [Theory]
-    [InlineData(AskRefused.NoPhone, true)]
-    [InlineData(AskRefused.ViewOnly, true)]
-    [InlineData(AskRefused.NotAskable, false)]
-    public void No_phone_to_ask_says_this_device_cant_approve_and_offers_to_add_one(AskRefused refused, bool addPhone)
+    [InlineData(AskRefused.NoPhone, GoOn.AddPhone, true)]
+    [InlineData(AskRefused.ViewOnly, GoOn.Unsaid, true)]
+    [InlineData(AskRefused.NotAskable, GoOn.AddPhone, true)]
+    public void No_phone_to_ask_says_this_device_cant_approve_and_offers_to_add_one(AskRefused refused, GoOn word, bool addPhone)
     {
-        var shown = Shown(new HeldAsk(Refused: refused));
+        var shown = Shown(new HeldAsk(Refused: refused, GoOn: word));
         Assert.Equal("This device can't approve. Approve on another device signed in to your account.", shown.Line);
         Assert.False(shown.Asks);
         Assert.False(shown.AskAgain);
@@ -206,8 +207,23 @@ public class HeldAskScreenTests
         Assert.Equal(addPhone, shown.AddPhone);
     }
 
+    /// <summary>An act that's the phone's says so, and where there: by the screen this one is, in the app's own words for it.</summary>
+    [Theory]
+    [InlineData(GoOn.OnPhone, HeldAskScreen.InNeedsYou, "This is done on your phone, in Needs you.")]
+    [InlineData(GoOn.OnPhone, HeldAskScreen.InCoach, "This is done on your phone, in Coach.")]
+    [InlineData(GoOn.NotYet, HeldAskScreen.InNeedsYou, "Your phone's tafs app can't show this one yet. Do it on your phone, in Needs you.")]
+    [InlineData(GoOn.NotYet, HeldAskScreen.InCoach, "Your phone's tafs app can't show this one yet. Do it on your phone, in Coach.")]
+    public void An_act_that_is_the_phones_says_where_it_is_done(GoOn word, string place, string line)
+    {
+        var shown = HeldAskScreen.Shown(En.Value, new HeldAsk(Refused: AskRefused.NotAskable, GoOn: word), Now, place);
+        Assert.Equal(line, shown.Line);
+        Assert.Equal((false, false, true), (shown.Button, shown.AddPhone, shown.Declinable));
+    }
+
     [Theory]
     [InlineData(AskRefused.AskOpen)]
+    [InlineData(AskRefused.NoPhone)]
+    [InlineData(AskRefused.NotAskable)]
     [InlineData(AskRefused.Unavailable)]
     [InlineData(AskRefused.Other)]
     public void Any_other_refusal_says_it_didnt_go_through_and_the_button_asks_again(AskRefused refused)
@@ -237,12 +253,12 @@ public class HeldAskScreenTests
     public void An_open_ask_past_its_end_and_the_grace_says_no_answer(AskStatus status)
     {
         var ask = With(status);
-        var waiting = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse("2026-12-15T17:04:41Z"));
+        var waiting = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse("2026-12-15T17:04:41Z"), HeldAskScreen.InNeedsYou);
         Assert.Equal("Confirm it with your face or fingerprint. 0:00 left.", waiting.Wait);
         Assert.True(waiting.Cancel);
         foreach (var now in new[] { "2026-12-15T17:04:42Z", "2026-12-15T18:00:00Z" })
         {
-            var shown = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse(now));
+            var shown = HeldAskScreen.Shown(En.Value, ask, DateTimeOffset.Parse(now), HeldAskScreen.InNeedsYou);
             Assert.Equal("No answer from Pixel 9. Nothing was approved.", shown.Line);
             Assert.True(shown.AskAgain);
             Assert.Null(shown.Wait);

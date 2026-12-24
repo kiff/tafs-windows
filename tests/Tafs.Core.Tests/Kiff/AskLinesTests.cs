@@ -61,13 +61,13 @@ public class AskLinesTests
 
     [Theory]
     [InlineData(AskRefused.Paused, "approval.ask_paused")]
-    [InlineData(AskRefused.NoPhone, "approval.device_can_not_approve_approve")]
+    [InlineData(AskRefused.NoPhone, null)]
     [InlineData(AskRefused.AskOpen, null)]
     [InlineData(AskRefused.ViewOnly, null)]
     [InlineData(AskRefused.NotAskable, null)]
     [InlineData(AskRefused.StaleCapped, null)]
     [InlineData(AskRefused.Unavailable, null)]
     [InlineData(AskRefused.Other, null)]
-    public void A_pause_and_no_phone_to_ask_have_their_own_lines(AskRefused refused, string? key) =>
+    public void A_pause_has_its_own_line(AskRefused refused, string? key) =>
         Assert.Equal(key, AskLines.RefusedKey(refused));
 }

@@ -69,13 +69,11 @@ public static class AskLines
     public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired or AskStatus.Stale;
 
     /// <summary>
-    /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts (no Ask again), or no phone
-    /// to ask, which says this PC can't approve.
+    /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts, and how it does.
     /// </summary>
     public static string? RefusedKey(AskRefused refused) => refused switch
     {
         AskRefused.Paused => "approval.ask_paused",
-        AskRefused.NoPhone => CantApprove,
         _ => null,
     };
 }
@@ -86,7 +84,7 @@ public static class AskLines
 /// <see cref="Asked"/> is what KIFF said before a read that got no answer. Sending with an ask is that ask being read again.
 /// </summary>
 public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefused? Refused = null, bool Failed = false, string RefusedPhone = "",
-    bool LastReadFailed = false);
+    bool LastReadFailed = false, GoOn GoOn = GoOn.Unsaid);
 
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:
@@ -120,6 +118,9 @@ public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, 
 
 public static class HeldAskScreen
 {
+    /// <summary>The phone's own names for the screens an ask stands on, the same words as here.</summary>
+    public const string InNeedsYou = "needs_you.title", InCoach = "coach.title";
+
     /// <summary>
     /// Whether a held call's Approve sends it to the phone as an ask: only when KIFF says it may (<c>askable</c>, by the rule
     /// KIFF holds the ask to: a purchase, a sealed fill, a hold past its time or one approving once can't pass is never offered,
@@ -139,11 +140,12 @@ public static class HeldAskScreen
     /// <summary>
     /// The card's ask lines, in <paramref name="w"/>'s words, at <paramref name="now"/>. No ask, or this PC's own Cancel: the gate's
     /// button that asks, as before. Open: "Sent to {device}. Approve it there." and the time left, with Cancel. Ended: its line
-    /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause or no
+    /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause, with how it ends and Ask again, or no
     /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
     /// says it didn't go through and the button asks again.
     /// </summary>
-    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now)
+    /// <param name="place">The screen on the phone where the same act is done, by its title's key (<see cref="InNeedsYou"/> and those beside it).</param>
+    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now, string place)
     {
         if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
         if (ask is { Sending: true, Asked: null }) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
@@ -164,11 +166,18 @@ public static class HeldAskScreen
                 Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status), Approved: asked.Status == AskStatus.Done);
         }
         if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
-            return new(PhoneLine(w, key, ask.RefusedPhone), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
-                AddPhone: SignDoor.After(refused) == DoorAnswer.AddPhone);
-        if (ask.Refused is { } no and (AskRefused.ViewOnly or AskRefused.NotAskable))
-            return new(w.Get("approval.device_can_not_approve_approve"), null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
-                AddPhone: SignDoor.After(no) == DoorAnswer.AddPhone);
+            // Waiting never ends a pause: what does stands right after it, with Ask again for whoever has just lifted it. KIFF never
+            // tells this PC that it's lifted, and an ask it refuses for the pause is no miss.
+            return new(PhoneLine(w, key, ask.RefusedPhone) + " " + w.Get("approval.ask_paused_how"), null,
+                Asks: false, Busy: false, Cancel: false, AskAgain: true);
+        if (ask.Refused is { } no && SignDoor.After(no, ask.GoOn) is var next and not DoorAnswer.AskPhone)
+            return new(next switch
+                {
+                    DoorAnswer.OnPhone => w.Get("approval.go_on_on_phone", ("place", w.Get(place))),
+                    DoorAnswer.NotYet => w.Get("approval.go_on_not_yet", ("place", w.Get(place))),
+                    _ => w.Get("approval.device_can_not_approve_approve"),
+                }, null, Asks: false, Busy: false, Cancel: false, AskAgain: false,
+                AddPhone: next == DoorAnswer.AddPhone);
         return new(w.Get("common.didnt_go_through", ("what", w.Get("approval.approve")), ("why", "")).TrimEnd(), null,
             Asks: false, Busy: false, Cancel: false, AskAgain: true);
     }

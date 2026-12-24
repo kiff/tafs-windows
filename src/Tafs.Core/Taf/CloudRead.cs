@@ -26,6 +26,12 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
     /// </summary>
     public AiConsent? Consent { get; init; }
 
+    /// <summary>
+    /// For a request refused because nobody signed it, how the person goes on with it: KIFF's own <c>go_on</c>, which tafs cloud
+    /// passes on. <see cref="Kiff.GoOn.Unsaid"/> for any other refusal, and where KIFF didn't say.
+    /// </summary>
+    public Kiff.GoOn GoOn { get; init; }
+
     /// <summary>For 409 <c>cards_in_force</c>: the Cards KIFF still holds in force, by id (the iPad's <c>CloudError.cards</c>).</summary>
     public IReadOnlyList<string> Cards { get; init; } = [];
 
@@ -82,6 +88,7 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
             Halted = Lenient.Text(json, "halted") is "account" or "taf" ? Lenient.Text(json, "halted") : null,
             // Read on its own: one that doesn't read leaves the rest of the refusal.
             Consent = AiConsent.Read(json) is { Drawable: true } consent ? consent : null,
+            GoOn = Kiff.GoOns.Of(json),
             Cards = Lenient.Array(json, "cards").Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!).ToList(),
         };
         if (read.AsksConsent) ConsentRequired?.Invoke(read.Consent!);

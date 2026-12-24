@@ -18,17 +18,17 @@ public class AsksTests
     static JsonElement Read(Ask ask) => JsonDocument.Parse(ask.Body).RootElement;
 
     [Theory]
-    [InlineData("POST", "/v1/me/agent-drafts/d_1/confirm", "https://api.kiff.dev/v1/me/agent-drafts/d_1/confirm")]
-    [InlineData("POST", "/v1/me/mandates", "https://api.kiff.dev/v1/me/mandates")]
-    [InlineData("POST", "/v1/me/mandates/m-2/extra-room", "https://api.kiff.dev/v1/me/mandates/m-2/extra-room")]
-    [InlineData("POST", "/v1/tafs/notes/versions/3/switch", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/3/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/1/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/1/live")]
-    [InlineData("POST", "/v1/tafs/notes/versions/2147483647/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/2147483647/live")]
-    [InlineData("POST", "/v1/tafs/notes/trial/install", "https://cloud.tafs.kiff.dev/v1/tafs/notes/trial/install")]
-    public void Each_askable_act_is_asked_as_its_exact_request_on_its_own_host(string method, string path, string url)
+    [InlineData(AskService.Kiff, "POST", "/v1/me/agent-drafts/d_1/confirm", "https://api.kiff.dev/v1/me/agent-drafts/d_1/confirm")]
+    [InlineData(AskService.Kiff, "POST", "/v1/me/mandates", "https://api.kiff.dev/v1/me/mandates")]
+    [InlineData(AskService.Kiff, "POST", "/v1/me/mandates/m-2/extra-room", "https://api.kiff.dev/v1/me/mandates/m-2/extra-room")]
+    [InlineData(AskService.Tafs, "POST", "/v1/tafs/notes/versions/3/switch", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/3/switch")]
+    [InlineData(AskService.Tafs, "POST", "/v1/tafs/notes/versions/1/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/1/live")]
+    [InlineData(AskService.Tafs, "POST", "/v1/tafs/notes/versions/2147483647/live", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/2147483647/live")]
+    [InlineData(AskService.Tafs, "POST", "/v1/tafs/notes/trial/install", "https://cloud.tafs.kiff.dev/v1/tafs/notes/trial/install")]
+    public void Each_act_is_asked_as_its_exact_request_on_its_own_host(AskService service, string method, string path, string url)
     {
         var body = Encoding.UTF8.GetBytes("{\"why\":\"tidy \\\"notes\\\" — é\"}");
-        var ask = Ask.Of(method, path, body)!;
+        var ask = Ask.Of(service, method, path, body)!;
         var r = Read(ask);
         Assert.Equal(["method", "url", "body"], r.EnumerateObject().Select(p => p.Name));
         Assert.Equal(method, r.GetProperty("method").GetString());
@@ -40,7 +40,7 @@ public class AsksTests
     public void Approving_a_held_call_once_is_asked_with_no_body_at_KIFF()
     {
         // The phone reads the held call itself and signs its own answer over KIFF's record: the ask names the hold, never its words.
-        var r = Read(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Empty)!);
+        var r = Read(Ask.Of(AskService.Kiff, "POST", "/v1/me/card-exceptions/c_1/approve-once", Empty)!);
         Assert.Equal(["method", "url", "body"], r.EnumerateObject().Select(p => p.Name));
         Assert.Equal("POST", r.GetProperty("method").GetString());
         Assert.Equal("https://api.kiff.dev/v1/me/card-exceptions/c_1/approve-once", r.GetProperty("url").GetString());
@@ -57,122 +57,63 @@ public class AsksTests
     public void Approving_a_held_call_once_with_any_body_is_never_asked(string body)
     {
         // Any byte would be this PC's words signed as the person's: KIFF refuses it, so it's never sent.
-        Assert.Null(Ask.Of("POST", "/v1/me/card-exceptions/c_1/approve-once", Encoding.UTF8.GetBytes(body)));
-    }
-
-    [Fact]
-    public void Going_back_from_a_version_is_never_asked()
-    {
-        // No phone draws it, so this PC never asks it.
-        Assert.Null(Asks.ServiceOf("POST", "/v1/tafs/notes/versions/12/go-back"));
-        Assert.Null(Ask.Of("POST", "/v1/tafs/notes/versions/12/go-back", Empty));
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/card-exceptions/c_1/approve-once", Encoding.UTF8.GetBytes(body)));
     }
 
     [Theory]
-    [InlineData("POST", "/v1/me/card-exceptions/c_1/change-card")]
-    [InlineData("POST", "/v1/me/card-exceptions/c_1/allow-draft")]
-    [InlineData("GET", "/v1/me/card-exceptions/c_1")]
-    [InlineData("POST", "/v1/me/card-exceptions/c_1/reject")]
-    [InlineData("GET", "/v1/me/card-exceptions/c_1/approve-once")]
-    [InlineData("POST", "/v1/me/card-exceptions/c_1/approve-once/x")]
-    public void No_other_act_on_a_held_call_is_asked(string method, string path)
+    [InlineData("/v1/me/mandates/")]
+    [InlineData("/v1/me/mandates?x=1")]
+    [InlineData("/v1/me/mandates#x")]
+    [InlineData("/v1/me//mandates")]
+    [InlineData("/v1/me/./mandates")]
+    [InlineData("/v1/me/mandates/../pairings")]
+    [InlineData("/v1/me/mandates/../extra-room")]
+    [InlineData("/v1/tafs/../versions/3/switch")]
+    [InlineData("/v1/me/mandates/%2e%2e/extra-room")]
+    [InlineData("/v1/me/mandates/a%2Fb/extra-room")]
+    [InlineData("/v1/me/mandates/a\\b/extra-room")]
+    [InlineData("/v1/me/mandates/a+b/extra-room")]
+    [InlineData("/v1/tafs/no tes/versions/3/switch")]
+    [InlineData("/v2/me/mandates")]
+    [InlineData("v1/me/mandates")]
+    [InlineData("https://example.com/v1/me/mandates")]
+    public void A_path_a_server_could_read_as_another_is_never_asked(string path)
     {
-        // Changing the Card and allowing a draft widen a Card (a draft's confirm asks for that), the read is the phone's own, and
-        // refusing takes authority away, so it needs no phone.
-        Assert.Null(Asks.ServiceOf(method, path));
-        Assert.Null(Ask.Of(method, path, Empty));
+        foreach (var service in Enum.GetValues<AskService>())
+            Assert.Null(Ask.Of(service, "POST", path, Empty));
     }
 
+    /// <summary>
+    /// Which acts a phone is asked for is KIFF's to say: this PC keeps no list, so one KIFF doesn't take is asked in its own form, and
+    /// KIFF's answer says where it's done instead (<see cref="GoOn"/>).
+    /// </summary>
     [Theory]
-    [InlineData("POST", "/v1/me/card-exceptions/{id}/change-card")]
-    [InlineData("POST", "/v1/me/card-exceptions/{id}/allow-draft")]
-    [InlineData("GET", "/v1/me/card-exceptions/{id}")]
-    public void KIFFs_never_askable_hold_routes_are_on_the_never_list(string method, string path) =>
-        Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == method && n.Path == path);
-
-    [Fact]
-    public void A_drafts_submit_is_never_asked_since_this_PC_submits_it_itself()
+    [InlineData(AskService.Tafs, "DELETE", "/v1/tafs/notes", "https://cloud.tafs.kiff.dev/v1/tafs/notes")]
+    [InlineData(AskService.Tafs, "POST", "/v1/tafs/notes/versions/12/go-back", "https://cloud.tafs.kiff.dev/v1/tafs/notes/versions/12/go-back")]
+    [InlineData(AskService.Kiff, "POST", "/v1/me/card-exceptions/c_1/change-card", "https://api.kiff.dev/v1/me/card-exceptions/c_1/change-card")]
+    public void An_act_KIFF_may_not_take_is_asked_as_it_is(AskService service, string method, string path, string url)
     {
-        // With Cards in it, the phone's submit would issue them: this PC would compose Cards the phone issues in one
-        // signature. It submits the draft itself and asks for its confirm.
-        Assert.Contains(Asks.NeverAskable, n => n.Service == AskService.Kiff && n.Method == "POST" && n.Path == "/v1/me/agent-drafts");
-        Assert.Null(Asks.ServiceOf("POST", "/v1/me/agent-drafts"));
-        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts", Empty));
-        Assert.Equal(AskService.Kiff, Asks.ServiceOf("POST", "/v1/me/agent-drafts/drf_1/confirm"));
-    }
-
-    [Fact]
-    public void Every_never_askable_route_is_never_asked_even_where_another_list_would_match()
-    {
-        foreach (var route in Asks.NeverAskable)
-        {
-            var path = route.Path.Replace("{id}", "x1").Replace("{subject}", "s1");
-            Assert.Null(Asks.ServiceOf(route.Method, path));
-            Assert.Null(Ask.Of(route.Method, path, Empty));
-        }
-    }
-
-    [Theory]
-    [InlineData("GET", "/v1/me/mandates")]
-    [InlineData("PUT", "/v1/me/mandates")]
-    [InlineData("POST", "/v1/me/mandates/")]
-    [InlineData("POST", "/v1/me/mandates?x=1")]
-    [InlineData("POST", "/v1/me/mandates#x")]
-    [InlineData("POST", "/v1/me//mandates")]
-    [InlineData("POST", "/v1/me/./mandates")]
-    [InlineData("POST", "/v1/me/mandates/../pairings")]
-    [InlineData("POST", "/v1/me/mandates/../extra-room")]
-    [InlineData("POST", "/v1/me/mandates/./extra-room")]
-    [InlineData("POST", "/v1/tafs/../versions/3/switch")]
-    [InlineData("POST", "/v1/me/mandates/%2e%2e/extra-room")]
-    [InlineData("POST", "/v1/me/mandates/a\\b/extra-room")]
-    [InlineData("POST", "/v2/me/mandates")]
-    [InlineData("POST", "v1/me/mandates")]
-    [InlineData("POST", "/v1/tafs/notes/versions/03/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/0/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/-1/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/1.0/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/x/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/2147483648/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/99999999999/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/+1/switch")]
-    [InlineData("POST", "/v1/tafs/no tes/versions/3/switch")]
-    [InlineData("POST", "/v1/tafs/notes/versions/3/delete")]
-    [InlineData("POST", "/v1/me/devices/d1")]
-    public void Anything_off_the_list_or_not_plain_is_never_asked(string method, string path)
-    {
-        Assert.Null(Asks.ServiceOf(method, path));
-        Assert.Null(Ask.Of(method, path, Empty));
+        var r = Read(Ask.Of(service, method, path, Empty)!);
+        Assert.Equal((method, url), (r.GetProperty("method").GetString(), r.GetProperty("url").GetString()));
     }
 
     [Fact]
     public void An_id_is_1_to_128_url_safe_characters()
     {
-        Assert.NotNull(Ask.Of("POST", "/v1/me/mandates/" + new string('a', 128) + "/extra-room", Empty));
-        Assert.Null(Ask.Of("POST", "/v1/me/mandates/" + new string('a', 129) + "/extra-room", Empty));
-        Assert.NotNull(Ask.Of("POST", "/v1/me/mandates/A.b_c~d-9/extra-room", Empty));
-        Assert.Null(Ask.Of("POST", "/v1/me/mandates/é/extra-room", Empty));
+        Assert.NotNull(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates/" + new string('a', 128) + "/extra-room", Empty));
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates/" + new string('a', 129) + "/extra-room", Empty));
+        Assert.NotNull(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates/A.b_c~d-9/extra-room", Empty));
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates/é/extra-room", Empty));
     }
 
     [Fact]
     public void A_body_that_isnt_text_or_is_too_long_is_never_asked()
     {
-        Assert.Null(Ask.Of("POST", "/v1/me/mandates", [0xC3, 0x28]));
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", [0xC3, 0x28]));
         // A letter escapes as itself, so it's the body's own limit that refuses one byte more, never the ask's.
-        Assert.Null(Ask.Of("POST", "/v1/me/mandates", Encoding.UTF8.GetBytes(new string('a', Asks.MaxBody + 1))));
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", Encoding.UTF8.GetBytes(new string('a', Asks.MaxBody + 1))));
         var most = Encoding.UTF8.GetBytes(new string('a', Asks.MaxBody));
-        Assert.NotNull(Ask.Of("POST", "/v1/me/mandates", most));
-    }
-
-    [Fact]
-    public void No_askable_route_is_one_KIFF_never_asks()
-    {
-        // The never-askable check is a second wall: no route is on both lists, and this keeps it so.
-        static string Drawn(string pattern) => string.Join('/', pattern.Split('/').Select(p => p == "{n}" ? "1" : p.StartsWith('{') ? "x" : p));
-        foreach (var a in Asks.Askable)
-            Assert.DoesNotContain(Asks.NeverAskable, n => n.Method == a.Method && Asks.Matches(n.Path, Drawn(a.Path)));
-        foreach (var n in Asks.NeverAskable)
-            Assert.DoesNotContain(Asks.Askable, a => a.Method == n.Method && Asks.Matches(a.Path, Drawn(n.Path)));
+        Assert.NotNull(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", most));
     }
 
     [Fact]
@@ -180,14 +121,14 @@ public class AsksTests
     {
         // Each quote doubles when escaped: a whole body of them is within MaxBody, but the ask isn't within MaxAsk.
         var quotes = Encoding.UTF8.GetBytes(new string('"', Asks.MaxBody));
-        Assert.Null(Ask.Of("POST", "/v1/me/mandates", quotes));
-        Assert.True(Ask.Of("POST", "/v1/me/mandates", new byte[] { (byte)'"' })!.Body.Length <= Asks.MaxAsk);
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", quotes));
+        Assert.True(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", new byte[] { (byte)'"' })!.Body.Length <= Asks.MaxAsk);
     }
 
     [Fact]
     public void The_ask_body_is_a_copy()
     {
-        var ask = Ask.Of("POST", "/v1/me/mandates", Empty)!;
+        var ask = Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", Empty)!;
         ask.Body[0] = (byte)'x';
         Assert.Equal((byte)'{', ask.Body[0]);
     }
@@ -197,7 +138,7 @@ public class AsksTests
     {
         using var key = new TestSigner();
         var act = Encoding.UTF8.GetBytes("{\"max\":5}");
-        var ask = Ask.Of("POST", "/v1/me/mandates", act)!;
+        var ask = Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", act)!;
         var signed = (await ask.SignAsync("t1", key, "2026-12-15T01:00:00Z"))!;
         Assert.Equal(ask.Body, signed.Body);
         Assert.StartsWith("t=2026-12-15T01:00:00Z,v1=", signed.Header);
@@ -214,7 +155,7 @@ public class AsksTests
     public async Task No_tenant_or_no_time_signs_nothing()
     {
         using var key = new TestSigner();
-        var ask = Ask.Of("POST", "/v1/me/mandates", Empty)!;
+        var ask = Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", Empty)!;
         Assert.Null(await ask.SignAsync("", key, "2026-12-15T01:00:00Z"));
         Assert.Null(await ask.SignAsync("t1", key, ""));
     }
@@ -266,8 +207,8 @@ public class AsksTests
         // The paths acts use keep `~` as itself (KIFF takes no `%` in an ask); any other escape isn't asked.
         var path = "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("inbox.v2~a") + "/confirm";
         Assert.Equal("/v1/me/agent-drafts/inbox.v2~a/confirm", path);
-        Assert.NotNull(Ask.Of("POST", path, Empty));
-        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("d 1") + "/confirm", Empty));
+        Assert.NotNull(Ask.Of(AskService.Kiff, "POST", path, Empty));
+        Assert.Null(Ask.Of(AskService.Kiff, "POST", "/v1/me/agent-drafts/" + Tafs.Core.Taf.CloudRead.PathPart("d 1") + "/confirm", Empty));
     }
 
     [Theory]
@@ -376,11 +317,10 @@ public class AsksTests
         foreach (var body in new[] { plain, profiled })
         {
             Assert.True(Asks.GrantApproveAskable(Grant, "t1", body));
-            var r = Read(Ask.Of("POST", Grant, body)!);
+            var r = Read(Ask.Of(AskService.Planque, "POST", Grant, body)!);
             Assert.Equal("https://planque.kiff.dev" + Grant, r.GetProperty("url").GetString());
             Assert.Equal(Encoding.UTF8.GetString(body), r.GetProperty("body").GetString());
         }
-        Assert.Equal(AskService.Planque, Asks.ServiceOf("POST", Grant));
     }
 
     [Fact]
@@ -409,7 +349,7 @@ public class AsksTests
         })
         {
             Assert.False(Asks.GrantApproveAskable(Grant, "t1", Encoding.UTF8.GetBytes(bad)), bad);
-            Assert.True(Ask.Of("POST", Grant, Encoding.UTF8.GetBytes(bad)) is null, bad);
+            Assert.True(Ask.Of(AskService.Planque, "POST", Grant, Encoding.UTF8.GetBytes(bad)) is null, bad);
         }
         var body = Encoding.UTF8.GetBytes(good);
         // Another account's grant, or an id that isn't planque's shape, is never asked.
@@ -419,11 +359,8 @@ public class AsksTests
         {
             var path = "/v1/accounts/t1/grants/" + id + "/approve";
             Assert.False(Asks.GrantApproveAskable(path, "t1", body), id);
-            Assert.True(Ask.Of("POST", path, body) is null, id);
+            Assert.True(Ask.Of(AskService.Planque, "POST", path, body) is null, id);
         }
-        // planque's other grant routes are never asked: the phone's own approve covers a site change, scope or Setup's kinds.
-        foreach (var route in new[] { "connect-fresh", "confirm", "picking", "picked", "watch", "revoke" })
-            Assert.Null(Ask.Of("POST", "/v1/accounts/t1/grants/grt_AbCd-_0123456789/" + route, body));
         Assert.Null(Asks.GrantApproveBody(Digest.ToUpperInvariant(), null));
         Assert.Null(Asks.GrantApproveBody(Digest, new string('A', 64)));
     }
@@ -451,7 +388,8 @@ public class AsksTests
             var name = c.GetProperty("name").GetString();
             var request = c.GetProperty("request");
             var body = RequestBody(request);
-            var ask = Ask.Of(request.GetProperty("method").GetString()!, request.GetProperty("path").GetString()!, body);
+            var service = c.GetProperty("ask").GetProperty("url").GetString()!.StartsWith(v.GetProperty("tafs").GetString()!, StringComparison.Ordinal) ? AskService.Tafs : AskService.Kiff;
+            var ask = Ask.Of(service, request.GetProperty("method").GetString()!, request.GetProperty("path").GetString()!, body);
             Assert.True(ask is not null, name);
             var sent = Read(ask!);
             var want = c.GetProperty("ask");
@@ -459,19 +397,6 @@ public class AsksTests
             foreach (var field in new[] { "method", "url", "body" })
                 Assert.True(want.GetProperty(field).GetString() == sent.GetProperty(field).GetString(), $"{name}: {field}");
             Assert.True(Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant() == c.GetProperty("body_sha256").GetString(), $"{name}: body_sha256");
-        }
-    }
-
-    [Fact]
-    public void No_request_the_shared_vector_never_asks_is_asked()
-    {
-        var never = AskVector().GetProperty("never_asked").EnumerateArray().ToList();
-        Assert.NotEmpty(never);
-        foreach (var c in never)
-        {
-            var request = c.GetProperty("request");
-            var ask = Ask.Of(request.GetProperty("method").GetString()!, request.GetProperty("path").GetString()!, RequestBody(request));
-            Assert.True(ask is null, $"{c.GetProperty("name").GetString()}: {c.GetProperty("why").GetString()}");
         }
     }
 }
@@ -588,29 +513,29 @@ public class AskFlowTests
     {
         using var key = new TestSigner();
         var kiff = new Fake(Answer(201, Open));
-        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, kiff);
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, kiff);
         Assert.Equal(SentKind.Asked, sent.Kind);
         Assert.Equal(new Asked("ask_1", AskStatus.Open, "2026-12-15T01:10:00Z"), sent.Asked);
         var signed = Assert.Single(kiff.Sent);
-        Assert.Equal(Ask.Of("POST", "/v1/me/mandates", Act)!.Body, signed.Body);
+        Assert.Equal(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", Act)!.Body, signed.Body);
         var der = Convert.FromBase64String(signed.Header[$"t={At},v1=".Length..]);
         Assert.True(TestSigner.Verify(key.PublicKeyDer, KiffSigning.RequestV1("t1", "POST", Asks.Path, signed.Body, At), der));
     }
 
     [Fact]
-    public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_an_act_no_phone_is_asked_for()
+    public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_a_path_that_isnt_plain()
     {
         using var key = new TestSigner();
         foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.Key, tenant: ""), Kept(ApprovalMode.Phone, tenant: ""),
                      Kept(ApprovalMode.Phone, device: null) })
         {
             var kiff = new Fake();
-            Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(kept, "POST", "/v1/me/mandates", Act, key, At, kiff)).Kind);
+            Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(kept, AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, kiff)).Kind);
             Assert.Empty(kiff.Sent);
         }
         var none = new Fake();
-        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/pairings", Act, key, At, none)).Kind);
-        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, "", none)).Kind);
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/../pairings", Act, key, At, none)).Kind);
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, "", none)).Kind);
         Assert.Empty(none.Sent);
     }
 
@@ -627,7 +552,7 @@ public class AskFlowTests
     public async Task KIFFs_refusals_end_the_ask_and_an_unreadable_taking_is_no_ask(int status, string body, SentKind kind, AskRefused? why)
     {
         using var key = new TestSigner();
-        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(status, body)));
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(status, body)));
         Assert.Equal(kind, sent.Kind);
         Assert.Equal(why, sent.Refused);
         Assert.Null(sent.Asked);
@@ -640,19 +565,41 @@ public class AskFlowTests
         var body = Asks.GrantApproveBody("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", null)!;
         var other = new Fake();
         Assert.Equal(SentKind.NotAsked,
-            (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/accounts/t2/grants/grt_AbCd-_0123456789/approve", body, key, At, other)).Kind);
+            (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Planque, "POST", "/v1/accounts/t2/grants/grt_AbCd-_0123456789/approve", body, key, At, other)).Kind);
         Assert.Empty(other.Sent);
         var kiff = new Fake(Answer(201, Open));
-        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/accounts/t1/grants/grt_AbCd-_0123456789/approve", body, key, At, kiff);
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Planque, "POST", "/v1/accounts/t1/grants/grt_AbCd-_0123456789/approve", body, key, At, kiff);
         Assert.Equal(SentKind.Asked, sent.Kind);
         Assert.Single(kiff.Sent);
+    }
+
+    /// <summary>KIFF's word for how it goes on comes with its refusal; none, or one this app doesn't know, says nothing and offers nothing.</summary>
+    [Theory]
+    [InlineData("\"sign\"", GoOn.Sign)]
+    [InlineData("\"ask\"", GoOn.Ask)]
+    [InlineData("\"add_phone\"", GoOn.AddPhone)]
+    [InlineData("\"not_yet\"", GoOn.NotYet)]
+    [InlineData("\"on_phone\"", GoOn.OnPhone)]
+    [InlineData("\"approved\"", GoOn.Unsaid)]
+    [InlineData("\"On_Phone\"", GoOn.Unsaid)]
+    [InlineData("7", GoOn.Unsaid)]
+    [InlineData("null", GoOn.Unsaid)]
+    public async Task A_refusal_says_how_it_goes_on(string word, GoOn how)
+    {
+        using var key = new TestSigner();
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At,
+            new Fake(Answer(400, "{\"error\":\"not_askable\",\"go_on\":" + word + "}")));
+        Assert.Equal((SentKind.Refused, AskRefused.NotAskable, how), (sent.Kind, sent.Refused!.Value, sent.GoOn));
+        Assert.Equal(GoOn.Unsaid, GoOns.Of(Encoding.UTF8.GetBytes("not json")));
+        Assert.Equal(GoOn.Unsaid, GoOns.Of(Encoding.UTF8.GetBytes("[\"sign\"]")));
+        Assert.Equal(GoOn.Unsaid, GoOns.Of(Encoding.UTF8.GetBytes("{\"error\":\"not_askable\"}")));
     }
 
     [Fact]
     public async Task Five_stale_asks_this_hour_are_KIFFs_own_refusal()
     {
         using var key = new TestSigner();
-        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At,
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At,
             new Fake(Answer(429, "{\"error\":\"asks_stale\"}")));
         Assert.Equal(SentKind.Refused, sent.Kind);
         Assert.Equal(AskRefused.StaleCapped, sent.Refused);
@@ -663,7 +610,7 @@ public class AskFlowTests
     {
         using var key = new TestSigner();
         var hidden = "{\"error\":\"asks_paused\",\"phone_name\":\"Pixel\u200B 9\",\"detail\":\"x\"}";
-        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(403, hidden)));
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, new Fake(Answer(403, hidden)));
         Assert.Equal(AskRefused.Paused, sent.Refused);
         Assert.Equal("Pixel 9", sent.RefusedPhone);
         Assert.Equal(new string('x', 64) + "…", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":\"" + new string('x', 70) + "\"}")));
@@ -678,7 +625,7 @@ public class AskFlowTests
     public async Task An_ask_that_didnt_get_there_failed()
     {
         using var key = new TestSigner();
-        Assert.Equal(SentKind.Failed, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), "POST", "/v1/me/mandates", Act, key, At, new Fake([null]))).Kind);
+        Assert.Equal(SentKind.Failed, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, new Fake([null]))).Kind);
     }
 
     [Fact]
@@ -713,19 +660,16 @@ public class AskFlowTests
 
     /// <summary>
     /// Coach's tools step, asked of the phone (KIFF's <c>asks.Askable</c>): the batch at KIFF's gateway, only as the account's
-    /// control server's tools with no key named twice (KIFF's <c>BatchAskable</c>). A draft's submit never. Anything else KIFF
-    /// refuses as not askable, so it's never sent.
+    /// control server's tools with no key named twice (KIFF's <c>BatchAskable</c>). Any other batch KIFF refuses as not askable, so it's
+    /// never sent.
     /// </summary>
     [Fact]
     public void Coachs_tools_step_is_asked_at_the_gateway_only_as_the_control_servers_tools()
     {
         var batch = "{\"connections\":[{\"name\":\"coach_read\",\"control\":true,\"url\":\"https://cloud.tafs.kiff.dev/mcp\"}]}";
-        var r = JsonDocument.Parse(Ask.Of("POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(batch))!.Body).RootElement;
+        var r = JsonDocument.Parse(Ask.Of(AskService.Gateway, "POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(batch))!.Body).RootElement;
         Assert.Equal("https://mcp.kiff.dev/v1/connections/batch", r.GetProperty("url").GetString());
         Assert.Equal(batch, r.GetProperty("body").GetString());
-        Assert.Equal(AskService.Gateway, Asks.ServiceOf("POST", "/v1/connections/batch"));
-        // A draft this PC composed is never asked: the phone's submit would issue its Cards. This PC submits it and asks for its confirm.
-        Assert.Null(Ask.Of("POST", "/v1/me/agent-drafts", Encoding.UTF8.GetBytes("{\"agent_id\":\"agt_coach\"}")));
         foreach (var bad in new[]
         {
             "", "{}", "[]", "{\"connections\":[]}", "{\"connections\":[{\"name\":\"a\"}]}",
@@ -736,9 +680,6 @@ public class AskFlowTests
             "{\"connections\":[{\"name\":\"a\",\"control\":false,\"control\":true}]}",
             "{\"connections\":[{\"name\":\"a\",\"control\":true}]} {}",
         })
-            Assert.True(Ask.Of("POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(bad)) is null, bad);
-        Assert.Null(Asks.ServiceOf("POST", "/v1/connections"));
-        Assert.Null(Asks.ServiceOf("POST", "/v1/connections/coach"));
-        Assert.Null(Asks.ServiceOf("DELETE", "/v1/connections/batch"));
+            Assert.True(Ask.Of(AskService.Gateway, "POST", "/v1/connections/batch", Encoding.UTF8.GetBytes(bad)) is null, bad);
     }
 }

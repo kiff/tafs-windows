@@ -226,8 +226,8 @@ approves with its own passkey. Anyone else sees Connect dimmed.
 - **A sign-in that gives nothing yet opens by a tap,** with no window and no Windows Hello, where planque's grant says
   `sign_in_tap: true` and only there: the same body goes to `…/grants/{id}/sign-in/open`, then the code to `…/sign-in/confirm`,
   with the person's own session (`KiffHttp.PlanqueSignInAsync`). These two are the only planque calls that carry KIFF's token
-  (`PlanqueProof.IsSignInTap`). Files picked there go with the confirm as they were picked. The sign-in is held (`listed`): the
-  tools still wait for the person's yes on their taf. Where planque answers 409 `signature_required`, it's signed from step 1,
+  (`PlanqueProof.IsSignInTap`). planque never says it of an app that reaches only picked files: those are named and signed, as
+  below, whatever opened the sign-in. The sign-in is held (`listed`): the tools still wait for the person's yes on their taf. Where planque answers 409 `signature_required`, it's signed from step 1,
   or, on a PC that can't sign, says where it's approved.
 - Windows Hello closed, or the sign-in that never came back, changes nothing and says nothing.
 

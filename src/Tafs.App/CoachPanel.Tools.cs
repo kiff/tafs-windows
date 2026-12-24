@@ -45,7 +45,7 @@ public sealed partial class CoachPanel
     {
         if (tools is { ToGive: true, ApprovesHere: false, PhoneBatch: { } batch } elsewhere && AskPhone is { } calls)
         {
-            await AskToolsAsync(elsewhere, calls("/v1/connections/batch", batch));
+            await AskToolsAsync(elsewhere, calls(global::Tafs.Core.Kiff.AskService.Gateway, "/v1/connections/batch", batch));
             return;
         }
         if (tools is not { ToGive: true, ApprovesHere: true } shown || GiveTools is not { } give) return;
@@ -116,7 +116,7 @@ public sealed partial class CoachPanel
         global::Tafs.Core.Kiff.PhoneAsk? ask = null;
         ask = new(calls, () => open, Draw);
         string NotNow() => shown.Step?.NotNow is { Length: > 0 } nn ? nn : w.Get("common.not_now");
-        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow);
+        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow, global::Tafs.Core.Kiff.HeldAskScreen.InCoach);
         void Draw()
         {
             var now = Now();
