@@ -90,6 +90,11 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     public IReadOnlyList<string>? Tools { get; init; }
     public string? Reason { get; init; }
     public bool? SignedIn { get; init; }
+    /// <summary>
+    /// planque's <c>sign_in_tap</c>: signing in here gives nothing by itself, so the person's own session opens it, with no
+    /// signature (<see cref="ApprovalWindow.SignInOpenPath"/>). Only planque's own <c>true</c> says so; left out, it's signed as ever.
+    /// </summary>
+    public bool SignInTap { get; init; }
     public string? HeldUntil { get; init; }
     public string? Entry { get; init; }
     public string? Provider { get; init; }
@@ -261,7 +266,7 @@ public static class PlanqueGrants
                 : null, Terms = Words("terms"), Account = T(g, "account"), Title = T(g, "title"), UsedBy = Words("used_by"),
             Health = Lenient.Field(g, "health") is { ValueKind: not JsonValueKind.Null } h ? Health(h) : null,
             Actions = Lenient.Field(g, "actions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(Action).ToList() : null,
-            Tools = Words("tools"), Reason = T(g, "reason"), SignedIn = Flag(g, "signed_in"), HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
+            Tools = Words("tools"), Reason = T(g, "reason"), SignedIn = Flag(g, "signed_in"), SignInTap = Flag(g, "sign_in_tap") == true, HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
             Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },

@@ -84,6 +84,21 @@ public class SignInCardTests
         Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending"), approves: false, null));
     }
 
+    /// <summary>A sign-in that gives nothing yet opens here on a PC that can't sign, and the phone isn't asked; only where planque says so.</summary>
+    [Fact]
+    public void A_sign_in_by_a_tap_opens_here_on_any_PC()
+    {
+        var t = Askable();
+        foreach (var status in new[] { "pending", "approved", "signed_in" })
+            foreach (var approves in new[] { true, false })
+                Assert.Equal(SignInPress.Here, SignInCard.Press(t, Card(t), Shown(status) with { SignInTap = true }, approves, "t1", taps: true));
+        Assert.Equal(SignInPress.Phone, SignInCard.Press(t, Card(t), Shown("pending"), approves: false, "t1", taps: true));
+        // Someone who may not use Coach here opens none, and a grant this PC can't show as it is isn't opened.
+        Assert.Equal(SignInPress.Phone, SignInCard.Press(t, Card(t), Shown("pending") with { SignInTap = true }, approves: false, "t1", taps: false));
+        Assert.Equal(SignInPress.Elsewhere, SignInCard.Press(t, Card(t), Shown("pending") with { SignInTap = true, DigestMatches = false }, approves: false, "t1", taps: true));
+        Assert.Equal(SignInPress.Over, SignInCard.Press(t, Card(t), Shown("failed") with { SignInTap = true }, approves: false, "t1", taps: true));
+    }
+
     /// <summary>A PC with its own passkey signs in here at every step a sign-in waits on, and never over a grant it can't show.</summary>
     [Fact]
     public void A_PC_that_approves_signs_in_here()
@@ -153,9 +168,12 @@ public class SignInCardTests
     public void The_page_presses_what_Core_decides()
     {
         var page = Source("CoachPanel.xaml.cs");
-        Assert.Contains("SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant)", page);
+        Assert.Contains("SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant, taps: SignInHere is not null)", page);
         Assert.Contains("open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);", page);
-        Assert.Contains("CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);", Source("MainWindow.xaml.cs"));
+        // For whoever may use Coach, before and outside what only a PC that signs is given: a sign-in by a tap opens on any PC.
+        Assert.Contains("\n        CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);\n"
+            + "        // Approve, only a session that signs with its passkey.\n        if (Tafs.Core.Coach.CoachStart.MayStart(session))\n            CoachMode.Approve = ",
+            Source("MainWindow.xaml.cs"));
         Assert.Contains("CoachMode.SignInHere = null;", Source("MainWindow.xaml.cs"));
     }
 

@@ -43,12 +43,20 @@ public static class PlanqueProof
 
     /// <summary>
     /// Whether a planque call may go to <paramref name="url"/>: https, on exactly planque's host, on the default port, with no
-    /// user in it. It carries this device's signature only: KIFF's token never goes to planque (<see cref="KeptSessions.MaySendTo"/>
-    /// doesn't list it).
+    /// user in it. It carries this device's signature only: KIFF's token goes to planque for the two steps of a sign-in by a tap
+    /// and for nothing else (<see cref="IsSignInTap"/>; <see cref="KeptSessions.MaySendTo"/> doesn't list it).
     /// </summary>
     public static bool IsPlanque(Uri url) =>
         url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps && url.UserInfo.Length == 0 && url.IsDefaultPort
         && string.Equals(url.Host, Api.Host, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The only two planque calls the session's token goes with: a grant's <c>sign-in/open</c> and <c>sign-in/confirm</c>, with no
+    /// query, on planque's own address.
+    /// </summary>
+    public static bool IsSignInTap(Uri url) =>
+        IsPlanque(url) && url.Query.Length == 0 && url.Fragment.Length == 0
+        && url.Segments is ["/", "v1/", "accounts/", _, "grants/", _, "sign-in/", "open" or "confirm"];
 
     /// <summary>
     /// <c>t=…,v1=…,d=…</c>: the time, the signature over planque's <c>GET</c> of the account's grants, and this device's id

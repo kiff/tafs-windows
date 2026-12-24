@@ -82,17 +82,18 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// A sign-in card's button on this PC, as the iPad's <c>signInAgain</c>: planque set up by this session first, then the same
-    /// approval as Connect apps' (<see cref="ConnectFlow.ApproveAsync"/>), over the grant and KIFF's words the card drew.
+    /// approval as Connect apps' (<see cref="ConnectFlow.ApproveAsync"/>), over the grant and KIFF's words the card drew. A sign-in
+    /// by a tap sets nothing up first: planque gave this PC the grant, so it knows it already.
     /// </summary>
-    async Task<(string? Answer, string? Note)> SignInCardAsync(KeptSession session, string passkeyId, Tafs.Core.Coach.CoachCard card, PlanqueGrant shown, ProfileWords? shownWords)
+    async Task<(string? Answer, string? Note)> SignInCardAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, PlanqueGrant shown, ProfileWords? shownWords)
     {
         var w = App.Words;
         // Not set up, or its Windows Hello closed: nothing was tried at the vendor's, so the card says it and Coach isn't told.
-        if (await PlanqueFirstAsync(session) is { } notReady) return (null, notReady);
+        if (!shown.SignInTap && await PlanqueFirstAsync(session) is { } notReady) return (null, notReady);
         // Windows Hello names the act as the card does: "Sign in at Gmail".
         using var named = HelloAct.Naming(Tafs.Core.Coach.SignInCard.Title(w, card, shown));
         return Tafs.Core.Coach.SignInCard.Came(w,
-            await ConnectFlow.ApproveAsync(w, session.Tenant, shown.Id, shown.Digest, shownWords, ConnectCallsFor(session, passkeyId)));
+            await ConnectFlow.ApproveAsync(w, session.Tenant, shown.Id, shown.Digest, shownWords, ConnectCallsFor(session, session.PasskeyId)));
     }
 
     /// <summary>KIFF's words for exactly a grant's profile, read with the session and checked before they're shown; or why not.</summary>
@@ -118,9 +119,10 @@ public sealed partial class MainWindow
     /// <summary>
     /// The calls connecting an app makes as this session (<see cref="ConnectCalls"/>), for Connect apps and Coach's approval card
     /// alike: planque's grants, KIFF's window read and opened by this PC's passkey, planque's taps signed by the TPM key in it, and
-    /// the vendor's sign-in in the browser, back through <c>tafs:</c>.
+    /// the vendor's sign-in in the browser, back through <c>tafs:</c>. A PC with no passkey opens no window, and says where it's
+    /// approved instead; a sign-in by a tap needs none.
     /// </summary>
-    ConnectCalls ConnectCallsFor(KeptSession session, string passkeyId)
+    ConnectCalls ConnectCallsFor(KeptSession session, string? passkeyId)
     {
         var w = App.Words;
         var bearer = session.AccessToken;
@@ -142,6 +144,7 @@ public sealed partial class MainWindow
             async () => KeepWindow(session, reading, (await KiffReadAsync(bearer, ApprovalWindow.Path)).Answer is { } a ? ApprovalWindow.Read(a) : null),
             async () =>
             {
+                if (passkeyId is null) return (null, w.Get("approval.device_can_not_approve_approve"));
                 // One Windows Hello: this PC's own passkey approves opening the window, over exactly this request.
                 var made = DateTimeOffset.UtcNow;
                 // Hello's time, counted apart from the clock, which can be set back while it's up.
@@ -205,6 +208,8 @@ public sealed partial class MainWindow
         {
             // An app that reaches only the files the owner picks: a Windows Hello whose prompt names exactly the files signed.
             SignPicked = async words => await ConfirmStepAsync(words) == Tafs.Core.NeedsYou.StepConfirmed.Yes,
+            // A sign-in that gives nothing yet: the person's own session, to planque's two steps for it and nowhere else.
+            SessionTap = (path, body) => KiffHttp.PlanqueSignInAsync(new Uri(PlanqueProof.Api, path), body, bearer, w.Language),
             // The account erase, inside the window as every routine planque call of a computer's.
             TapDelete = async (window, path) =>
             {

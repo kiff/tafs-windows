@@ -38,7 +38,7 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
 
 Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
 - **Asked for fresh each time** as this device: `POST https://planque.kiff.dev/v1/accounts/{tenant}/grants/{grant}/sign-in`
-  with `{}`, signed with `Planque-Device-Signature` by the TPM key, which asks no one. KIFF's token never goes to planque.
+  with `{}`, signed with `Planque-Device-Signature` by the TPM key, which asks no one. KIFF's token doesn't go with it.
 - **planque answers** `{view, expires, words}`: a one-time page. A view that isn't written as an address (a space, an
   angle bracket, a stray `%`: the contract's `<one-time token>` placeholder is one), off planque's https origin, or outside
   `/browser/view/`, isn't opened and reads as planque down. A refusal is planque's `words` when it sends them, else the
@@ -223,6 +223,12 @@ approves with its own passkey. Anyone else sees Connect dimmed.
   4. **The vendor's sign-in** in the browser; planque sends it back through `tafs://planque/signed-in` with a one-use code
      for this account and grant (up to 15 minutes). Or planque holds a sign-in already and gives the code.
   5. **planque's confirm** with that code, as a tap; connected only once planque's grants say so. The list is read again.
+- **A sign-in that gives nothing yet opens by a tap,** with no window and no Windows Hello, where planque's grant says
+  `sign_in_tap: true` and only there: the same body goes to `…/grants/{id}/sign-in/open`, then the code to `…/sign-in/confirm`,
+  with the person's own session (`KiffHttp.PlanqueSignInAsync`). These two are the only planque calls that carry KIFF's token
+  (`PlanqueProof.IsSignInTap`). Files picked there go with the confirm as they were picked. The sign-in is held (`listed`): the
+  tools still wait for the person's yes on their taf. Where planque answers 409 `signature_required`, it's signed from step 1,
+  or, on a PC that can't sign, says where it's approved.
 - Windows Hello closed, or the sign-in that never came back, changes nothing and says nothing.
 
 **An app that reaches only the files the owner picks** (Google Sheets with `drive.file`, when planque's `PLANQUE_PICKED_FILES`

@@ -559,7 +559,7 @@ public class ApprovalCardTests
         var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         var words = window.IndexOf("CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);", StringComparison.Ordinal);
         Assert.True(words > window.IndexOf("if (!mayUseCoach) return;", StringComparison.Ordinal));
-        Assert.True(words < window.IndexOf("session.PasskeyId is { } ownPasskey)", StringComparison.Ordinal));
+        Assert.True(words < window.IndexOf("CoachMode.Approve = (card", StringComparison.Ordinal));
     }
 
     [Fact]

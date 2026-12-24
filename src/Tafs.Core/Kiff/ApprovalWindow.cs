@@ -129,6 +129,18 @@ public static class ApprovalWindow
     public static string ConfirmPath(string tenant, string grant) => PlanqueProof.GrantsPath(tenant) + "/" + CloudRead.PathPart(grant) + "/confirm";
 
     /// <summary>
+    /// A sign-in that gives nothing by itself (<see cref="PlanqueGrant.SignInTap"/>), opened by the person's own session with no
+    /// signature: <c>…/grants/{id}/sign-in/open</c>, with the same body and answer as approve.
+    /// </summary>
+    public static string SignInOpenPath(string tenant, string grant) => PlanqueProof.GrantsPath(tenant) + "/" + CloudRead.PathPart(grant) + "/sign-in/open";
+
+    /// <summary>Its confirm, by the same session: <c>…/grants/{id}/sign-in/confirm</c>, with the same body and answer as confirm.</summary>
+    public static string SignInConfirmPath(string tenant, string grant) => PlanqueProof.GrantsPath(tenant) + "/" + CloudRead.PathPart(grant) + "/sign-in/confirm";
+
+    /// <summary>planque's code for a sign-in that a tap doesn't open: nothing changed there, and it's signed as before.</summary>
+    public const string NeedsSignature = "signature_required";
+
+    /// <summary>
     /// The approve body, as the iPad's <c>PlanqueClient.ApproveBody</c>: the grant's digest as shown, and, for a grant with a
     /// profile, the digests of that profile and of KIFF's words for it, and the words' language when KIFF's answer had one.
     /// Signed, so the signature covers them.

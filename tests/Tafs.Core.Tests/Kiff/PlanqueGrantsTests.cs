@@ -21,6 +21,16 @@ public class PlanqueGrantsTests
 
     static IReadOnlyList<PlanqueGrant> Listed(params string[] grants) => PlanqueGrants.Read(Bytes($"{{\"grants\":[{string.Join(',', grants)}]}}"))!;
 
+    /// <summary>A sign-in opens by a tap only on planque's own <c>true</c>: left out, false or anything else, it's signed as ever.</summary>
+    [Fact]
+    public void A_sign_in_by_a_tap_is_planques_own_true_alone()
+    {
+        Assert.True(Listed(Grant(more: "\"sign_in_tap\":true,"))[0].SignInTap);
+        Assert.False(Listed(Grant())[0].SignInTap);
+        foreach (var other in new[] { "false", "null", "\"true\"", "1", "{}" })
+            Assert.False(Listed(Grant(more: $"\"sign_in_tap\":{other},"))[0].SignInTap);
+    }
+
     [Fact]
     public void A_reask_of_setups_reads_is_read_leniently_and_never_fails_the_grant()
     {

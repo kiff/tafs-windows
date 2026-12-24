@@ -270,7 +270,9 @@ work, where the iPad's decoder fails the thread.
     where it goes, always the app's own words ("Opens Gmail", else "the vendor's page"). Then **Not now**, which answers the
     card. Done once answered, or once planque's grant is connected or holds the sign-in (`listed`): "Signed in at Gmail";
     Not now: "Not now: no sign-in at Gmail".
-    - **Its button** (`SignInCard.Press`): a PC that approves with its own passkey signs in here, as Connect apps does
+    - **Its button** (`SignInCard.Press`): where planque says that signing in gives nothing yet (`sign_in_tap`), it opens the
+      vendor's page here on any PC, one that can't sign too, with no Windows Hello and nobody sent to the phone
+      (docs/connect-apps.md). Otherwise a PC that approves with its own passkey signs in here, as Connect apps does
       (`ConnectFlow.ApproveAsync`): one Windows Hello, the vendor's page in the browser, then planque's confirm. planque gives
       that page only to the device that approved, and only that device may confirm. The card shows what is approved first:
       planque's words for the request, and KIFF's for its profile; the button waits until those are read.

@@ -331,6 +331,21 @@ static class KiffHttp
         return await SendAsync(request, cancel);
     }
 
+    /// <summary>
+    /// One of the two steps of a sign-in that gives nothing yet, as the person's own session: the only calls to planque that carry
+    /// its token (<see cref="Tafs.Core.Kiff.PlanqueProof.IsSignInTap"/>), with no signature and nothing else of this PC's.
+    /// </summary>
+    /// <exception cref="HttpRequestException">It wasn't reached, or isn't one of planque's two steps.</exception>
+    public static async Task<(int Status, string Body)> PlanqueSignInAsync(Uri url, byte[] body, string bearer, string language, CancellationToken cancel = default)
+    {
+        if (!Tafs.Core.Kiff.PlanqueProof.IsSignInTap(url)) throw new HttpRequestException("not planque's sign-in");
+        using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(body) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        request.Headers.AcceptLanguage.Add(new StringWithQualityHeaderValue(language));
+        return await SendAsync(request, cancel);
+    }
+
     /// <summary>A DELETE to planque as this device (erasing the account's connections), signed with <c>Planque-Device-Signature</c>.</summary>
     /// <exception cref="HttpRequestException">It wasn't reached, or isn't planque.</exception>
     public static async Task<(int Status, string Body)> PlanqueDeleteAsync(Uri url, string deviceSignature, string language, CancellationToken cancel = default)

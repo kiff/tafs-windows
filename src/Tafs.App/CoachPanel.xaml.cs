@@ -1091,7 +1091,7 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// A sign-in, as the iPad's <c>SetupChatView.signIn</c>: "Needs you · sign in", "Sign in at Gmail", the line that the vendor's
     /// own page opens, tafs cloud's line when the sign-in is wider than the job, the button and where it goes, then Not now.
-    /// Answered, one line. The button signs in here with this PC's passkey, or asks the phone (<see cref="SignInCard.Press"/>);
+    /// Answered, one line. The button signs in here, by a tap or with this PC's passkey, or asks the phone (<see cref="SignInCard.Press"/>);
     /// before it, the request it approves, in planque's words and KIFF's: nothing is signed that isn't shown.
     /// </summary>
     UIElement SignIn(CoachThread thread, CoachCard c)
@@ -1127,7 +1127,7 @@ public sealed partial class CoachPanel : UserControl
         box.Children.Add(Words(w.Get("coach.sign_in_note"), 14, "TafsSoftText"));
         // A sign-in wider than the job, in tafs cloud's words, before the button.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
-        var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant);
+        var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant, taps: SignInHere is not null);
         var busy = approving is not null || (answered.Contains(thread.CardRef(c.Id)) && !failed);
         if (press == SignInPress.Here && grant is { } signs)
         {

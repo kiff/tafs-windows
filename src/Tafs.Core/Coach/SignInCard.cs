@@ -36,12 +36,15 @@ public static class SignInCard
     /// gives the vendor's page only to the device that approved, and only that device may confirm. A PC that doesn't asks its
     /// phone for planque's approve (<see cref="ApprovalCard.PhoneGrantAsk"/>), and the phone opens the sign-in itself; only while
     /// nobody has approved the grant yet. Never here for a grant this PC can't show as it is: no digest it rebuilt itself, the
-    /// owner's own Chrome, or a browser it can't read.
+    /// owner's own Chrome, or a browser it can't read. Where planque says that signing in gives nothing yet
+    /// (<see cref="PlanqueGrant.SignInTap"/>), it's here on any PC, and nobody is sent to the phone for it.
     /// </summary>
-    public static SignInPress Press(CoachThread thread, CoachCard c, PlanqueGrant? grant, bool approves, string? askTenant)
+    /// <param name="taps">Whether this session may open such a sign-in here: someone who may use Coach.</param>
+    public static SignInPress Press(CoachThread thread, CoachCard c, PlanqueGrant? grant, bool approves, string? askTenant, bool taps = false)
     {
         if (grant is not null && !ConnectFlow.Approvable(grant)) return SignInPress.Over;
-        if (approves) return grant is { DigestMatches: true, Browser: GrantBrowser.None or GrantBrowser.Hosted } ? SignInPress.Here : SignInPress.Elsewhere;
+        if (approves || (taps && grant is { SignInTap: true }))
+            return grant is { DigestMatches: true, Browser: GrantBrowser.None or GrantBrowser.Hosted } ? SignInPress.Here : SignInPress.Elsewhere;
         return askTenant is { } tenant && ApprovalCard.PhoneGrantAsk(thread, c, grant, tenant) is not null ? SignInPress.Phone : SignInPress.Elsewhere;
     }
 
