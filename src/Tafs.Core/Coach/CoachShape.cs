@@ -104,7 +104,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                     return new ShapeStep(label, state switch
                     {
                         ApprovalState.Done => ShapeStepState.Done,
-                        ApprovalState.Declined => ShapeStepState.Skipped,
+                        ApprovalState.Declined or ApprovalState.Noted => ShapeStepState.Skipped,
                         ApprovalState.Failed => ShapeStepState.Failed,
                         _ => ShapeStepState.ToDo,
                     });

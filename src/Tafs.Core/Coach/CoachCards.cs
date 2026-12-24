@@ -489,6 +489,12 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
 {
     public bool Failed => Text.StartsWith("failed", StringComparison.Ordinal);
 
+    /// <summary>
+    /// An approval tafs cloud answered itself, with a note: Coach asks again for the app ("asked again"), or shows the rules
+    /// before any approval ("rules first"). Nobody approved it, nobody declined it, and nothing failed.
+    /// </summary>
+    public const string Noted = "noted";
+
     public static CardReply? Parse(string message)
     {
         if (!message.StartsWith('[') || message.IndexOf(']') is var close && close < 0) return null;
@@ -503,7 +509,8 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
     /// <para>
     /// An approval's outcome comes from tafs cloud's stored <see cref="CardAnswer.Answer"/>, free of any language. Without it, it's
     /// approved only for exactly tafs cloud's English "Approved" or "Already approved…", and anything else is not approved: the words
-    /// come in the person's language ("Refusé", "Rechazado"), and an answer that can't be read never reads as approved.
+    /// come in the person's language ("Refusé", "Rechazado"), and an answer that can't be read never reads as approved. One it
+    /// stored and this app doesn't know didn't go through, with its words: never that somebody declined it.
     /// </para>
     /// </summary>
     public static CardReply? Of(CardAnswer recorded, CoachCard card)
@@ -516,7 +523,7 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
         var text = card.Kind switch
         {
             "confirm" => card.Options?.FirstOrDefault(o => o.Label == words)?.Value ?? words,
-            "approval" => stored ?? failed ?? (words == "Approved" ? "approved"
+            "approval" => stored ?? failed ?? (recorded.Answer?.Trim() is { Length: > 0 } ? "failed: " + words : words == "Approved" ? "approved"
                 : words.StartsWith("Already approved", StringComparison.Ordinal) ? "already approved" : "declined"),
             "sign_in" => stored ?? failed ?? (words == "Signed in" ? "signed in" : "not now"),
             "drive" => stored ?? (words.ToLowerInvariant().StartsWith("approved", StringComparison.Ordinal) ? "approved" : "declined"),
@@ -533,6 +540,7 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
         if (a.StartsWith("failed", StringComparison.Ordinal)) return a;
         // tafs cloud's settled answer: connected, with its Card next, is done.
         if (kind == "approval" && a == "connected") return "approved";
+        if (kind == "approval" && a is "asked again" or "rules first") return Noted;
         string[] known = kind switch
         {
             "approval" => ["approved", "declined", "already approved"],

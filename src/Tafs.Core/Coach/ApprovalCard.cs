@@ -6,7 +6,7 @@ using Tafs.Core.Words;
 namespace Tafs.Core.Coach;
 
 /// <summary>Where an approval card stands, as the iPad's <c>CardState</c> without its <c>working</c> (nothing approves here yet).</summary>
-public enum ApprovalState { NeedsYou, Done, Declined, Failed }
+public enum ApprovalState { NeedsYou, Done, Declined, Failed, Noted }
 
 /// <summary>
 /// Coach's approval card, as the iPad's <c>SetupApproval</c>: planque's own words for the connection, KIFF's draft for the
@@ -26,6 +26,7 @@ public static class ApprovalCard
         if (!grantFailed && answer is { Failed: false } a && (a.Text.StartsWith("approved", StringComparison.Ordinal) || a.Text.StartsWith("already approved", StringComparison.Ordinal)))
             return (ApprovalState.Done, null);
         if (answer?.Text is "declined" or "not now") return (ApprovalState.Declined, null);
+        if (answer?.Text == CardReply.Noted) return (ApprovalState.Noted, null);
         if (answer is { Failed: true } f) return (ApprovalState.Failed, f.Text.StartsWith("failed: ", StringComparison.Ordinal) ? f.Text["failed: ".Length..] : null);
         if (grantFailed) return (ApprovalState.Failed, grant!.Reason);
         return (ApprovalState.NeedsYou, null);
@@ -178,9 +179,12 @@ public static class ApprovalCard
     /// <summary>
     /// An answered approval in one line, as the iPad's <c>outcome</c>: a Card KIFF says it signed, named first; Coach's title
     /// for the card; the draft's Card; else the vendor ("Approved · Stripe is connected"). Signed earlier, "Already approved · …".
+    /// One tafs cloud answered itself says its note, and neither approved nor declined.
     /// </summary>
     public static string Outcome(WordBook w, CoachThread thread, CoachCard c, ApprovalState state, PlanqueGrant? grant, AgentDraft? draft)
     {
+        if (state == ApprovalState.Noted)
+            return thread.AnswerTo(c.Id)?.Words?.Trim() is { Length: > 0 } note ? note : w.Get("coach.setup_changed_request_see_below");
         var signed = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft.CardTitle(w) : null;
         var title = c.Title?.Trim() is { Length: > 0 } t ? t : null;
         var vendor = VendorOrThe(w, grant?.Vendor ?? c.Service);
