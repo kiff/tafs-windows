@@ -18,6 +18,9 @@ public static class AskLines
     /// </summary>
     public static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long KIFF waits to hear what a signed act came to, before it says that it isn't known.</summary>
+    public static readonly TimeSpan ActingFor = TimeSpan.FromMinutes(1);
+
     /// <summary>
     /// Whether <paramref name="asked"/>, still open by KIFF's last word, is past its end and <see cref="Grace"/> at
     /// <paramref name="now"/>, its end never later than <see cref="Longest"/> ahead. An end that isn't a time is never past.
@@ -25,7 +28,7 @@ public static class AskLines
     public static bool PastGrace(Asked asked, DateTimeOffset now) =>
         Asks.IsTime(asked.ExpiresAt)
         && DateTimeOffset.TryParse(asked.ExpiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var end)
-        && now >= (end - now > Longest ? now + Longest : end) + Grace;
+        && now >= (end - now > Longest ? now + Longest : end) + Grace + (asked.Status == AskStatus.Acting ? ActingFor : TimeSpan.Zero);
 
     /// <summary>
     /// The time left to <paramref name="asked"/>'s end as minutes and seconds (<c>4:12</c>), the seconds rounded down, never below
@@ -51,6 +54,8 @@ public static class AskLines
     public static string? EndKey(AskStatus status) => status switch
     {
         AskStatus.Done => "approval.ask_approved_on",
+        AskStatus.NotDone => "approval.ask_approved_not_done",
+        AskStatus.Unclear => "approval.ask_approved_unknown",
         AskStatus.Declined => "approval.ask_declined_on",
         AskStatus.Expired => "approval.ask_no_answer",
         AskStatus.Ended => CantApprove,
@@ -69,11 +74,13 @@ public static class AskLines
     public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired or AskStatus.Stale;
 
     /// <summary>
-    /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts, and how it does.
+    /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts, and how it does; or the
+    /// person's phone being signed out, and to sign in there again.
     /// </summary>
     public static string? RefusedKey(AskRefused refused) => refused switch
     {
         AskRefused.Paused => "approval.ask_paused",
+        AskRefused.PhoneSignedOut => "approval.phone_signed_out",
         _ => null,
     };
 }
@@ -93,7 +100,7 @@ public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefus
 /// so the screen offers to add this PC with one, and nothing moves until it's done.
 /// </summary>
 public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false, bool CheckAgain = false,
-    bool Approved = false)
+    bool Approved = false, bool Unclear = false)
 {
     /// <summary>What stands before any ask on a PC with no phone yet: the same button, which adds one.</summary>
     public static readonly AskShown NoPhoneYet = new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false, AddPhone: true);
@@ -104,9 +111,9 @@ public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, 
     /// <summary>
     /// Whether the card's own Decline stands: before any ask, and once one ended with no yes, for a person who won't ask again. Not
     /// while the phone is being asked, where Cancel does, nor once it said yes, nor where its answer couldn't be read
-    /// (<see cref="CheckAgain"/>), since the yes may have gone through.
+    /// (<see cref="CheckAgain"/>) or what it came to isn't known (<see cref="Unclear"/>), since it may have been done.
     /// </summary>
-    public bool Declinable => !Cancel && !Approved && !CheckAgain;
+    public bool Declinable => !Cancel && !Approved && !CheckAgain && !Unclear;
 
     /// <summary>Whether the button that asks stands, under any of its names.</summary>
     public bool Button => Asks || AskAgain || CheckAgain;
@@ -156,19 +163,23 @@ public static class HeldAskScreen
             if (Unread(ask, asked, now))
                 return new(w.Get("needs_you.request_not_read", ("why", "")).TrimEnd(), null,
                     Asks: false, Busy: ask.Sending, Cancel: false, AskAgain: false, CheckAgain: true);
-            // Open past its end and the grace: no answer came, as KIFF's own expiry says it.
-            if (!asked.Status.IsOver() && AskLines.PastGrace(asked, now)) asked = asked with { Status = AskStatus.Expired };
+            // Open past its end and the grace: no answer came, as KIFF's own expiry says it. One the phone signed is never said so.
+            if (!asked.Status.IsOver() && AskLines.PastGrace(asked, now))
+                asked = asked with { Status = asked.Status == AskStatus.Acting ? AskStatus.Unclear : AskStatus.Expired };
+            if (asked.Status == AskStatus.Acting)
+                return new(PhoneLine(w, "approval.ask_approved_finishing", phone), null, Asks: false, Busy: true, Cancel: false, AskAgain: false, Approved: true);
             if (!asked.Status.IsOver())
                 return new(PhoneLine(w, "approval.sent_to_device", phone),
                     AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
                     Asks: false, Busy: false, Cancel: true, AskAgain: false);
             return new(AskLines.EndKey(asked.Status) is { } end ? PhoneLine(w, end, phone) : null, null,
-                Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status), Approved: asked.Status == AskStatus.Done);
+                Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status), Approved: asked.Status == AskStatus.Done,
+                Unclear: asked.Status == AskStatus.Unclear);
         }
         if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
             // Waiting never ends a pause: what does stands right after it, with Ask again for whoever has just lifted it. KIFF never
-            // tells this PC that it's lifted, and an ask it refuses for the pause is no miss.
-            return new(PhoneLine(w, key, ask.RefusedPhone) + " " + w.Get("approval.ask_paused_how"), null,
+            // tells this PC that it's lifted, and an ask it refuses for the pause is no miss. A phone that's signed out says it whole.
+            return new(PhoneLine(w, key, ask.RefusedPhone) + (refused == AskRefused.Paused ? " " + w.Get("approval.ask_paused_how") : ""), null,
                 Asks: false, Busy: false, Cancel: false, AskAgain: true);
         if (ask.Refused is { } no && SignDoor.After(no, ask.GoOn) is var next and not DoorAnswer.AskPhone)
             return new(next switch
@@ -187,7 +198,7 @@ public static class HeldAskScreen
     /// (<c>&lt;key&gt;_unnamed</c>, "your phone"), since the ask only goes to the phone this PC pairs with.
     /// </summary>
     static readonly string[] NamesPhone =
-        ["approval.sent_to_device", "approval.ask_approved_on", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused", "approval.ask_stale"];
+        ["approval.sent_to_device", "approval.ask_approved_on", "approval.ask_approved_finishing", "approval.ask_approved_not_done", "approval.ask_approved_unknown", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused", "approval.phone_signed_out", "approval.ask_stale"];
 
     /// <summary>
     /// <paramref name="key"/>'s line for <paramref name="phone"/> (cleaned, <see cref="Asked.PhoneName"/>): with KIFF's name in it,

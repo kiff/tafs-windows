@@ -658,8 +658,8 @@ public class ApprovalCardTests
         var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
         Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         Assert.Contains("bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;", ask);
-        // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
-        var sent = ask.IndexOf("if (await AskOnCardAsync(card, AskService.Planque, path, body) != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
+        // Done, or a yes whose act nobody can speak for yet, reads the thread again: the card's answer is the thread's, never the ask's word alone.
+        var sent = ask.IndexOf("if (await AskOnCardAsync(card, AskService.Planque, path, body) is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;", StringComparison.Ordinal);
         Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", sent, StringComparison.Ordinal) > sent);
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);

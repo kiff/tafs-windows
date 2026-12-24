@@ -63,6 +63,46 @@ public class PhoneAskTests
         Assert.Equal([false, false, true], unread);
     }
 
+    /// <summary>"Signed" isn't the end: it's read on until KIFF says what the act came to, and only what was taken is approved.</summary>
+    [Theory]
+    [InlineData(AskStatus.Done, PhoneAskEnd.Approved)]
+    [InlineData(AskStatus.NotDone, PhoneAskEnd.NotApproved)]
+    [InlineData(AskStatus.Unclear, PhoneAskEnd.Unclear)]
+    public async Task A_signed_ask_is_read_on_until_its_act_has_ended(AskStatus came, PhoneAskEnd end)
+    {
+        foreach (var status in new[] { AskStatus.Open, AskStatus.Acting, AskStatus.Acting, came }) reads.Enqueue(Now(status));
+        var drawn = new List<AskStatus>();
+        PhoneAsk? ask = null;
+        ask = Of(Asked, changed: () => { if (ask!.State!.Asked is { } a) drawn.Add(a.Status); });
+        Assert.Equal(end, await ask.AskAsync());
+        Assert.Equal([AskStatus.Open, AskStatus.Acting, came], drawn);
+        Assert.False(ask.Waits);
+    }
+
+    /// <summary>KIFF never says how it ended: the wait has an end, and it's neither a yes nor a no.</summary>
+    [Fact]
+    public async Task A_signed_ask_nobody_speaks_of_ends_as_not_known()
+    {
+        for (var i = 0; i < 400; i++) reads.Enqueue(Now(AskStatus.Acting));
+        var began = now;
+        Assert.Equal(PhoneAskEnd.Unclear, await Of(Asked).AskAsync());
+        Assert.InRange(now - began, TimeSpan.FromMinutes(6), TimeSpan.FromMinutes(7));
+    }
+
+    /// <summary>Signed, and its window closed while the act is being done: nothing is cancelled, and it isn't said to be done.</summary>
+    [Fact]
+    public async Task Leaving_a_signed_ask_cancels_nothing_and_never_says_it_was_done()
+    {
+        PhoneAsk? ask = null;
+        PhoneAskEnd? left = null;
+        ask = new PhoneAsk(new(() => Task.FromResult(Asked), _ => Task.FromResult(Now(AskStatus.Acting)),
+            a => { cancelled.Add(a.Id); return Task.FromResult(Now(AskStatus.Cancelled)); }),
+            () => true, () => { }, () => now, async _ => { if (ask!.State!.Asked!.Status == AskStatus.Acting) left ??= await ask.LeaveAsync(); });
+        await ask.AskAsync();
+        Assert.Equal(PhoneAskEnd.Unclear, left);
+        Assert.Empty(cancelled);
+    }
+
     [Theory]
     [InlineData(AskStatus.Declined)]
     [InlineData(AskStatus.Expired)]

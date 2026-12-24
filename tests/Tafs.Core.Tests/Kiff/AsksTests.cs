@@ -201,6 +201,23 @@ public class AsksTests
         Assert.Equal(over, status.IsOver());
     }
 
+    /// <summary>"done" says that the phone signed. What its act came to stands beside it, and a word this app doesn't know isn't "taken".</summary>
+    [Theory]
+    [InlineData("done", null, AskStatus.Done, true)]
+    [InlineData("done", "taken", AskStatus.Done, true)]
+    [InlineData("done", "acting", AskStatus.Acting, false)]
+    [InlineData("done", "refused", AskStatus.NotDone, true)]
+    [InlineData("done", "unknown", AskStatus.Unclear, true)]
+    [InlineData("done", "half", AskStatus.Unclear, true)]
+    [InlineData("declined", "taken", AskStatus.Declined, true)]
+    [InlineData("open", "taken", AskStatus.Open, false)]
+    public void A_signed_ask_says_what_its_act_came_to(string word, string? cameTo, AskStatus status, bool over)
+    {
+        var body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string?>
+            { ["id"] = "a1", ["status"] = word, ["came_to"] = cameTo, ["expires_at"] = "2026-12-15T12:05:00Z" });
+        Assert.Equal((status, over), (Asked.Read(body)!.Status, status.IsOver()));
+    }
+
     [Fact]
     public void An_id_with_a_tilde_is_asked_with_the_tilde_as_itself()
     {
@@ -544,6 +561,9 @@ public class AskFlowTests
     [InlineData(403, "{\"error\":\"asks_paused\"}", SentKind.Refused, AskRefused.Paused)]
     [InlineData(403, "{\"error\":\"view_only\"}", SentKind.Refused, AskRefused.ViewOnly)]
     [InlineData(403, "{\"error\":\"no_phone_to_ask\"}", SentKind.Refused, AskRefused.NoPhone)]
+    [InlineData(403, "{\"error\":\"no_phone_to_ask\",\"go_on\":\"add_phone\"}", SentKind.Refused, AskRefused.NoPhone)]
+    [InlineData(403, "{\"error\":\"no_phone_to_ask\",\"phone_name\":\"Pixel 9\"}", SentKind.Refused, AskRefused.PhoneSignedOut)]
+    [InlineData(403, "{\"error\":\"no_phone_to_ask\",\"phone_name\":\"Pixel 9\",\"go_on\":\"add_phone\"}", SentKind.Refused, AskRefused.PhoneSignedOut)]
     [InlineData(503, "{}", SentKind.Refused, AskRefused.Unavailable)]
     [InlineData(401, "{}", SentKind.SignedOut, null)]
     [InlineData(201, "{\"status\":\"open\"}", SentKind.Failed, null)]
@@ -614,7 +634,8 @@ public class AskFlowTests
         Assert.Equal(AskRefused.Paused, sent.Refused);
         Assert.Equal("Pixel 9", sent.RefusedPhone);
         Assert.Equal(new string('x', 64) + "…", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":\"" + new string('x', 70) + "\"}")));
-        // Only a pause names the phone; any other refusal, a name that isn't text, or none at all, names none.
+        Assert.Equal("Pixel 9", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"no_phone_to_ask\",\"phone_name\":\"Pixel 9\"}")));
+        // Only a pause and a phone that's signed out name it; any other refusal, a name that isn't text, or none at all, names none.
         Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"view_only\",\"phone_name\":\"Pixel 9\"}")));
         Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\",\"phone_name\":7}")));
         Assert.Equal("", Asks.RefusedPhoneOf(403, Encoding.UTF8.GetBytes("{\"error\":\"asks_paused\"}")));

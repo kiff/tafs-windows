@@ -148,7 +148,7 @@ public sealed partial class CoachPanel
     /// </summary>
     async Task AskGrantAsync(string card, string path, byte[] body)
     {
-        if (await AskOnCardAsync(card, AskService.Planque, path, body) != PhoneAskEnd.Approved) return;
+        if (await AskOnCardAsync(card, AskService.Planque, path, body) is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;
         await LoadThreadAsync();
         SettleAsk(card);
     }
@@ -156,7 +156,7 @@ public sealed partial class CoachPanel
     /// <summary>An ask whose end couldn't be read, read again on a card that no longer asks for anything new.</summary>
     async Task ReadAskAgainAsync(string card)
     {
-        if (grantAsks.GetValueOrDefault(card) is not { Unread: true } ask || await ask.AskAsync() != PhoneAskEnd.Approved) return;
+        if (grantAsks.GetValueOrDefault(card) is not { Unread: true } ask || await ask.AskAsync() is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;
         await LoadThreadAsync();
         SettleAsk(card);
     }

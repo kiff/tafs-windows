@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Tafs.Core.SignIn;
+using Tafs.Core.Taf;
 
 namespace Tafs.Core.Kiff;
 
@@ -10,9 +11,10 @@ public enum AskService { Kiff, Tafs, Gateway, Planque }
 /// <summary>
 /// Where an ask is. <see cref="Ended"/>: a device was removed. <see cref="Cancelled"/>: this PC's Cancel.
 /// <see cref="Stale"/>: a Coach connection's ask its phone ended because the grant changed after this PC showed it (no miss).
-/// <see cref="NotKnown"/>: a word this app doesn't know, never shown as done.
+/// <see cref="NotKnown"/>: a word this app doesn't know, never shown as done. The last three are of an ask the phone signed
+/// (<see cref="Asks.CameTo"/>): its act is being done, was refused, or nobody can say whether it was done.
 /// </summary>
-public enum AskStatus { Open, Done, Declined, Expired, Ended, Cancelled, Stale, NotKnown }
+public enum AskStatus { Open, Done, Declined, Expired, Ended, Cancelled, Stale, NotKnown, Acting, NotDone, Unclear }
 
 /// <summary>Why KIFF didn't take an ask.</summary>
 public enum AskRefused
@@ -27,6 +29,11 @@ public enum AskRefused
     NotAskable,
     /// <summary><c>403 no_phone_to_ask</c>: no phone paired this PC (another computer did, or its phone is gone).</summary>
     NoPhone,
+    /// <summary>
+    /// <c>403 no_phone_to_ask</c> that names a phone (<c>phone_name</c>): the person's own is there, and is signed out of tafs, by
+    /// somebody or by its time. Signing in there again is what helps, whatever word stands beside it for apps that don't read the name.
+    /// </summary>
+    PhoneSignedOut,
     /// <summary>
     /// <c>429 asks_stale</c>: five of this PC's asks went stale within the hour (what it asked about kept changing). It can ask
     /// again an hour after the first of them.
@@ -254,18 +261,31 @@ public static class Asks
     };
 
     /// <summary>Whether the ask is over: done, declined, expired, ended, cancelled or stale. Open, or a word this app doesn't know, waits on until the ask's end.</summary>
-    public static bool IsOver(this AskStatus status) => status is not (AskStatus.Open or AskStatus.NotKnown);
+    public static bool IsOver(this AskStatus status) => status is not (AskStatus.Open or AskStatus.NotKnown or AskStatus.Acting);
+
+    /// <summary>
+    /// What a <c>done</c> ask is by KIFF's word beside it, <c>came_to</c>: <c>done</c> alone says that the phone signed, and not that
+    /// its act was done. With no word, from an act whose service doesn't say it yet, it's <see cref="AskStatus.Done"/> as before.
+    /// One this app doesn't know is <see cref="AskStatus.Unclear"/>, and never said as done.
+    /// </summary>
+    public static AskStatus CameTo(AskStatus status, string? word) => status != AskStatus.Done ? status : word switch
+    {
+        null or "taken" => AskStatus.Done,
+        "acting" => AskStatus.Acting,
+        "refused" => AskStatus.NotDone,
+        _ => AskStatus.Unclear,
+    };
 
     /// <summary>Why KIFF didn't take an ask, by its status and its <c>error</c> word.</summary>
     public static AskRefused RefusedOf(int status, byte[] body)
     {
         string? word = null;
+        var named = false;
         try
         {
             using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) &&
-                e.ValueKind == JsonValueKind.String)
-                word = e.GetString();
+            word = Lenient.Text(doc.RootElement, "error");
+            named = Lenient.Text(doc.RootElement, "phone_name") is not null;
         }
         catch (JsonException)
         {
@@ -275,7 +295,7 @@ public static class Asks
             (409, "ask_open") => AskRefused.AskOpen,
             (403, "asks_paused") => AskRefused.Paused,
             (403, "view_only") => AskRefused.ViewOnly,
-            (403, "no_phone_to_ask") => AskRefused.NoPhone,
+            (403, "no_phone_to_ask") => named ? AskRefused.PhoneSignedOut : AskRefused.NoPhone,
             (400, "not_askable") => AskRefused.NotAskable,
             (429, "asks_stale") => AskRefused.StaleCapped,
             (503, _) => AskRefused.Unavailable,
@@ -284,12 +304,12 @@ public static class Asks
     }
 
     /// <summary>
-    /// The phone KIFF names in a pause (<c>403 asks_paused</c>'s <c>phone_name</c>), drawn as an ask's (<see cref="Asked.PhoneName"/>);
+    /// The phone KIFF names in a pause, or as signed out (<c>phone_name</c>), drawn as an ask's (<see cref="Asked.PhoneName"/>);
     /// empty for any other refusal, or when KIFF named none.
     /// </summary>
     public static string RefusedPhoneOf(int status, byte[] body)
     {
-        if (RefusedOf(status, body) != AskRefused.Paused) return "";
+        if (RefusedOf(status, body) is not (AskRefused.Paused or AskRefused.PhoneSignedOut)) return "";
         try
         {
             using var doc = JsonDocument.Parse(body);
@@ -381,7 +401,7 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string
             if (r.ValueKind != JsonValueKind.Object) return null;
             string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
             return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends && Asks.IsTime(ends)
-                ? new Asked(id, Asks.StatusOf(status), ends, Phone(Text("phone_name")))
+                ? new Asked(id, Asks.CameTo(Asks.StatusOf(status), Text("came_to")), ends, Phone(Text("phone_name")))
                 : null;
         }
         catch (JsonException)

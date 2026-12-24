@@ -33,8 +33,8 @@ public sealed partial class MainWindow
         bool Here() => reading == sessions && heldAsks.GetValueOrDefault(id) == ask;
         ask ??= new PhoneAsk(AskCalls(session, AskService.Kiff, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
         heldAsks[id] = ask;
-        // Approved, Home is read again so the call leaves Needs you with the phone's answer.
-        if (await ask.AskAsync() == PhoneAskEnd.Approved && cloudRead is { } read) await ReadHomeAsync(read);
+        // Approved, Home is read again so the call leaves Needs you with the phone's answer; not known, it's read for what's true.
+        if (await ask.AskAsync() is PhoneAskEnd.Approved or PhoneAskEnd.Unclear && cloudRead is { } read) await ReadHomeAsync(read);
     }
 
     /// <summary>Cancel on an open ask; refused, it ended on the phone first, and the card says how.</summary>
