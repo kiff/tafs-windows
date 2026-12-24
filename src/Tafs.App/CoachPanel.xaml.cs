@@ -434,6 +434,7 @@ public sealed partial class CoachPanel : UserControl
         kindPicks.Clear();
         setupReads.Clear();
         grantAsks.Clear();
+        signed.Clear();
         approving = null;
         ThreadItems.Children.Clear();
         IntroError.Visibility = Visibility.Collapsed;
@@ -1091,7 +1092,7 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// A sign-in, as the iPad's <c>SetupChatView.signIn</c>: "Needs you · sign in", "Sign in at Gmail", the line that the vendor's
     /// own page opens, tafs cloud's line when the sign-in is wider than the job, the button and where it goes, then Not now.
-    /// Answered, one line. The button signs in here with this PC's passkey, or asks the phone (<see cref="SignInCard.Press"/>);
+    /// Answered, one line. The button signs in here, by a tap or with this PC's passkey, or asks the phone (<see cref="SignInCard.Press"/>);
     /// before it, the request it approves, in planque's words and KIFF's: nothing is signed that isn't shown.
     /// </summary>
     UIElement SignIn(CoachThread thread, CoachCard c)
@@ -1127,7 +1128,7 @@ public sealed partial class CoachPanel : UserControl
         box.Children.Add(Words(w.Get("coach.sign_in_note"), 14, "TafsSoftText"));
         // A sign-in wider than the job, in tafs cloud's words, before the button.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
-        var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant);
+        var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant, taps: SignInHere is not null);
         var busy = approving is not null || (answered.Contains(thread.CardRef(c.Id)) && !failed);
         if (press == SignInPress.Here && grant is { } signs)
         {
@@ -1522,7 +1523,21 @@ public sealed partial class CoachPanel : UserControl
         // re-ask of Setup's reads, whose approve takes the approval key this PC doesn't hold: never a tap in KIFF's window.
         // One tap agrees to the rules and signs the Card, here or on the phone: the notice this approval came with is drawn whole first.
         var rulesShown = shown is not null && CoachCard.ApprovedNoticeShown(shown, thread.Shown);
-        if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))
+        if (SignInByTap is not null && ApprovalCard.SignsInHere(thread, c, grant) && !signed.Contains((c.Id, grant!.Digest)))
+        {
+            // The app's own sign-in, which gives nothing yet: opened here on any PC, with no Windows Hello and no phone.
+            var on = answer is not null && !busy;
+            var signIn = new Button
+            {
+                Content = approving == c.Id ? w.Get("connect.opening_sign_in") : failed ? w.Get("common.try_again")
+                    : w.Get("connect.v2.sign_in_to", ("app", SignInCard.App(c, grant) ?? grant.Vendor)),
+                Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
+            };
+            AutomationProperties.SetAutomationId(signIn, "coach.approval.sign-in");
+            signIn.Click += (_, _) => _ = SignInOnCardAsync(c, grant);
+            buttons = PhonePanel.Buttons(signIn, decline);
+        }
+        else if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))
         {
             if (!rulesShown) RulesNotShown(box, "coach.approval");
             // What's signed is seen first: a card with the taf's Card waits until that Card is read and drawn above.
@@ -1668,7 +1683,7 @@ public sealed partial class CoachPanel : UserControl
         var approve = c.Draft is { } its && ApprovalCard.WholeJob(c, drafts.GetValueOrDefault(its)) ? null : Approve;
         if (approve is null && ApproveOnPhone is { } onPhone)
             approve = (card, conversation, digest, version, _, noApp, picked, grant) => onPhone(card, conversation, digest, version, noApp, picked, grant,
-                (path, body) => AskOnCardAsync(card.Id, path, body));
+                (path, body) => AskOnCardAsync(card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
         if (approve is null || thread is not { } shownThread) return;
         // The person's kinds, held to KIFF's preview read for exactly those picks: none read for them, nothing is asked.
         KindsPicked? kinds = null;
@@ -1683,6 +1698,13 @@ public sealed partial class CoachPanel : UserControl
             }
             kinds = picked;
         }
+        await ApprovingAsync(c, () => approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
+            grants?.FirstOrDefault(g => g.Id == c.Grant)));
+    }
+
+    /// <summary>One approval at a time: the card says that it's going through, then what it came to.</summary>
+    async Task ApprovingAsync(CoachCard c, Func<Task<ApproveResult>> approve)
+    {
         if (approving is not null)
         {
             notes[c.Id] = App.Words.Get("connect.another_approval");
@@ -1695,12 +1717,12 @@ public sealed partial class CoachPanel : UserControl
         Redraw();
         ApproveResult result;
         // Whatever goes wrong, the card never stays "Approving…": it says why.
-        try { result = await approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
-            grants?.FirstOrDefault(g => g.Id == c.Grant)); }
+        try { result = await approve(); }
         catch (Exception e) { result = new(App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}")), ReadAgain: true); }
         finally { if (gen == generation) approving = null; }
         if (gen != generation || result.Stop) return;
         if (result.Note is { } note) notes[c.Id] = note;
+        if (result.TakesSignature && grants?.FirstOrDefault(g => g.Id == c.Grant) is { } its) signed.Add((c.Id, its.Digest));
         if (result.ReadAgain) await LoadThreadAsync();
         else Redraw();
         SettleAsk(c.Id);
@@ -1719,6 +1741,22 @@ public sealed partial class CoachPanel : UserControl
     /// (<see cref="SignInCard.Came"/>). None for a session that doesn't approve.
     /// </summary>
     public Func<CoachCard, Tafs.Core.Kiff.PlanqueGrant, Tafs.Core.Kiff.ProfileWords?, Task<(string? Answer, string? Note)>>? SignInHere { get; set; }
+
+    /// <summary>
+    /// An approval card's sign-in opened here by the person's session, given its card, its conversation and the grant as drawn
+    /// (<see cref="ApprovalCard.SignsInHere"/>): on a PC that signs and on one that can't. None for a session that may not use Coach.
+    /// </summary>
+    public Func<CoachCard, string?, Tafs.Core.Kiff.PlanqueGrant, Task<ApproveResult>>? SignInByTap { get; set; }
+
+    /// <summary>The approval cards, each at the request shown, whose sign-in took a signature after all: they ask for it as any other does.</summary>
+    readonly HashSet<(string Card, string Digest)> signed = [];
+
+    /// <summary>"Sign in to Gmail" pressed on an approval card: tafs cloud answers Coach itself, as for Approve.</summary>
+    async Task SignInOnCardAsync(CoachCard c, Tafs.Core.Kiff.PlanqueGrant shown)
+    {
+        if (SignInByTap is not { } signIn || thread is not { } from) return;
+        await ApprovingAsync(c, () => signIn(c, from.CardFor(c.Id)?.Session, shown));
+    }
 
     /// <summary>The sign-in pressed, one approval at a time, and what it came to told to Coach or noted on the card.</summary>
     async Task SignInAsync(CoachCard c, Tafs.Core.Kiff.PlanqueGrant shown, Tafs.Core.Kiff.ProfileWords? shownWords)

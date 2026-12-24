@@ -21,6 +21,23 @@ public class PlanqueGrantsTests
 
     static IReadOnlyList<PlanqueGrant> Listed(params string[] grants) => PlanqueGrants.Read(Bytes($"{{\"grants\":[{string.Join(',', grants)}]}}"))!;
 
+    /// <summary>A sign-in opens by a tap only on planque's own <c>true</c>: left out, false or anything else, it's signed as ever.</summary>
+    [Fact]
+    public void A_sign_in_by_a_tap_is_planques_own_true_alone()
+    {
+        static string Bare(string more = "\"sign_in_tap\":true,", string request = "") =>
+            $$$"""{"id":"g_01","status":"pending",{{{more}}}"text":"t","digest":"d","request":{"server":"https://gmail.mcp","agent":"rae","tools":[]{{{request}}}},"vendor":"Gmail","events":[]}""";
+        Assert.True(Listed(Bare())[0].SignInTap);
+        Assert.False(Listed(Bare(more: ""))[0].SignInTap);
+        // It asks for more than the sign-in: a mark set wrongly opens nothing.
+        Assert.False(Listed(Grant(more: "\"sign_in_tap\":true,"))[0].SignInTap);
+        Assert.False(Listed(Bare(request: ",\"browser\":{}"))[0].SignInTap);
+        Assert.False(Listed(Bare(more: "\"sign_in_tap\":true,\"setup_reads_ask\":{},"))[0].SignInTap);
+        Assert.False((Listed(Bare())[0] with { Profile = new JcsValue.Text("p") }).SignInTap);
+        foreach (var other in new[] { "false", "null", "\"true\"", "1", "{}" })
+            Assert.False(Listed(Bare(more: $"\"sign_in_tap\":{other},"))[0].SignInTap);
+    }
+
     [Fact]
     public void A_reask_of_setups_reads_is_read_leniently_and_never_fails_the_grant()
     {

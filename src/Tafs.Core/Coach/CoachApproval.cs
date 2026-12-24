@@ -14,7 +14,9 @@ namespace Tafs.Core.Coach;
 /// <c>TafsCloud.ApprovalDecision.Ask</c>: its step (<c>connect</c> or <c>cards</c>), the exact message, the prompt's words,
 /// planque's approve or KIFF's draft, and which key the call takes (<c>window</c> or <c>critical</c>, a hint).
 /// </summary>
-public sealed record ApprovalAsk(string Id, string Step, string Message, string Reason, ApprovalPlanque? Planque, ApprovalKiff? Kiff, string? Key);
+/// <param name="Tap">tafs cloud's own <c>true</c>: a sign-in that gives nothing by itself, opened with no signature and reported with none.</param>
+public sealed record ApprovalAsk(string Id, string Step, string Message, string Reason, ApprovalPlanque? Planque, ApprovalKiff? Kiff, string? Key,
+    bool Tap = false);
 /// <summary>planque's approve, its body as tafs cloud built it and sent as it is; <paramref name="Digest"/> is the body's own.</summary>
 public sealed record ApprovalPlanque(string Grant, string Digest, JsonElement Body);
 
@@ -136,7 +138,8 @@ public static class CoachApproval
         var planque = Lenient.Field(a, "planque") is { ValueKind: JsonValueKind.Object } p
             ? new ApprovalPlanque(T(p, "grant"), T(p.GetProperty("body"), "digest"), p.GetProperty("body").Clone()) : null;
         var kiff = Lenient.Field(a, "kiff") is { ValueKind: JsonValueKind.Object } k ? new ApprovalKiff(T(k, "draft"), T(k, "version")) : null;
-        return new ApprovalAsk(T(a, "id"), T(a, "step"), T(a, "message"), T(a, "reason"), planque, kiff, Lenient.Text(a, "key"));
+        return new ApprovalAsk(T(a, "id"), T(a, "step"), T(a, "message"), T(a, "reason"), planque, kiff, Lenient.Text(a, "key"),
+            Lenient.Field(a, "tap") is { ValueKind: JsonValueKind.True });
     }
 
     /// <summary>
@@ -260,6 +263,21 @@ public static class CoachApproval
         // The last check, not a signing service: only the message this card implies, rebuilt from what this PC holds.
         if (ask.Step is "cards" or "connect" && ask.Message != ExpectedMessage(ask, grant, card.Draft, tenant, shownDigest, shownDraft))
             return new(w.Get("coach.ask_not_this_cards"));
+        if (calls.ByTap is { } open)
+        {
+            // Only what tafs cloud itself calls a tap, for the request shown here: any other step takes a signature, and nothing opened.
+            if (ask is not { Step: "connect", Tap: true, Planque: { } signIn }) return new(null, TakesSignature: true);
+            if (ApproveBodyShown(signIn, shownDigest, shownWords) is not { } openBody) return new(w.Get("coach.ask_not_this_cards"));
+            ConnectCame? opened;
+            try { opened = await open(signIn, openBody); }
+            catch (OperationCanceledException)
+            {
+                return calls.Current() ? new(w.Get("approval.cancelled_nothing_approved_request_kept")) : ApproveResult.Stopped;
+            }
+            if (!calls.Current()) return ApproveResult.Stopped;
+            return opened is null ? new(null, TakesSignature: true)
+                : await ReportAsync(w, coach, card, tenant, session, ask, opened.Result, opened.Status, opened.Why, calls);
+        }
         if (ask.Step == "connect" && ask.Planque is { } planque && calls.Connect is { } connect)
         {
             // Connecting the app (P9): only the approve body this PC rebuilds from what the card showed (the digest, and KIFF's
@@ -311,7 +329,10 @@ public static class CoachApproval
         return await ReportAsync(w, coach, card, tenant, session, ask, result, null, why, calls);
     }
 
-    /// <summary>What came of the call, reported signed by the device key with a fresh read proof, and tafs cloud's note shown.</summary>
+    /// <summary>
+    /// What came of the call, reported signed by the device key with a fresh read proof, and tafs cloud's note shown. A sign-in by a
+    /// tap is reported unsigned, as nobody signed it: tafs cloud reads what holds from planque.
+    /// </summary>
     static async Task<ApproveResult> ReportAsync(WordBook w, string coach, CoachCard card, string tenant, string? session, ApprovalAsk ask,
         string result, string? status, string? why, ApproveCalls calls)
     {
@@ -320,9 +341,15 @@ public static class CoachApproval
         if (!calls.Current()) return ApproveResult.Stopped;
         var reportPath = ReportPath(coach, card.Id, ask.Id);
         var report = ReportBody(result, status, why, session);
-        var signedAt = calls.SignedAt();
-        string reportSignature;
-        try { reportSignature = ReportSignature(signedAt, await calls.SignReport(ReportMessage(tenant, reportPath, report, signedAt))); }
+        var reportSignature = "";
+        try
+        {
+            if (calls.ByTap is null)
+            {
+                var signedAt = calls.SignedAt();
+                reportSignature = ReportSignature(signedAt, await calls.SignReport(ReportMessage(tenant, reportPath, report, signedAt)));
+            }
+        }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or InvalidOperationException)
         {
             return calls.Current() ? new(w.Get("coach.answer_not_reached", ("why", calls.Why(e))), ReadAgain: true) : ApproveResult.Stopped;
@@ -342,7 +369,7 @@ public static class CoachApproval
     static async Task<ApproveResult> OnPhoneAsync(WordBook w, string coach, CoachCard card, ApproveCalls calls,
         Func<string, byte[], Task<PhoneAskEnd>> phone, string path, byte[] body, bool kinds, byte[] tapped)
     {
-        if (kinds || Tafs.Core.Kiff.Ask.Of("POST", path, body) is null) return new(w.Get("approval.device_can_not_approve_approve"));
+        if (kinds || Tafs.Core.Kiff.Ask.Of(Tafs.Core.Kiff.AskService.Kiff, "POST", path, body) is null) return new(w.Get("approval.device_can_not_approve_approve"));
         var end = await phone(path, body);
         if (!calls.Current() || end == PhoneAskEnd.SignedOut) return ApproveResult.Stopped;
         // Declined, cancelled, refused or no answer: the ask's own line says which.
@@ -393,10 +420,23 @@ public sealed record ApproveCalls(
     public static ApproveCalls OnPhone(Func<Task<string?>> proof, Func<string, byte[], string?, Task<CloudRead>> ask, Func<bool> current,
         Func<Exception, string> why, Func<string, byte[], Task<PhoneAskEnd>> phone)
     {
-        static InvalidOperationException Never() => new("this PC signs nothing here");
         return new(proof, ask, (_, _) => throw Never(), (_, _, _) => throw Never(), _ => throw Never(), (_, _, _, _) => throw Never(),
             () => throw Never(), current, why) { Phone = phone };
     }
+
+    /// <summary>
+    /// planque's sign-in opened by the person's session (<see cref="Tafs.Core.Connections.ConnectFlow.AskedByTapAsync"/>): none where
+    /// it takes a signature after all.
+    /// </summary>
+    public Func<ApprovalPlanque, byte[], Task<ConnectCame?>>? ByTap { get; init; }
+
+    /// <summary>A sign-in that gives nothing by itself: asked of tafs cloud and reported to it the same way, and nothing here to sign with.</summary>
+    public static ApproveCalls OnTap(Func<Task<string?>> proof, Func<string, byte[], string?, Task<CloudRead>> ask, Func<bool> current,
+        Func<Exception, string> why, Func<ApprovalPlanque, byte[], Task<ConnectCame?>> open) =>
+        new(proof, ask, (_, _) => throw Never(), (_, _, _) => throw Never(), _ => throw Never(), (path, body, _, read) => ask(path, body, read),
+            () => throw Never(), current, why) { ByTap = open };
+
+    static InvalidOperationException Never() => new("this PC signs nothing here");
 }
 
 /// <summary>What came of connecting, as the report says it: <c>connected</c>, <c>listed</c>, <c>not_connected</c> with planque's
@@ -404,7 +444,8 @@ public sealed record ApproveCalls(
 public sealed record ConnectCame(string Result, string? Status = null, string? Why = null);
 
 /// <summary>What Approve came to: the card's note (none to say nothing), and whether the thread is read again.</summary>
-public sealed record ApproveResult(string? Note, bool ReadAgain = false, bool Stop = false)
+/// <param name="TakesSignature">A sign-in pressed as a tap that takes a signature after all: nothing was opened or approved, and the card asks for it as for any other.</param>
+public sealed record ApproveResult(string? Note, bool ReadAgain = false, bool Stop = false, bool TakesSignature = false)
 {
     /// <summary>Another session began meanwhile: nothing more was sent, and nothing is shown.</summary>
     public static readonly ApproveResult Stopped = new(null, Stop: true);

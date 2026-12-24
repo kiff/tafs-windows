@@ -605,7 +605,7 @@ public class ToolKindsTests
         Assert.Contains("KiffDrafts.SetupReadsPreviewPath(grant.Id, ask.Tools)", page);
         // Approve hands over the card's grant, and Core is told whether it carries a re-ask at all, so the send path refuses it
         // (CoachApproval.ApproveAsync).
-        Assert.Contains("grants?.FirstOrDefault(g => g.Id == c.Grant)); }", page);
+        Assert.Contains("kinds,\n            grants?.FirstOrDefault(g => g.Id == c.Grant)));", page.ReplaceLineEndings("\n"));
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         Assert.Contains("ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);", main);
         Assert.Contains("grantReasked: grant?.Reasked == true); }", main);

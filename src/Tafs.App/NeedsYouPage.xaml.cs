@@ -419,7 +419,7 @@ public sealed partial class NeedsYouPage : Page
     /// </summary>
     static UIElement AskPanel(WordBook w, HeldCall call, Tafs.Core.Kiff.HeldAsk? ask)
     {
-        Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow);
+        Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow, Tafs.Core.Kiff.HeldAskScreen.InNeedsYou);
         return PhonePanel.Draw(Now(), new(Now, () => AskPhoneChosen?.Invoke(call), () => AskCancelChosen?.Invoke(call),
             () => AddThisDeviceChosen?.Invoke(), null, ChatViews.WindowTheme));
     }

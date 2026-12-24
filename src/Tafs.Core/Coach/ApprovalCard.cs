@@ -57,6 +57,15 @@ public static class ApprovalCard
     /// </summary>
     public static bool ApprovedHere(CoachCard c, PlanqueGrant? grant) => !(c.Draft is null && grant is { Connected: true, Reasked: true });
 
+    /// <summary>
+    /// Whether the card's yes is the app's own sign-in, opened here by the person's session on any PC: planque's grant says that
+    /// signing in gives nothing by itself (<see cref="PlanqueGrant.SignInTap"/>), and the card asks for that connection alone. It
+    /// stands in Approve's place, and in the phone's. tafs cloud and planque are each asked again before a page opens.
+    /// </summary>
+    public static bool SignsInHere(CoachThread thread, CoachCard c, PlanqueGrant? grant) =>
+        c is { Kind: "approval", Waits: "owner", Draft: null } && thread.AnswerTo(c.Id) is null or { Failed: true } && !Replaced(thread, c.Id)
+        && grant is { SignInTap: true, DigestMatches: true } && grant.Id == c.Grant && Tafs.Core.Connections.ConnectFlow.Approvable(grant);
+
     /// <summary>How long a card may say that it's being read, from when it was first drawn unread; then it says that it couldn't be, as the iPhone's does.</summary>
     public static readonly TimeSpan ReadsFor = TimeSpan.FromMinutes(1);
 

@@ -40,10 +40,13 @@ static class PhonePanel
         return new StackPanel { Spacing = 10, Children = { said, Sized(decline) } };
     }
 
-    /// <summary>The buttons' row, for a card this PC approves itself and one it asks the phone for alike.</summary>
+    /// <summary>
+    /// The buttons' row, for a card this PC approves itself and one it asks the phone for alike. Where both don't fit beside each
+    /// other, the second goes under the first with its words whole: "Decline" is never past the panel's edge.
+    /// </summary>
     public static FrameworkElement Buttons(Button? approve, Button? decline)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, MinHeight = Height };
+        var row = new WrapRow { Spacing = 12, MinHeight = Height };
         FrameworkElement Row(FrameworkElement? first)
         {
             if (first is not null) row.Children.Add(first);

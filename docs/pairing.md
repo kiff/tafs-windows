@@ -125,19 +125,22 @@ A pairing must never leave a device at KIFF that this PC can't use. So, with [th
 
 ## Asking the phone (`Asks`)
 
-A `phone` session approves nothing here, but it may ask the phone that paired it to sign one act (KIFF's
-`POST /v1/me/asks`). Not wired to a screen yet, and no pairing makes a key outside the TPM yet: the core only.
+A PC that doesn't approve may ask its person's phone to sign one act (KIFF's `POST /v1/me/asks`).
 
-- **Only KIFF's askable acts** (`Asks.Askable`): confirming a draft, issuing or widening a Card, and tafs cloud's switch,
-  go back, live and trial install. Every route KIFF never lets an ask name (`Asks.NeverAskable`: devices, keys, passkeys,
-  members, sign-in, data export, deletion, the asks themselves) is refused here too, as is any path with an escape, a
-  query, a fragment, an empty, `.` or `..` segment. An ask is only what the phone draws (`vectors/asks-act.json`): each id
-  1 to 128 URL-safe characters (letters, digits, `.`, `_`, `~`, `-`), each version a positive whole number written plainly
-  (`3`, never `03` or `0`), at most 2147483647, the highest a phone reads.
+- **KIFF says which acts a phone is asked for,** and this PC keeps no list of them: each screen names the service its act
+  goes to (`AskService`). Where KIFF asks no phone, its refusal says how the act goes on (`go_on`, read as `GoOn`): `sign`
+  here, `ask` the phone, `add_phone`, `not_yet` (the phone's app doesn't show this one yet) or `on_phone`. The last two name
+  the phone's own screen for it (`HeldAskScreen.InHome` and those beside it). No word, or one this app doesn't know, says
+  that it didn't go through, and never that it's done.
+- **What's held here is the ask's form:** a path under `/v1/` with no escape, query, fragment, empty, `.` or `..` segment,
+  each part 1 to 128 URL-safe characters (letters, digits, `.`, `_`, `~`, `-`); a held call approved once with no body; and a
+  batch of connections or a grant's approve only in the form that KIFF and the phone read alike.
+- **Outside a card, the press is the asking** (`MainWindow.AskedOfPhoneAsync`): a taf's doors, their keys and a held reply
+  open one window named by the act, with the panel a card draws. Closed while the phone is asked, it cancels the ask.
 - **The ask is the act's own request** (`Ask.Of`): `{"method", "url", "body"}` in that order, the url `https://` on the
   act's service (`api.kiff.dev` or `cloud.tafs.kiff.dev`), the body as text byte for byte, at most 64 KB, the whole ask at
   most 68 KB.
-- **Only a paired PC whose session KIFF calls `phone`** asks (`Asks.MayAsk`), with a tenant and a device id.
+- **Any paired PC may ask** (`Asks.MayAsk`), with a tenant and a device id: KIFF says whether it has a phone.
 - **Signed by the device key with nothing asked of the person** (`Ask.SignAsync`), over `kiff.request.v1` for
   `POST /v1/me/asks` and the ask's bytes: the ask grants nothing; the phone's signature does.
 - **KIFF's answers** (`Asked.Read`, `Asks.RefusedOf`): the ask's id, status and end, a time KIFF always says (an answer
@@ -146,7 +149,7 @@ A `phone` session approves nothing here, but it may ask the phone that paired it
   end; refusals `409 ask_open`, `403 asks_paused`, `403 view_only` (its phone removed: the screen that asks keeps the session
   as view from then on), `400 not_askable` and `503 ask_unavailable`.
 - **Sending and waiting** (`AskFlow.AskAsync`, `AskFlow.CheckAsync`, over the app's `IAskCalls`): nothing is sent for a
-  session that may not ask or an act no phone is asked for. KIFF's `201` must name an id this PC can read again (an id the
+  session that may not ask or an ask that isn't in its form. KIFF's `201` must name an id this PC can read again (an id the
   phone reads, so its path is the ask's own), or it isn't an ask. Each read goes to that ask's own path, and an answer about another ask, or a failed read, is no answer: the wait
   goes on, never shown as done. A `401` ends the session.
 - **Which held calls offer it** (`HeldAskScreen.Offers`): only one KIFF serves as `askable: true` on
@@ -155,6 +158,8 @@ A `phone` session approves nothing here, but it may ask the phone that paired it
   phone draws one), and
   `POST /v1/me/asks` checks the same rule, so this PC keeps no copy of it. A hold KIFF says nothing about is
   never offered.
+- **A paused PC** (`403 asks_paused`) says how the pause ends, on the phone in Devices, with Ask again beside it: KIFF never
+  tells this PC that it was lifted, and an ask refused for the pause doesn't count against it.
 - **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, declined, no answer and paused each
   name the phone as KIFF gives it (`phone_name`, cleaned). With no name, each takes its own whole line (`<key>_unnamed`,
   "your phone"), since the ask only goes to the phone this PC pairs with; "A device" is never put into a sentence.

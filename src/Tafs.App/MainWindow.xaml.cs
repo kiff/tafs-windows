@@ -627,6 +627,20 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
+            // The same door on a PC that doesn't approve: a press opens the window that asks its phone, waiting on it, or (-done-there)
+            // refused with KIFF's word that the phone does it. Nothing is sent.
+            if (page is "taf-api-door-phone" or "taf-api-door-done-there" && home?.Tafs.FirstOrDefault() is { } phoned)
+            {
+                var waiting = new Asked("ask_sample", AskStatus.Open, DateTimeOffset.UtcNow.AddMinutes(5).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), "Pixel 9");
+                var calls = new PhoneAskCalls(
+                    () => Task.FromResult(page == "taf-api-door-phone" ? new Sent(SentKind.Asked, waiting) : new Sent(SentKind.Refused, Refused: AskRefused.NotAskable, GoOn: GoOn.OnPhone)),
+                    now => Task.FromResult(new Checked(CheckedKind.Now, now)), now => Task.FromResult(new Checked(CheckedKind.Now, now with { Status = AskStatus.Cancelled })));
+                OpenBeside(typeof(TafPage), OpenTaf(w, phoned.Id, TafTab.Setup) with
+                {
+                    Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
+                    DoorSigning = new TafDoorSigning((_, _, _, act) => AskedOfPhoneAsync(calls, act, HeldAskScreen.InHome), HomeList.Api) { OnPhone = true },
+                });
+            }
             // An email door's two answer settings, from doors-api.json beside the Home file (tests/fixtures/taf-door-answers), as
             // whoever manages the taf on a PC with no passkey: the one that's on can be turned off, the one that's off is the phone's.
             // taf-door-answers-sheet: the same, with Answers any proven address's ⓘ sheet open over it, as tafs cloud serves it.
@@ -1522,7 +1536,7 @@ public sealed partial class MainWindow : Window
         // Coach's tools another device's to give, and a connection's approval card this PC doesn't approve: a session that may ask
         // its phone asks for them (3.1), signed by its TPM key.
         var mayAsk = Tafs.Core.Kiff.Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
-        CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, "POST", path, body) : null;
+        CoachMode.AskPhone = mayAsk ? (service, path, body) => AskCalls(session, service, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
         CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>
@@ -1696,6 +1710,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Approve = null;
         CoachMode.ApproveOnPhone = null;
         CoachMode.SignInHere = null;
+        CoachMode.SignInByTap = null;
         CoachMode.ReadProfileWords = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
@@ -1904,12 +1919,13 @@ public sealed partial class MainWindow : Window
         // KIFF's words for a connection's profile, shown on its approval card before Approve (P9): read on every PC, since one that
         // can't sign shows the same card.
         CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);
-        // Approve, as the iPad's Coach cards, only for someone who may use Coach, and only a session that signs with its passkey.
-        if (Tafs.Core.Coach.CoachStart.MayStart(session) && session.PasskeyId is { } ownPasskey)
-        {
-            CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, ownPasskey, card, grant, words);
+        // A sign-in, as the iPad's Coach cards, for whoever may use Coach, on a PC that can't sign too: one that gives nothing yet opens
+        // by a tap, and SignInCard.Press sends any other to the phone from there.
+        CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);
+        CoachMode.SignInByTap = (card, conversation, grant) => SignInByTapAsync(session, card, conversation, grant);
+        // Approve, only a session that signs with its passkey.
+        if (Tafs.Core.Coach.CoachStart.MayStart(session))
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);
-        }
         // The phone is asked for the taf's Card where this PC can't sign it, and for a whole job's one yes where it can.
         if (CoachMode.AskPhone is not null)
             CoachMode.ApproveOnPhone = (card, conversation, digest, version, noAppDraft, kinds, grant, phone) =>
@@ -3145,12 +3161,15 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// A door "From another application"'s signed changes (the iPad's <c>signDoorRequest</c>), for whoever manages the taf on a PC
     /// that approves with its passkey, as <see cref="RemoveFor"/>: Windows Hello names the act, the passkey asserts over the
-    /// method, path and exact body, and the change goes to tafs cloud with <c>KIFF-Passkey-Assertion</c>. None for anyone else.
+    /// method, path and exact body, and the change goes to tafs cloud with <c>KIFF-Passkey-Assertion</c>. On a PC that doesn't approve,
+    /// the phone is asked for the same request (<see cref="AskedOfPhoneAsync"/>). None for anyone else.
     /// </summary>
     TafDoorSigning? DoorSigningFor(HomeTaf taf)
     {
-        if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null) return null;
-        if (App.Sessions.Kept() is not { } session || !HaltResume.MayResume(session) || session.PasskeyId is not { } id) return null;
+        if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null || App.Sessions.Kept() is not { } session) return null;
+        if (AsksPhone(session))
+            return new((method, path, body, act) => AskedOfPhoneAsync(AskCalls(session, AskService.Tafs, method.Method, path, body), act, HeldAskScreen.InHome), HomeList.Api) { OnPhone = true };
+        if (!HaltResume.MayResume(session) || session.PasskeyId is not { } id) return null;
         var bearer = session.AccessToken;
         var w = App.Words;
         return new(async (method, path, body, act) =>

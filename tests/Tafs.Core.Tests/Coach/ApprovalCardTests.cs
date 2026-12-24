@@ -327,6 +327,27 @@ public class ApprovalCardTests
     static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, RequestDigest = AskedDigest, DigestMatches = true };
 
     /// <summary>
+    /// The card's yes is the app's own sign-in, on any PC, only for a connection alone that planque says gives nothing yet, still
+    /// waiting on the person, at the request shown. Any other is approved as before.
+    /// </summary>
+    [Fact]
+    public void A_connection_that_gives_nothing_yet_is_signed_in_to_from_its_approval_card()
+    {
+        var taps = AskableGrant() with { SignInTap = true };
+        bool Here(CoachThread t, PlanqueGrant? g) => ApprovalCard.SignsInHere(t, t.Shown[0].Card, g);
+        Assert.True(Here(Thread(WaitingConnect()), taps));
+        Assert.True(Here(Thread(WaitingConnect(answer: """, "answer": {"state": "answered", "answer": "failed: closed", "words": "Didn't go through"}""")), taps));
+        Assert.False(Here(Thread(WaitingConnect()), AskableGrant()));
+        Assert.False(Here(Thread(WaitingConnect()), null));
+        Assert.False(Here(Thread(WaitingConnect()), taps with { DigestMatches = false }));
+        Assert.False(Here(Thread(WaitingConnect()), taps with { Id = "grt_another_123456789" }));
+        Assert.False(Here(Thread(WaitingConnect()), taps with { Status = "connected" }));
+        Assert.False(Here(Thread(WaitingConnect(more: ", \"draft\": \"d_01\"")), taps));
+        Assert.False(Here(Thread(WaitingConnect(answer: Answered("approved"))), taps));
+        Assert.False(Here(Thread(WaitingConnect(), WaitingConnect("a2", at: "2026-11-15T09:10:05Z")), taps));
+    }
+
+    /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
     /// in its JCS bytes, at planque's approve path on this account. Only for a card still waiting and not replaced, a grant whose
     /// digest this PC rebuilt, not connected, not re-asked, and no taf's Card on the card; a profile by its own hash.
@@ -339,7 +360,7 @@ public class ApprovalCardTests
         var ask = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant(), "t1")!.Value;
         Assert.Equal("/v1/accounts/t1/grants/" + AskGrant + "/approve", ask.Path);
         Assert.Equal("{\"digest\":\"" + AskDigest + "\"}", Encoding.UTF8.GetString(ask.Body));
-        Assert.NotNull(Ask.Of("POST", ask.Path, ask.Body));
+        Assert.NotNull(Ask.Of(AskService.Planque, "POST", ask.Path, ask.Body));
 
         // Nothing is asked for a grant that isn't the one shown, or isn't this PC's to show as it is.
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { DigestMatches = false }, "t1"));
@@ -367,7 +388,7 @@ public class ApprovalCardTests
         var profiled = ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Profile = profile }, "t1")!.Value;
         Assert.Equal("{\"digest\":\"" + AskDigest + "\",\"kiff_profile\":{\"profile_sha256\":\"" + ProfileWords.Digest(profile) + "\"}}",
             Encoding.UTF8.GetString(profiled.Body));
-        Assert.NotNull(Ask.Of("POST", profiled.Path, profiled.Body));
+        Assert.NotNull(Ask.Of(AskService.Planque, "POST", profiled.Path, profiled.Body));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Id = "grt_ZZZZ-_0123456789" }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, AskableGrant() with { Digest = AskDigest.ToUpperInvariant() }, "t1"));
         Assert.Null(ApprovalCard.PhoneGrantAsk(thread, c, null, "t1"));
@@ -559,7 +580,7 @@ public class ApprovalCardTests
         var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         var words = window.IndexOf("CoachMode.ReadProfileWords = grant => ProfileWordsAsync(session, grant);", StringComparison.Ordinal);
         Assert.True(words > window.IndexOf("if (!mayUseCoach) return;", StringComparison.Ordinal));
-        Assert.True(words < window.IndexOf("session.PasskeyId is { } ownPasskey)", StringComparison.Ordinal));
+        Assert.True(words < window.IndexOf("CoachMode.Approve = (card", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -574,7 +595,7 @@ public class ApprovalCardTests
         Assert.True(gate > page.IndexOf("if (Approves && !job && ApprovalCard.OffersApprove(c) && ApprovalCard.ApprovedHere(c, grant))", StringComparison.Ordinal));
         // Askable only as Core decides, for the session's own account; nothing for a session that can't ask.
         Assert.Contains("var ask = AskPhone is not null ? ApprovalCard.PhoneGrantAsk(thread, c, grant, AskTenant) : null;", ask);
-        Assert.Contains("CoachMode.AskPhone = mayAsk ? (path, body) => AskCalls(session, \"POST\", path, body) : null;", window);
+        Assert.Contains("CoachMode.AskPhone = mayAsk ? (service, path, body) => AskCalls(session, service, \"POST\", path, body) : null;", window);
         Assert.Contains("CoachMode.AskTenant = mayAsk ? session.Tenant : \"\";", window);
         // Sign-out drops the ask and what sends it; one that reaches the phone after a sign-out is PhoneAsk's to cancel, by Here.
         Assert.Contains("CoachMode.AskPhone = null;", window);
@@ -582,7 +603,7 @@ public class ApprovalCardTests
         Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
         Assert.Contains("bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;", ask);
         // Done reads the thread again: the card's answer is the thread's, never the ask's word alone.
-        var sent = ask.IndexOf("if (await AskOnCardAsync(card, path, body) != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
+        var sent = ask.IndexOf("if (await AskOnCardAsync(card, AskService.Planque, path, body) != PhoneAskEnd.Approved) return;", StringComparison.Ordinal);
         Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", sent, StringComparison.Ordinal) > sent);
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);

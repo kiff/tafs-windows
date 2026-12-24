@@ -270,7 +270,9 @@ work, where the iPad's decoder fails the thread.
     where it goes, always the app's own words ("Opens Gmail", else "the vendor's page"). Then **Not now**, which answers the
     card. Done once answered, or once planque's grant is connected or holds the sign-in (`listed`): "Signed in at Gmail";
     Not now: "Not now: no sign-in at Gmail".
-    - **Its button** (`SignInCard.Press`): a PC that approves with its own passkey signs in here, as Connect apps does
+    - **Its button** (`SignInCard.Press`): where planque says that signing in gives nothing yet (`sign_in_tap`), it opens the
+      vendor's page here on any PC, one that can't sign too, with no Windows Hello and nobody sent to the phone
+      (docs/connect-apps.md). Otherwise a PC that approves with its own passkey signs in here, as Connect apps does
       (`ConnectFlow.ApproveAsync`): one Windows Hello, the vendor's page in the browser, then planque's confirm. planque gives
       that page only to the device that approved, and only that device may confirm. The card shows what is approved first:
       planque's words for the request, and KIFF's for its profile; the button waits until those are read.
@@ -305,6 +307,8 @@ work, where the iPad's decoder fails the thread.
       card says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
+    - **A sign-in that gives nothing yet** (`ApprovalCard.SignsInHere`): a card for a connection alone, on a grant planque marks
+      `sign_in_tap`, has "Sign in to Gmail" in Approve's place and in the phone's, on any PC (docs/connect-apps.md).
     - **The phone asked for a connection's approve** (3.1, `ApprovalCard.PhoneGrantAsk`, as the Mac's): where this PC
       doesn't approve a connection's card, a session that may ask its phone (`Asks.MayAsk`, with its TPM key) gets the
       same Approve as a PC that signs, with Decline beside it at one height. One place draws it for every card, a held call's and Coach's

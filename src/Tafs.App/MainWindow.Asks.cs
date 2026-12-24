@@ -1,12 +1,15 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.SignIn;
+using Tafs.Core.Taf;
 
 namespace Tafs.App;
 
 /// <summary>
 /// A held call's Approve once asked of the phone, while this PC can't approve (design/2026-12-15-computer-asks-phone.md, the
-/// computer's screen): the ask names the hold with no body (<see cref="Asks.NoBody"/>), signed by the device key with nothing
+/// computer's screen): the ask names the hold with no body (<see cref="Asks.AskedWithNoBody"/>), signed by the device key with nothing
 /// asked of the person, since it grants nothing. The phone reads the hold itself and signs its own answer. Needs you shows who it
 /// went to and the time left, with Cancel; once it ends, how (<see cref="HeldAskScreen"/>), and an approval reads Home again.
 /// </summary>
@@ -28,7 +31,7 @@ public sealed partial class MainWindow
         // One whose end couldn't be read is read again, never sent twice.
         var ask = before is { Unread: true } ? before : null;
         bool Here() => reading == sessions && heldAsks.GetValueOrDefault(id) == ask;
-        ask ??= new PhoneAsk(AskCalls(session, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
+        ask ??= new PhoneAsk(AskCalls(session, AskService.Kiff, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
         heldAsks[id] = ask;
         // Approved, Home is read again so the call leaves Needs you with the phone's answer.
         if (await ask.AskAsync() == PhoneAskEnd.Approved && cloudRead is { } read) await ReadHomeAsync(read);
@@ -40,11 +43,60 @@ public sealed partial class MainWindow
         if (call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask)) await ask.CancelAsync();
     }
 
+    /// <summary>Whether <paramref name="session"/> has its acts signed by a phone: it approves nothing here, and its device key can ask.</summary>
+    static bool AsksPhone(KeptSession session) =>
+        !HeldAnswers.Approves(session.Mode, session.PasskeyId) && Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
+
+    /// <summary>
+    /// An act pressed outside a card, on a PC that doesn't approve: the press is the asking, and a window named by the act says how it
+    /// goes (<see cref="PhonePanel"/>), as a card does. KIFF decides whether the phone is asked, and where it isn't, the window says
+    /// where the act is done. Closed while the phone is being asked, the ask is cancelled, unless the phone signed it first
+    /// (<see cref="PhoneAsk.LeaveAsync"/>). An empty answer once approved, for the screen to read again what changed; an answer that
+    /// says it didn't go for a request no ask can carry; none otherwise, since the window has said why.
+    /// </summary>
+    async Task<CloudRead?> AskedOfPhoneAsync(PhoneAskCalls calls, string act, string place)
+    {
+        if (Content is not FrameworkElement { XamlRoot: { } root } frame) return null;
+        var w = App.Words;
+        var reading = sessions;
+        var open = true;
+        var unasked = false;
+        PhoneAsk? ask = null;
+        var said = new Border { MinWidth = 420 };
+        var window = new ContentDialog { XamlRoot = root, RequestedTheme = frame.ActualTheme, Title = act, Content = said, CloseButtonText = w.Get("common.close") };
+        AskShown Now() => HeldAskScreen.Shown(w, ask!.State, DateTimeOffset.UtcNow, place);
+        void Draw()
+        {
+            if (!open) return;
+            var now = Now();
+            said.Child = now.Line is null
+                ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(); } : null, null, frame.ActualTheme));
+        }
+        async Task GoAsync()
+        {
+            var end = await ask!.AskAsync();
+            if (!open) return;
+            // Not approved, and nothing to say of it: it was never sent.
+            unasked = end == PhoneAskEnd.NotApproved && ask.State is null;
+            if (unasked || end is PhoneAskEnd.Approved or PhoneAskEnd.SignedOut or PhoneAskEnd.Dropped || reading != sessions) window.Hide();
+            else Draw();
+        }
+        ask = new PhoneAsk(calls, () => reading == sessions, Draw);
+        window.Opened += (_, _) => _ = GoAsync();
+        Draw();
+        try { await window.ShowAsync(); }
+        catch (System.Runtime.InteropServices.COMException) { return null; }
+        open = false;
+        if (unasked) return new CloudRead(null, w.Get("error.ours"));
+        return await ask.LeaveAsync() == PhoneAskEnd.Approved ? new CloudRead(System.Text.Json.JsonDocument.Parse("{}").RootElement) : null;
+    }
+
     /// <summary>
     /// One act's ask at KIFF as <paramref name="session"/>: sent and cancelled signed by its TPM key with nothing asked of the
     /// person, since an ask grants nothing until the phone signs. KIFF refusing the session itself signs this window out, once.
     /// </summary>
-    PhoneAskCalls AskCalls(KeptSession session, string method, string path, byte[] body)
+    PhoneAskCalls AskCalls(KeptSession session, AskService service, string method, string path, byte[] body)
     {
         var reading = sessions;
         var calls = new KiffAskCalls(session.AccessToken, App.Words.Language);
@@ -63,7 +115,7 @@ public sealed partial class MainWindow
             async () =>
             {
                 using var key = TpmKey.Open(session.KeyName);
-                var sent = await AskFlow.AskAsync(session, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
+                var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
                 if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();
                 return sent;
             },

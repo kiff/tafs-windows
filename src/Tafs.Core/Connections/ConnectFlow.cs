@@ -28,6 +28,18 @@ public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grant
     /// is: the account erase, a routine call once planque requires a window of computers. None given, no windowed delete is made.
     /// </summary>
     public Func<string, string, Task<(int Status, string Body)>>? TapDelete { get; init; }
+
+    /// <summary>
+    /// A path and body to planque with the person's own session and nothing else: the two steps of a sign-in that gives nothing by
+    /// itself (<see cref="PlanqueGrant.SignInTap"/>). None given, it's signed as any other.
+    /// </summary>
+    public Func<string, byte[], Task<(int Status, string Body)>>? SessionTap { get; init; }
+
+    /// <summary>
+    /// This PC set up with planque, before its key signs anything there: none once it is, else why not. A sign-in by the person's
+    /// session needs none, so it's asked only where one is signed after all.
+    /// </summary>
+    public Func<Task<string?>>? Ready { get; init; }
 }
 
 /// <summary>
@@ -45,6 +57,8 @@ public sealed record ConnectResult(bool Connected, PlanqueGrant? Changed = null,
 /// in the browser, and planque's <c>confirm</c> with the code it brought back, as a tap again. Connected only once planque says
 /// so. A window that ended meanwhile is opened once more. Sign in again on a connection is the same approval (<c>again</c>),
 /// for a grant its vendor signed out or a connected one, and planque's <c>connect-fresh</c> where it asks for a new sign-in.
+/// Where planque says that signing in gives nothing yet (<see cref="PlanqueGrant.SignInTap"/>), the same two steps go with the
+/// person's session: no window and no Windows Hello, on a PC that signs and on one that can't. The tools still wait for their yes.
 /// </summary>
 public static class ConnectFlow
 {
@@ -74,50 +88,72 @@ public static class ConnectFlow
         // A connection with a profile is approved only with KIFF's words for exactly it shown.
         if (grant.Profile is { } profile && shownWords?.For(profile) != true) return new(false, Why: w.Get("connect.profile_words_unread"), Untried: true);
 
+        var body = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
+        // Signing in gives nothing by itself here, and planque says so: the person's own session opens it, with no window and no
+        // Windows Hello. planque asking for the signature after all changed nothing there, and it's signed below.
+        if (grant.SignInTap && calls.SessionTap is { } session
+            && await StepsAsync(session, ApprovalWindow.SignInOpenPath(tenant, grant.Id), ApprovalWindow.SignInConfirmPath(tenant, grant.Id), tap: true) is { } byTap)
+            return byTap;
+        if (!calls.Current()) return none;
+        var notReady = calls.Ready is { } ready ? await ready() : null;
+        if (!calls.Current()) return none;
+        if (notReady is not null) return new(false, Why: notReady, Untried: true);
+
         OpenWindow? window;
         try { window = await WindowAsync(calls, fresh: false); }
         catch (OperationCanceledException) { return none; }
         catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message, Untried: true) : none; }
         if (!calls.Current() || window is null) return none;
-
-        var body = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang);
-        (int Status, string Body, OpenWindow? Window) approved;
         // A connection planque can't sign in again on its old account starts a new sign-in instead (connect-fresh), as the iPad's;
         // so does a taf's own Connect again that tafs cloud says is fresh (fresh || grant.reconnectsFresh).
         var approvePath = grant.ReconnectsFresh || (again && fresh) ? ApprovalWindow.ConnectFreshPath(tenant, grant.Id) : ApprovalWindow.ApprovePath(tenant, grant.Id);
-        try { approved = await TapAsync(calls, window, approvePath, body); }
-        catch (OperationCanceledException) { return none; }
-        catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? Failed(w, Vendor(), w.Get("error.offline")) : none; }
-        if (!calls.Current()) return none;
-        if (approved.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, approved.Status, approved.Body));
-        if (Read(approved.Body) is not { } answer) return Failed(w, Vendor(), w.Get("kiff.kiff_did_not_answer_expected"));
+        return await StepsAsync(async (path, sent) =>
+        {
+            var (status, answer, opened) = await TapAsync(calls, window, path, sent);
+            window = opened ?? window;
+            return (status, answer);
+        }, approvePath, ApprovalWindow.ConfirmPath(tenant, grant.Id), tap: false) ?? none;
 
-        // planque already holds the sign-in: approving connected it, with no second sign-in.
-        if (answer.SignIn is null && answer.Status is "connected" or "listed") return new(true);
-        // The vendor's own page, in the browser; planque sends it back to tafs with a one-use code. Or planque holds a fresh
-        // sign-in already and gave the code itself.
-        string? code = answer.SignIn is { } page ? await calls.SignIn(page, grant.Id) : answer.Status == "signed_in" ? answer.ConfirmCode : null;
-        if (!calls.Current()) return none;
-        if (code is null) return answer.SignIn is not null ? none : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
-        // A sign-in that came back through planque's picker page signs exactly the files picked for it, named.
-        var (go, picked) = await PickedForConfirmAsync(w, grant.Id, calls);
-        if (!calls.Current() || !go) return none;
+        // The two steps and the vendor's page between them, the same whoever sends them. None: planque asks a tap for a signature.
+        async Task<ConnectResult?> StepsAsync(Func<string, byte[], Task<(int Status, string Body)>> send, string openPath, string confirmPath, bool tap)
+        {
+            try
+            {
+                var approved = await send(openPath, body);
+                if (!calls.Current()) return none;
+                if (tap && NeedsSignature(approved)) return null;
+                if (approved.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, approved.Status, approved.Body));
+                if (Read(approved.Body) is not { } answer) return Failed(w, Vendor(), w.Get("kiff.kiff_did_not_answer_expected"));
 
-        (int Status, string Body, OpenWindow? Window) confirmed;
-        try { confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, grant.Id), ApprovalWindow.ConfirmBody(code, picked)); }
-        catch (OperationCanceledException) { return none; }
-        catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? Failed(w, Vendor(), w.Get("error.offline")) : none; }
-        if (!calls.Current()) return none;
-        if (confirmed.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, confirmed.Status, confirmed.Body));
+                // planque already holds the sign-in: approving connected it, with no second sign-in.
+                if (answer.SignIn is null && answer.Status is "connected" or "listed") return new(true);
+                // The vendor's own page, in the browser; planque sends it back to tafs with a one-use code. Or planque holds a fresh
+                // sign-in already and gave the code itself.
+                string? code = answer.SignIn is { } page ? await calls.SignIn(page, grant.Id) : answer.Status == "signed_in" ? answer.ConfirmCode : null;
+                if (!calls.Current()) return none;
+                if (code is null) return answer.SignIn is not null ? none : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
+                // A sign-in that came back through planque's picker page signs exactly the files picked for it, named.
+                var (go, picked) = await PickedForConfirmAsync(w, grant.Id, calls);
+                if (!calls.Current() || !go) return none;
 
-        // Connected only once planque says so.
-        var after = await calls.Grants();
-        if (!calls.Current()) return none;
-        return after?.FirstOrDefault(g => g.Id == grant.Id) is { Connected: true } or { Listed: true }
-            ? new(true) : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
+                var confirmed = await send(confirmPath, ApprovalWindow.ConfirmBody(code, picked));
+                if (!calls.Current()) return none;
+                if (tap && NeedsSignature(confirmed)) return null;
+                if (confirmed.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, confirmed.Status, confirmed.Body));
+            }
+            catch (OperationCanceledException) { return none; }
+            catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
+            catch (HttpRequestException) { return calls.Current() ? Failed(w, Vendor(), w.Get("error.offline")) : none; }
+
+            // Connected only once planque says so.
+            var after = await calls.Grants();
+            if (!calls.Current()) return none;
+            return after?.FirstOrDefault(g => g.Id == grant.Id) is { Connected: true } or { Listed: true }
+                ? new(true) : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
+        }
     }
+
+    static bool NeedsSignature((int Status, string Body) answer) => answer.Status == 409 && Code(answer.Body) == ApprovalWindow.NeedsSignature;
 
     /// <summary>
     /// The connect step tafs cloud asked for on Coach's approval card, as the iPad's <c>makeAskedCall</c> and <c>connectedAfter</c>:
@@ -132,9 +168,32 @@ public static class ConnectFlow
         try { window = await WindowAsync(calls, fresh: false); }
         catch (WindowRefused refused) { return new("failed", Why: refused.Message); }
         if (window is null) throw new OperationCanceledException();
+        return (await AskedStepsAsync(w, p, body, calls, async (path, sent) =>
+        {
+            var (status, answer, opened) = await TapAsync(calls, window, path, sent);
+            window = opened ?? window;
+            return (status, answer);
+        }, ApprovalWindow.ApprovePath(tenant, p.Grant), ApprovalWindow.ConfirmPath(tenant, p.Grant), tap: false))!;
+    }
+
+    /// <summary>
+    /// The same step where tafs cloud and planque both say that it's a sign-in that gives nothing by itself: the person's own session
+    /// sends the two steps (<see cref="ConnectCalls.SessionTap"/>), with no window and no Windows Hello. None where planque asks for
+    /// a signature after all, or this session can't: nothing changed there, and the card goes on as for any other connection.
+    /// </summary>
+    public static Task<Tafs.Core.Coach.ConnectCame?> AskedByTapAsync(WordBook w, string tenant, Tafs.Core.Coach.ApprovalPlanque p, byte[] body, ConnectCalls calls) =>
+        calls.SessionTap is { } session
+            ? AskedStepsAsync(w, p, body, calls, session, ApprovalWindow.SignInOpenPath(tenant, p.Grant), ApprovalWindow.SignInConfirmPath(tenant, p.Grant), tap: true)
+            : Task.FromResult<Tafs.Core.Coach.ConnectCame?>(null);
+
+    /// <summary>planque's two steps for Coach's approval card and the vendor's page between them, the same whoever sends them.</summary>
+    static async Task<Tafs.Core.Coach.ConnectCame?> AskedStepsAsync(WordBook w, Tafs.Core.Coach.ApprovalPlanque p, byte[] body, ConnectCalls calls,
+        Func<string, byte[], Task<(int Status, string Body)>> send, string openPath, string confirmPath, bool tap)
+    {
         try
         {
-            var approved = await TapAsync(calls, window, ApprovalWindow.ApprovePath(tenant, p.Grant), body);
+            var approved = await send(openPath, body);
+            if (tap && NeedsSignature(approved)) return null;
             if (approved.Status is < 200 or > 299) return new("failed", Why: Refusal(w, approved.Status, approved.Body));
             if (Read(approved.Body) is not { } answer) return new("failed", Why: w.Get("kiff.kiff_did_not_answer_expected"));
             string? code;
@@ -149,7 +208,8 @@ public static class ConnectFlow
             // The files picked for this sign-in, named and signed; refused, nothing is confirmed, as Windows Hello closed.
             var (go, picked) = await PickedForConfirmAsync(w, p.Grant, calls);
             if (!go) throw new OperationCanceledException();
-            var confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, p.Grant), ApprovalWindow.ConfirmBody(code, picked));
+            var confirmed = await send(confirmPath, ApprovalWindow.ConfirmBody(code, picked));
+            if (tap && NeedsSignature(confirmed)) return null;
             if (confirmed.Status is < 200 or > 299) return new("failed", Why: Refusal(w, confirmed.Status, confirmed.Body));
             var status = Status(confirmed.Body);
             return status is "connected" or "listed" ? new(answer.SignIn is null && status == "listed" ? "listed" : "connected")

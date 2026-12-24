@@ -127,7 +127,9 @@ public sealed partial class CoachPanel
             await ApiDoorDialogs.ShowKeyOnceAsync(XamlRoot, ActualTheme, added.Key, added.Door, signing.Cloud);
             return;
         }
-        state.Said = sent.Words ?? sent.Why ?? App.Words.Get("error.ours");
+        // Added, with no key to show here: the phone signed it, and the card says that the door is open.
+        if (sent.Answer is not null) (state.Approved, state.Said) = (true, null);
+        else state.Said = sent.Words ?? sent.Why ?? App.Words.Get("error.ours");
         Redraw();
     }
 }

@@ -45,6 +45,7 @@ public class ConnectFlowTests
             () => true, e => e.Message,
             (window, path, body, key) => { Said.Add($"key {window[..5]}{window[^1]} {path} {Encoding.UTF8.GetString(body)} {key}"); return Task.FromResult(Taps.Dequeue()); })
         {
+            SessionTap = (path, body) => { Said.Add($"session {path} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(Taps.Dequeue()); },
             TapDelete = (window, path) => { Said.Add($"delete {window[..5]}{window[^1]} {path}"); return Task.FromResult(Taps.Dequeue()); },
         };
     }
@@ -62,6 +63,175 @@ public class ConnectFlowTests
             "sign in accounts.google.com grt_1",
             """tap win_az /v1/accounts/t_1/grants/grt_1/confirm {"confirm":"c_42"}""",
         ], calls.Said);
+    }
+
+    static PlanqueGrant ByTap(string status = "pending") => Grant(status) with { SignInTap = true };
+    const string Asked = """{"error": "this one is approved with a signature", "code": "signature_required"}""";
+
+    /// <summary>Where planque says so, the person's session opens the sign-in and finishes it: no window, no Windows Hello.</summary>
+    [Fact]
+    public async Task A_sign_in_that_gives_nothing_yet_opens_by_a_tap()
+    {
+        var calls = new Calls { Now = [ByTap()], After = [Grant("listed")] };
+        calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o?x=1"}"""));
+        calls.Taps.Enqueue((200, """{"id": "grt_1", "status": "listed"}"""));
+        Assert.Equal(new ConnectResult(true), await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make()));
+        Assert.Equal([
+            """session /v1/accounts/t_1/grants/grt_1/sign-in/open {"digest":"d1"}""",
+            "sign in accounts.google.com grt_1",
+            """session /v1/accounts/t_1/grants/grt_1/sign-in/confirm {"confirm":"c_42"}""",
+        ], calls.Said);
+    }
+
+    /// <summary>Any grant planque doesn't say it of is signed as ever, and the session's token goes nowhere.</summary>
+    [Fact]
+    public async Task Without_planques_word_it_is_signed()
+    {
+        var calls = new Calls();
+        calls.Taps.Enqueue((200, """{"status": "connected"}"""));
+        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make())).Connected);
+        Assert.Contains("hello", calls.Said);
+        Assert.DoesNotContain(calls.Said, s => s.StartsWith("session", StringComparison.Ordinal));
+    }
+
+    /// <summary>planque asks for the signature after all, at either step: today's way from its beginning, and it connects.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Asked_for_a_signature_it_is_signed_from_the_beginning(bool atConfirm)
+    {
+        var calls = new Calls { Now = [ByTap()] };
+        if (atConfirm) calls.Taps.Enqueue((200, """{"status": "signed_in", "confirm": "c_1"}"""));
+        calls.Taps.Enqueue((409, Asked));
+        calls.Taps.Enqueue((200, """{"status": "signed_in", "confirm": "c_2"}"""));
+        calls.Taps.Enqueue((200, """{"status": "connected"}"""));
+        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make())).Connected);
+        Assert.Equal(["read window", "hello",
+            """tap win_az /v1/accounts/t_1/grants/grt_1/approve {"digest":"d1"}""",
+            """tap win_az /v1/accounts/t_1/grants/grt_1/confirm {"confirm":"c_2"}"""], calls.Said.SkipWhile(s => s.StartsWith("session", StringComparison.Ordinal)));
+    }
+
+    /// <summary>The same on a PC that can't sign: it says where it's approved, and nothing was tried at the vendor's.</summary>
+    [Fact]
+    public async Task Asked_for_a_signature_a_PC_that_cannot_sign_says_where()
+    {
+        var calls = new Calls { Now = [ByTap()], Refused = "This device can't approve." };
+        calls.Taps.Enqueue((409, Asked));
+        Assert.Equal(new ConnectResult(false, Why: "This device can't approve.", Untried: true),
+            await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make()));
+        Assert.DoesNotContain(calls.Said, s => s.StartsWith("tap", StringComparison.Ordinal) || s.StartsWith("sign in", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A PC set up with planque only once it signs there: a sign-in by a tap needs none; one signed after all does, before Windows
+    /// Hello, and where it can't be, nothing is signed.
+    /// </summary>
+    [Fact]
+    public async Task It_is_set_up_with_planque_only_before_it_signs()
+    {
+        var tapped = new Calls { Now = [ByTap()] };
+        tapped.Taps.Enqueue((200, """{"status": "connected"}"""));
+        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null,
+            tapped.Make() with { Ready = () => { tapped.Said.Add("ready"); return Task.FromResult<string?>(null); } })).Connected);
+        Assert.DoesNotContain("ready", tapped.Said);
+
+        var signed = new Calls { Now = [ByTap()] };
+        signed.Taps.Enqueue((409, Asked));
+        signed.Taps.Enqueue((200, """{"status": "connected"}"""));
+        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null,
+            signed.Make() with { Ready = () => { signed.Said.Add("ready"); return Task.FromResult<string?>(null); } })).Connected);
+        Assert.Equal(["ready", "read window", "hello"], signed.Said.Skip(1).Take(3));
+
+        var not = new Calls { Now = [ByTap()] };
+        not.Taps.Enqueue((409, Asked));
+        Assert.Equal(new ConnectResult(false, Why: "not set up", Untried: true),
+            await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, not.Make() with { Ready = () => Task.FromResult<string?>("not set up") }));
+        Assert.DoesNotContain("hello", not.Said);
+    }
+
+    static Tafs.Core.Coach.ApprovalPlanque Planque() => new("grt_1", "d1", System.Text.Json.JsonDocument.Parse("""{"digest":"d1"}""").RootElement);
+
+    /// <summary>From Coach's approval card, the same two steps by the person's session: no window, no Windows Hello.</summary>
+    [Fact]
+    public async Task The_approval_cards_sign_in_opens_by_a_tap()
+    {
+        var calls = new Calls();
+        calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o?x=1"}"""));
+        calls.Taps.Enqueue((200, """{"id": "grt_1", "status": "listed"}"""));
+        Assert.Equal(new Tafs.Core.Coach.ConnectCame("connected"),
+            await ConnectFlow.AskedByTapAsync(En, "t_1", Planque(), Encoding.UTF8.GetBytes("""{"digest":"d1"}"""), calls.Make()));
+        Assert.Equal([
+            """session /v1/accounts/t_1/grants/grt_1/sign-in/open {"digest":"d1"}""",
+            "sign in accounts.google.com grt_1",
+            """session /v1/accounts/t_1/grants/grt_1/sign-in/confirm {"confirm":"c_42"}""",
+        ], calls.Said);
+    }
+
+    /// <summary>planque asks it for a signature, at either step, or this session can't send it: none, and nothing was signed.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_approval_cards_sign_in_that_takes_a_signature_comes_to_nothing(bool atConfirm)
+    {
+        var calls = new Calls();
+        if (atConfirm) calls.Taps.Enqueue((200, """{"status": "signed_in", "confirm": "c_1"}"""));
+        calls.Taps.Enqueue((409, Asked));
+        Assert.Null(await ConnectFlow.AskedByTapAsync(En, "t_1", Planque(), Encoding.UTF8.GetBytes("""{"digest":"d1"}"""), calls.Make()));
+        Assert.All(calls.Said, s => Assert.StartsWith("session ", s));
+        Assert.Null(await ConnectFlow.AskedByTapAsync(En, "t_1", Planque(), [], new Calls().Make() with { SessionTap = null }));
+    }
+
+    /// <summary>Any other refusal is said, and never signed round; nor is a grant that changed since it was shown opened by a tap.</summary>
+    [Fact]
+    public async Task A_tap_refused_is_said_and_only_what_was_shown_is_opened()
+    {
+        foreach (var (status, body) in new[] { (403, """{"error": "only a person who connects this account's tools"}"""), (409, """{"error": "already", "code": "in_use"}""") })
+        {
+            var calls = new Calls { Now = [ByTap()] };
+            calls.Taps.Enqueue((status, body));
+            var came = await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make());
+            Assert.False(came.Connected);
+            Assert.NotNull(came.Why);
+            Assert.Single(calls.Said);
+        }
+        var changed = new Calls { Now = [ByTap() with { Digest = "d2" }] };
+        Assert.Equal("d2", (await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, changed.Make())).Changed!.Digest);
+        Assert.Empty(changed.Said);
+    }
+
+    /// <summary>Files picked are signed by name whatever opened the sign-in: with no yes to them, a tap's confirm doesn't go.</summary>
+    [Fact]
+    public async Task Files_picked_are_signed_by_name_after_a_tap_too()
+    {
+        foreach (var yes in new[] { true, false })
+        {
+            var calls = new Calls { Now = [ByTap()], After = [Grant("listed") with { Picking = new Picking([new PickedFile("f_1", "Budget")], false) }] };
+            calls.Taps.Enqueue((200, """{"status": "approved", "sign_in_url": "https://accounts.google.com/o"}"""));
+            calls.Taps.Enqueue((200, """{"status": "listed"}"""));
+            var made = calls.Make() with { SignPicked = words => { calls.Said.Add("hello: " + words); return Task.FromResult(yes); } };
+            Assert.Equal(yes, (await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, made)).Connected);
+            Assert.Contains(calls.Said, s => s.StartsWith("hello: ", StringComparison.Ordinal) && s.Contains("Budget", StringComparison.Ordinal));
+            Assert.Equal(yes, calls.Said.Contains("""session /v1/accounts/t_1/grants/grt_1/sign-in/confirm {"confirm":"c_42","picked":["f_1"]}"""));
+        }
+    }
+
+    /// <summary>The session's token goes to planque for these two steps and for nothing else there, and to no other address.</summary>
+    [Theory]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/sign-in/open", true)]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/sign-in/confirm", true)]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/approve", false)]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/confirm", false)]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/sign-in/cancel", false)]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/sign-in/open?to=x", false)]
+    [InlineData("https://planque.kiff.dev/v1/accounts/t_1/grants", false)]
+    [InlineData("http://planque.kiff.dev/v1/accounts/t_1/grants/grt_1/sign-in/open", false)]
+    [InlineData("https://planque.kiff.dev:8443/v1/accounts/t_1/grants/grt_1/sign-in/open", false)]
+    [InlineData("https://planque.kiff.dev.example.com/v1/accounts/t_1/grants/grt_1/sign-in/open", false)]
+    public void The_token_goes_to_the_two_steps_alone(string url, bool goes)
+    {
+        Assert.Equal(goes, PlanqueProof.IsSignInTap(new Uri(url)));
+        Assert.True(PlanqueProof.IsSignInTap(new Uri(PlanqueProof.Api, ApprovalWindow.SignInOpenPath("t_1", "grt_1"))));
+        Assert.True(PlanqueProof.IsSignInTap(new Uri(PlanqueProof.Api, ApprovalWindow.SignInConfirmPath("t_1", "grt_1"))));
     }
 
     [Fact]

@@ -99,7 +99,7 @@ public class PhoneAskTests
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.True(ask.Unread);
         Assert.Equal(new AskShown("That request couldn't be read.", null, Asks: false, Busy: false, Cancel: false, AskAgain: false, CheckAgain: true),
-            HeldAskScreen.Shown(w, ask.State, now));
+            HeldAskScreen.Shown(w, ask.State, now, HeldAskScreen.InNeedsYou));
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.True(ask.Unread);
         reads.Enqueue(Now(AskStatus.Done));
@@ -128,7 +128,7 @@ public class PhoneAskTests
         reads.Enqueue(Now(AskStatus.Open));
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.False(ask.Unread);
-        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now).AskAgain);
+        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now, HeldAskScreen.InNeedsYou).AskAgain);
     }
 
     [Fact]
@@ -165,9 +165,9 @@ public class PhoneAskTests
     [Fact]
     public async Task What_KIFF_refused_is_kept_for_the_screen_and_a_sign_out_leaves_nothing()
     {
-        var refused = Of(new(SentKind.Refused, Refused: AskRefused.NoPhone));
+        var refused = Of(new(SentKind.Refused, Refused: AskRefused.NoPhone, GoOn: GoOn.AddPhone));
         Assert.Equal(PhoneAskEnd.NotApproved, await refused.AskAsync());
-        Assert.Equal(DoorAnswer.AddPhone, SignDoor.After(refused.State!.Refused!.Value));
+        Assert.Equal(DoorAnswer.AddPhone, SignDoor.After(refused.State!.Refused!.Value, refused.State.GoOn));
         var ended = Of(new(SentKind.SignedOut));
         Assert.Equal(PhoneAskEnd.SignedOut, await ended.AskAsync());
         Assert.Null(ended.State);
@@ -181,6 +181,65 @@ public class PhoneAskTests
             () => true, () => { }, () => now, _ => ask!.CancelAsync());
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.Null(ask.State);
+    }
+
+    /// <summary>
+    /// The window that asked is closed just as the phone signs: KIFF doesn't take the cancel, and the yes is read and kept, so the
+    /// screen under it is read again and nobody asks for the same thing twice.
+    /// </summary>
+    [Fact]
+    public async Task Left_just_as_the_phone_signs_its_yes_is_kept()
+    {
+        PhoneAsk? ask = null;
+        PhoneAskEnd? left = null;
+        var reads = 0;
+        ask = new(new(() => Task.FromResult(Asked), _ => { reads++; return Task.FromResult(Now(AskStatus.Done)); }, _ => Task.FromResult(new Checked(CheckedKind.Failed))),
+            () => true, () => { }, () => now, async _ => left ??= await ask!.LeaveAsync());
+        await ask.AskAsync();
+        Assert.Equal((PhoneAskEnd.Approved, 1), (left, reads));
+    }
+
+    /// <summary>Left while the phone is asked, it's cancelled there; left while it's being sent, as it comes back; and left unread, no more is read.</summary>
+    [Fact]
+    public async Task Left_before_the_phone_answers_it_is_cancelled_and_nothing_waits()
+    {
+        PhoneAsk? ask = null;
+        PhoneAskEnd? left = null;
+        ask = new(new(() => Task.FromResult(Asked), _ => throw new InvalidOperationException("read"), a => { cancelled.Add(a.Id); return Task.FromResult(Now(AskStatus.Cancelled)); }),
+            () => true, () => { }, () => now, async _ => left ??= await ask!.LeaveAsync());
+        Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
+        Assert.Equal(PhoneAskEnd.NotApproved, left);
+        Assert.Equal(["ask_1"], cancelled);
+
+        PhoneAsk? sending = null;
+        sending = Of(Asked, duringSend: () => sending!.LeaveAsync());
+        Assert.Equal(PhoneAskEnd.Dropped, await sending.AskAsync());
+        Assert.Equal(["ask_1", "ask_1"], cancelled);
+
+        PhoneAsk? unread = null;
+        var waits = 0;
+        unread = new(new(() => Task.FromResult(Asked), _ => Task.FromResult(new Checked(CheckedKind.Failed)), _ => Task.FromResult(new Checked(CheckedKind.Failed))),
+            () => true, () => { }, () => now, async _ => { waits++; Assert.Equal(PhoneAskEnd.Dropped, await unread!.LeaveAsync()); });
+        await unread.AskAsync();
+        Assert.Equal(1, waits);
+    }
+
+    /// <summary>
+    /// A request no ask can carry (a reply over KIFF's most, an id a phone can't read) ends with nothing to say of it: the window
+    /// closes on it with why, where a ring would turn for good. And a door's setting that's off says who can turn it on.
+    /// </summary>
+    [Fact]
+    public async Task What_cant_be_asked_leaves_nothing_and_the_window_says_so()
+    {
+        var never = Of(new(SentKind.NotAsked));
+        Assert.Equal(PhoneAskEnd.NotApproved, await never.AskAsync());
+        Assert.Null(never.State);
+        string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        var window = App("MainWindow.Asks.cs");
+        Assert.Contains("unasked = end == PhoneAskEnd.NotApproved && ask.State is null;\n            if (unasked || ", window);
+        Assert.Contains("if (unasked) return new CloudRead(null, w.Get(\"error.ours\"));\n        return await ask.LeaveAsync() == PhoneAskEnd.Approved", window);
+        Assert.Contains("settings.Any(s => !s.On) && opening?.DoorSigning is null or { OnPhone: true })", App("TafPage.Doors.cs"));
+        Assert.Contains("if (AsksPhone(session))\n            return new((method, path, body, act) => AskedOfPhoneAsync(AskCalls(session, AskService.Tafs, method.Method, path, body), act, HeldAskScreen.InHome), HomeList.Api) { OnPhone = true };", App("MainWindow.xaml.cs"));
     }
 
     /// <summary>One way to ask the phone: no screen sends, reads or waits on an ask of its own.</summary>

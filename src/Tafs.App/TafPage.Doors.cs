@@ -348,7 +348,8 @@ public sealed partial class TafPage
             row.Children.Add(on);
             top.Add(row);
         }
-        if (settings.Any(s => !s.On) && opening?.DoorSigning is null)
+        // Turning one on is never asked from here, so a PC that doesn't approve says it, whether or not it asks the phone for the rest.
+        if (settings.Any(s => !s.On) && opening?.DoorSigning is null or { OnPhone: true })
             top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
     }
 

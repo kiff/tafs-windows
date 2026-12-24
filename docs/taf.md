@@ -558,8 +558,9 @@ While tafs cloud keeps no cases, the list is empty and nothing shows.
     and its hash; Reply myself, the owner's own words and their hash. A draft whose hash isn't tafs cloud's is never signed:
     the case is read again. An action marked signed, or one this build always signs, is never sent unsigned, nor drawn
     without tafs cloud's prompt.
-  - **A PC that can't sign** (no passkey here) draws none of them, nor Edit, and says "This device can't approve. Approve on
-    another device signed in to your account."
+  - **A PC that doesn't approve** draws the same buttons, and its phone is asked for the same request, as for a door's signed
+    changes ([asking the phone](pairing.md)). One that can't ask either draws none of them, nor Edit, and says "This device can't
+    approve. Approve on another device signed in to your account."
   - **Do it** asks what to tell the taf, as a knock's, and sends it as `say`; the rest go unsigned as they are.
   - **Connect an app** (`connect_app`, on a writer the taf couldn't answer for want of an app) opens Connect apps and is never
     posted: tafs cloud answers it with 400, as it does Edit. It's drawn only for whoever manages the taf's Cards, as on the

@@ -7,9 +7,6 @@ namespace Tafs.Core.Kiff;
 /// <summary>The service an ask's request goes to, and so the host its url names.</summary>
 public enum AskService { Kiff, Tafs, Gateway, Planque }
 
-/// <summary>One route, as KIFF lists it: <c>{name}</c> stands for one segment.</summary>
-public sealed record AskRoute(AskService Service, string Method, string Path);
-
 /// <summary>
 /// Where an ask is. <see cref="Ended"/>: a device was removed. <see cref="Cancelled"/>: this PC's Cancel.
 /// <see cref="Stale"/>: a Coach connection's ask its phone ended because the grant changed after this PC showed it (no miss).
@@ -47,12 +44,10 @@ public enum AskRefused
 /// <c>{method, url, body}</c>, and the phone shows it, signs it, or declines. The phone's signature is what grants; the ask grants
 /// nothing, so this PC's device key signs it with nothing asked of the person.
 /// <para>
-/// Only an act KIFF lists as askable is ever asked (<see cref="Askable"/>): confirming a draft, issuing or widening a Card,
-/// approving a held call once (with no body, <see cref="NoBody"/>), and tafs cloud's switch, live and trial install. No device, key, passkey, member, sign-in, data export, deletion or ask is ever
-/// in the list, and those KIFF refuses whatever this PC sends (<see cref="NeverAskable"/> is checked too). An ask is also only one
-/// the phone draws (tafs <c>vectors/asks-act.json</c>): each id 1 to 128 URL-safe characters, each version a positive whole number
-/// written plainly, at most <see cref="MaxVersion"/>.
-/// Going back from a version is no ask: no phone draws it, so this PC never asks it.
+/// Which acts a phone is asked for is KIFF's to say, and it says how the act goes on where it takes none (<see cref="GoOn"/>): this
+/// PC keeps no list of them, and each screen names the service its own act goes to. What's held here is the ask's own form: a plain
+/// path, whose ids a phone can read, a held call approved once with no body, and a batch or a grant's approve in the one form KIFF
+/// and the phone read alike.
 /// </para>
 /// </summary>
 public static class Asks
@@ -66,68 +61,13 @@ public static class Asks
     /// <summary>The most a whole ask may be, its body escaped in it (KIFF reads <c>asks.MaxBody</c> + 4 KB).</summary>
     public const int MaxAsk = MaxBody + 4 * 1024;
 
-    /// <summary>The highest version a phone reads (<c>vectors/asks-act.json</c>): an ask past it would wait unseen until it expires.</summary>
-    public const long MaxVersion = 2_147_483_647;
-
-    /// <summary>KIFF's <c>asks.Askable</c>: the act routes a PC may ask its phone for.</summary>
-    public static readonly IReadOnlyList<AskRoute> Askable =
-    [
-        new(AskService.Kiff, "POST", "/v1/me/agent-drafts/{id}/confirm"),
-        new(AskService.Kiff, "POST", "/v1/me/mandates"),
-        new(AskService.Kiff, "POST", "/v1/me/mandates/{id}/extra-room"),
-        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/approve-once"),
-        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/switch"),
-        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/versions/{n}/live"),
-        new(AskService.Tafs, "POST", "/v1/tafs/{taf}/trial/install"),
-        // Coach's tools step: the batch at KIFF's gateway, only the control server's tools (BatchAskable). The phone sends
-        // Coach's draft with it, under the same signature, from its own read of the step.
-        new(AskService.Gateway, "POST", "/v1/connections/batch"),
-        // A Coach connection's approval at planque: one of the account's grants, its body the approve this PC showed, hashes only
-        // (GrantApproveAskable). The phone reads the grant itself and signs only the same bytes.
-        new(AskService.Planque, "POST", "/v1/accounts/{tenant}/grants/{id}/approve"),
-    ];
-
-    /// <summary>KIFF's <c>asks.NeverAskable</c>: routes no ask names, whatever <see cref="Askable"/> says.</summary>
-    public static readonly IReadOnlyList<AskRoute> NeverAskable =
-    [
-        new(AskService.Kiff, "POST", "/v1/me/pairings"),
-        new(AskService.Kiff, "DELETE", "/v1/me/devices/{id}"),
-        new(AskService.Kiff, "POST", "/v1/me/devices/{id}/lift-ask-pause"),
-        new(AskService.Kiff, "POST", "/v1/me/device/approval-key"),
-        new(AskService.Kiff, "POST", "/v1/me/device/relink"),
-        new(AskService.Kiff, "POST", "/v1/me/passkeys"),
-        new(AskService.Kiff, "DELETE", "/v1/me/passkeys/{id}"),
-        new(AskService.Kiff, "POST", "/v1/keys"),
-        new(AskService.Kiff, "POST", "/v1/me/window"),
-        new(AskService.Kiff, "PUT", "/v1/groups/{id}/members/{subject}"),
-        new(AskService.Kiff, "POST", "/v1/agents/{id}/grants"),
-        new(AskService.Kiff, "PUT", "/v1/me/sign-in"),
-        new(AskService.Tafs, "POST", "/v1/me/data-export"),
-        new(AskService.Kiff, "POST", "/v1/me/delete"),
-        new(AskService.Kiff, "POST", "/v1/account-deletions"),
-        new(AskService.Tafs, "POST", "/v1/account/delete"),
-        // A draft's submit: the phone's signature would issue Cards this PC composed. This PC submits it and asks for its confirm.
-        new(AskService.Kiff, "POST", "/v1/me/agent-drafts"),
-        new(AskService.Kiff, "POST", Path),
-        new(AskService.Kiff, "POST", "/v1/me/asks/{id}/decline"),
-        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/change-card"),
-        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/allow-draft"),
-        new(AskService.Kiff, "GET", "/v1/me/card-exceptions/{id}"),
-    ];
-
     /// <summary>
-    /// The askable routes asked with no body, zero bytes: approving a held call once. The phone reads the held call itself and
+    /// Whether this is the act asked with no body, zero bytes: approving a held call once. The phone reads the held call itself and
     /// signs its own <c>kiff.answer.v1</c> over KIFF's record, so the ask names the hold and never carries its words or this PC's.
     /// KIFF refuses one with any body, <c>{}</c>, <c>null</c> and white space included.
     /// </summary>
-    public static readonly IReadOnlyList<AskRoute> NoBody =
-    [
-        new(AskService.Kiff, "POST", "/v1/me/card-exceptions/{id}/approve-once"),
-    ];
-
-    /// <summary>Whether <paramref name="method"/> and <paramref name="path"/> are an askable route asked only with no body (<see cref="NoBody"/>).</summary>
     public static bool AskedWithNoBody(string method, string path) =>
-        NoBody.Any(r => r.Method == method && Matches(r.Path, path));
+        method == "POST" && Matches("/v1/me/card-exceptions/{id}/approve-once", path);
 
     /// <summary>The host an ask's url names for a service: KIFF's API, tafs cloud, or KIFF's gateway.</summary>
     public static Uri Origin(AskService service) => service switch
@@ -252,15 +192,6 @@ public static class Asks
     /// <summary>The askable route whose body is a batch of connections (<see cref="BatchAskable"/>).</summary>
     public static bool IsBatch(string method, string path) => method == "POST" && path == "/v1/connections/batch";
 
-    /// <summary>The service an askable act's <paramref name="method"/> and <paramref name="path"/> go to, or none for anything KIFF won't take as an ask.</summary>
-    public static AskService? ServiceOf(string method, string path)
-    {
-        if (!Plain(path)) return null;
-        AskService? Listed(IReadOnlyList<AskRoute> routes) =>
-            routes.FirstOrDefault(r => r.Method == method && Matches(r.Path, path)) is { } r ? r.Service : null;
-        return Listed(NeverAskable) is null ? Listed(Askable) : null;
-    }
-
     /// <summary>
     /// Whether this session may ask its phone: a paired PC (its device id), with a tenant to sign the ask for, whatever its mode.
     /// Who may ask is KIFF's: the phone that paired this PC (the pairing's <c>approved_by</c>), or <c>403 no_phone_to_ask</c>.
@@ -269,29 +200,18 @@ public static class Asks
         kept is { } k && k.Tenant.Length > 0 && k.DeviceId is { Length: > 0 };
 
     /// <summary>
-    /// A path as KIFF takes one in an ask: under <c>/v1/</c>, with no escape, query, fragment, empty, <c>.</c> or <c>..</c> segment,
-    /// nothing a server would read as another path.
+    /// A path as KIFF takes one in an ask: under <c>/v1/</c>, each part an id or a word a phone can read (<see cref="IsId"/>), so with
+    /// no escape, query, fragment, empty, <c>.</c> or <c>..</c> part, nothing a server would read as another path.
     /// </summary>
-    static bool Plain(string path) =>
-        path.StartsWith("/v1/", StringComparison.Ordinal) && path.IndexOfAny(['%', '?', '#', '\\']) < 0 &&
-        path.Split('/').Skip(1).All(s => s.Length > 0 && s != "." && s != "..");
+    internal static bool Plain(string path) =>
+        path.StartsWith("/v1/", StringComparison.Ordinal) && path.Split('/').Skip(1).All(s => IsId(s) && s != "." && s != "..");
 
-    /// <summary>
-    /// Whether <paramref name="pattern"/> matches <paramref name="path"/> segment by segment, as the phone that signs it reads one:
-    /// <c>{n}</c> a version, a positive whole number written plainly (<c>3</c>, never <c>03</c> or <c>0</c>), at most <see cref="MaxVersion"/>; any other
-    /// <c>{name}</c> an id of URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>), 1 to 128 of them.
-    /// </summary>
+    /// <summary>Whether <paramref name="pattern"/> matches <paramref name="path"/> part by part, <c>{name}</c> standing for one id.</summary>
     internal static bool Matches(string pattern, string path)
     {
         var (p, q) = (pattern.Split('/'), path.Split('/'));
-        return p.Length == q.Length && p.Zip(q).All(pair => pair.First switch
-        {
-            "{n}" => pair.Second.Length is > 0 and <= 10 && pair.Second.All(char.IsAsciiDigit) && pair.Second[0] != '0' &&
-                     long.Parse(pair.Second, System.Globalization.CultureInfo.InvariantCulture) <= MaxVersion,
-            var w when w.StartsWith('{') && w.EndsWith('}') =>
-                IsId(pair.Second),
-            var w => w == pair.Second,
-        });
+        return p.Length == q.Length && p.Zip(q).All(pair =>
+            pair.First.StartsWith('{') && pair.First.EndsWith('}') ? IsId(pair.Second) : pair.First == pair.Second);
     }
 
     /// <summary>An id as the phone reads one: 1 to 128 URL-safe characters (letters, digits, <c>.</c>, <c>_</c>, <c>~</c>, <c>-</c>).</summary>
@@ -384,7 +304,7 @@ public static class Asks
     }
 }
 
-/// <summary>An ask: <c>POST /v1/me/asks</c>'s body, exactly an askable act's request. Only <see cref="Of"/> makes one.</summary>
+/// <summary>An ask: <c>POST /v1/me/asks</c>'s body, exactly one act's request. Only <see cref="Of"/> makes one.</summary>
 public sealed class Ask
 {
     // The body as text, escaped only where JSON must be: KIFF reads it as JSON, and the whole ask stays within its limit.
@@ -398,12 +318,12 @@ public sealed class Ask
     public byte[] Body => body.ToArray();
 
     /// <summary>
-    /// The ask for one request, as the act would send it if this PC approved: an askable route, a body of text no longer than
+    /// The ask for one request of <paramref name="service"/>'s, as the act would send it if this PC approved: a plain path, a body of text no longer than
     /// <see cref="Asks.MaxBody"/>, and the whole ask no longer than <see cref="Asks.MaxAsk"/>. None for anything else.
     /// </summary>
-    public static Ask? Of(string method, string path, byte[] requestBody)
+    public static Ask? Of(AskService service, string method, string path, byte[] requestBody)
     {
-        if (Asks.ServiceOf(method, path) is not { } service || requestBody.Length > Asks.MaxBody) return null;
+        if (!Asks.Plain(path) || requestBody.Length > Asks.MaxBody) return null;
         if (requestBody.Length > 0 && Asks.AskedWithNoBody(method, path)) return null;
         if (Asks.IsBatch(method, path) && !Asks.BatchAskable(requestBody)) return null;
         // A grant's approve names its tenant in the path: AskFlow holds it to the session's own (GrantApproveAskable).
@@ -518,7 +438,7 @@ public enum SentKind
     Asked,
     /// <summary>KIFF didn't take it (<see cref="Sent.Refused"/> says why).</summary>
     Refused,
-    /// <summary>Nothing sent: this session may not ask (<see cref="Asks.MayAsk"/>), or the act isn't one a phone is asked for.</summary>
+    /// <summary>Nothing sent: this session may not ask (<see cref="Asks.MayAsk"/>), or the request isn't one that can be put in an ask.</summary>
     NotAsked,
     /// <summary>KIFF's <c>401</c>: the session ended.</summary>
     SignedOut,
@@ -526,8 +446,8 @@ public enum SentKind
     Failed,
 }
 
-/// <summary>What sending an ask came to, with KIFF's ask when it took it, and why when it didn't.</summary>
-public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "");
+/// <summary>What sending an ask came to, with KIFF's ask when it took it, and why when it didn't, with how it goes on from there.</summary>
+public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "", GoOn GoOn = GoOn.Unsaid);
 
 /// <summary>What reading an ask again came to.</summary>
 public enum CheckedKind
@@ -551,14 +471,14 @@ public static class AskFlow
 {
     /// <summary>
     /// Asks the phone for one act's request: the ask made from it (<see cref="Ask.Of"/>), signed by the device key with nothing asked
-    /// of the person, and sent to KIFF. Nothing is sent for a session that may not ask, or an act no phone is asked for. KIFF's
+    /// of the person, and sent to KIFF. Nothing is sent for a session that may not ask, or a request that can't be put in an ask. KIFF's
     /// <c>201</c> must name an id this PC can read again, or it isn't an ask.
     /// </summary>
-    public static async Task<Sent> AskAsync(KeptSession? kept, string method, string path, byte[] body, IKiffSigner key, string signedAt,
+    public static async Task<Sent> AskAsync(KeptSession? kept, AskService service, string method, string path, byte[] body, IKiffSigner key, string signedAt,
         IAskCalls calls, CancellationToken cancel = default)
     {
         if (!Asks.MayAsk(kept) || Asks.IsGrantApprove(method, path) && !Asks.GrantApproveAskable(path, kept!.Tenant, body) ||
-            Ask.Of(method, path, body) is not { } ask ||
+            Ask.Of(service, method, path, body) is not { } ask ||
             await ask.SignAsync(kept!.Tenant, key, signedAt, cancel) is not { } signed)
             return new(SentKind.NotAsked);
         if (await calls.SendAsync(signed, cancel) is not { } answer) return new(SentKind.Failed);
@@ -567,7 +487,7 @@ public static class AskFlow
             401 => new(SentKind.SignedOut),
             >= 200 and <= 299 => Asked.Read(answer.Body) is { ReadPath: not null } asked ? new(SentKind.Asked, asked) : new(SentKind.Failed),
             _ => new(SentKind.Refused, Refused: Asks.RefusedOf(answer.Status, answer.Body),
-                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body)),
+                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body), GoOn: GoOns.Of(answer.Body)),
         };
     }
 

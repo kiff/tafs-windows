@@ -20,7 +20,7 @@ public sealed partial class CoachPanel
     /// in their row. None for a session that can't ask, which keeps the gate line. <see cref="AskTenant"/> is the session's own
     /// account, the only one asked for.
     /// </summary>
-    public Func<string, byte[], PhoneAskCalls>? AskPhone { get; set; }
+    public Func<AskService, string, byte[], PhoneAskCalls>? AskPhone { get; set; }
     public string AskTenant { get; set; } = "";
 
     /// <summary>Adding this PC with a phone (<see cref="DoorAnswer.AddPhone"/>), where this session doesn't approve here; none otherwise.</summary>
@@ -121,7 +121,7 @@ public sealed partial class CoachPanel
         var w = App.Words;
         var phoneAsk = grantAsks.GetValueOrDefault(c.Id);
         var asked = phoneAsk?.State;
-        AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow);
+        AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving is not null ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
         // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands
@@ -148,7 +148,7 @@ public sealed partial class CoachPanel
     /// </summary>
     async Task AskGrantAsync(string card, string path, byte[] body)
     {
-        if (await AskOnCardAsync(card, path, body) != PhoneAskEnd.Approved) return;
+        if (await AskOnCardAsync(card, AskService.Planque, path, body) != PhoneAskEnd.Approved) return;
         await LoadThreadAsync();
         SettleAsk(card);
     }
@@ -162,7 +162,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>One act asked of the phone from a card, its lines drawn there while it waits.</summary>
-    async Task<PhoneAskEnd> AskOnCardAsync(string card, string path, byte[] body)
+    async Task<PhoneAskEnd> AskOnCardAsync(string card, AskService service, string path, byte[] body)
     {
         if (AskPhone is not { } calls || grantAsks.GetValueOrDefault(card) is { Waits: true }) return PhoneAskEnd.Dropped;
         // One whose end couldn't be read is read again, never sent twice.
@@ -171,7 +171,7 @@ public sealed partial class CoachPanel
         var gen = generation;
         PhoneAsk? ask = null;
         bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;
-        ask = new PhoneAsk(calls(path, body), Here, () => { if (Here()) Redraw(); }) { Act = act };
+        ask = new PhoneAsk(calls(service, path, body), Here, () => { if (Here()) Redraw(); }) { Act = act };
         grantAsks[card] = ask;
         return await ask.AskAsync();
     }

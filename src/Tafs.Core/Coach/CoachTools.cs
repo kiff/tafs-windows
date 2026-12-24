@@ -60,7 +60,7 @@ public sealed record CoachTools(string State, string? Taken, StartRequest? Conne
     /// </summary>
     public byte[]? PhoneBatch =>
         ToGive && !ApprovesHere && Together?.Connect is { Method: "POST", Path: "/v1/connections/batch", Gateway: true } b
-        && Kiff.Ask.Of(b.Method, b.Path, b.Body) is not null ? b.Body : null;
+        && Kiff.Ask.Of(Kiff.AskService.Gateway, b.Method, b.Path, b.Body) is not null ? b.Body : null;
 
     /// <summary>Read from <c>GET /v1/setup</c>'s answer; none from a tafs cloud that sends no <c>tools</c>.</summary>
     public static CoachTools? Read(JsonElement setup)
