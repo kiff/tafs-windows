@@ -140,9 +140,9 @@ public sealed partial class CoachPanel : UserControl
         var unworded = shown is { } s && (worded is not { } k || !SignCheck.For(k, s));
         var mismatch = shown is { CardStep: true } step && !step.CardStepSigns(Mcp) || unworded && !wording;
         var on = startCoach is not null && !starting && !firstStart && !mismatch && !unworded;
-        // Windows Hello not ready, for a session that could start: its line and buttons in Start's place.
-        var notReady = !startGate && startCoach is not null ? global::Tafs.Core.Approvals.HelloGate.NotReady(App.Words, HelloState.Readiness) : null;
-        StartHello.Content = notReady is null ? null : ApprovalGate.NotReadyView(notReady);
+        // No internet, or Windows Hello not ready, for a session that could start: its line and buttons in Start's place.
+        var notReady = !startGate && startCoach is not null ? ApprovalGate.Stops() : null;
+        StartHello.Content = notReady;
         StartHello.Visibility = notReady is null ? Visibility.Collapsed : Visibility.Visible;
         Start.Visibility = startGate || notReady is not null || mismatch ? Visibility.Collapsed : Visibility.Visible;
         StartGateLine.Visibility = startGate || mismatch ? Visibility.Visible : Visibility.Collapsed;
@@ -458,7 +458,9 @@ public sealed partial class CoachPanel : UserControl
         InitializeComponent();
         // Start asks Windows Hello: while it can't confirm here, why and what to do in Start's place (beside it, in its cell:
         // a button the page's markup names stays where the markup put it).
-        HelloState.Changed += () => DispatcherQueue.TryEnqueue(ShowStart);
+        ApprovalGate.Changed += () => DispatcherQueue.TryEnqueue(ShowStart);
+        Internet.Changed += ShowInternet;
+        boxes.Went += OnWaitingWent;
         // Board 9; it paints itself in the panel's theme, and again when that changes.
         IntroArt.Child = Illustrations.CoachStarting();
         var w = App.Words;
@@ -1143,7 +1145,7 @@ public sealed partial class CoachPanel : UserControl
             };
             AutomationProperties.SetAutomationId(open, "coach.sign_in.open");
             open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);
-            box.Children.Add(open);
+            box.Children.Add(ApprovalGate.Wrap(open, hello: false));
         }
         // Ended at planque: why is above, and Not now under it.
         else if (press == SignInPress.Over) { }

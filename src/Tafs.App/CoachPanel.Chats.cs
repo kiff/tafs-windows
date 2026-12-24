@@ -178,12 +178,13 @@ public sealed partial class CoachPanel
     /// </summary>
     void ShowCoachSend()
     {
+        var waits = Waits;
         var w = App.Words;
-        var (busy, files) = (coachSending || CoachBusy, Box.Files.Ready.Count > 0);
-        var held = starting || Box.Files.HoldsSend || busy && (Box.Queued is not null || files);
+        var (busy, files) = (coachSending || CoachBusy, (waits ? Box.Files.All.Count : Box.Files.Ready.Count) > 0);
+        var held = starting || !waits && (Box.Files.HoldsSend || busy && (Box.Queued is not null || files));
         ComposerButton.Show(CoachSendButton, CoachStopButton,
             ComposerSend.Of(CoachDraft.Text, files, held, CoachBusy, mayStop: answer is not null, coachStopping),
-            w.Get(Box.Files.HoldsSend ? "chat.send_once_files_up" : CoachBusy ? "coach.send_when_answer_done" : "common.send"), w.Get("chat.stop"));
+            w.Get(waits ? "common.send" : Box.Files.HoldsSend ? "chat.send_once_files_up" : CoachBusy ? "coach.send_when_answer_done" : "common.send"), w.Get("chat.stop"));
     }
 
     /// <summary>
@@ -203,7 +204,7 @@ public sealed partial class CoachPanel
             (waitingCard, waitingElement) = (null, null);
             ShowShape(thread);
             ShowNeedsYouPill();
-            if (coachSent.Count == 0 && Box.Unsent.Count == 0)
+            if (coachSent.Count == 0 && Box.Unsent.Count == 0 && Box.Waiting.Count == 0)
             {
                 var w = App.Words;
                 var empty = new StackPanel { Spacing = 8, Margin = new Thickness(4, 40, 4, 0) };
@@ -246,6 +247,10 @@ public sealed partial class CoachPanel
             ThreadItems.Children.Add(Words(App.Words.Get("taf.state.stopped"), 13, "TafsDimText"));
         // What was written while Coach works, as the iPad's QueuedBubble: faded, "Sends when this answer is done", Don't send.
         if (Box.Queued is { } queued) ThreadItems.Children.Add(ChatPinner.Own(QueuedBubble(queued), queued));
+        // What was written with no internet: it goes by itself once it's back.
+        foreach (var m in Box.Waiting)
+            ThreadItems.Children.Add(ChatPinner.Own(ChatViews.WaitingBubble(App.Words, m, Brush, () => { ChangeBoxes(() => Box.DontSend(m.Id)); ShowConversation(); }), m.Text));
+        ChatViews.ShowNoInternet(CoachNoInternet, CoachNoInternetText, Box);
         // What tafs cloud didn't take, after it, where it was written.
         foreach (var m in Box.Unsent)
             ThreadItems.Children.Add(ChatPinner.Own(ChatViews.UnsentBubble(App.Words, m, Brush, coachSending,
@@ -464,14 +469,23 @@ public sealed partial class CoachPanel
     /// </summary>
     async void OnCoachSend(object sender, RoutedEventArgs e)
     {
+        // With no internet, or behind a message that waits for it, this one waits too, with its files, up or not.
+        var waits = Waits;
         // Send waits while a file is going up or couldn't; a message may be words, files, or both.
-        if (Box.Files.HoldsSend) return;
+        if (Box.Files.HoldsSend && !waits) return;
         var (text, why) = TafChatSend.Check(App.Words, CoachDraft.Text, App.MessageLimit);
-        if (text is null && CoachDraft.Text.Trim().Length == 0 && Box.Files.Ready.Count > 0) (text, why) = ("", null);
+        if (text is null && CoachDraft.Text.Trim().Length == 0 && (waits ? Box.Files.All.Count : Box.Files.Ready.Count) > 0) (text, why) = ("", null);
         if (text is null)
         {
             chatError = why;
             ShowChatTools();
+            return;
+        }
+        if (waits)
+        {
+            CoachDraft.Text = "";
+            ChangeBoxes(() => Box.Wait(text, TafChatSend.NewMessageId()));
+            ShowConversation();
             return;
         }
         // Coach still sending or working: held as its next message, shown faded, sent once it's done (the iPad's setupQueued).
@@ -552,6 +566,13 @@ public sealed partial class CoachPanel
                 boxes.Named(from, into!);
                 return;
             }
+            // The internet went while it was on its way: it waits for it, under the id it went under, since it may have landed.
+            if (refused.Status == 0 && !Internet.Here && mid is not null)
+            {
+                boxes.NotSent(from);
+                from.Now.WaitAgain(text, mid, going);
+                return;
+            }
             from.Files.PutBack(going);
             boxes.NotSent(from);
             if (!refused.Consent) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mid, files));
@@ -574,21 +595,27 @@ public sealed partial class CoachPanel
             // Refused for want of the AI-data consent: its screen says why, and the words go back in the box, as the iPad's.
             return refused.Consent ? null : false;
         }
-        if (improves is not null)
+        await ShowSentIntoAsync(into!);
+        return true;
+    }
+
+    /// <summary>A message of the conversation shown went into tafs cloud's chat <paramref name="into"/>, a new one included (new_chat, or after a hand-over): it's the one shown from now on.</summary>
+    async Task ShowSentIntoAsync(string into)
+    {
+        // A taf's first message to Coach went by its improve route: the next ones are Coach's as usual.
+        if (improving is not null)
         {
             improving = null;
             ShowImproving();
         }
-        // The conversation it went into, a new one included (new_chat, or after a hand-over), is the one shown from now on.
         if (into != session || conversation.Fresh)
         {
             conversationGen++;
-            (conversation, session) = (CoachConversation.Of(into!), into);
+            (conversation, session) = (CoachConversation.Of(into), into);
             // Another conversation: drawn as read.
             if (thread is not null && into != thread.Working && thread.Messages.All(m => m.Session != into)) drawnOrder = null;
         }
         await LoadThreadAsync();
-        return true;
     }
 
     /// <summary>The failed run whose Try again was pressed: pressed once, it sends once, and the button goes for that run.</summary>
@@ -623,6 +650,25 @@ public sealed partial class CoachPanel
         (coachStopped, chatError) = (why is null, why);
         await LoadThreadAsync();
         ShowConversation();
+    }
+
+    /// <summary>What's written now waits for the internet: there's none, or something written before it still waits. Only with a Coach to send it to.</summary>
+    bool Waits => coach is not null && (!Internet.Here || Box.Waiting.Count > 0);
+
+    /// <summary>The internet went or came back, or what waited here changed: drawn as it is now.</summary>
+    void ShowInternet()
+    {
+        ChatViews.ShowNoInternet(CoachNoInternet, CoachNoInternetText, Box);
+        ShowCoachSend();
+        if (coach is not null && ThreadView.Visibility == Visibility.Visible) ShowConversation(toEnd: false);
+    }
+
+    /// <summary>What waited here went: Coach's answer is read as after any message.</summary>
+    async void OnWaitingWent(ChatBox box)
+    {
+        if (box != Box || box.Place.Session is not { } into) return;
+        ShowBox();
+        await ShowSentIntoAsync(into);
     }
 
     /// <summary>Coach is at work on an answer (tafs cloud's <c>working</c>): a new message waits for it.</summary>

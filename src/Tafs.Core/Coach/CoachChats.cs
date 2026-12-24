@@ -16,6 +16,12 @@ public sealed record CoachConversation(string? Session, bool Fresh)
     public static readonly CoachConversation Newest = new(null, false);
     public static readonly CoachConversation New = new(null, true);
     public static CoachConversation Of(string session) => new(session, false);
+
+    /// <summary>The conversation with Coach a box is in, for a message that goes from there with nothing on screen.</summary>
+    public static CoachConversation At(ChatPlace place) => place.Session is { } named ? Of(named) : place.Newest ? Newest : New;
+
+    /// <summary>Coach's id in <c>/v1/setup</c>'s answer; none when there's no Coach, or it wasn't read.</summary>
+    public static string? CoachIn(CloudRead setup) => setup.Answer is { } a ? Lenient.Text(Lenient.Field(a, "setup") ?? default, "id") : null;
 }
 
 /// <summary>

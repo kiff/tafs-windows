@@ -236,7 +236,8 @@ work, where the iPad's decoder fails the thread.
   - Where it stands (`ApprovalCard.State`): done only by its answer in the thread, never by planque's state alone;
     declined; didn't go through, with why, or planque's reason when it failed the grant.
   - Answered, one line ("Approved · Refunds' Card", "Declined · Stripe"), with the Card KIFF signed under it. One tafs cloud
-    answered itself ("rules first", "asked again") says tafs cloud's note: neither approved nor declined. A newer
+    answered itself ("rules first", "asked again"), or with an answer this app doesn't know, says tafs cloud's note: neither
+    approved nor declined, and no Approve. A newer
     request for the same connection folds the earlier one ("Approved · Setup asked for more below"). With two apps, a card that didn't go through
     folds too once a later card signed the same draft; while that later card's app is only connected, it stays, with Decline.
   - **Decline** is the card's own answer, `declined`, sent as any card's (`CoachChat.AnswerRequest`).
@@ -439,7 +440,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - **Tools:** each vendor a card names, from planque's grant: Connected (green, its tools in mono), Signed in or Waiting for
   you (amber), Not connected (red, with planque's reason); then "No taf sees your sign-ins."
 - **The Card:** the latest draft an approval names that KIFF has shown, with tools: its title and lines in mono, a dashed
-  edge and "A draft until you approve it in the conversation." until confirmed, then KIFF's green.
+  edge and "A draft until you approve it in the conversation." until confirmed, then KIFF's green. A draft its person
+  declined waits for nobody, so it isn't shown: the latest one they signed in this conversation is, if any.
 - It's drawn again with the thread, when the panel crosses 780, and in the panel's theme when that changes.
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
   KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
@@ -508,6 +510,24 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   In a new conversation for a job's Try it with Coach (the iPad's `handRecipeToCoach`), in the one shown for a brief's
   next move (its `startNextMove`).
 - **Signed out,** it's the newest conversation again, with nothing sent or chosen here.
+
+## With no internet (`Internet`, `ChatBoxes.GoAsync`, `MainWindow.Waiting.cs`)
+
+- **Whether there's any:** Windows' word, or, when it says there's none, any answer of tafs cloud's to a try with no session,
+  since some offices' networks look cut off to Windows and work. Asked again every ten seconds until it's back.
+- **One quiet line over the box,** in Coach's chat and a taf's: "No internet. You can keep writing.", and once something waits,
+  "Your messages go by themselves when it's back."
+- **What's sent then waits in its own chat** (`WaitingMessage`), with its photos, dashed, "Waiting to send", and Don't send, which
+  puts it back in the box. One that was on its way as the internet went waits under the id it had, as it was, since it may have landed:
+  joined from several, it's the one that waits from then on, whole, in their place.
+- **It's back:** the files go up, then what waits goes, in every chat, on screen or not. What fits in one message goes as one. The
+  rest goes one after the other, each once the chat has answered the one before, so two answers are never asked for at once;
+  what's written meanwhile waits behind it. A new conversation shows the chat its message made.
+- **Refused,** it's kept as not sent, with why, and so is what was written after it: "tomorrow at 9" doesn't go without "Call the
+  plumber". With no internet again it waits on.
+- **It lives as long as the app does:** closed, or signed out, tafs keeps none of it.
+- **An approval never waits and never goes by itself.** Approve is off everywhere it stands (`ApprovalGate`), and says why.
+- `--no-internet [seconds]` shows the app so ([docs/app.md](app.md)).
 
 ## Reporting an answer (`AnswerReport`, `ReportAnswerDialog`)
 

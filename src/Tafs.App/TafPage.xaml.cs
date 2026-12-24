@@ -492,6 +492,24 @@ public sealed partial class TafPage : Page
         ShowSend();
     }
 
+    /// <summary>What's written now waits for the internet: there's none, or something written before it still waits.</summary>
+    bool Waits => opening is { CloudId: not null, Send: not null } && (!Internet.Here || Box.Waiting.Count > 0);
+
+    /// <summary>The internet went or came back: the line, and what may be pressed.</summary>
+    void ShowInternet()
+    {
+        if (opening is null || !boxShown) return;
+        ChatViews.ShowNoInternet(NoInternet, NoInternetText, Box);
+        ShowSend();
+        ShowChat();
+    }
+
+    /// <summary>What waited here went: the taf's answer is read as after any message.</summary>
+    async void OnWaitingWent(Tafs.Core.Coach.ChatBox box)
+    {
+        if (boxShown && box == Box) await LoadChatAsync();
+    }
+
     /// <summary>Stop was pressed, and isn't answered yet.</summary>
     bool stopping;
 
@@ -504,9 +522,10 @@ public sealed partial class TafPage : Page
         if (opening is not { } mine) return;
         var w = App.Words;
         var working = chat?.Working is not null || live is { Ended: false };
+        var waits = Waits;
         ComposerButton.Show(SendButton, StopButton,
-            ComposerSend.Of(Draft.Text, ReadyFiles().Count > 0, FilesHoldSend || sending && SteerRun() is null, working, mine.Manages, stopping),
-            FilesHoldSend ? w.Get("chat.send_once_files_up") : working && !sending ? w.Get("chat.send_while_works", ("taf", mine.Head.Name)) : w.Get("common.send"),
+            ComposerSend.Of(Draft.Text, (waits ? Box.Files.All.Count : ReadyFiles().Count) > 0, !waits && (FilesHoldSend || sending && SteerRun() is null), working, mine.Manages, stopping),
+            waits ? w.Get("common.send") : FilesHoldSend ? w.Get("chat.send_once_files_up") : working && !sending ? w.Get("chat.send_while_works", ("taf", mine.Head.Name)) : w.Get("common.send"),
             w.Get("chat.stop"));
     }
 
@@ -554,14 +573,23 @@ public sealed partial class TafPage : Page
 
     async void OnSend(object sender, RoutedEventArgs e)
     {
+        // With no internet, or behind a message that waits for it, this one waits too, with its files, up or not.
+        var waits = Waits;
         // Send waits while a file is going up or couldn't; a message may be words, files, or both.
-        if (FilesHoldSend) return;
+        if (FilesHoldSend && !waits) return;
         var (text, why) = TafChatSend.Check(App.Words, Draft.Text, App.MessageLimit);
-        if (text is null && Draft.Text.Trim().Length == 0 && ReadyFiles().Count > 0) (text, why) = ("", null);
+        if (text is null && Draft.Text.Trim().Length == 0 && (waits ? Box.Files.All.Count : ReadyFiles().Count) > 0) (text, why) = ("", null);
         if (text is null)
         {
             (chatNote, chatNoteIsError) = (why, why is not null);
             ShowChat();
+            return;
+        }
+        if (waits)
+        {
+            Write("");
+            Box.Wait(text, TafChatSend.NewMessageId());
+            ShowBox();
             return;
         }
         // Out of the box at once, as it shows in the thread, and to the top; not tried at all, back in the box it left, before what's
@@ -615,8 +643,11 @@ public sealed partial class TafPage : Page
         var refused = mine.InTrial is not null ? await TafChatSend.SendAsync(w, id, text, send, path: TafTrials.MessagesPath(id))
             : mine.Stream is { } stream ? await StreamAsync(w, id, text, stream, send, mine, files, mid)
             : await TafChatSend.SendAsync(w, id, text, send, files, messageId: mid);
-        if (refused is not null) from.Files.PutBack(going);
-        if (refused is { Consent: false }) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
+        // The internet went while it was on its way: it waits for it, under the id it went under, since it may have landed.
+        var again = refused is { Status: 0 } && !Internet.Here && mine.InTrial is null;
+        if (again) from.Now.WaitAgain(text, mid, going);
+        else if (refused is not null) from.Files.PutBack(going);
+        if (!again && refused is { Consent: false }) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));
         if (opening != mine)
         {
             from.Tell();
@@ -1000,6 +1031,10 @@ public sealed partial class TafPage : Page
         while (asks.Count > 0) Queued();
         // Written while it works: what the run hasn't read, what waits for after, what a stopped run never read.
         AddSteering(Brush);
+        // What was written with no internet: it goes by itself once it's back.
+        foreach (var m in Box.Waiting)
+            ChatPane.Children.Add(Own(ChatViews.WaitingBubble(w, m, Brush, () => { if (Box.DontSend(m.Id)) ShowSend(); }), m.Text));
+        ChatViews.ShowNoInternet(NoInternet, NoInternetText, Box);
         // What tafs cloud didn't take, after the thread, where it was written.
         foreach (var m in Box.Unsent)
             ChatPane.Children.Add(Own(ChatViews.UnsentBubble(w, m, Brush, sending, () => RetryUnsent(m), () => EditUnsent(m), () => DeleteUnsent(m),

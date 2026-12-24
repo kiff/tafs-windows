@@ -26,6 +26,8 @@ public sealed partial class TafPage
         openedBox.Changed += ShowChat;
         openedBox.Rewriting += KeepWords;
         openedBox.Rewritten += ShowBox;
+        Internet.Changed += ShowInternet;
+        App.Boxes.Went += OnWaitingWent;
         boxShown = true;
         ShowBox();
     }
@@ -39,6 +41,8 @@ public sealed partial class TafPage
         openedBox!.Changed -= ShowChat;
         openedBox.Rewriting -= KeepWords;
         openedBox.Rewritten -= ShowBox;
+        Internet.Changed -= ShowInternet;
+        App.Boxes.Went -= OnWaitingWent;
         Tray.Leave();
     }
 

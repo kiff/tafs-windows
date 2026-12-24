@@ -62,39 +62,73 @@ public static class HelloState
 /// </summary>
 public static class ApprovalGate
 {
-    /// <summary>The button while Hello is ready; else <see cref="HelloGate.NotReady"/>'s line, Open Settings and Check again. It follows each check.</summary>
-    public static FrameworkElement Wrap(FrameworkElement approve)
+    /// <summary>Windows Hello's readiness or the internet changed.</summary>
+    public static event Action? Changed
     {
-        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
+        add { HelloState.Changed += value; Internet.Changed += value; }
+        remove { HelloState.Changed -= value; Internet.Changed -= value; }
+    }
+
+    /// <summary>
+    /// The button, or, while Hello isn't ready, <see cref="HelloGate.NotReady"/>'s line, Open Settings and Check again in its place. With no
+    /// internet the button stays, off, over the line that says so: an approval never waits for it. It follows each change.
+    /// </summary>
+    /// <param name="hello">Windows Hello confirms this one; not one the phone is asked for.</param>
+    /// <param name="around">What the button stands in, such as its row beside Decline: the line goes under it whole.</param>
+    public static FrameworkElement Wrap(FrameworkElement approve, bool hello = true, Func<FrameworkElement, FrameworkElement>? around = null)
+    {
+        var before = approve.Parent as Panel;
+        var at = before?.Children.IndexOf(approve) ?? 0;
+        before?.Children.RemoveAt(at);
+        var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = approve.VerticalAlignment };
+        var line = NoInternetLine();
         // A button that's hidden stays hidden: the gate only stands where the approval would show.
-        void Draw() => host.Content = approve.Visibility == Visibility.Visible && HelloGate.NotReady(App.Words, HelloState.Readiness) is { } notReady
-            ? NotReadyView(notReady) : approve;
-        approve.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Draw());
-        // A button already laid out: the gate takes its place there, and the button moves into the gate.
-        if (approve.Parent is Panel before)
+        void Draw()
         {
-            var at = before.Children.IndexOf(approve);
-            before.Children.RemoveAt(at);
-            before.Children.Insert(at, host);
-            (host.Margin, host.HorizontalAlignment) = (approve.Margin, approve.HorizontalAlignment);
-            Grid.SetRow(host, Grid.GetRow(approve));
-            Grid.SetColumn(host, Grid.GetColumn(approve));
-            Grid.SetColumnSpan(host, Grid.GetColumnSpan(approve));
+            var shown = approve.Visibility == Visibility.Visible;
+            var offline = shown && !Internet.Here;
+            host.Content = hello && shown && !offline && HelloGate.NotReady(App.Words, HelloState.Readiness) is { } notReady ? NotReadyView(notReady) : approve;
+            host.IsEnabled = !offline;
+            line.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
+        }
+        approve.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Draw());
+        var whole = new StackPanel { Children = { around?.Invoke(host) ?? host, line } };
+        // A button already laid out: the gate takes its place there, and the button moves into the gate.
+        if (before is not null)
+        {
+            before.Children.Insert(at, whole);
+            (whole.Margin, whole.HorizontalAlignment) = (approve.Margin, approve.HorizontalAlignment);
+            Grid.SetRow(whole, Grid.GetRow(approve));
+            Grid.SetColumn(whole, Grid.GetColumn(approve));
+            Grid.SetColumnSpan(whole, Grid.GetColumnSpan(approve));
             approve.Margin = new Thickness(0);
         }
         Draw();
         void OnChanged() => host.DispatcherQueue?.TryEnqueue(Draw);
-        HelloState.Changed += OnChanged;
-        host.Unloaded += (_, _) => HelloState.Changed -= OnChanged;
-        host.Loaded += (_, _) => { HelloState.Changed -= OnChanged; HelloState.Changed += OnChanged; Draw(); };
-        return host;
+        Changed += OnChanged;
+        host.Unloaded += (_, _) => Changed -= OnChanged;
+        host.Loaded += (_, _) => { Changed -= OnChanged; Changed += OnChanged; Draw(); };
+        return whole;
     }
 
-    /// <summary>Whether an approval can be asked now: Windows Hello ready, or not asked yet.</summary>
-    public static bool Ready => HelloGate.NotReady(App.Words, HelloState.Readiness) is null;
+    static TextBlock NoInternetLine()
+    {
+        var line = new TextBlock { Text = App.Words.Get("chat.offline.approve"), FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+            Style = (Style)Application.Current.Resources["TafsSoftText"] };
+        AutomationProperties.SetAutomationId(line, "approval.no-internet");
+        return line;
+    }
+
+    /// <summary>Whether an approval can be asked now: the internet there, and Windows Hello ready, or not asked yet.</summary>
+    public static bool Ready => Internet.Here && HelloGate.NotReady(App.Words, HelloState.Readiness) is null;
+
+    /// <summary>Why an approval can't be asked now, and what to do; none when it can.</summary>
+    public static UIElement? Stops() => !Internet.Here ? NoInternetLine()
+        : HelloGate.NotReady(App.Words, HelloState.Readiness) is { } notReady ? NotReadyView(notReady) : null;
 
     /// <summary>
-    /// A dialog whose primary button approves, as the iPad's <c>ApprovalNotice</c>: while Hello can't confirm, the line and its
+    /// A dialog whose primary button approves, as the iPad's <c>ApprovalNotice</c>: while Hello can't confirm, or there's no internet, the line and its
     /// buttons above the dialog's content, and the primary button off until a check finds it ready. The notice only ever turns
     /// the button off; it turns it back on only where it was the one that turned it off, so a dialog busy approving (its button
     /// off while it signs) is never turned back on by a check. A dialog that turns its button on and off itself passes its own
@@ -109,8 +143,8 @@ public static class ApprovalGate
         var offByNotice = false;
         void Draw()
         {
-            var notReady = HelloGate.NotReady(App.Words, HelloState.Readiness);
-            notice.Content = notReady is null ? null : NotReadyView(notReady);
+            var notReady = Stops();
+            notice.Content = notReady;
             notice.Visibility = notReady is null ? Visibility.Collapsed : Visibility.Visible;
             if (redraw is not null) redraw();
             else if (notReady is not null && dialog.IsPrimaryButtonEnabled) (dialog.IsPrimaryButtonEnabled, offByNotice) = (false, true);
@@ -118,8 +152,8 @@ public static class ApprovalGate
         }
         Draw();
         void OnChanged() => dialog.DispatcherQueue?.TryEnqueue(Draw);
-        HelloState.Changed += OnChanged;
-        dialog.Closed += (_, _) => HelloState.Changed -= OnChanged;
+        Changed += OnChanged;
+        dialog.Closed += (_, _) => Changed -= OnChanged;
     }
 
     /// <summary>

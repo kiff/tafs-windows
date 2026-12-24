@@ -89,6 +89,24 @@ public class CoachShapeTests
         Assert.Null(CoachShape.Of(En, Contract(), [], new Dictionary<string, AgentDraft> { ["drf_s1"] = Draft() }).Card);
     }
 
+    /// <summary>
+    /// A draft its person declined waits for nobody, so it's no longer shown as one to approve; what they signed before it in the same
+    /// conversation is. Seen on v1.2.33: "A draft until you approve it in the conversation" beside "Declined".
+    /// </summary>
+    [Theory]
+    [InlineData("declined", false, null)]
+    [InlineData("declined", true, "First's Card")]
+    [InlineData("approved", false, "Second's Card")]
+    public void A_declined_draft_is_not_shown_as_one_to_approve(string answer, bool signedBefore, string? title)
+    {
+        static string Card(string id, string draft, string? answer, string at) => $$"""{"at": "2026-11-15T09:00:{{at}}Z", "component": {"type": "approval", "id": "{{id}}", "draft": "{{draft}}"}, "session": "s1", "run": "r1", "waits": "owner"{{(answer is null ? "" : $$""", "answer": {"state": "answered", "words": "x", "answer": "{{answer}}"}""")}}}""";
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("a1", "d1", signedBefore ? "approved" : null, "05")}}, {{Card("a2", "d2", answer, "09")}}]}""").RootElement)!;
+        Assert.Equal(2, thread.Shown.Count);
+        AgentDraft Draft(string id, string label, string status) => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "{{id}}", "agent_id": "a", "status": "{{status}}", "version": "v1", "label": "{{label}}", "cards": [{"lines": ["Read"], "grants": [{"action": "read"}]}]}""").RootElement)!;
+        var drafts = new Dictionary<string, AgentDraft> { ["d1"] = Draft("d1", "First", signedBefore ? "confirmed" : "pending"), ["d2"] = Draft("d2", "Second", "pending") };
+        Assert.Equal(title, CoachShape.Of(En, thread, [], drafts).Card?.Title);
+    }
+
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>
     [Theory]
     [InlineData(779, false)]
