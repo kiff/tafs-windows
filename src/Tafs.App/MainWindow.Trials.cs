@@ -58,19 +58,22 @@ public sealed partial class MainWindow
         if (App.Sessions.Kept() is not { } session) return null;
         var w = App.Words;
         if (AsksPhone(session))
-            return new((_, _, _) => Task.FromResult(new SwitchBegun(null, null)), _ => Task.FromResult<(AgentDraft?, string?)>((null, null)),
-                (_, _) => Task.FromResult(new SwitchResult(false)), () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session)))
+        {
+            Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> Ask(int n) => async (service, method, path, body) =>
             {
-                AskPhone = async n =>
-                {
-                    var (method, path, body) = TafSwitch.Asked(taf.Id, n);
-                    var act = w.Get("version.prompt.use", ("n", n.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name));
-                    var answer = await AskedOfPhoneAsync(AskCalls(session, Tafs.Core.Kiff.AskService.Tafs, method.Method, path, body), act, Tafs.Core.Kiff.HeldAskScreen.InHome);
-                    // A version that brought a Card changed the taf's limits: Home read again, as after an install made here.
-                    if (answer?.Answer is not null && cloudRead is { } read) _ = ReadHomeAsync(read);
-                    return answer?.Why;
-                },
+                var act = w.Get("version.prompt.use", ("n", n.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name));
+                var answer = await AskedOfPhoneAsync(AskCalls(session, service, method.Method, path, body), act, HeldAskScreen.InHome);
+                // A version that brought a Card changed the taf's limits: Home read again, as after an install made here.
+                if (answer?.Answer is not null && cloudRead is { } read) _ = ReadHomeAsync(read);
+                return answer;
             };
+            return new((_, _, _) => Task.FromResult(new SwitchBegun(null, null)), draft => TafSwitch.CardAsync(w, draft, TrialCallsFor(session)),
+                (n, shown) => shown is null ? Task.FromResult(new SwitchResult(false)) : TafSwitch.AskCardAsync(w, taf.Id, n, shown, Ask(n), TrialCallsFor(session)),
+                () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session)))
+            {
+                AskPhone = n => TafSwitch.AskAsync(w, taf.Id, n, Ask(n), TrialCallsFor(session)),
+            };
+        }
         if (!HaltResume.MayResume(session) || session.PasskeyId is null) return null;
         return new(
             (n, redraft, stopBlocking) => TafSwitch.BeginAsync(w, taf.Id, n, redraft, stopBlocking, TrialCallsFor(session)),

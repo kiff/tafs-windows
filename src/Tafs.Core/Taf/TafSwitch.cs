@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
+using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Words;
 
@@ -97,6 +98,68 @@ public static class TafSwitch
     /// that one request, and tafs cloud goes on to live on it where no Card has to be confirmed.
     /// </summary>
     public static (HttpMethod Method, string Path, byte[] Body) Asked(string taf, int n) => (HttpMethod.Post, Path(taf, n), Body(redraft: false, stopBlocking: false));
+
+    /// <summary>
+    /// Install from a PC that asks a phone: the switch asked for, then the versions read, since what came of it is never taken from the
+    /// phone's yes. A version that changes what the taf may do stops there for its Card: that switch is answered, to show the Card and
+    /// ask for it (<see cref="AskCardAsync"/>). One that waits for its Card already isn't asked for again: Finish goes on to the Card.
+    /// <para>The yes is counted before tafs cloud has installed anything, so the versions are read until this one is live or waits for its
+    /// Card. One that's neither, with no switch under way, was refused after the yes: it's said that it isn't live.</para>
+    /// </summary>
+    public static async Task<(VersionSwitch? Waits, string? Why)> AskAsync(WordBook w, string taf, int n,
+        Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> ask, TrialCalls calls, Func<TimeSpan, Task>? wait = null)
+    {
+        var now = await LookAsync(taf, calls);
+        if (!calls.Current()) return (null, null);
+        if (WaitsForCard(now.Switch, n)) return (now.Switch, null);
+        var (method, path, body) = Asked(taf, n);
+        var asked = await ask(AskService.Tafs, method, path, body);
+        if (asked?.Answer is null || !calls.Current()) return (null, asked?.Why);
+        return await AfterYesAsync(w, taf, n, untilItsCard: true, calls, wait);
+    }
+
+    static async Task<(VersionSwitch? Switch, TafVersions? Versions)> LookAsync(string taf, TrialCalls calls) =>
+        (await calls.Cloud(HttpMethod.Get, TafVersions.Path(taf), null)).Answer is { } a ? (Read(a), TafVersions.Read(a)) : (null, null);
+
+    static bool WaitsForCard(VersionSwitch? sw, int n) => sw is { Draft: not null } && sw.N == n;
+
+    /// <summary>
+    /// The versions read after a yes until this one is live, or, after the first yes, waits for its Card. Why, only where they were read
+    /// and nothing is under way any more: it isn't live.
+    /// </summary>
+    static async Task<(VersionSwitch? Waits, string? Why)> AfterYesAsync(WordBook w, string taf, int n, bool untilItsCard, TrialCalls calls, Func<TimeSpan, Task>? wait)
+    {
+        for (var looks = 1; ; looks++)
+        {
+            var now = await LookAsync(taf, calls);
+            if (!calls.Current()) return (null, null);
+            if (untilItsCard && WaitsForCard(now.Switch, n)) return (now.Switch, null);
+            if (now.Versions?.Versions.Any(v => v.N == n && v.Live) == true) return (null, null);
+            if (looks == Looks)
+                return (null, now is { Versions: not null, Switch: null } ? w.Get("version.not_live", ("n", N(n)), ("why", "")).Trim() : null);
+            await (wait ?? Task.Delay)(LookEvery);
+        }
+    }
+
+    /// <summary>How often, and how many times, the versions are read after the phone's yes.</summary>
+    static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
+    const int Looks = 9;
+
+    /// <summary>
+    /// The version's Card, as it was read here, asked of the phone: KIFF's confirm of that draft at that version. Its yes ends the switch at
+    /// tafs cloud, at a read of the versions, so they're read until it's live. A Card confirmed already isn't asked for again. Anything else
+    /// drops the switch, so the taf runs as it was; where the phone had said yes all the same, tafs cloud goes live in place of dropping it.
+    /// </summary>
+    public static async Task<SwitchResult> AskCardAsync(WordBook w, string taf, int n, AgentDraft shown,
+        Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> ask, TrialCalls calls, Func<TimeSpan, Task>? wait = null)
+    {
+        var (path, body) = TafTrials.Confirm(shown.Id, shown.Version, asTrial: false);
+        var asked = shown.Signed ? null : await ask(AskService.Kiff, HttpMethod.Post, path, body);
+        if (!calls.Current()) return new(false);
+        if (shown.Signed || asked?.Answer is not null) return new(false, Why: (await AfterYesAsync(w, taf, n, untilItsCard: false, calls, wait)).Why);
+        var why = await CancelAsync(w, taf, calls);
+        return new(false, Why: asked?.Why ?? why);
+    }
 
     static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 

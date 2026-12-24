@@ -16,10 +16,10 @@ public sealed record TafInstalling(Func<int, bool, bool, Task<SwitchBegun>> Begi
     Func<int, AgentDraft?, Task<SwitchResult>> Install, Func<Task<string?>> Cancel)
 {
     /// <summary>
-    /// On a PC that approves nothing: the version asked of the phone (<see cref="TafSwitch.Asked"/>), in place of the steps above but
-    /// for Cancel, which needs no approval. Whether it went live is read from the versions after, never taken from the phone's yes.
+    /// On a PC that approves nothing: the version asked of the phone (<see cref="TafSwitch.AskAsync"/>) in place of <see cref="Begin"/>,
+    /// and the switch that waits for its Card, if it brings one. Install then asks the phone for that Card, once it was read here.
     /// </summary>
-    public Func<int, Task<string?>>? AskPhone { get; init; }
+    public Func<int, Task<(VersionSwitch? Waits, string? Why)>>? AskPhone { get; init; }
 }
 
 public sealed partial class TafPage
@@ -107,7 +107,12 @@ public sealed partial class TafPage
         {
             if (calls.AskPhone is { } ask)
             {
-                installWhy = await ask(v.N);
+                var (waits, why) = await ask(v.N);
+                if (opening != mine) return;
+                installWhy = why;
+                if (waits?.Draft is not { } card) return;
+                installing = null;
+                await ReadVersionCardAsync(v, card, null);
                 return;
             }
             var begun = await calls.Begin(v.N, redraft, stopBlocking);
@@ -209,8 +214,11 @@ public sealed partial class TafPage
         {
             // The new Cards as one, each changed Card as now and after, each removed one struck through (DraftCardsView).
             body.Children.Add(DraftCards(draft, w));
-            body.Children.Add(Words(w.Get(draft.Retires is { Count: > 0 } ? "version.card_note.removes_biometry" : "version.card_note.issues_biometry",
-                ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)), 12, "TafsSoftText"));
+            // Asked of the phone, no Windows Hello is named.
+            var removes = draft.Retires is { Count: > 0 };
+            body.Children.Add(Words(calls.AskPhone is not null ? w.Get(removes ? "version.card_note.removes" : "version.card_note.issues")
+                : w.Get(removes ? "version.card_note.removes_biometry" : "version.card_note.issues_biometry",
+                    ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)), 12, "TafsSoftText"));
         }
         else body.Children.Add(Words(why ?? w.Get("version.card_unreadable"), 13, "TafsNoText"));
         var dialog = new ContentDialog
@@ -220,7 +228,7 @@ public sealed partial class TafPage
             PrimaryButtonText = w.Get("version.install_this"), CloseButtonText = w.Get("common.cancel"),
             DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = draft?.Cards is not null,
         };
-        ApprovalGate.Notice(dialog);
+        if (calls.AskPhone is null) ApprovalGate.Notice(dialog);
         var mine = opening;
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
         {
