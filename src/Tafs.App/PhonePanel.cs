@@ -31,7 +31,7 @@ static class PhonePanel
         {
             { Cancel: true } => (w.Get("common.cancel"), "approval.phone-ask-cancel", acts.Cancel),
             { AddPhone: true } => (Tafs.Core.Pairing.PairingScreen.ViewOnly(w).Add, "approval.add-phone", acts.AddPhone),
-            { Button: true } => (shown.ButtonWords(w), "approval.phone-ask-send", shown.Busy ? null : acts.Ask),
+            { Button: true } => (shown.ButtonWords(w), "approval.phone-ask-send", shown.Busy || !Internet.Here ? null : acts.Ask),
             _ => ("", "", null),
         };
         var link = act is null ? null : Link(words, id, act, acts.Theme);
@@ -44,13 +44,15 @@ static class PhonePanel
     public static FrameworkElement Buttons(Button? approve, Button? decline)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, MinHeight = Height };
-        if (approve is not null)
+        FrameworkElement Row(FrameworkElement? first)
         {
-            approve.MinWidth = 132;
-            row.Children.Add(Sized(approve));
+            if (first is not null) row.Children.Add(first);
+            if (decline is not null) row.Children.Add(Sized(decline));
+            return row;
         }
-        if (decline is not null) row.Children.Add(Sized(decline));
-        return row;
+        if (approve is null) return Row(null);
+        approve.MinWidth = 132;
+        return ApprovalGate.Wrap(Sized(approve), hello: false, Row);
     }
 
     static Button Sized(Button b)

@@ -77,7 +77,7 @@ public sealed partial class CoachPanel
                 };
                 AutomationProperties.SetAutomationId(approve, "door.draft.approve");
                 approve.Click += (_, _) => _ = ApproveDoorAsync(c, taf, d, tafName, state, signing);
-                lines.Children.Add(approve);
+                lines.Children.Add(ApprovalGate.Wrap(approve, hello: false));
             }
         }
         else if (state.Said is null)
