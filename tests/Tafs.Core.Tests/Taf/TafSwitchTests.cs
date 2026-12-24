@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
@@ -214,6 +215,115 @@ public class TafSwitchTests
         Assert.Equal("{\"redraft\":false,\"stop_blocking\":false}", Encoding.UTF8.GetString(body));
     }
 
+    const string Versions = "GET /v1/tafs/t1/versions";
+    static CloudRead Waits(int n, string draft) => Answer($$$"""{"versions": [], "switching": {"n": {{{n}}}, "at": "2026-12-24T17:00:00Z"{{{draft}}}}}""");
+
+    /// <summary>What the phone is asked for, each noted; <paramref name="yes"/> is what it comes to, and what a yes changes at tafs cloud.</summary>
+    static Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> Phone(Calls calls, Func<CloudRead?> yes) => (service, method, path, body) =>
+    {
+        calls.Said.Add($"ask {service} {method} {path} {Encoding.UTF8.GetString(body)}");
+        return Task.FromResult(yes());
+    };
+
+    static CloudRead At(int live) => Answer("{\"versions\": [" + string.Join(", ", new[] { 2, 3 }.Select(n =>
+        $"{{\"n\": {n}, \"created\": \"2026-12-24T0{n}:00:00Z\", \"live\": {(n == live ? "true" : "false")}}}")) + "]}");
+
+    static Task<(VersionSwitch? Waits, string? Why)> Ask(Calls calls, Func<CloudRead?> yes) =>
+        TafSwitch.AskAsync(En, "t1", 3, Phone(calls, yes), calls.Make().Calls, _ => Task.CompletedTask);
+
+    const string AskedSwitch = "ask Tafs POST /v1/tafs/t1/versions/3/switch {\"redraft\":false,\"stop_blocking\":false}";
+
+    /// <summary>One yes for a version that changes nothing the taf may do; one that brings a Card comes back waiting for it.</summary>
+    [Fact]
+    public async Task Asked_of_the_phone_a_version_with_a_Card_comes_back_to_show_it()
+    {
+        var plain = new Calls();
+        plain.Cloud[Versions] = At(live: 2);
+        Assert.Equal((null, null), await Ask(plain, () => { plain.Cloud[Versions] = At(live: 3); return Answer("{}"); }));
+        Assert.Equal([Versions, AskedSwitch, Versions], plain.Said);
+
+        var card = new Calls();
+        card.Cloud[Versions] = At(live: 2);
+        Assert.Equal((new VersionSwitch(3, "d_3"), null), await Ask(card, () => { card.Cloud[Versions] = Waits(3, ", \"draft\": \"d_3\""); return Answer("{}"); }));
+
+        // A switch with no Card, or another version's, is nothing to show; it's under way, so nothing is said of it either.
+        foreach (var other in new[] { Waits(3, ""), Waits(4, ", \"draft\": \"d_4\"") })
+        {
+            card.Cloud[Versions] = other;
+            Assert.Equal((null, null), await Ask(card, () => Answer("{}")));
+        }
+    }
+
+    /// <summary>
+    /// The phone's yes is counted before anything is installed: the versions are read until this one is live, and one that tafs cloud
+    /// refused after the yes is said not to be live, never left as if it were.
+    /// </summary>
+    [Fact]
+    public async Task After_the_yes_the_versions_are_read_until_it_is_live_or_said_not_to_be()
+    {
+        var calls = new Calls();
+        calls.Cloud[Versions] = At(live: 2);
+        var looks = 0;
+        Task Wait(TimeSpan _)
+        {
+            calls.Cloud[Versions] = ++looks == 1 ? Waits(3, "") : At(live: 3);
+            return Task.CompletedTask;
+        }
+        Assert.Equal((null, null), await TafSwitch.AskAsync(En, "t1", 3, Phone(calls, () => Answer("{}")), calls.Make().Calls, Wait));
+        Assert.Equal(2, looks);
+
+        calls.Cloud[Versions] = At(live: 2);
+        Assert.Equal((null, "Version 3 isn't live."), await Ask(calls, () => Answer("{}")));
+        // The versions couldn't be read: nothing is claimed of them.
+        calls.Cloud[Versions] = new CloudRead(null, "offline");
+        Assert.Equal((null, null), await Ask(calls, () => Answer("{}")));
+    }
+
+    /// <summary>Finish on one that waits for its Card goes on to the Card: the switch isn't asked for a second time.</summary>
+    [Fact]
+    public async Task Finish_on_a_version_that_waits_for_its_Card_asks_for_no_switch()
+    {
+        var calls = new Calls();
+        calls.Cloud[Versions] = Waits(3, ", \"draft\": \"d_3\"");
+        Assert.Equal((new VersionSwitch(3, "d_3"), null), await Ask(calls, () => null));
+        Assert.Equal([Versions], calls.Said);
+    }
+
+    /// <summary>No yes: nothing is read as if there had been one, and why is said where there's a why.</summary>
+    [Fact]
+    public async Task A_switch_the_phone_did_not_approve_goes_no_further()
+    {
+        var calls = new Calls();
+        calls.Cloud[Versions] = At(live: 2);
+        Assert.Equal((null, null), await Ask(calls, () => null));
+        Assert.Equal((null, "no way"), await Ask(calls, () => new CloudRead(null, "no way")));
+        Assert.Equal([Versions, AskedSwitch, Versions, AskedSwitch], calls.Said);
+    }
+
+    /// <summary>The Card asked for is the one that was read, at its version; with no yes to it the switch is dropped, and the taf runs again.</summary>
+    [Fact]
+    public async Task The_Card_read_is_the_one_asked_for_and_with_no_yes_the_taf_runs_again()
+    {
+        const string confirm = "ask Kiff POST /v1/me/agent-drafts/d_3/confirm {\"version\":\"v7\"}";
+        var no = new Calls();
+        Assert.Equal(new SwitchResult(false), await TafSwitch.AskCardAsync(En, "t1", 3, Shown, Phone(no, () => null), no.Make().Calls));
+        Assert.Equal([confirm, "DELETE /v1/tafs/t1/switching"], no.Said);
+
+        // After the yes it still waits for its Card for a moment: read again until it's live, and not dropped.
+        var yes = new Calls();
+        yes.Cloud[Versions] = Waits(3, ", \"draft\": \"d_3\"");
+        Task Live(TimeSpan _) { yes.Cloud[Versions] = At(live: 3); return Task.CompletedTask; }
+        Assert.Equal(new SwitchResult(false), await TafSwitch.AskCardAsync(En, "t1", 3, Shown, Phone(yes, () => Answer("{}")), yes.Make().Calls, Live));
+        Assert.Equal([confirm, Versions, Versions], yes.Said);
+
+        // Confirmed already, on another device or before: nobody is asked for it again, and what came of it is said.
+        var signed = new Calls();
+        signed.Cloud[Versions] = At(live: 2);
+        Assert.Equal(new SwitchResult(false, Why: "Version 3 isn't live."), await TafSwitch.AskCardAsync(En, "t1", 3, Shown with { Status = "confirmed" },
+            Phone(signed, () => null), signed.Make().Calls, _ => Task.CompletedTask));
+        Assert.DoesNotContain(signed.Said, s => s != Versions);
+    }
+
     /// <summary>
     /// On such a PC the page begins no switch by itself, which would stop the taf before anybody said yes; what came of it is read from
     /// the versions; and Coach's held install is still asked by its own card, never installed beside it.
@@ -225,7 +335,11 @@ public class TafSwitchTests
         var page = App("TafPage.Install.cs");
         var asked = page.IndexOf("if (calls.AskPhone is { } ask)", StringComparison.Ordinal);
         Assert.InRange(asked, 0, page.IndexOf("await calls.Begin(", StringComparison.Ordinal));
-        Assert.Contains("installWhy = await ask(v.N);\n                return;\n", page);
+        var phone = page[asked..page.IndexOf("await calls.Begin(", StringComparison.Ordinal)];
+        Assert.EndsWith("await ReadVersionCardAsync(v, card, null);\n                return;\n            }\n            var begun = ", phone);
+        // The Card is read here before it's asked for, with no Windows Hello named or waited for.
+        Assert.Contains("calls.AskPhone is not null ? w.Get(removes ? \"version.card_note.removes\" : \"version.card_note.issues\")", page);
+        Assert.Contains("if (calls.AskPhone is null) ApprovalGate.Notice(dialog);", page);
         var trials = App("MainWindow.Trials.cs");
         Assert.InRange(trials.IndexOf("if (AsksPhone(session))", StringComparison.Ordinal), 0, trials.IndexOf("TafSwitch.BeginAsync(", StringComparison.Ordinal));
         Assert.Contains("if (InstallingFor(taf) is not { AskPhone: null })", App("MainWindow.HoldInstall.cs"));
