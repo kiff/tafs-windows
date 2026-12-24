@@ -127,9 +127,14 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                 grant.Connected ? grant.Request.Tools.Select(t => t.Title ?? t.Name ?? t.Tool).ToList() : []));
         }
 
-        // The latest draft an approval names that KIFF has shown this PC, with tools.
-        var draft = shown.Where(s => s.Card.Kind == "approval").Select(s => s.Card.Draft is { } d ? drafts.GetValueOrDefault(d) : null)
-            .LastOrDefault(d => d is not null && d.NoTools != true);
+        // The latest draft an approval names that KIFF has shown this PC, with tools. One its person declined waits for nobody: then
+        // the latest that was signed, if any.
+        var drafted = shown.Where(s => s.Card.Kind == "approval" && s.Card.Draft is not null)
+            .Select(s => (s.Card, Draft: drafts.GetValueOrDefault(s.Card.Draft!))).Where(d => d.Draft is not null && d.Draft.NoTools != true).ToList();
+        var draft = drafted.LastOrDefault().Draft;
+        if (draft is { Signed: false } && drafted[^1].Card is var last
+            && ApprovalCard.State(thread, last, grants.FirstOrDefault(g => g.Id == last.Grant)).State == ApprovalState.Declined)
+            draft = drafted.LastOrDefault(d => d.Draft!.Signed).Draft;
         var card = draft is null ? null : new ShapeCard(draft.CardTitle(w), draft.CardLines.SelectMany(l => l).ToList(), draft.Signed);
         return new(name, title, steps, tools, card);
     }

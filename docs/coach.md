@@ -440,7 +440,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - **Tools:** each vendor a card names, from planque's grant: Connected (green, its tools in mono), Signed in or Waiting for
   you (amber), Not connected (red, with planque's reason); then "No taf sees your sign-ins."
 - **The Card:** the latest draft an approval names that KIFF has shown, with tools: its title and lines in mono, a dashed
-  edge and "A draft until you approve it in the conversation." until confirmed, then KIFF's green.
+  edge and "A draft until you approve it in the conversation." until confirmed, then KIFF's green. A draft its person
+  declined waits for nobody, so it isn't shown: the latest one they signed in this conversation is, if any.
 - It's drawn again with the thread, when the panel crosses 780, and in the panel's theme when that changes.
 - `--page coach-wide` opens Coach full screen; CI saves it (`coach-wide`) from the contracts with planque's grants and a
   KIFF draft beside them (`ci/coach-shape.py`, `tests/fixtures/coach-shape`). `coach-no-app` is the same with the approval
