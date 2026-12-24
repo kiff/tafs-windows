@@ -183,6 +183,11 @@ public sealed partial class TafPage : Page
     List<MemoryNote> notes = [];
     bool paused;
     bool revoked;
+    /// <summary>
+    /// Its Cards as Home last read them: the page opens with them, and a version's yes changes them while it's open. Beside
+    /// <c>opening</c>, which an install under way holds to and which never changes under it.
+    /// </summary>
+    IReadOnlyList<TafCard>? itsCards;
     string? front;
 
     public TafPage()
@@ -234,6 +239,23 @@ public sealed partial class TafPage : Page
         };
     }
 
+    void ShowBar(string hero, string under)
+    {
+        (CardHero.Text, CardUnder.Text) = (hero, under);
+        AutomationProperties.SetName(CardBar, $"{hero}, {under}");
+    }
+
+    /// <summary>Home was read again: this taf's Cards as they are now, when they say something else.</summary>
+    internal void HomeRead(Tafs.Core.Home.HomeTaf taf)
+    {
+        if (OnScreen?.Id != taf.Id || (revoked == taf.Revoked && TafCard.Same(itsCards, taf.Cards))) return;
+        (revoked, itsCards) = (taf.Revoked, taf.Cards);
+        if (taf.Cards.FirstOrDefault()?.Bar(App.Words, taf.Cards.Count) is { } bar) ShowBar(bar.Hero, bar.Under);
+        ShowState();
+        if (tab == TafTab.Card) ShowCards();
+        else ShowSide();
+    }
+
     protected override void OnNavigatedFrom(NavigationEventArgs e) => LeaveBox();
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -266,7 +288,7 @@ public sealed partial class TafPage : Page
         StoppedText.Text = App.Words.Get("taf.state.stopped");
         notes = [.. opening.Setup?.Notes ?? []];
         // A taf whose Card KIFF revoked opens revoked, as the iPad's taf.card.revoked: its Cards say Revoked and fade.
-        revoked = opening.Revoked;
+        (revoked, itsCards) = (opening.Revoked, opening.Cards);
         // Paused, as Home says: its chip, and Resume every start on Setup › Starts when.
         paused = opening.Paused;
         liveResults = opening.Starts?.Results;
@@ -287,8 +309,7 @@ public sealed partial class TafPage : Page
         if (opening.Card is { } card)
         {
             SmallCard.Background = colour;
-            (CardHero.Text, CardUnder.Text) = (card.Hero, card.Under);
-            AutomationProperties.SetName(CardBar, $"{card.Hero}, {card.Under}");
+            ShowBar(card.Hero, card.Under);
             AutomationProperties.SetHelpText(CardBar, App.Words.Get("taf.shows_cards"));
         }
         ShowState();
@@ -1425,6 +1446,8 @@ public sealed partial class TafPage : Page
         await kept.LoadAsync(id, opening.ReadWithProof ?? ((path, _) => read(path)), opening.SetupProof,
             () => { if (tab == TafTab.Setup && opening?.CloudId == id) ShowSetup(); });
         if (tab == TafTab.Setup && opening?.CloudId == id) ShowSetup();
+        // The row to its versions says which one is live, in the words of this read.
+        if (tab == TafTab.Card && cardScreen == CardScreen.Main && opening?.CloudId == id) ShowCards();
     }
 
     /// <summary>
@@ -1863,7 +1886,7 @@ public sealed partial class TafPage : Page
         TafTab.Activity => true,
         TafTab.Chat => opening is { CloudId: not null, Read: not null } || opening?.SampleChat is not null,
         TafTab.Setup => opening?.Setup is not null,
-        TafTab.Card => opening?.Cards is { Count: > 0 } || opening?.Halt is not null,
+        TafTab.Card => itsCards is { Count: > 0 } || opening?.Halt is not null,
         _ => false,
     };
 
@@ -1911,7 +1934,7 @@ public sealed partial class TafPage : Page
         var bar = tab is TafTab.Chat or TafTab.Activity && opening?.Card is not null;
         // Its held calls, as the window holds them now.
         var held = opening?.Held?.Invoke() ?? [];
-        var wide = tab is TafTab.Chat or TafTab.Activity && opening is { InTrial: null } && (opening.Cards is { Count: > 0 } || held.Count > 0)
+        var wide = tab is TafTab.Chat or TafTab.Activity && opening is { InTrial: null } && (itsCards is { Count: > 0 } || held.Count > 0)
             && TabBody.ActualWidth - SideWidth - 32 >= ChatAtLeast;
         CardBar.Visibility = bar && !wide ? Visibility.Visible : Visibility.Collapsed;
         SideScroll.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
@@ -1937,7 +1960,7 @@ public sealed partial class TafPage : Page
             AutomationProperties.SetAutomationId(calls, "side.held");
             SidePane.Children.Add(calls);
         }
-        if (opening!.Cards is not { Count: > 0 } cards) return;
+        if (itsCards is not { Count: > 0 } cards) return;
         SidePane.Children.Add(new TextBlock
         {
             Text = w.Count("card.heading", cards.Count).ToUpper(Tafs.Core.Words.Locale.Culture(w.Language)),
@@ -1994,7 +2017,7 @@ public sealed partial class TafPage : Page
         // Its versions or its usage, each on a screen of its own with Back.
         if (ShowCardScreen()) return;
         if (tab == TafTab.Card) ShowSubBar(null);
-        if (opening?.Cards is not { Count: > 0 } cards)
+        if (opening is null || itsCards is not { Count: > 0 } cards)
         {
             // A tafs cloud taf's Cards aren't drawn here yet: its halt row still is, for whoever manages it, and its rows.
             CardPane.Children.Clear();

@@ -2591,6 +2591,8 @@ public sealed partial class MainWindow : Window
         if (Pages.Content is OverviewPage overview) overview.ShowRows(overviewRows, home?.Labels);
         // A taf page open on a taf Home no longer lists (removed, here or elsewhere) says it's gone, as the iPad's LateNote.
         if (Pages.Content is TafPage tafPage && tafPage.OnScreen is { } open) tafPage.ShowGone(read.Tafs.All(t => t.Id != open.Id));
+        // One that's there has its Cards as they are now: a version's yes, here or on the phone, may have changed its limits.
+        if (Pages.Content is TafPage shownTaf && shownTaf.OnScreen is { } on && read.Tafs.FirstOrDefault(t => t.Id == on.Id) is { } its) shownTaf.HomeRead(its);
         // Coach's result cards name and open the tafs on this list, and its empty chat draws board 7 with none or one.
         CoachMode.TafCount = read.Tafs.Count;
         CoachMode.Redraw();

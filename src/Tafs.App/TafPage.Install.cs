@@ -145,6 +145,8 @@ public sealed partial class TafPage
             {
                 installing = null;
                 await LoadVersionsAsync();
+                // The Card's row says which version is live, from the Setup read.
+                _ = LoadSetupAsync();
                 if (knob is not null) await LoadKnobAsync();
             }
         }
