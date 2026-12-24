@@ -248,7 +248,7 @@ Home's `needs_you` items `sign_in_soon` and `sign_in_stopped`, as the iPad's `Si
 ## What a taf handed the person in planque's hosted browser (`HeldSends`, `YourTurns`, `MainWindow.Hands.cs`)
 
 Home's `held_sends` and `your_turns` (tafs cloud's `heldSendsOf` and `handsOf`), after the sign-ins: held sends first,
-then "Your turn" steps, each oldest first, at most 20 of each. Each is read on its own, and one that doesn't read (an id
+then "Your turn" steps, each in tafs cloud's order, at most 20 of each. Each is read on its own, and one that doesn't read (an id
 or host that isn't one, no taf, or without the words its kind is drawn with) is left out, never Home.
 - **The card:** every word tafs cloud's: the taf, the title, the line (a "Your turn" step's is the taf's ask, quoted),
   and until when it waits. A held send and a step have **Not now** and **Open**; a send that couldn't be shown has
@@ -274,7 +274,7 @@ A taf that can't go on without a word or a choice from the person its run acts f
 card, and its run waits on it in its chat for a day at most (tafs `docs/chat.md`, "A taf's question"). tafs cloud turns
 it on with `TAFS_ASK_OWNER`, once every app draws both halves below, as Android's `docs/android-app.md` sets them. The app
 decides nothing about it.
-- **In Needs you:** Home's `replies_waiting`, oldest first, one per run, each a card after the refusals with every word
+- **In Needs you:** Home's `replies_waiting`, in tafs cloud's order, one per run, each a card after the refusals with every word
   but the eyebrow tafs cloud's: Needs you in amber, `words.line`, and `words.open`. Open opens the taf on Chat, whatever
   tab its page was left on. A row with no taf, run, chat or either of its words is left out, never Home, and a second for
   the same run too (`RepliesWaiting.Read`). Only a question whose taf this PC lists is drawn, since Open goes to its page.

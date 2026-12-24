@@ -27,11 +27,11 @@ public class YourTurnTests
         """;
 
     [Fact]
-    public void A_turn_reads_in_tafs_clouds_words_oldest_first()
+    public void A_turn_reads_in_tafs_clouds_words_and_order()
     {
         var got = YourTurns.Read(Home("[" + Turn + "," + Other + "]"));
-        Assert.Equal(["hh_2", "hh_1"], got.Select(t => t.Hand));
-        var turn = got[1];
+        Assert.Equal(["hh_1", "hh_2"], got.Select(t => t.Hand));
+        var turn = got[0];
         Assert.Equal(("grt_1", "hh_1", "shop.example.com", "taf_1", "Orders"), (turn.Grant, turn.Hand, turn.Site, turn.TafId, turn.TafName));
         Assert.Equal(new YourTurnWords("Your turn on shop.example.com", "Your taf asks: “Pick the delivery slot.”", "Until 08:17", "Open", "Not now"), turn.Words);
     }
@@ -62,12 +62,12 @@ public class YourTurnTests
     }
 
     [Fact]
-    public void Oldest_first_and_at_most_twenty()
+    public void In_the_order_they_come_and_at_most_twenty()
     {
         var many = Enumerable.Range(0, 25).Select(i => Turn.Replace("\"hh_1\"", $"\"hh_{i}\"").Replace("07:07:17Z", $"07:{30 - i:00}:00Z"));
         var got = YourTurns.Read(Home("[" + string.Join(",", many) + "]"));
         Assert.Equal(20, got.Count);
-        Assert.Equal(got.OrderBy(t => t.Since, StringComparer.Ordinal).Select(t => t.Hand), got.Select(t => t.Hand));
+        Assert.Equal(Enumerable.Range(0, 20).Select(i => $"hh_{i}"), got.Select(t => t.Hand));
     }
 
     /// <summary>Open and Not now go to the same planque hand asks as a held send's, each signed by this device.</summary>

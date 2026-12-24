@@ -74,13 +74,13 @@ public class HeldSendTests
         Assert.Empty(HeldSends.Read(Home("[" + NotShown.Replace(",\"ok\":\"OK\"", "") + "]")));
     }
 
-    /// <summary>Oldest first, and at most twenty: a hand lapses in ten minutes, so more is something gone wrong.</summary>
+    /// <summary>In tafs cloud's order, and at most twenty: a hand lapses in ten minutes, so more is something gone wrong.</summary>
     [Fact]
-    public void Oldest_first_and_at_most_twenty()
+    public void In_the_order_they_come_and_at_most_twenty()
     {
         var many = Enumerable.Range(0, 25).Select(i => Send.Replace("\"hh_1\"", $"\"hh_{i}\"").Replace("07:07:17Z", $"07:{30 - i:00}:00Z"));
         var got = HeldSends.Read(Home("[" + string.Join(",", many) + "]"));
         Assert.Equal(20, got.Count);
-        Assert.Equal(got.OrderBy(h => h.Since, StringComparer.Ordinal).Select(h => h.Hand), got.Select(h => h.Hand));
+        Assert.Equal(Enumerable.Range(0, 20).Select(i => $"hh_{i}"), got.Select(h => h.Hand));
     }
 }
