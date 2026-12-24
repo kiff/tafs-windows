@@ -66,7 +66,7 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         Sent sent;
         try { sent = await calls.Send(); }
         catch (Exception) { sent = new(SentKind.Failed); }
-        if (!here())
+        if (leaving || !here())
         {
             // Gone while it was being sent: one that reached the phone is cancelled at once, never left to expire there.
             if (sent is { Kind: SentKind.Asked, Asked: { } late }) await CalledAsync(calls.Cancel, late);
@@ -96,11 +96,26 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         Take(asked.Id, await CalledAsync(calls.Cancel, asked));
     }
 
+    /// <summary>
+    /// The screen that asked is being left: the ask is cancelled, and where KIFF doesn't take that, it's read once more, since the
+    /// phone may have answered in between. How it ended: approved is never lost, and nothing is waited for after this.
+    /// </summary>
+    public async Task<PhoneAskEnd> LeaveAsync()
+    {
+        leaving = true;
+        await CancelAsync();
+        if (State?.Asked is { } asked && Current(asked.Id)) Take(asked.Id, await CalledAsync(calls.Read, asked));
+        return ended?.End ?? PhoneAskEnd.Dropped;
+    }
+
+    /// <summary>Set by <see cref="LeaveAsync"/>: an ask still being sent is cancelled as it comes back.</summary>
+    bool leaving;
+
     async Task<PhoneAskEnd> WaitAsync(string id)
     {
         // Never longer than an ask lasts, whatever end KIFF gave.
         var last = now() + AskLines.Longest + AskLines.Grace;
-        while (Current(id) && !AskLines.PastGrace(State!.Asked!, now()) && now() < last)
+        while (!leaving && Current(id) && !AskLines.PastGrace(State!.Asked!, now()) && now() < last)
         {
             await pause(ReadEvery);
             if (Current(id)) Take(id, await CalledAsync(calls.Read, State!.Asked!));

@@ -50,8 +50,9 @@ public sealed partial class MainWindow
     /// <summary>
     /// An act pressed outside a card, on a PC that doesn't approve: the press is the asking, and a window named by the act says how it
     /// goes (<see cref="PhonePanel"/>), as a card does. KIFF decides whether the phone is asked, and where it isn't, the window says
-    /// where the act is done. Closed while the phone is being asked, the ask is cancelled. An empty answer once approved, for the
-    /// screen to read again what changed; none otherwise, since the window has said why.
+    /// where the act is done. Closed while the phone is being asked, the ask is cancelled, unless the phone signed it first
+    /// (<see cref="PhoneAsk.LeaveAsync"/>). An empty answer once approved, for the screen to read again what changed; an answer that
+    /// says it didn't go for a request no ask can carry; none otherwise, since the window has said why.
     /// </summary>
     async Task<CloudRead?> AskedOfPhoneAsync(PhoneAskCalls calls, string act, string place)
     {
@@ -59,7 +60,7 @@ public sealed partial class MainWindow
         var w = App.Words;
         var reading = sessions;
         var open = true;
-        var approved = false;
+        var unasked = false;
         PhoneAsk? ask = null;
         var said = new Border { MinWidth = 420 };
         var window = new ContentDialog { XamlRoot = root, RequestedTheme = frame.ActualTheme, Title = act, Content = said, CloseButtonText = w.Get("common.close") };
@@ -76,18 +77,19 @@ public sealed partial class MainWindow
         {
             var end = await ask!.AskAsync();
             if (!open) return;
-            approved = end == PhoneAskEnd.Approved;
-            if (approved || end is PhoneAskEnd.SignedOut or PhoneAskEnd.Dropped || reading != sessions) window.Hide();
+            // Not approved, and nothing to say of it: it was never sent.
+            unasked = end == PhoneAskEnd.NotApproved && ask.State is null;
+            if (unasked || end is PhoneAskEnd.Approved or PhoneAskEnd.SignedOut or PhoneAskEnd.Dropped || reading != sessions) window.Hide();
             else Draw();
         }
-        ask = new PhoneAsk(calls, () => open && reading == sessions, Draw);
+        ask = new PhoneAsk(calls, () => reading == sessions, Draw);
         window.Opened += (_, _) => _ = GoAsync();
         Draw();
         try { await window.ShowAsync(); }
         catch (System.Runtime.InteropServices.COMException) { return null; }
         open = false;
-        if (!approved) await ask.CancelAsync();
-        return approved ? new CloudRead(System.Text.Json.JsonDocument.Parse("{}").RootElement) : null;
+        if (unasked) return new CloudRead(null, w.Get("error.ours"));
+        return await ask.LeaveAsync() == PhoneAskEnd.Approved ? new CloudRead(System.Text.Json.JsonDocument.Parse("{}").RootElement) : null;
     }
 
     /// <summary>

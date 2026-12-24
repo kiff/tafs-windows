@@ -638,7 +638,7 @@ public sealed partial class MainWindow : Window
                 OpenBeside(typeof(TafPage), OpenTaf(w, phoned.Id, TafTab.Setup) with
                 {
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
-                    DoorSigning = new TafDoorSigning((_, _, _, act) => AskedOfPhoneAsync(calls, act, HeldAskScreen.InHome), HomeList.Api),
+                    DoorSigning = new TafDoorSigning((_, _, _, act) => AskedOfPhoneAsync(calls, act, HeldAskScreen.InHome), HomeList.Api) { OnPhone = true },
                 });
             }
             // An email door's two answer settings, from doors-api.json beside the Home file (tests/fixtures/taf-door-answers), as
@@ -3166,7 +3166,7 @@ public sealed partial class MainWindow : Window
     {
         if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null || App.Sessions.Kept() is not { } session) return null;
         if (AsksPhone(session))
-            return new((method, path, body, act) => AskedOfPhoneAsync(AskCalls(session, AskService.Tafs, method.Method, path, body), act, HeldAskScreen.InHome), HomeList.Api);
+            return new((method, path, body, act) => AskedOfPhoneAsync(AskCalls(session, AskService.Tafs, method.Method, path, body), act, HeldAskScreen.InHome), HomeList.Api) { OnPhone = true };
         if (!HaltResume.MayResume(session) || session.PasskeyId is not { } id) return null;
         var bearer = session.AccessToken;
         var w = App.Words;

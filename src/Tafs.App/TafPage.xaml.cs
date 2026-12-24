@@ -85,7 +85,11 @@ public sealed record TafFiles(Func<Task<IReadOnlyList<Tafs.Core.Files.DeliveredF
 /// then the change sent with it. <c>Send</c> answers null when Windows Hello was closed (nothing sent); <c>Cloud</c> is tafs
 /// cloud's address, for the door's endpoint.
 /// </summary>
-public sealed record TafDoorSigning(Func<HttpMethod, string, byte[], string, Task<CloudRead?>> Send, Uri Cloud);
+public sealed record TafDoorSigning(Func<HttpMethod, string, byte[], string, Task<CloudRead?>> Send, Uri Cloud)
+{
+    /// <summary>That the phone signs these, on a PC that doesn't approve.</summary>
+    public bool OnPhone { get; init; }
+}
 
 /// <summary>
 /// Remove for good, for whoever manages the taf on a PC that signs with its passkey: what goes with it, in tafs cloud's words,
