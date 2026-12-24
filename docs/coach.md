@@ -236,7 +236,8 @@ work, where the iPad's decoder fails the thread.
   - Where it stands (`ApprovalCard.State`): done only by its answer in the thread, never by planque's state alone;
     declined; didn't go through, with why, or planque's reason when it failed the grant.
   - Answered, one line ("Approved · Refunds' Card", "Declined · Stripe"), with the Card KIFF signed under it. One tafs cloud
-    answered itself ("rules first", "asked again") says tafs cloud's note: neither approved nor declined. A newer
+    answered itself ("rules first", "asked again"), or with an answer this app doesn't know, says tafs cloud's note: neither
+    approved nor declined, and no Approve. A newer
     request for the same connection folds the earlier one ("Approved · Setup asked for more below"). With two apps, a card that didn't go through
     folds too once a later card signed the same draft; while that later card's app is only connected, it stays, with Decline.
   - **Decline** is the card's own answer, `declined`, sent as any card's (`CoachChat.AnswerRequest`).
