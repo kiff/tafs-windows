@@ -59,7 +59,7 @@ public sealed class PairingOffer
 
     /// <param name="devicePub">The device key's SPKI DER (signs with no prompt).</param>
     /// <param name="approvalPub">The Hello key's SPKI DER, or null for <see cref="ApprovalKind.Passkey"/>.</param>
-    /// <param name="name">"tafs on this Windows PC", in the person's language: 1 to 64 characters, no control characters.</param>
+    /// <param name="name">"tafs on Reception", in the person's language: 1 to 64 characters, no control characters.</param>
     /// <param name="deviceKeyInSoftware">True when the device key isn't in the TPM: only with no approval key.</param>
     /// <param name="credential">This PC's own passkey (Windows Hello), for a passkey offer from a device key in the TPM.</param>
     /// <param name="withPasskeyProof">The claim proves the passkey: its creation must be for this nonce and key, checked here

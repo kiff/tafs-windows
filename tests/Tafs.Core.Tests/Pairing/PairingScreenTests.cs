@@ -144,10 +144,33 @@ public class PairingScreenTests
     [MemberData(nameof(Shipped))]
     public void The_name_fits_KIFF_s_limit_in_every_shipped_language(string language)
     {
-        var name = PairingScreen.DeviceName(WordBook.Load(SharedFiles.Strings, language));
-        Assert.InRange(name.Length, 1, PairingScreen.NameLimit);
+        var w = WordBook.Load(SharedFiles.Strings, language);
         using var device = new TestSigner();
-        PairingOffer.Create(device.PublicKeyDer, null, name, Now); // KIFF's checks, as the QR is made
+        foreach (var computer in new[] { "Reception", "", new string('x', 200), new string('x', 40) + string.Concat(Enumerable.Repeat("\U0001F5A5", 40)), "a\u0007b", "\u202Eab\u2069" })
+        {
+            var name = PairingScreen.DeviceName(w, computer);
+            Assert.InRange(name.Length, 1, PairingScreen.NameLimit);
+            Assert.False(char.IsHighSurrogate(name[^1]), name);
+            Assert.Equal(Locale.WithoutDirection(name), name); // nothing in it that nobody sees
+            // The line around it stays whole, wherever the language puts the name.
+            var around = w.Get("pair.device_name_of", ("name", "\n")).Split('\n');
+            Assert.StartsWith(around[0], name);
+            Assert.EndsWith(around[1], name);
+            PairingOffer.Create(device.PublicKeyDer, null, name, Now); // KIFF's checks, as the QR is made
+        }
+    }
+
+    /// <summary>It's read on the phone, where "this PC" would point at nothing.</summary>
+    [Fact]
+    public void The_name_says_which_PC_and_never_this_one()
+    {
+        Assert.Equal("tafs on Reception", PairingScreen.DeviceName(En, "Reception"));
+        Assert.Equal("tafs on Windows PC", PairingScreen.DeviceName(En, " \t"));
+        Assert.Equal("tafs on ab", PairingScreen.DeviceName(En, "a\u0007b "));
+        Assert.False(string.IsNullOrWhiteSpace(PairingScreen.ThisComputer()));
+        foreach (var file in new[] { "AppSignInFlow.cs", "PairingPage.xaml.cs" })
+            Assert.Contains("PairingScreen.DeviceName(App.Words, PairingScreen.ThisComputer())",
+                File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)));
     }
 
     [Fact]
@@ -164,10 +187,6 @@ public class PairingScreenTests
         Assert.Equal(keys.Count, keys.Select(Convert.ToBase64String).Distinct().Count());
         PairingOffer.Create(keys[0], null, "tafs on this Windows PC", Now);
     }
-
-    [Fact]
-    public void The_name_in_English() =>
-        Assert.Equal("tafs on this Windows PC", PairingScreen.DeviceName(En));
 
     /// <summary>
     /// Before Windows Hello's prompt, a card says why, in tafs's own words (<c>pair.passkey_why_*</c>), in every

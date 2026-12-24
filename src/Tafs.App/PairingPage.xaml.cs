@@ -157,7 +157,7 @@ public sealed partial class PairingPage : Page
         cancel = new CancellationTokenSource();
         var token = cancel.Token;
         NewCode.IsEnabled = false;
-        var name = PairingScreen.DeviceName(App.Words);
+        var name = PairingScreen.DeviceName(App.Words, PairingScreen.ThisComputer());
         try
         {
             if (offline)

@@ -20,7 +20,7 @@ Adding this PC with the phone rests on the session it was started on: it stops w
 its own session lands (`PairingClaim.Stands`).
 
 What both ways send and read is in `Tafs.Core/SignIn/DeviceSignIn.cs`: KIFF's address, this PC's key and name (the device key
-as standard base64 of SPKI DER, "tafs on this Windows PC" in the person's language, `platform: windows`, `kind: other`,
+as standard base64 of SPKI DER, "tafs on Reception", with the name Windows has for the PC, in the person's language, `platform: windows`, `kind: other`,
 `"approval": "passkey"` with no approval key, `"key_store": "software"` when the device key isn't in hardware) and the
 session's answer, whose token is never printed. Once an account has an approval device, a browser sign-in is **view-only**:
 the PC gains approval authority only by [pairing](pairing.md) with a device that can already approve.

@@ -112,7 +112,7 @@ static class AppSignInFlow
         {
             byte[] devicePub;
             using (var key = TpmKey.OpenOrCreate()) devicePub = key.PublicKeyDer;
-            var device = DeviceSignIn.StartBody(devicePub, approvalPub: null, PairingScreen.DeviceName(App.Words));
+            var device = DeviceSignIn.StartBody(devicePub, approvalPub: null, PairingScreen.DeviceName(App.Words, PairingScreen.ThisComputer()));
             var traded = await AppSignIn.TradeAsync(
                 () => KiffHttp.PostAsync(AppSignIn.TokenPath, attempt.TokenBody(code, terms, device), CancellationToken.None),
                 // Kept across launches; a session it replaces is signed out.

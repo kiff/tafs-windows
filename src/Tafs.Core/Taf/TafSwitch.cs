@@ -112,6 +112,8 @@ public static class TafSwitch
         var now = await LookAsync(taf, calls);
         if (!calls.Current()) return (null, null);
         if (WaitsForCard(now.Switch, n)) return (now.Switch, null);
+        // Live by now, after a yes that took longer than it was waited for: nobody is asked for it again.
+        if (IsLive(now.Versions, n)) return (null, null);
         var (method, path, body) = Asked(taf, n);
         var asked = await ask(AskService.Tafs, method, path, body);
         if (asked?.Answer is null || !calls.Current()) return (null, asked?.Why);
@@ -122,6 +124,8 @@ public static class TafSwitch
         (await calls.Cloud(HttpMethod.Get, TafVersions.Path(taf), null)).Answer is { } a ? (Read(a), TafVersions.Read(a)) : (null, null);
 
     static bool WaitsForCard(VersionSwitch? sw, int n) => sw is { Draft: not null } && sw.N == n;
+
+    static bool IsLive(TafVersions? versions, int n) => versions?.Versions.Any(v => v.N == n && v.Live) == true;
 
     /// <summary>
     /// The versions read after a yes until this one is live, or, after the first yes, waits for its Card. Why, only where they were read
@@ -134,7 +138,7 @@ public static class TafSwitch
             var now = await LookAsync(taf, calls);
             if (!calls.Current()) return (null, null);
             if (untilItsCard && WaitsForCard(now.Switch, n)) return (now.Switch, null);
-            if (now.Versions?.Versions.Any(v => v.N == n && v.Live) == true) return (null, null);
+            if (IsLive(now.Versions, n)) return (null, null);
             if (looks == Looks)
                 return (null, now is { Versions: not null, Switch: null } ? w.Get("version.not_live", ("n", N(n)), ("why", "")).Trim() : null);
             await (wait ?? Task.Delay)(LookEvery);
