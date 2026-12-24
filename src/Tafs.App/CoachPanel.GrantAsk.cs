@@ -26,8 +26,8 @@ public sealed partial class CoachPanel
     /// <summary>Adding this PC with a phone (<see cref="DoorAnswer.AddPhone"/>), where this session doesn't approve here; none otherwise.</summary>
     public Action? AddPhone { get; set; }
 
-    /// <summary>That planque's list couldn't be read, the last time it was asked for.</summary>
-    bool grantsFailed;
+    /// <summary>planque's list as last read, and the cards it speaks for.</summary>
+    readonly GrantReads grantReads = new();
 
     /// <summary>Since when each card has been drawn unread, by its id: read, it goes.</summary>
     readonly Dictionary<string, DateTimeOffset> unreadSince = [];
@@ -38,14 +38,14 @@ public sealed partial class CoachPanel
     /// <summary>Another account: what was read for the last one goes, and since when it wasn't.</summary>
     void ForgetReads()
     {
-        grants = null;
+        grantReads.Forget();
         ReadAnew();
     }
 
     /// <summary>Another conversation, or Try again: every card's reading is counted from now. The account's list, once read, stays.</summary>
     void ReadAnew()
     {
-        grantsFailed = false;
+        grantReads.ForgetFailure();
         draftErrors.Clear();
         ForgetUnreadWords();
         unreadSince.Clear();
@@ -57,7 +57,7 @@ public sealed partial class CoachPanel
     {
         var now = DateTimeOffset.UtcNow;
         var since = unreadSince.GetValueOrDefault(c.Id, now);
-        var read = ApprovalCard.Reading(c, grant, c.Draft is { } id ? drafts.GetValueOrDefault(id) : null, grantsFailed, DraftWhy(c) is not null, now - since);
+        var read = ApprovalCard.Reading(c, grant, c.Draft is { } id ? drafts.GetValueOrDefault(id) : null, grantReads.Failed, DraftWhy(c) is not null, now - since);
         if (read == CardRead.Read) unreadSince.Remove(c.Id);
         else unreadSince[c.Id] = since;
         if (read == CardRead.Reading && unreadClock is not { IsEnabled: true })

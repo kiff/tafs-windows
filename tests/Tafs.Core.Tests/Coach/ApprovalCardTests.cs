@@ -293,6 +293,19 @@ public class ApprovalCardTests
         Assert.DoesNotContain("approval.device_can_not_approve_approve", card);
     }
 
+    /// <summary>As Coach opens, nothing is said of what this PC can't do before it's known whether Coach has a conversation.</summary>
+    [Fact]
+    public void This_PC_cant_approve_is_said_only_once_the_conversation_was_looked_for()
+    {
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("var looking = (startGate || startCoach is not null) && !lookedFor;", panel);
+        Assert.Contains("StartGateLine.Visibility = !looking && (startGate || mismatch)", panel);
+        Assert.Contains("Start.Visibility = looking || startGate", panel);
+        // Known once the read came back, whatever it said; forgotten with the session, so the next one is looked for too.
+        Assert.Contains("if (gen != generation || mine != conversationGen) return;\n        lookedFor = true;\n        var served", panel);
+        Assert.Contains("(starting, lookedFor) = (false, false);", panel);
+    }
+
     /// <summary>
     /// A connection's browser is read from <c>request.browser</c> alone: none sent, or null, is none; an object with no driver (or
     /// a null one) is KIFF's hosted browser; <c>driver: extension</c> is the owner's own Chrome with or without a paired Chrome's
@@ -547,8 +560,51 @@ public class ApprovalCardTests
         Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done).Replace("\"waits\": \"owner\"", "\"waits\": \"service\"")), [waiting]));
         Assert.False(ApprovalCard.GrantsBehind(null, [waiting]));
         // The panel reads them again in the look it takes while only a card waits.
-        Assert.Contains("ApprovalCard.GrantsBehind(same, grants)) await ReadApprovalsAsync(same, gen);",
+        Assert.Contains("grantReads.Behind(same)) await ReadApprovalsAsync(same, gen);",
             File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs")));
+    }
+
+    /// <summary>
+    /// Signed in, then Coach chooses the tools and a new card comes: the list read before it doesn't speak for it, whether the next read
+    /// failed or an older one ended last. The card says that it's being read, never that this device can't approve, and the list is read again.
+    /// </summary>
+    [Fact]
+    public void A_list_read_before_a_card_came_does_not_speak_for_it()
+    {
+        var thread = Thread(WaitingConnect());
+        var card = thread.Shown.Single(s => s.Card.Grant == AskGrant).Card;
+        var grant = AskableGrant();
+        var older = grant with { Status = "signed_in" };
+        var reads = new GrantReads();
+        // Read with another card in the thread, before this one came.
+        Assert.True(reads.Took(reads.Ask(), [older], [card with { Id = "before" }]));
+        Assert.Null(reads.For(thread, card));
+        Assert.True(reads.Behind(thread));
+        Assert.Equal(CardRead.Reading, ApprovalCard.Reading(card, reads.For(thread, card), null, reads.Failed, false, TimeSpan.Zero));
+        // The read that its coming asked for fails: it says so, and is asked for again.
+        Assert.False(reads.Took(reads.Ask(), null, [card]));
+        Assert.True(reads.Failed);
+        Assert.Null(reads.For(thread, card));
+        Assert.True(reads.Behind(thread));
+        // Two on their way: the newer one is taken, and neither the older one's list nor its failure undoes it.
+        var (first, second) = (reads.Ask(), reads.Ask());
+        Assert.True(reads.Took(second, [grant], [card]));
+        Assert.False(reads.Took(first, [older], [card]));
+        Assert.False(reads.Took(first, null, [card]));
+        Assert.Same(grant, reads.For(thread, card));
+        Assert.False(reads.Failed);
+        Assert.False(reads.Behind(thread));
+        // The same card over another version of its draft is another request.
+        Assert.Null(reads.For(thread, card with { DraftVersion = "v2" }));
+        // Another account: nothing stays, and what was on its way for the last one is dropped.
+        var late = reads.Ask();
+        reads.Forget();
+        Assert.False(reads.Took(late, [grant], [card]));
+        Assert.Null(reads.All);
+        // The panel's cards take their grant from it alone.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Equal(3, panel.Split("grantReads.For(").Length - 1);
+        Assert.Contains("grantReads.Took(order, read, loaded.Shown.Select(s => s.Card))", panel);
     }
 
     /// <summary>
@@ -652,7 +708,7 @@ public class ApprovalCardTests
         Assert.Contains("ReadAnew();", Body(Read("CoachPanel.Chats.cs"), "void ShowOther(CoachConversation to)"));
         var ask = Read("CoachPanel.GrantAsk.cs");
         Assert.Contains("ReadAnew();", Body(ask, "void ForgetReads()"));
-        foreach (var line in new[] { "grantsFailed = false;", "unreadSince.Clear();", "unreadClock?.Stop();" }) Assert.Contains(line, Body(ask, "void ReadAnew()"));
+        foreach (var line in new[] { "grantReads.ForgetFailure();", "unreadSince.Clear();", "unreadClock?.Stop();" }) Assert.Contains(line, Body(ask, "void ReadAnew()"));
     }
 
     /// <summary>One place draws the buttons and the panel, for Coach's cards, its tools and Needs you alike: no screen makes its own.</summary>

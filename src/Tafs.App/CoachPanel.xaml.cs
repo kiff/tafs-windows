@@ -413,7 +413,7 @@ public sealed partial class CoachPanel : UserControl
     readonly SetupReadsPreviews setupReads = new();
 
     /// <summary>The grants and drafts the thread's approvals name, as last read (the iPad's <c>grants</c> and <c>setupDrafts</c>).</summary>
-    IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants;
+    IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants => grantReads.All;
     readonly Dictionary<string, Tafs.Core.Approvals.AgentDraft> drafts = [];
 
     /// <summary>Why a draft wasn't read, by its id, as the iPad's <c>setupDraftErrors</c>: said on its card, with Try again.</summary>
@@ -582,11 +582,10 @@ public sealed partial class CoachPanel : UserControl
         if (approvals.Count == 0) return;
         if (Grants is { } readGrants)
         {
+            var order = grantReads.Ask();
             var read = await readGrants();
-            if (gen == generation) grantsFailed = read is null;
-            if (read is not null && gen == generation)
+            if (gen == generation && grantReads.Took(order, read, loaded.Shown.Select(s => s.Card)))
             {
-                grants = read;
                 // KIFF's words that weren't read are asked for again with each read of the grants.
                 ForgetUnreadWords();
             }
@@ -1104,7 +1103,7 @@ public sealed partial class CoachPanel : UserControl
     UIElement SignIn(CoachThread thread, CoachCard c)
     {
         var w = App.Words;
-        var grant = c.Grant is { } id ? grants?.FirstOrDefault(g => g.Id == id) : null;
+        var grant = grantReads.For(thread, c);
         var (state, why) = SignInCard.State(thread, c, grant);
         if (unsaid.TryGetValue(thread.CardRef(c.Id), out var untold) && thread.AnswerTo(c.Id)?.Text != untold)
         {
@@ -1367,7 +1366,7 @@ public sealed partial class CoachPanel : UserControl
     UIElement Approval(CoachThread thread, CoachCard c)
     {
         var w = App.Words;
-        var grant = grants?.FirstOrDefault(g => g.Id == c.Grant);
+        var grant = grantReads.For(thread, c);
         var draft = c.Draft is { } id ? drafts.GetValueOrDefault(id) : null;
         var (state, why) = ApprovalCard.State(thread, c, grant);
         if (ApprovalCard.Replaced(thread, c.Id))
@@ -1705,7 +1704,7 @@ public sealed partial class CoachPanel : UserControl
             kinds = picked;
         }
         await ApprovingAsync(c, () => approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
-            grants?.FirstOrDefault(g => g.Id == c.Grant)));
+            grantReads.For(shownThread, c)));
     }
 
     /// <summary>One approval at a time: the card says that it's going through, then what it came to.</summary>
