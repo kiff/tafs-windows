@@ -627,6 +627,20 @@ public sealed partial class MainWindow : Window
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
                     DoorSigning = new TafDoorSigning((_, _, _, _) => Task.FromResult<CloudRead?>(CloudRead.Unreached(w)), HomeList.Api),
                 });
+            // The same door on a PC that doesn't approve: a press opens the window that asks its phone, waiting on it, or (-done-there)
+            // refused with KIFF's word that the phone does it. Nothing is sent.
+            if (page is "taf-api-door-phone" or "taf-api-door-done-there" && home?.Tafs.FirstOrDefault() is { } phoned)
+            {
+                var waiting = new Asked("ask_sample", AskStatus.Open, DateTimeOffset.UtcNow.AddMinutes(5).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), "Pixel 9");
+                var calls = new PhoneAskCalls(
+                    () => Task.FromResult(page == "taf-api-door-phone" ? new Sent(SentKind.Asked, waiting) : new Sent(SentKind.Refused, Refused: AskRefused.NotAskable, GoOn: GoOn.OnPhone)),
+                    now => Task.FromResult(new Checked(CheckedKind.Now, now)), now => Task.FromResult(new Checked(CheckedKind.Now, now with { Status = AskStatus.Cancelled })));
+                OpenBeside(typeof(TafPage), OpenTaf(w, phoned.Id, TafTab.Setup) with
+                {
+                    Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
+                    DoorSigning = new TafDoorSigning((_, _, _, act) => AskedOfPhoneAsync(calls, act, HeldAskScreen.InHome), HomeList.Api),
+                });
+            }
             // An email door's two answer settings, from doors-api.json beside the Home file (tests/fixtures/taf-door-answers), as
             // whoever manages the taf on a PC with no passkey: the one that's on can be turned off, the one that's off is the phone's.
             // taf-door-answers-sheet: the same, with Answers any proven address's ⓘ sheet open over it, as tafs cloud serves it.
@@ -3152,7 +3166,7 @@ public sealed partial class MainWindow : Window
     {
         if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null || App.Sessions.Kept() is not { } session) return null;
         if (AsksPhone(session))
-            return new((method, path, body, act) => AskedOfPhoneAsync(session, AskService.Tafs, method, path, body, act, HeldAskScreen.InHome), HomeList.Api);
+            return new((method, path, body, act) => AskedOfPhoneAsync(AskCalls(session, AskService.Tafs, method.Method, path, body), act, HeldAskScreen.InHome), HomeList.Api);
         if (!HaltResume.MayResume(session) || session.PasskeyId is not { } id) return null;
         var bearer = session.AccessToken;
         var w = App.Words;

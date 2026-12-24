@@ -53,7 +53,7 @@ public sealed partial class MainWindow
     /// where the act is done. Closed while the phone is being asked, the ask is cancelled. An empty answer once approved, for the
     /// screen to read again what changed; none otherwise, since the window has said why.
     /// </summary>
-    async Task<CloudRead?> AskedOfPhoneAsync(KeptSession session, AskService service, HttpMethod method, string path, byte[] body, string act, string place)
+    async Task<CloudRead?> AskedOfPhoneAsync(PhoneAskCalls calls, string act, string place)
     {
         if (Content is not FrameworkElement { XamlRoot: { } root } frame) return null;
         var w = App.Words;
@@ -80,7 +80,7 @@ public sealed partial class MainWindow
             if (approved || end is PhoneAskEnd.SignedOut or PhoneAskEnd.Dropped || reading != sessions) window.Hide();
             else Draw();
         }
-        ask = new PhoneAsk(AskCalls(session, service, method.Method, path, body), () => open && reading == sessions, Draw);
+        ask = new PhoneAsk(calls, () => open && reading == sessions, Draw);
         window.Opened += (_, _) => _ = GoAsync();
         Draw();
         try { await window.ShowAsync(); }
