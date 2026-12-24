@@ -390,8 +390,27 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>A session that approves with this PC's passkey: else the approval cards keep the iPad's gate line where Approve is.</summary>
     public bool Approves { get; set; }
 
-    /// <summary>The card whose approval is going through, as the iPad's <c>connecting</c>: one at a time.</summary>
-    string? approving;
+    /// <summary>The cards whose approval is going through, as the iPad's <c>connecting</c>: one at a time until its app's page is open.</summary>
+    readonly Tafs.Core.Connections.ApprovalsUnderWay approving = new();
+
+    /// <summary>The app's own page is open in the browser for this card's approval: it says so, and can be told no.</summary>
+    public void SignInOpened(string card, Tafs.Core.Connections.VendorSignIn page)
+    {
+        approving.Opened(card, page);
+        Redraw();
+    }
+
+    /// <summary>In the buttons' place while the app's page is open: what to do there, the page again, and the card's own no.</summary>
+    void SignInWaits(StackPanel box, CoachCard c, Tafs.Core.Kiff.PlanqueGrant? grant, Tafs.Core.Connections.VendorSignIn page, Button no, string answer)
+    {
+        var (line, open) = SignInCard.Waits(App.Words, c, grant);
+        box.Children.Add(Words(line, 14, "TafsSoftText"));
+        var again = new Button { Content = open, Style = (Style)Application.Current.Resources["TafsPrimary"] };
+        AutomationProperties.SetAutomationId(again, "coach.sign_in.again");
+        again.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(page.Page);
+        no.Click += (_, _) => { if (page.End(answer)) Redraw(); };
+        box.Children.Add(PhonePanel.Buttons(again, no));
+    }
 
     /// <summary>Coach's taf id, once its thread was read: what an approval's routes name.</summary>
     internal string? CoachId => coach;
@@ -440,7 +459,7 @@ public sealed partial class CoachPanel : UserControl
         setupReads.Clear();
         grantAsks.Clear();
         signed.Clear();
-        approving = null;
+        approving.Clear();
         ThreadItems.Children.Clear();
         IntroError.Visibility = Visibility.Collapsed;
         ThreadView.Visibility = Visibility.Collapsed;
@@ -1134,7 +1153,12 @@ public sealed partial class CoachPanel : UserControl
         // A sign-in wider than the job, in tafs cloud's words, before the button.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
         var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant, taps: SignInHere is not null);
-        var busy = approving is not null || (answered.Contains(thread.CardRef(c.Id)) && !failed);
+        var busy = approving.Holds(c.Id) || (answered.Contains(thread.CardRef(c.Id)) && !failed);
+        if (approving.Page(c.Id) is { } page)
+        {
+            SignInWaits(box, c, grant, page, new Button { Content = w.Get("common.not_now"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] }, "not now");
+            return Framed(box, failed);
+        }
         if (press == SignInPress.Here && grant is { } signs)
         {
             if (signs.Text is { Length: > 0 } text) box.Children.Add(Words(text, 14, "TafsInkText"));
@@ -1146,7 +1170,7 @@ public sealed partial class CoachPanel : UserControl
             var on = SignInHere is not null && answer is not null && !busy && (signs.Profile is null || kiffWords is not null);
             var open = new Button
             {
-                Content = approving == c.Id ? w.Get("connect.opening_sign_in") : SignInCard.Button(w, c, grant, failed), IsEnabled = on,
+                Content = approving.Its(c.Id) ? w.Get("connect.opening_sign_in") : SignInCard.Button(w, c, grant, failed), IsEnabled = on,
                 HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"],
             };
             AutomationProperties.SetAutomationId(open, "coach.sign_in.open");
@@ -1516,11 +1540,16 @@ public sealed partial class CoachPanel : UserControl
             box.Children.Add(Words(w.Get("coach.coach_mode_has_change_request"), 13, "TafsSoftText"));
             return Framed(box, failed);
         }
-        // Decline, the card's own answer, and Approve, as the iPad's: off on every card while an approval goes through, and
-        // on this one while its answer is on its way.
+        // Decline, the card's own answer, and Approve, as the iPad's: off on every card while an approval goes through, until
+        // its app's page is open, and on this one while its answer is on its way.
         var shown = thread.CardFor(c.Id);
-        var busy = approving is not null || (shown is not null && answered.Contains(shown.Ref) && !failed);
+        var busy = approving.Holds(c.Id) || (shown is not null && answered.Contains(shown.Ref) && !failed);
         FrameworkElement buttons;
+        if (approving.Page(c.Id) is { } page)
+        {
+            SignInWaits(box, c, grant, page, new Button { Content = w.Get("coach.approval.decline"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] }, "declined");
+            return Framed(box, failed);
+        }
         var decline = new Button { Content = w.Get("coach.approval.decline"), Style = (Style)Application.Current.Resources["TafsOutlineButton"],
             IsEnabled = answer is not null && !busy };
         decline.Click += (_, _) => _ = AnswerAsync(thread, c.Id, "declined");
@@ -1534,7 +1563,7 @@ public sealed partial class CoachPanel : UserControl
             var on = answer is not null && !busy;
             var signIn = new Button
             {
-                Content = approving == c.Id ? w.Get("connect.opening_sign_in") : failed ? w.Get("common.try_again")
+                Content = approving.Its(c.Id) ? w.Get("connect.opening_sign_in") : failed ? w.Get("common.try_again")
                     : w.Get("connect.v2.sign_in_to", ("app", SignInCard.App(c, grant) ?? grant.Vendor)),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
@@ -1555,7 +1584,7 @@ public sealed partial class CoachPanel : UserControl
             var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
             var approve = new Button
             {
-                Content = w.Get(approving == c.Id ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
+                Content = w.Get(approving.Its(c.Id) ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft);
@@ -1710,22 +1739,23 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>One approval at a time: the card says that it's going through, then what it came to.</summary>
     async Task ApprovingAsync(CoachCard c, Func<Task<ApproveResult>> approve)
     {
-        if (approving is not null)
+        if (!approving.Begin(c.Id))
         {
             notes[c.Id] = App.Words.Get("connect.another_approval");
             Redraw();
             return;
         }
-        var gen = generation;
-        approving = c.Id;
+        var (gen, from) = (generation, thread);
+        string? instead = null;
         notes.Remove(c.Id);
         Redraw();
         ApproveResult result;
         // Whatever goes wrong, the card never stays "Approving…": it says why.
         try { result = await approve(); }
         catch (Exception e) { result = new(App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}")), ReadAgain: true); }
-        finally { if (gen == generation) approving = null; }
+        finally { if (gen == generation) instead = approving.Over(c.Id); }
         if (gen != generation || result.Stop) return;
+        if (instead is not null && from is not null) { await AnswerAsync(from, c.Id, instead); return; }
         if (result.Note is { } note) notes[c.Id] = note;
         if (result.TakesSignature && grants?.FirstOrDefault(g => g.Id == c.Grant) is { } its) signed.Add((c.Id, its.Digest));
         if (result.ReadAgain) await LoadThreadAsync();
@@ -1767,22 +1797,23 @@ public sealed partial class CoachPanel : UserControl
     async Task SignInAsync(CoachCard c, Tafs.Core.Kiff.PlanqueGrant shown, Tafs.Core.Kiff.ProfileWords? shownWords)
     {
         if (SignInHere is not { } signIn || thread is not { } from) return;
-        if (approving is not null)
+        if (!approving.Begin(c.Id))
         {
             notes[c.Id] = App.Words.Get("connect.another_approval");
             Redraw();
             return;
         }
         var gen = generation;
-        approving = c.Id;
+        string? instead = null;
         notes.Remove(c.Id);
         Redraw();
         (string? Answer, string? Note) came;
         // Whatever goes wrong, the card never stays opening: it says why.
         try { came = await signIn(c, shown, shownWords); }
         catch (Exception e) { came = (null, App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}"))); }
-        finally { if (gen == generation) approving = null; }
+        finally { if (gen == generation) instead = approving.Over(c.Id); }
         if (gen != generation) return;
+        if (instead is not null) { await AnswerAsync(from, c.Id, instead); return; }
         // To the conversation the card was pressed in, even with another one open since.
         if (came.Answer is { } reply) { await AnswerAsync(from, c.Id, reply); return; }
         if (came.Note is { } note) notes[c.Id] = note;

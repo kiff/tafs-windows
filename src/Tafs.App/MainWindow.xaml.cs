@@ -2436,7 +2436,8 @@ public sealed partial class MainWindow : Window
             },
             () => SigningTime.Next(DateTimeOffset.UtcNow), () => gen == sessions, SessionStore.Why,
             // Connecting the app the card asks for (P9): in KIFF's window, opened with this PC's passkey.
-            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)));
+            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body,
+                ConnectCallsFor(session, passkeyId, page => CoachMode.SignInOpened(card.Id, page))));
         // Windows Hello names the act: the card's own title, as Coach shows it, or else the card's own heading ("Coach asks
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));

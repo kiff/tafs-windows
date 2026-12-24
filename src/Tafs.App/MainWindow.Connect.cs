@@ -91,7 +91,7 @@ public sealed partial class MainWindow
         // Windows Hello names the act as the card does: "Sign in at Gmail".
         using var named = HelloAct.Naming(Tafs.Core.Coach.SignInCard.Title(w, card, shown));
         return Tafs.Core.Coach.SignInCard.Came(w,
-            await ConnectFlow.ApproveAsync(w, session.Tenant, shown.Id, shown.Digest, shownWords, ConnectCallsFor(session, session.PasskeyId) with
+            await ConnectFlow.ApproveAsync(w, session.Tenant, shown.Id, shown.Digest, shownWords, ConnectCallsFor(session, session.PasskeyId, page => CoachMode.SignInOpened(card.Id, page)) with
             {
                 // Not set up, or its Windows Hello closed: nothing was tried at the vendor's, so the card says it and Coach isn't told.
                 Ready = session.PasskeyId is null ? null : () => PlanqueFirstAsync(session),
@@ -110,7 +110,8 @@ public sealed partial class MainWindow
         var calls = Tafs.Core.Coach.ApproveCalls.OnTap(
             async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },
             (path, body, proof) => ApprovalTappedAsync(session.AccessToken, path, body, proof), () => gen == sessions, SessionStore.Why,
-            (planque, body) => ConnectFlow.AskedByTapAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, session.PasskeyId)));
+            (planque, body) => ConnectFlow.AskedByTapAsync(w, session.Tenant, planque, body,
+                ConnectCallsFor(session, session.PasskeyId, page => CoachMode.SignInOpened(card.Id, page))));
         // For files picked on the way, whose Windows Hello names them.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
         return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shown.Digest, null, calls);
@@ -142,7 +143,8 @@ public sealed partial class MainWindow
     /// the vendor's sign-in in the browser, back through <c>tafs:</c>. A PC with no passkey opens no window, and says where it's
     /// approved instead; a sign-in by a tap needs none.
     /// </summary>
-    ConnectCalls ConnectCallsFor(KeptSession session, string? passkeyId)
+    /// <param name="opened">The vendor's page is open in the browser, for a card that can say so and end the wait.</param>
+    ConnectCalls ConnectCallsFor(KeptSession session, string? passkeyId, Action<VendorSignIn>? opened = null)
     {
         var w = App.Words;
         var bearer = session.AccessToken;
@@ -203,17 +205,17 @@ public sealed partial class MainWindow
             async (page, grant) =>
             {
                 // The vendor's own page in the browser; planque sends it back to tafs with the one-use code for this grant.
-                var back = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var waits = new VendorSignIn(page, grant);
                 void Returned(PlanqueSignedIn signedIn)
                 {
-                    if (signedIn.Tenant == session.Tenant && signedIn.Grant == grant) back.TrySetResult(signedIn.Code);
+                    if (signedIn.Tenant == session.Tenant) waits.Came(signedIn.Grant, signedIn.Code);
                 }
                 App.SignedInReturned += Returned;
                 try
                 {
                     if (!await Windows.System.Launcher.LaunchUriAsync(page)) return null;
-                    var done = await Task.WhenAny(back.Task, Task.Delay(SignInWait));
-                    return done == back.Task ? back.Task.Result : null;
+                    opened?.Invoke(waits);
+                    return await waits.CodeAsync(SignInWait);
                 }
                 finally { App.SignedInReturned -= Returned; }
             },

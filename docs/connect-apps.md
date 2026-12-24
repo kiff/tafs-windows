@@ -221,7 +221,7 @@ approves with its own passkey. Anyone else sees Connect dimmed.
      carried a `lang` (English signs none). A window that ended meanwhile (`window_required`) is opened
      again, once.
   4. **The vendor's sign-in** in the browser; planque sends it back through `tafs://planque/signed-in` with a one-use code
-     for this account and grant (up to 15 minutes). Or planque holds a sign-in already and gives the code.
+     for this account and grant (up to 15 minutes; on a card of Coach's, until its Decline or Not now). Or planque holds a sign-in already and gives the code.
   5. **planque's confirm** with that code, as a tap; connected only once planque's grants say so. The list is read again.
 - **A sign-in that gives nothing yet opens by a tap,** with no window and no Windows Hello, where planque's grant says
   `sign_in_tap: true` and only there: the same body goes to `…/grants/{id}/sign-in/open`, then the code to `…/sign-in/confirm`,
