@@ -32,7 +32,7 @@ public static class HeldSends
     static readonly Regex Host = new("^[a-z0-9-]+(\\.[a-z0-9-]+)+$", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// Home's <c>held_sends</c>, oldest first. None, null or anything not a list is none. Each one is read alone, and one that
+    /// Home's <c>held_sends</c>, in tafs cloud's order, which is one for every app. None, null or anything not a list is none. Each one is read alone, and one that
     /// is malformed is left out, never drawn: a kind this doesn't know, an id or host that doesn't read as one, no taf, or
     /// missing the words its kind is drawn with (a send's title, line, Open and Not now; a notice's title, line and OK).
     /// </summary>
@@ -42,7 +42,7 @@ public static class HeldSends
         var sends = new List<HeldSend>();
         foreach (var h in list.EnumerateArray().Take(Max))
             if (ReadOne(h) is { } send) sends.Add(send);
-        return [.. sends.OrderBy(s => s.Since, StringComparer.Ordinal)];
+        return sends;
     }
 
     static HeldSend? ReadOne(JsonElement h)

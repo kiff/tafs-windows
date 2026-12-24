@@ -204,4 +204,32 @@ public class TafSwitchTests
         var made = KnobChange.Read(JsonDocument.Parse("""{"version": 4, "words": ["Every 2 hours"]}""").RootElement)!;
         Assert.Equal((4, "Every 2 hours"), (made.Version, made.Words.Single()));
     }
+
+    /// <summary>A PC that asks a phone asks for the switch and nothing else, byte for byte what every computer asks: the phone signs those bytes.</summary>
+    [Fact]
+    public void An_install_asked_of_the_phone_is_the_switch_itself()
+    {
+        var (method, path, body) = TafSwitch.Asked("t 1", 4);
+        Assert.Equal((HttpMethod.Post, "/v1/tafs/t%201/versions/4/switch"), (method, path));
+        Assert.Equal("{\"redraft\":false,\"stop_blocking\":false}", Encoding.UTF8.GetString(body));
+    }
+
+    /// <summary>
+    /// On such a PC the page begins no switch by itself, which would stop the taf before anybody said yes; what came of it is read from
+    /// the versions; and Coach's held install is still asked by its own card, never installed beside it.
+    /// </summary>
+    [Fact]
+    public void Its_page_begins_nothing_before_the_phones_yes()
+    {
+        string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        var page = App("TafPage.Install.cs");
+        var asked = page.IndexOf("if (calls.AskPhone is { } ask)", StringComparison.Ordinal);
+        Assert.InRange(asked, 0, page.IndexOf("await calls.Begin(", StringComparison.Ordinal));
+        Assert.Contains("installWhy = await ask(v.N);\n                return;\n", page);
+        var trials = App("MainWindow.Trials.cs");
+        Assert.InRange(trials.IndexOf("if (AsksPhone(session))", StringComparison.Ordinal), 0, trials.IndexOf("TafSwitch.BeginAsync(", StringComparison.Ordinal));
+        Assert.Contains("if (InstallingFor(taf) is not { AskPhone: null })", App("MainWindow.HoldInstall.cs"));
+        // Setup's button doesn't wait for a Windows Hello that this install never asks.
+        Assert.Contains("ApprovalGate.Wrap(live, hello: opening?.Installing?.AskPhone is null)", App("TafPage.Starts.cs"));
+    }
 }

@@ -17,14 +17,14 @@ public sealed record CoachWaiting(string Taf, string Session, string Run, string
 public sealed record CoachWaitingClear(string Button, string Title, string Text, string Yes, string No);
 
 /// <summary>
-/// Needs you's waiting Coach chats, as the iPad's NeedsYouView draws them: each on its card, oldest first, with Open Coach
+/// Needs you's waiting Coach chats, as the iPad's NeedsYouView draws them: each on its card, in tafs cloud's order, with Open Coach
 /// and, when tafs cloud sends its words, Set aside; "Set all aside" above them for two or more. Setting aside is tafs cloud's
 /// "not now", never an approval: nothing is signed.
 /// </summary>
 public static class CoachWaitings
 {
     /// <summary>
-    /// Home's waiting chats, oldest first as tafs cloud lists them, once per chat. One without its chat or both of tafs cloud's
+    /// Home's waiting chats, in the order tafs cloud lists them, once per chat. One without its chat or both of tafs cloud's
     /// lines (what waits and the way in) is left out, never Home with it.
     /// </summary>
     public static IReadOnlyList<CoachWaiting> Read(JsonElement home)

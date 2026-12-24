@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Tafs.Core.Approvals;
 using Tafs.Core.Kiff;
+using Tafs.Core.NeedsYou;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Usage;
@@ -43,6 +44,9 @@ public sealed class DeviceSignedRequest
     /// </summary>
     public static DeviceSignedRequest? Decline(string tenant, string request, string note, string signedAt) =>
         tenant.Length == 0 || request.Length == 0 ? null : new(tenant, "POST", KiffUsage.DeclinePath(request), KiffUsage.DeclineBody(note), signedAt);
+
+    /// <summary>Whether it lets more be spent, which only a session that approves something itself may sign.</summary>
+    public bool Raises => Path == RaisePath;
 
     /// <summary>KIFF's <c>kiff.request.v1</c> over this request: what the device key signs, and KIFF checks.</summary>
     public byte[] Message => KiffSigning.RequestV1(Tenant, Method, Path, body, SignedAt);
@@ -154,6 +158,32 @@ public static class DeviceSigning
         try { header = await presence.SignAsync(request, signDer, now()); }
         catch (Exception e) when (e is PasskeyRefusedException or CryptographicException or System.Runtime.InteropServices.COMException
             or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return new(current() ? DeviceSentKind.Unconfirmed : DeviceSentKind.Stopped);
+        }
+        if (!current()) return new(DeviceSentKind.Stopped);
+        int status;
+        string body;
+        try { (status, body) = await send(request, header); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { (status, body) = (0, ""); }
+        return current() ? new(DeviceSentKind.Sent, status, body) : new(DeviceSentKind.Stopped);
+    }
+
+    /// <summary>
+    /// Decline from a PC with no passkey: the person asked first (<paramref name="confirm"/>), then the request made and signed by the
+    /// device key, then sent, once. Never a raise: one is refused here, unsigned, whatever asked for it.
+    /// </summary>
+    public static async Task<DeviceSent?> DeclineAsync(string act, Func<string, Task<StepConfirmed>> confirm, Func<DeviceSignedRequest?> build,
+        Func<byte[], Task<byte[]>> signDer, Func<DeviceSignedRequest, string, Task<(int Status, string Body)>> send, Func<bool> current)
+    {
+        var confirmed = await confirm(act);
+        if (!current()) return new(DeviceSentKind.Stopped);
+        if (confirmed != StepConfirmed.Yes) return new(confirmed == StepConfirmed.Cancelled ? DeviceSentKind.Cancelled : DeviceSentKind.Unconfirmed);
+        if (build() is not { } request) return null;
+        if (request.Raises) return new(DeviceSentKind.Unconfirmed);
+        string header;
+        try { header = KiffSigning.SignatureHeaderV1(request.SignedAt, await signDer(request.Message)); }
+        catch (Exception e) when (e is CryptographicException or System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
         {
             return new(current() ? DeviceSentKind.Unconfirmed : DeviceSentKind.Stopped);
         }

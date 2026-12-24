@@ -13,8 +13,10 @@ namespace Tafs.Core.Account;
 /// One change to groups, as KIFF takes it: its method, path and body, and what it is in words for Windows Hello.
 /// <paramref name="Approval"/>: approved by this PC's passkey, as sharing is, since it gives someone the use of what the group
 /// uses (adding someone, or a role); else signed by this session's key.
+/// <paramref name="NeedsApprover"/>: signed by this session's key too, and KIFF takes it only from a session that approves
+/// something itself (deleting a group, removing someone); a PC with no passkey doesn't offer it.
 /// </summary>
-public sealed record PeopleChange(string Method, string Path, byte[] Body, string What, bool Approval = false);
+public sealed record PeopleChange(string Method, string Path, byte[] Body, string What, bool Approval = false, bool NeedsApprover = false);
 
 /// <summary>
 /// Changing People &amp; groups from this PC (P24), as the iPad's <c>changePeople</c>: making a group, renaming or deleting one,
@@ -37,7 +39,7 @@ public static class PeopleChanges
         new("PATCH", GroupPath(group.Id), Json(new { name }), w.Get("people.rename_group", ("group", People.ShownName(w, group)), ("name", name)));
 
     public static PeopleChange Delete(WordBook w, PeopleGroup group) =>
-        new("DELETE", GroupPath(group.Id), [], w.Get("people.delete_group", ("group", People.ShownName(w, group))));
+        new("DELETE", GroupPath(group.Id), [], w.Get("people.delete_group", ("group", People.ShownName(w, group))), NeedsApprover: true);
 
     /// <summary>
     /// Adding someone, or changing their role: manager or member. An approval, as a share is: KIFF takes this route with the
@@ -50,7 +52,7 @@ public static class PeopleChanges
             Approval: true);
 
     public static PeopleChange Remove(WordBook w, PeopleGroup group, string subject, string who) =>
-        new("DELETE", MemberPath(group.Id, subject), [], w.Get("people.remove_from_group", ("who", who), ("group", People.ShownName(w, group))));
+        new("DELETE", MemberPath(group.Id, subject), [], w.Get("people.remove_from_group", ("who", who), ("group", People.ShownName(w, group))), NeedsApprover: true);
 
     /// <summary>A name to send: trimmed; none when nothing's left, or when the name as typed holds a character
     /// that draws nothing or can't be seen (<see cref="BuyingProfile.HasHidden"/>, the shared <c>hidden</c> list),
@@ -90,6 +92,7 @@ public static class PeopleChanges
     {
         string Failed(string why) => w.Get("common.didnt_go_through", ("what", change.What), ("why", why));
         if (change.Approval) return await ApproveAsync(w, change, approve, send, current, Failed);
+        if (change.NeedsApprover && approve is null) return (false, Failed(w.Get("approval.device_can_not_approve_approve")));
         var confirmed = await confirm(change.What);
         if (!current()) return (false, null);
         if (confirmed == StepConfirmed.Failed) return (false, Failed(w.Get("common.not_sent_unconfirmed")));

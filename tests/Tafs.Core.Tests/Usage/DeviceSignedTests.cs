@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Tafs.Core.Approvals;
 using Tafs.Core.Kiff;
+using Tafs.Core.NeedsYou;
 using Tafs.Core.Tests.Kiff;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Usage;
@@ -43,6 +44,32 @@ public class DeviceSignedTests
     }
 
     static DeviceSignedRequest Raise(string at = At, long from = 20_000) => DeviceSignedRequest.Raise("t_acme", from, at)!;
+
+    /// <summary>On a PC with no passkey a request is declined by the device key, once the person was asked; and a raise is never signed so.</summary>
+    [Fact]
+    public async Task Decline_with_no_passkey_is_asked_then_signed_by_the_device_key_and_a_raise_never()
+    {
+        using var device = new TestSigner();
+        var said = new List<string>();
+        Task<DeviceSent?> Go(StepConfirmed answer, DeviceSignedRequest? request, int status = 200) => DeviceSigning.DeclineAsync("Decline it",
+            act => { said.Add("ask " + act); return Task.FromResult(answer); }, () => request,
+            async m => { said.Add("sign"); Assert.Equal(request!.Message, m); return await device.SignDerAsync(m); },
+            (r, header) => { said.Add($"send {r.Method} {r.Path} {header[..header.IndexOf(',')]}"); return Task.FromResult((status, "")); }, () => true);
+        var decline = DeviceSignedRequest.Decline("t_acme", "req_1", "not now", At)!;
+
+        Assert.Equal(DeviceSentKind.Sent, (await Go(StepConfirmed.Yes, decline))!.Kind);
+        Assert.Equal(["ask Decline it", "sign", $"send POST {decline.Path} t={At}"], said);
+
+        foreach (var (answer, kind) in new[] { (StepConfirmed.Cancelled, DeviceSentKind.Cancelled), (StepConfirmed.Failed, DeviceSentKind.Unconfirmed) })
+        {
+            said.Clear();
+            Assert.Equal(kind, (await Go(answer, decline))!.Kind);
+            Assert.Equal(["ask Decline it"], said);
+        }
+        said.Clear();
+        Assert.Equal(DeviceSentKind.Unconfirmed, (await Go(StepConfirmed.Yes, Raise()))!.Kind);
+        Assert.Equal(["ask Decline it"], said);
+    }
 
     sealed class Run : IDisposable
     {

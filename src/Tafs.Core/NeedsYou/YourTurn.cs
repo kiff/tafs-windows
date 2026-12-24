@@ -25,7 +25,7 @@ public static class YourTurns
     static readonly Regex Id = new("^[A-Za-z0-9_.:-]{1,128}$", RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// Home's <c>your_turns</c>, oldest first. None, null or anything not a list is none. Each one is read alone, and one with
+    /// Home's <c>your_turns</c>, in tafs cloud's order, which is one for every app. None, null or anything not a list is none. Each one is read alone, and one with
     /// no grant or hand that reads as an id, no taf, or no title, Open or Not now to draw is left out (as Android reads them).
     /// </summary>
     public static IReadOnlyList<YourTurn> Read(JsonElement home)
@@ -34,7 +34,7 @@ public static class YourTurns
         var turns = new List<YourTurn>();
         foreach (var t in list.EnumerateArray().Take(Max))
             if (ReadOne(t) is { } turn) turns.Add(turn);
-        return [.. turns.OrderBy(t => t.Since, StringComparer.Ordinal)];
+        return turns;
     }
 
     static YourTurn? ReadOne(JsonElement t)

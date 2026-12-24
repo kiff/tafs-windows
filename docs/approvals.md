@@ -196,6 +196,9 @@ KIFF takes these two only signed by the device key (`KIFF-Device-Signature`, its
 as a passkey's approval. A device key that signs with no prompt proves no one is there, so it signs
 only after this PC's Windows Hello passkey checked the person, for that very request
 (`Tafs.Core/Usage/DeviceSigned.cs`):
+- **Decline on a PC with no passkey** takes no presence: it turns a request down and lets nothing more be spent, and KIFF
+  takes the device key alone for it. The person is asked first, by Windows Hello where there is one, else by the sheet's own
+  Decline, and then the key signs (`DeviceSigning.DeclineAsync`, which refuses a raise). What follows is every other case.
 - **The request first, fixed.** Raise (`PUT /v1/me/usage/limit`, `{"raise":true,"from_cents":N}`) or
   Decline (`POST /v1/me/pack-requests/{id}/decline`, `{"note"}`) is made once, at a new `signed_at`,
   before Windows Hello is asked, and never changes until it's sent (`DeviceSignedRequest`). Its note is

@@ -94,19 +94,19 @@ public class PeopleChangesTests
     public async Task Windows_Hello_closed_sends_nothing_and_a_refusal_says_why()
     {
         var sent = false;
-        var change = PeopleChanges.Delete(En, Support);
+        var change = PeopleChanges.Rename(En, Support, "Help");
         Task<(int, string)> Send(PeopleChange c, (string, string) h) { sent = true; return Task.FromResult((204, "")); }
         Assert.Equal((false, (string?)null), await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Cancelled),
             _ => Task.FromResult(new byte[1]), Send, () => "x", () => true));
         Assert.False(sent);
-        Assert.Equal("“Delete the group Support” didn't go through. Not sent: it wasn't confirmed.",
+        Assert.Equal("“Rename Support to Help” didn't go through. Not sent: it wasn't confirmed.",
             (await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Failed), _ => Task.FromResult(new byte[1]), Send, () => "x", () => true)).Why);
         Assert.False(sent);
 
         var refused = await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Yes), _ => Task.FromResult(new byte[1]),
             (_, _) => Task.FromResult((403, "{}")), () => "x", () => true);
         Assert.False(refused.Done);
-        Assert.StartsWith("“Delete the group Support” didn't go through. ", refused.Why);
+        Assert.StartsWith("“Rename Support to Help” didn't go through. ", refused.Why);
         Assert.Equal((false, (string?)null), await PeopleChanges.MakeAsync(En, "t", change, _ => Task.FromResult(StepConfirmed.Yes),
             _ => Task.FromResult(new byte[1]), (_, _) => Task.FromResult((204, "")), () => "x", () => false));
     }
@@ -121,6 +121,36 @@ public class PeopleChangesTests
         Assert.False(PeopleChanges.Rename(En, Support, "Help").Approval);
         Assert.False(PeopleChanges.Delete(En, Support).Approval);
         Assert.False(PeopleChanges.Remove(En, Support, "sub_ana", "ana@x").Approval);
+    }
+
+    /// <summary>On a PC with no passkey: a group is made and renamed with its device key; deleting one or removing someone asks and sends nothing.</summary>
+    [Fact]
+    public async Task A_pc_that_cant_approve_makes_and_renames_a_group_and_no_more()
+    {
+        var said = new List<string>();
+        async Task<(bool Done, string? Why)> Make(PeopleChange change, bool approves)
+        {
+            said.Clear();
+            return await PeopleChanges.MakeAsync(En, "t_1", change, _ => { said.Add("confirm"); return Task.FromResult(StepConfirmed.Yes); },
+                _ => { said.Add("device key"); return Task.FromResult(new byte[1]); },
+                (c, h) => { said.Add($"send {c.Method} {h.Header}"); return Task.FromResult((204, "")); }, () => "x", () => true,
+                approves ? _ => { said.Add("passkey"); return Task.FromResult(("KIFF-Passkey-Assertion", "")); } : null);
+        }
+        foreach (var change in new[] { PeopleChanges.Create(En, "Help"), PeopleChanges.Rename(En, Support, "Help") })
+        {
+            Assert.True((await Make(change, approves: false)).Done);
+            Assert.Equal(["confirm", "device key", $"send {change.Method} KIFF-Device-Signature"], said);
+        }
+        foreach (var change in new[] { PeopleChanges.Delete(En, Support), PeopleChanges.Remove(En, Support, "sub_bo", "bo@x") })
+        {
+            var (done, why) = await Make(change, approves: false);
+            Assert.False(done);
+            Assert.Contains(En.Get("approval.device_can_not_approve_approve"), why);
+            Assert.Empty(said);
+            // With one, as ever: this session's key signs it, not the passkey.
+            Assert.True((await Make(change, approves: true)).Done);
+            Assert.Equal(["confirm", "device key", "send DELETE KIFF-Device-Signature"], said);
+        }
     }
 
     [Fact]

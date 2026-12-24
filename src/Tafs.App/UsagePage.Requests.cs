@@ -10,13 +10,15 @@ namespace Tafs.App;
 /// How Plan &amp; usage reads and acts as the session: tafs cloud's reads (the balance, both periods' credits), KIFF's reads and
 /// plain posts (its usage, asking, withdrawing), whether this person manages billing, and <see cref="Sign"/>: Raise the limit and
 /// Decline, the device key's after Windows Hello (its act's words, then the request made from the tenant and a new
-/// <c>signed_at</c>). No <see cref="Sign"/> on a session that can't: its page says to approve on another device.
+/// <c>signed_at</c>). No <see cref="Sign"/> on a session that can't: its page says to approve on another device, but for Decline,
+/// which <see cref="Decline"/> signs with the device key alone where there's no passkey.
 /// KIFF's reads also give what kiff.dev sells the account (<see cref="Offering.Path"/>), for Choose a plan.
 /// <see cref="KiffSend"/> is a plain post to KIFF answered as sent (its status, 0 when it wasn't reached, and body): Choose a
 /// plan's ask for kiff.dev's upgrade link, whose refusal says KIFF's own <c>message</c>.
 /// </summary>
 public sealed record UsageCalls(Func<string, Task<CloudRead>> Cloud, Func<string, Task<CloudRead>> Kiff, Func<string, byte[], Task<CloudRead>> KiffPost,
-    Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Sign, Func<Task<bool>> ManagesBilling,
+    Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Sign,
+    Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? Decline, Func<Task<bool>> ManagesBilling,
     Func<string, byte[], Task<(int Status, string Body)>> KiffSend);
 
 /// <summary>
@@ -271,7 +273,7 @@ public sealed partial class UsagePage
     async Task DeclineAsync(Tafs.Core.Words.WordBook w, PackRequest r)
     {
         if (busy || Calls is not { } calls) return;
-        if (calls.Sign is not { } sign)
+        if ((calls.Sign ?? calls.Decline) is not { } sign)
         {
             said = w.Get("approval.device_can_not_approve_approve");
             ShowKiff();

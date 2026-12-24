@@ -13,7 +13,8 @@ The sections, in the iPad's order:
     IANA name), for a session KIFF lets change it (`account.settings`, or a KIFF that lists none) and never a view-only
     one (`KiffAccount.Offered`), as the iPad's "Use this iPad": Windows Hello asks first ("Set your account's time zone to Europe/Paris"),
     then this session's TPM key signs KIFF's `PUT /v1/me/time-zone` as a signed setup call (`KIFF-Device-Signature` over
-    `kiff.request.v1`). Closed or failing, nothing is sent ("The time zone didn't change."); KIFF refusing says the app's
+    `kiff.request.v1`). On a PC with no passkey and no Windows Hello, the same words are asked in the app
+    (`DeviceConfirm`), since that key asks nobody. Closed or failing, nothing is sent ("The time zone didn't change."); KIFF refusing says the app's
     line.
   - **Then tafs cloud moves the schedules,** as the iPad's `syncTimeZone`: once KIFF has the zone, `POST /v1/account/time-zone`
     (no body) moves every recurring schedule of the account's tafs to it. If it can't yet, the zone is still changed and
@@ -201,7 +202,9 @@ in **People & apps**.
 - **Every other change** (`POST /v1/groups`, `PATCH` or `DELETE /v1/groups/{id}`, and `DELETE
   /v1/groups/{id}/members/{subject}`) is the person's act behind Windows Hello, naming it ("Rename Support to Help"), as
   Your step asks it. Then this session's TPM key signs exactly that request (`KIFF-Device-Signature`,
-  `kiff.request.v1`), as KIFF asks of a phone for these routes. A removal sends and signs no body.
+  `kiff.request.v1`), as KIFF asks of a phone for these routes. A removal sends and signs no body. **On a PC that
+  doesn't approve,** making and renaming a group are asked and signed the same way (in the app's own words where there's no
+  Windows Hello, `DeviceConfirm`); deleting one and taking somebody out KIFF takes from an approver alone, and aren't offered.
 - **Then** everything is read again. Windows Hello closed says nothing. A refusal says "Rename Support to Help didn't
   go through." with KIFF's reason in plain words, over the list. One change at a time.
 

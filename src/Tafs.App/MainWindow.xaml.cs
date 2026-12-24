@@ -449,7 +449,8 @@ public sealed partial class MainWindow : Window
         AccountPage.ChromeChosen += () => { if (ChromesCallsFor() is { } chromes) _ = ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); };
         AccountPage.PeopleChosen += () => OpenBeside(typeof(PeoplePage), new PeopleOpening(kiffRead,
             agent => home?.Tafs.FirstOrDefault(t => t.Agent == agent)?.Name, PeopleChangeFor(),
-            Tafs.Core.Account.PeopleChanges.MayManagePeople(kiffAccount?.Capabilities), App.Sessions.Kept()?.PasskeyId is not null));
+            Tafs.Core.Account.PeopleChanges.MayManagePeople(kiffAccount?.Capabilities),
+            App.Sessions.Kept() is { PasskeyId: not null } kept && HaltResume.MayResume(kept)));
         AccountPage.AddThisDeviceChosen += OpenPairing;
         // As the iPad's sign-out (its forgetSession): everything read as the last session goes, and nothing reads as anyone.
         AccountPage.SignedOut += () =>
@@ -478,7 +479,7 @@ public sealed partial class MainWindow : Window
                 path => Task.FromResult(Beside(path.StartsWith("/v1/usage/balance", StringComparison.Ordinal) ? "usage-balance.json" : "usage-credits.json")),
                 path => Task.FromResult(Beside(path == Offering.Path ? "kiff-offering.json" : "kiff-usage.json")),
                 (_, _) => Task.FromResult(CloudRead.Unreached(App.Words)),
-                (_, _) => Task.FromResult<DeviceSent?>(new DeviceSent(DeviceSentKind.Sent)),
+                (_, _) => Task.FromResult<DeviceSent?>(new DeviceSent(DeviceSentKind.Sent)), null,
                 () => Task.FromResult(page == "usage-admin"),
                 (_, _) => Task.FromResult((503, "")));
             // The Calendar from calendar.json beside the Home file, as tafs cloud answers it.
@@ -1341,6 +1342,48 @@ public sealed partial class MainWindow : Window
         };
     }
 
+    /// <summary>
+    /// Decline on a PC with no passkey: it turns a request down and gives nothing, so KIFF takes this session's device key alone.
+    /// Asked by Windows Hello where this PC has it, else by the sheet's own Decline. None where <see cref="DeviceSigner"/> signs, or with no key.
+    /// </summary>
+    static Func<string, Func<string, string, DeviceSignedRequest?>, Task<DeviceSent?>>? DeclineSigner(KeptSession session, Func<bool> current) =>
+        HeldAnswers.Approves(session.Mode, session.PasskeyId) || !TpmKey.Exists(session.KeyName) ? null
+        : (act, build) => DeviceSigning.DeclineAsync(act, ConfirmHere(session, SaidInItsSheet), () => build(session.Tenant, SigningTime.Next(DateTimeOffset.UtcNow)),
+            async message =>
+            {
+                using var key = TpmKey.Open(session.KeyName);
+                return await key.SignDerAsync(message);
+            },
+            (r, header) => KiffHttp.SignedChangeAsync(new HttpMethod(r.Method), new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, r.Path), r.Body,
+                session.AccessToken, App.Words.Language, ("KIFF-Device-Signature", header)), current);
+
+    /// <summary>
+    /// Asked before this session's device key signs an act by itself (<see cref="DeviceConfirm"/>): Windows Hello, or, on a PC with
+    /// none and a session that approves nothing here, the act's own words with Continue and Cancel, Cancel the one Enter presses.
+    /// </summary>
+    /// <param name="inWords">How the act's words are asked: a question of its own, or, where the act's own sheet is open and its button was
+    /// just pressed, that sheet's answer (<see cref="SaidInItsSheet"/>): a window shows one question at a time.</param>
+    static Func<string, Task<StepConfirmed>> ConfirmHere(KeptSession session, Func<string, Task<StepConfirmed>> inWords) => async prompt =>
+    {
+        await HelloState.CheckAsync();
+        return await DeviceConfirm.AskAsync(HeldAnswers.Approves(session.Mode, session.PasskeyId), HelloState.Readiness, prompt, ConfirmStepAsync, inWords);
+    };
+
+    /// <summary>The words of an act whose own sheet is open and has just had its button pressed: said there, and answered.</summary>
+    static Task<StepConfirmed> SaidInItsSheet(string prompt) => Task.FromResult(StepConfirmed.Yes);
+
+    async Task<StepConfirmed> ConfirmInWordsAsync(string prompt)
+    {
+        if (Content?.XamlRoot is not { } root) return StepConfirmed.Failed;
+        var ask = new ContentDialog
+        {
+            XamlRoot = root, Title = prompt, PrimaryButtonText = App.Words.Get("common.continue"), CloseButtonText = App.Words.Get("common.cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        try { return await ask.ShowAsync() == ContentDialogResult.Primary ? StepConfirmed.Yes : StepConfirmed.Cancelled; }
+        catch (System.Runtime.InteropServices.COMException) { return StepConfirmed.Failed; } // another question is open: nothing was asked
+    }
+
     static async Task<StepConfirmed> ConfirmStepAsync(string prompt)
     {
         try
@@ -1437,7 +1480,8 @@ public sealed partial class MainWindow : Window
         kiffRead = path => KiffReadAsync(bearer, path);
         _ = ReadKiffAccountAsync(sessions);
         // Plan & usage as the session: tafs cloud's balance and credits, KIFF's usage, asking and withdrawing; raising the limit
-        // and declining are signed by this session's TPM key after Windows Hello's passkey (DeviceSigner); billing.manage as KIFF says.
+        // and declining are signed by this session's TPM key after Windows Hello's passkey (DeviceSigner), and declining on a PC with
+        // no passkey by that key alone (DeclineSigner); billing.manage as KIFF says.
         var usageFor = sessions;
         UsagePage.Calls = new UsageCalls(
             path => CloudReadAsync(bearer, path),
@@ -1447,7 +1491,7 @@ public sealed partial class MainWindow : Window
                 try { var (status, answer) = await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), body, bearer, App.Words.Language); return Answered(App.Words, status, answer); }
                 catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
             },
-            DeviceSigner(session, () => usageFor == sessions),
+            DeviceSigner(session, () => usageFor == sessions), DeclineSigner(session, () => usageFor == sessions),
             async () => Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true,
             async (path, body) =>
             {
@@ -2033,14 +2077,14 @@ public sealed partial class MainWindow : Window
     /// One change to People &amp; groups from this PC (P24, <see cref="Tafs.Core.Account.PeopleChanges.MakeAsync"/>): Windows Hello
     /// naming it, as Your step asks it, then this session's TPM key signs exactly that request, as the time zone's. Adding
     /// someone or changing a role is approved as a share is: this PC's passkey behind Windows Hello naming it
-    /// (<c>KIFF-Passkey-Assertion</c>), and only on a PC that has one. Only on a session that approves; none otherwise, and
-    /// People only reads.
+    /// (<c>KIFF-Passkey-Assertion</c>), and only on a PC that has one. Making a group and renaming one are this session's device
+    /// key's alone, passkey or none; with no such key, People only reads.
     /// </summary>
     Func<Tafs.Core.Account.PeopleChange, Task<(bool Done, string? Why)>>? PeopleChangeFor()
     {
-        if (App.Sessions.Kept() is not { } session || !HaltResume.MayResume(session)) return null;
+        if (App.Sessions.Kept() is not { } session || !TpmKey.Exists(session.KeyName)) return null;
         var reading = sessions;
-        Func<Tafs.Core.Account.PeopleChange, Task<(string Header, string Value)>>? approve = session.PasskeyId is { } id
+        Func<Tafs.Core.Account.PeopleChange, Task<(string Header, string Value)>>? approve = HaltResume.MayResume(session) && session.PasskeyId is { } id
             ? async c =>
             {
                 using var _ = HelloAct.Naming(c.What);
@@ -2048,7 +2092,7 @@ public sealed partial class MainWindow : Window
                 return (PasskeyApprover.HeaderName, await passkey.ApproveAsync(session.Tenant, c.Method, c.Path, c.Body, SigningTime.Next(DateTimeOffset.UtcNow)));
             }
             : null;
-        return change => Tafs.Core.Account.PeopleChanges.MakeAsync(App.Words, session.Tenant, change, ConfirmStepAsync,
+        return change => Tafs.Core.Account.PeopleChanges.MakeAsync(App.Words, session.Tenant, change, ConfirmHere(session, ConfirmInWordsAsync),
             async message =>
             {
                 using var key = TpmKey.Open(session.KeyName);
@@ -2071,7 +2115,7 @@ public sealed partial class MainWindow : Window
         var reading = sessions;
         return async zone =>
         {
-            var result = await Tafs.Core.Account.AccountTimeZone.SetAsync(App.Words, session.Tenant, zone, ConfirmStepAsync,
+            var result = await Tafs.Core.Account.AccountTimeZone.SetAsync(App.Words, session.Tenant, zone, ConfirmHere(session, ConfirmInWordsAsync),
                 async message =>
                 {
                     using var key = TpmKey.Open(session.KeyName);
@@ -3242,19 +3286,20 @@ public sealed partial class MainWindow : Window
         if (taf.Agent is not { } agent || kiffRead is not { } read) return null;
         // The person reading is never named: KIFF's "you", else their email.
         var email = kiffAccount?.Email;
-        if (manage?.GetValueOrDefault(agent) != true || App.Sessions.Kept() is not { } session || !HaltResume.MayResume(session)
-            || session.PasskeyId is not { } id)
-            return new(agent, read, email, null);
+        // Taking a share away is this session's device key's to sign, passkey or none; a new one is a passkey's to approve.
+        if (manage?.GetValueOrDefault(agent) != true || App.Sessions.Kept() is not { } session) return new(agent, read, email, null);
+        var id = HaltResume.MayResume(session) ? session.PasskeyId : null;
+        if (id is null && !TpmKey.Exists(session.KeyName)) return new(agent, read, email, null);
         var reading = sessions;
         var kiff = Tafs.Core.SignIn.DeviceSignIn.Api;
         return new(agent, read, email, (add, remove) => Tafs.Core.Account.Shares.ApplyAsync(App.Words, session.Tenant, taf.Name, agent, add, remove,
-            async (path, body) =>
+            id is null ? null : async (path, body) =>
             {
                 using var _ = HelloAct.Naming(App.Words.Get("people.share.title", ("taf", taf.Name)));
                 var passkey = new PasskeyApprover(new NamedHello(), KiffSigning.FromBase64Url(id), Features.WindowsPasskeyApprovals);
                 return (PasskeyApprover.HeaderName, await passkey.ApproveAsync(session.Tenant, "POST", path, body, SigningTime.Next(DateTimeOffset.UtcNow)));
             },
-            ConfirmStepAsync,
+            ConfirmHere(session, SaidInItsSheet),
             async message =>
             {
                 using var key = TpmKey.Open(session.KeyName);
@@ -3263,7 +3308,7 @@ public sealed partial class MainWindow : Window
             () => SigningTime.Next(DateTimeOffset.UtcNow),
             (method, path, body, signature) => KiffHttp.SignedChangeAsync(new HttpMethod(method), new Uri(kiff, path), body, session.AccessToken,
                 App.Words.Language, signature),
-            () => reading == sessions && App.Sessions.Kept()?.AccessToken == session.AccessToken));
+            () => reading == sessions && App.Sessions.Kept()?.AccessToken == session.AccessToken), Adds: id is not null);
     }
 
     /// <summary>

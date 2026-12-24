@@ -31,7 +31,8 @@ public sealed partial class MainWindow
             ShowSteps();
             return;
         }
-        if (InstallingFor(taf) is null)
+        // A PC that asks a phone asks for the hold itself, from its card, and never installs beside it.
+        if (InstallingFor(taf) is not { AskPhone: null })
         {
             needsYouError = w.Get("needs_you.answer_in_kiff");
             ShowSteps();

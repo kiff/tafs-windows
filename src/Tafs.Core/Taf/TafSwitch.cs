@@ -92,6 +92,12 @@ public static class TafSwitch
         a.ValueKind == JsonValueKind.Object && Lenient.Field(a, "switching") is { ValueKind: JsonValueKind.Object } s && Lenient.Int(s, "n") is { } n
             ? new VersionSwitch(n, Lenient.Text(s, "draft") is { Length: > 0 } d ? d : null) : null;
 
+    /// <summary>
+    /// The install as a PC that approves nothing asks it of the phone: the switch, with the body this PC would send. The phone signs
+    /// that one request, and tafs cloud goes on to live on it where no Card has to be confirmed.
+    /// </summary>
+    public static (HttpMethod Method, string Path, byte[] Body) Asked(string taf, int n) => (HttpMethod.Post, Path(taf, n), Body(redraft: false, stopBlocking: false));
+
     static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>

@@ -8,9 +8,9 @@ using Tafs.Core.Taf;
 namespace Tafs.App;
 
 /// <summary>How People &amp; groups reads KIFF as the session, and names a taf by its agent; no read for a screenshot.</summary>
-/// <param name="Change">One change, behind Windows Hello and signed (<see cref="PeopleChanges.MakeAsync"/>); none on a PC that doesn't approve.</param>
+/// <param name="Change">One change, confirmed and signed (<see cref="PeopleChanges.MakeAsync"/>); none with no session or no device key.</param>
 /// <param name="ManagesPeople">KIFF's <c>members.manage</c>: groups, their names and who manages each.</param>
-/// <param name="Approves">This PC's passkey approves, as a share: adding someone and a role change are offered only then.</param>
+/// <param name="Approves">This PC's passkey approves, as a share: adding someone, a role change, removing someone and deleting a group are offered only then.</param>
 public sealed record PeopleOpening(Func<string, Task<CloudRead>>? Read, Func<string, string?> TafName,
     Func<PeopleChange, Task<(bool Done, string? Why)>>? Change = null, bool ManagesPeople = false, bool Approves = false);
 
@@ -135,7 +135,7 @@ public sealed partial class PeoplePage : Page
                 var delete = new MenuFlyoutItem { Text = w.Get("people.delete") };
                 delete.Click += async (_, _) => await DeleteGroupAsync(group);
                 menu.Items.Add(rename);
-                menu.Items.Add(delete);
+                if (opening!.Approves) menu.Items.Add(delete);
                 var more = More(menu, w.Get("people.group_actions", ("group", People.ShownName(w, group))));
                 Grid.SetColumn(more, 1);
                 header.Children.Add(more);
@@ -195,7 +195,7 @@ public sealed partial class PeoplePage : Page
             make.Click += async (_, _) => await ChangeAsync(PeopleChanges.SetRole(w, group, member.Subject, label, other, adding: false));
             menu.Items.Add(make);
         }
-        if (opening?.Change is not null && PeopleChanges.MayRemove(member, group, managesPeople, managesGroup))
+        if (opening is { Change: not null, Approves: true } && PeopleChanges.MayRemove(member, group, managesPeople, managesGroup))
         {
             var remove = new MenuFlyoutItem { Text = w.Get("people.remove_from", ("group", People.ShownName(w, group))) };
             remove.Click += async (_, _) => await ChangeAsync(PeopleChanges.Remove(w, group, member.Subject, label));
