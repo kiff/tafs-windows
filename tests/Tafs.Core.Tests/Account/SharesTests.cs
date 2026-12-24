@@ -77,10 +77,11 @@ public class SharesTests
         public readonly List<string> Said = [];
         public StepConfirmed Confirmed = StepConfirmed.Yes;
         public int Status = 204;
+        public bool Approves = true;
 
         public Task<(bool, string?)> Apply(IReadOnlyCollection<TafShare> add, IReadOnlyCollection<TafShare> remove, bool current = true) =>
             Shares.ApplyAsync(En, "t_1", "Refunds", "refunds-k3", add, remove,
-                (path, body) => { Said.Add($"passkey POST {path} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(("KIFF-Passkey-Assertion", "t=1,a=x")); },
+                !Approves ? null : (path, body) => { Said.Add($"passkey POST {path} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(("KIFF-Passkey-Assertion", "t=1,a=x")); },
                 prompt => { Said.Add("hello " + prompt); return Task.FromResult(Confirmed); },
                 message => { Said.Add("tpm"); return Task.FromResult(new byte[] { 1 }); },
                 () => "2026-11-17T07:00:00.000Z",
@@ -116,6 +117,31 @@ public class SharesTests
         var (done, why) = await refused.Apply([new(null, "sub_bo")], []);
         Assert.False(done);
         Assert.StartsWith("“Share Refunds” didn't go through. ", why);
+    }
+
+    /// <summary>On a PC with no passkey: taking away is confirmed and signed as ever, and a new share sends nothing, nor what goes with it.</summary>
+    [Fact]
+    public async Task A_pc_that_cant_approve_only_takes_away()
+    {
+        var calls = new Calls { Approves = false };
+        Assert.True((await calls.Apply([], [new(null, "sub_bo")])).Item1);
+        Assert.Equal(["hello Share Refunds", "tpm", "send DELETE /v1/agents/refunds-k3/grants?subject=sub_bo KIFF-Device-Signature"], calls.Said);
+
+        calls.Said.Clear();
+        var (done, why) = await calls.Apply([new("grp_1", null)], [new(null, "sub_bo")]);
+        Assert.False(done);
+        Assert.Contains(En.Get("approval.device_can_not_approve_approve"), why);
+        Assert.Empty(calls.Said);
+    }
+
+    /// <summary>The sheet offers no name to add there, and its Share doesn't wait for a Windows Hello this PC hasn't.</summary>
+    [Fact]
+    public void Its_sheet_offers_nobody_new()
+    {
+        var sheet = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.Share.cs"));
+        Assert.Contains("IsEnabled = sharing.Adds || had.Contains(share)", sheet);
+        Assert.Contains("bool Ready() => !sharing.Adds || ApprovalGate.Ready;", sheet);
+        Assert.Contains("if (sharing.Adds) ApprovalGate.Notice(", sheet);
     }
 
     [Fact]

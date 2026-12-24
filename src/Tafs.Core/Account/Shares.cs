@@ -165,10 +165,12 @@ public static class Shares
     /// taken away signed by this session's key; with nothing new to share, one Windows Hello confirms the change first. None when
     /// it all went; else why: "Share Refunds didn't go through." with KIFF's reason. Windows Hello closed says nothing. A sign-out
     /// meanwhile ends it quietly.
+    /// <para>With no <paramref name="approve"/>, this PC only takes away, which its device key signs by itself: a new share is another
+    /// device's to approve, and one asked for here sends nothing at all, what was to be taken away included.</para>
     /// </summary>
     public static async Task<(bool Done, string? Why)> ApplyAsync(WordBook w, string tenant, string taf, string agent,
         IReadOnlyCollection<TafShare> add, IReadOnlyCollection<TafShare> remove,
-        Func<string, byte[], Task<(string Header, string Value)>> approve,
+        Func<string, byte[], Task<(string Header, string Value)>>? approve,
         Func<string, Task<StepConfirmed>> confirm, Func<byte[], Task<byte[]>> signDer, Func<string> signedAt,
         Func<string, string, byte[], (string Header, string Value), Task<(int Status, string Body)>> send, Func<bool> current)
     {
@@ -176,6 +178,7 @@ public static class Shares
         string Failed(string why) => w.Get("common.didnt_go_through", ("what", what), ("why", why));
         // A share that names no one, or two, is never signed: nothing goes, said as the app's own error.
         if (!add.Concat(remove).All(Names)) return (false, Failed(w.Get("error.ours")));
+        if (add.Count > 0 && approve is null) return (false, Failed(w.Get("approval.device_can_not_approve_approve")));
         if (add.Count == 0)
         {
             var confirmed = await confirm(what);
@@ -189,7 +192,7 @@ public static class Shares
             {
                 var path = Path(agent);
                 var body = AddBody(share);
-                var signature = await approve(path, body);
+                var signature = await approve!(path, body);
                 if (!current()) return (false, null);
                 var (status, _) = await send("POST", path, body, signature);
                 if (!current()) return (false, null);

@@ -12,7 +12,7 @@ namespace Tafs.App;
 /// PC that approves.
 /// </summary>
 public sealed record TafSharing(string Agent, Func<string, Task<CloudRead>> Read, string? Email,
-    Func<IReadOnlyCollection<TafShare>, IReadOnlyCollection<TafShare>, Task<(bool Done, string? Why)>>? Apply);
+    Func<IReadOnlyCollection<TafShare>, IReadOnlyCollection<TafShare>, Task<(bool Done, string? Why)>>? Apply, bool Adds = true);
 
 /// <summary>
 /// Share, as the iPad's <c>ShareTafSheet</c>: step 1, who uses it, its groups (each with its people) and the account's people,
@@ -99,13 +99,16 @@ public sealed partial class TafPage
             Content = new ScrollViewer { Content = body, MaxHeight = 520 }, DefaultButton = ContentDialogButton.Primary,
         };
         bool Changed() => !chosen.SetEquals(had);
+        // Windows Hello gates what it approves; taking away is asked by it only where this PC has it (DeviceConfirm).
+        bool Ready() => !sharing.Adds || ApprovalGate.Ready;
 
         CheckBox Pick(TafShare share, string label, string? line)
         {
             var words = new StackPanel { Spacing = 1 };
             words.Children.Add(Words(label, 15, "TafsInkText"));
             if (line is not null) words.Children.Add(Words(line, 12, "TafsDimText"));
-            var box = new CheckBox { Content = words, IsChecked = chosen.Contains(share) };
+            // Where this PC only takes away, somebody it isn't shared with can't be chosen.
+            var box = new CheckBox { Content = words, IsChecked = chosen.Contains(share), IsEnabled = sharing.Adds || had.Contains(share) };
             AutomationProperties.SetName(box, line is null ? label : $"{label}. {line}");
             box.Checked += (_, _) => { chosen.Add(share); dialog.IsPrimaryButtonEnabled = Changed(); };
             box.Unchecked += (_, _) => { chosen.Remove(share); dialog.IsPrimaryButtonEnabled = Changed(); };
@@ -131,7 +134,7 @@ public sealed partial class TafPage
                 body.Children.Add(Words(w.Get("people.share.one_person"), 11, "TafsDimText"));
                 foreach (var person in people)
                     body.Children.Add(Pick(new TafShare(null, person.Subject), person.Label, null));
-                body.Children.Add(Words(w.Get("people.share.choose_someone"), 12, "TafsDimText"));
+                body.Children.Add(Words(w.Get(sharing.Adds ? "people.share.choose_someone" : "approval.device_can_not_approve_approve"), 12, "TafsDimText"));
                 (dialog.PrimaryButtonText, dialog.CloseButtonText, dialog.IsPrimaryButtonEnabled) = (w.Get("common.next"), w.Get("common.cancel"), Changed());
             }
             else
@@ -149,7 +152,7 @@ public sealed partial class TafPage
                     row.Children.Add(said);
                     body.Children.Add(row);
                 }
-                (dialog.PrimaryButtonText, dialog.CloseButtonText, dialog.IsPrimaryButtonEnabled) = (w.Get("people.share.action"), w.Get("common.back"), ApprovalGate.Ready);
+                (dialog.PrimaryButtonText, dialog.CloseButtonText, dialog.IsPrimaryButtonEnabled) = (w.Get("people.share.action"), w.Get("common.back"), Ready());
             }
             body.Children.Add(why);
         }
@@ -168,7 +171,7 @@ public sealed partial class TafPage
             }
             finally
             {
-                (dialog.IsPrimaryButtonEnabled, sharingNow) = (ApprovalGate.Ready, false);
+                (dialog.IsPrimaryButtonEnabled, sharingNow) = (Ready(), false);
                 deferral.Complete();
             }
         };
@@ -183,7 +186,7 @@ public sealed partial class TafPage
         Draw();
         // Share asks Windows Hello: while it can't confirm here, why, above the steps, and Share off.
         // Never back on while it's sharing: the window comes back after each Windows Hello prompt.
-        ApprovalGate.Notice(dialog, () => { if (step == 2) dialog.IsPrimaryButtonEnabled = !sharingNow && ApprovalGate.Ready; });
+        if (sharing.Adds) ApprovalGate.Notice(dialog, () => { if (step == 2) dialog.IsPrimaryButtonEnabled = !sharingNow && ApprovalGate.Ready; });
         await dialog.ShowAsync();
     }
 }

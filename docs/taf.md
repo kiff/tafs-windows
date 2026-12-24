@@ -637,6 +637,8 @@ passkey approves.
   nothing; a refusal says "Share Refunds didn't go through." with KIFF's reason, in the sheet. New shares go first, then
   removals, as the iPad's: one that fails midway leaves the earlier ones done, and the next read shows where it stands.
   A share that names no group and no person (or both) is never signed or sent.
+  **On a PC that doesn't approve,** only taking a share away is done here: the sheet's own Share is the person's yes where there's no
+  Windows Hello, then the TPM key signs; a new share is an approval, and isn't sent from it.
 - **Who uses it,** under the taf's name, for anyone signed in, as the iPad's `ShareLine`: "Sharing…" while KIFF is read,
   then "Shared with Support and ana@acme.com", "Shared with everyone" for KIFF's default group alone, or "Not shared". The
   person reading it is never named (KIFF's `you`, else their email), so a taf only they use is "Not shared". A read that
