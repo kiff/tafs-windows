@@ -122,6 +122,31 @@ public class ApprovalCardTests
         Assert.Equal((state, why), ApprovalCard.State(thread, thread.Shown[0].Card, Grant("pending")));
     }
 
+    /// <summary>
+    /// A card tafs cloud answered itself says its note, in any language: nobody approved it, and nobody declined it. Seen on
+    /// v1.2.33: Approve pressed on a card without its rules, and the card then read "Declined".
+    /// </summary>
+    [Theory]
+    [InlineData("rules first", "Zuerst die Regeln: Coach zeigt sie, dann die Genehmigung.")]
+    [InlineData("asked again", "Coach fragt noch einmal nach der App.")]
+    [InlineData("rules first", "")]
+    public void A_card_tafs_cloud_answered_itself_says_its_note(string answer, string words)
+    {
+        var thread = Thread(Approval(answer: $$""", "answer": {"state": "answered", "words": "{{words}}", "answer": "{{answer}}"}"""));
+        var c = thread.Shown[0].Card;
+        var (state, why) = ApprovalCard.State(thread, c, Grant("pending"));
+        Assert.Equal((ApprovalState.Noted, (string?)null), (state, why));
+        Assert.Equal(words.Length > 0 ? words : En.Get("coach.setup_changed_request_see_below"), ApprovalCard.Outcome(En, thread, c, state, Grant("pending"), Draft()));
+    }
+
+    /// <summary>An answer this app doesn't know didn't go through, with tafs cloud's words, and is nobody's no.</summary>
+    [Fact]
+    public void An_answer_this_app_does_not_know_is_nobody_s_no()
+    {
+        var thread = Thread(Approval(answer: """, "answer": {"state": "answered", "words": "Coach attend", "answer": "something new"}"""));
+        Assert.Equal((ApprovalState.Failed, "Coach attend"), ApprovalCard.State(thread, thread.Shown[0].Card, Grant("pending")));
+    }
+
     /// <summary>tafs cloud's stored answer decides, whatever the words' language.</summary>
     [Fact]
     public void The_stored_answer_decides_whatever_the_language()

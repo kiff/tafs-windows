@@ -1363,7 +1363,7 @@ public sealed partial class CoachPanel : UserControl
         var (state, why) = ApprovalCard.State(thread, c, grant);
         if (ApprovalCard.Replaced(thread, c.Id))
             return QuestionsCardView.Outcome(ApprovalCard.ReplacedLine(w, thread, c.Id), Brush, "\uE74B", "TafsDim");
-        if (state is ApprovalState.Done or ApprovalState.Declined)
+        if (state is ApprovalState.Done or ApprovalState.Declined or ApprovalState.Noted)
         {
             // What the person approved, under the line: the Card KIFF says it signed.
             // Opened, the Card in full under its title, as the iPad's signedCardView: never planque's grant as it reads now,
@@ -1371,7 +1371,7 @@ public sealed partial class CoachPanel : UserControl
             var signedDraft = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft : null;
             var signed = signedDraft?.CardLines.SelectMany(l => l).ToList() ?? [];
             return QuestionsCardView.Outcome(ApprovalCard.Outcome(w, thread, c, state, grant, draft), Brush,
-                state == ApprovalState.Done ? "\uEC61" : "\uECC9", state == ApprovalState.Done ? "TafsOk" : "TafsDim", signed, signedDraft?.CardTitle(w));
+                state == ApprovalState.Done ? "\uEC61" : state == ApprovalState.Noted ? "\uE74B" : "\uECC9", state == ApprovalState.Done ? "TafsOk" : "TafsDim", signed, signedDraft?.CardTitle(w));
         }
         var failed = state == ApprovalState.Failed;
         var box = new StackPanel { Spacing = 10 };
