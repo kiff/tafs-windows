@@ -62,8 +62,11 @@ public sealed class ChatBox
     /// <summary>The one that was tried, and may have reached tafs cloud: it goes again as it was, never joined with another.</summary>
     string? tried;
 
-    /// <summary>One send of what waits at a time.</summary>
-    internal bool Going;
+    /// <summary>The one sending what waits here, one at a time; it goes with the box when this one is joined with another.</summary>
+    internal object? GoingBy;
+
+    /// <summary>The ids of what's on its way now.</summary>
+    internal IReadOnlyList<string> OnItsWay = [];
 
     /// <summary>Written with no internet, with every file in the tray, up or not.</summary>
     public void Wait(string text, string id)
@@ -88,7 +91,7 @@ public sealed class ChatBox
     public bool DontSend(string id)
     {
         var box = Now;
-        if (box.Going || box.waiting.Find(m => m.Id == id) is not { } message) return false;
+        if (box.OnItsWay.Contains(id) || box.waiting.Find(m => m.Id == id) is not { } message) return false;
         box.waiting.Remove(message);
         box.Files.PutBack(message.Files);
         box.GiveBack(message.Text);
@@ -101,9 +104,9 @@ public sealed class ChatBox
     internal void Tried(string id) => tried = id;
 
     /// <summary>It went, or tafs cloud said no to it: it waits no more.</summary>
-    internal void Went(int count)
+    internal void Went(IReadOnlyList<string> ids)
     {
-        waiting.RemoveRange(0, count);
+        waiting.RemoveAll(m => ids.Contains(m.Id));
         tried = null;
     }
 
@@ -130,9 +133,11 @@ public sealed class ChatBox
         to.Unsent = writtenFirst ? [.. Unsent, .. to.Unsent] : [.. to.Unsent, .. Unsent];
         to.waiting = writtenFirst ? [.. waiting, .. to.waiting] : [.. to.waiting, .. waiting];
         to.tried ??= tried;
+        to.GoingBy ??= GoingBy;
+        to.OnItsWay = [.. to.OnItsWay, .. OnItsWay];
         Files.Join(to.Files, writtenFirst);
         to.Before.Join(Before);
-        (Words, Queued, Unsent, waiting, tried, joined) = ("", null, [], [], null, to);
+        (Words, Queued, Unsent, waiting, tried, GoingBy, OnItsWay, joined) = ("", null, [], [], null, null, [], to);
     }
 
     static string? Either(string? first, string? then) => first is null ? then : then is null ? first : Both(first, then);
@@ -210,43 +215,82 @@ public sealed class ChatBoxes
     public Task RetryFilesAsync() => Task.WhenAll(kept.ToList().Select(b => b.Files.RetryAsync()));
 
     /// <summary>
-    /// The internet is back: what waits goes now, in every conversation, on screen or not, one message for each. An approval is
-    /// never among them. Not reached again, it waits on, under the same id, while there's no internet, and is kept as not sent
-    /// when there is; refused, it's kept as not sent, with why.
+    /// The internet is back: what waits goes now, in every conversation, on screen or not, until nothing waits there. An approval is
+    /// never among them. What can't go as one message goes one after the other, each once the chat has answered the one before.
+    /// Not reached again, it waits on, under the same id, while there's no internet, and is kept as not sent when there is; refused,
+    /// it's kept as not sent, with why, and so is what was written after it.
     /// </summary>
     /// <param name="send">Sends it to where its conversation is, and says which chat it went into, or why it wasn't taken.</param>
-    public Task GoAsync(int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck) =>
-        Task.WhenAll(kept.Where(b => b is { Going: false, Waiting.Count: > 0 }).ToList().Select(b => GoAsync(b, limit, send, online, stuck)));
+    /// <param name="atWork">Whether an answer is being written there: two are never asked for at once.</param>
+    /// <param name="pause">The wait before that is asked again, by how often it was.</param>
+    public Task GoAsync(int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck,
+        Func<ChatPlace, Task<bool>> atWork, Func<int, Task> pause) =>
+        Task.WhenAll(kept.Where(b => b is { GoingBy: null, Waiting.Count: > 0 }).ToList().Select(b => GoAsync(b, limit, send, online, stuck, atWork, pause)));
 
-    async Task GoAsync(ChatBox box, int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck)
+    async Task GoAsync(ChatBox box, int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck,
+        Func<ChatPlace, Task<bool>> atWork, Func<int, Task> pause)
     {
-        box.Going = true;
+        var me = new object();
+        box.GoingBy = me;
+        // Joined meanwhile with a box somebody sends for already: what waits there is theirs to send.
+        bool Mine() => Has(box) && box.Now.GoingBy == me;
         try
         {
-            var (message, count) = box.NextToGo(limit);
+            while (Mine() && box.Now.Waiting.Count > 0)
+            {
+                // One still on its way in a box joined with this one has its answer to come, too.
+                for (var asked = 0; box.Now.OnItsWay.Count > 0 || await atWork(box.Now.Place); asked++)
+                {
+                    await pause(asked);
+                    if (!Mine() || !online()) return;
+                }
+                // Signed out, or Don't send pressed, while the chat was looked at.
+                if (!Mine() || box.Now.Waiting.Count == 0 || !await GoOneAsync(box.Now, limit, send, online, stuck)) return;
+            }
+        }
+        finally
+        {
+            if (box.Now.GoingBy == me) box.Now.GoingBy = null;
+        }
+    }
+
+    /// <summary>The next message goes. False when it waits on for the internet, or nobody is there for it any more.</summary>
+    async Task<bool> GoOneAsync(ChatBox box, int limit, Func<ChatPlace, WaitingMessage, Task<(string? Session, Refusal? Why)>> send, Func<bool> online, string stuck)
+    {
+        var (message, count) = box.NextToGo(limit);
+        var ids = box.Waiting.Take(count).Select(m => m.Id).ToList();
+        box.OnItsWay = ids;
+        try
+        {
             foreach (var file in message.Files.Where(f => f.CanRetry || f.Uploading && f.Up is not null)) await box.Files.SendUpAsync(file);
-            if (!Has(box)) return;
+            if (!Has(box)) return false;
             if (!message.FilesUp)
             {
-                if (message.Stuck is null && !online()) return;
-                Keep(box, message, count, new Refusal(message.Files.First(f => f.Ready is null).Why ?? stuck, Status: 400));
-                return;
+                if (message.Stuck is null && !online()) return false;
+                Keep(box, message, ids, new Refusal(message.Files.First(f => f.Ready is null).Why ?? stuck, Status: 400));
+                return true;
             }
             box.Now.Tried(message.Id);
             var (session, why) = await send(box.Now.Place, message);
             // Signed out meanwhile: nothing of the last account's is kept.
-            if (!Has(box)) return;
+            if (!Has(box)) return false;
             if (why is null)
             {
-                box.Now.Went(count);
+                box.Now.Went(ids);
                 if (session is not null) Named(box, session);
-                box.Tell();
+                box.Now.Tell();
                 Went?.Invoke(box.Now);
+                return true;
             }
-            else if (why.Status == 0 && !online() && box.Now.Place.TakesId) box.Tell();
-            else Keep(box, message, count, why);
+            if (why.Status == 0 && !online() && box.Now.Place.TakesId)
+            {
+                box.Now.Tell();
+                return false;
+            }
+            Keep(box, message, ids, why);
+            return true;
         }
-        finally { (box.Going, box.Now.Going) = (false, false); }
+        finally { box.Now.OnItsWay = box.Now.OnItsWay.Except(ids).ToList(); }
     }
 
     bool Has(ChatBox box) => kept.Contains(box.Now);
@@ -257,13 +301,15 @@ public sealed class ChatBoxes
     /// <summary>Something waits in a conversation with Coach, whose id a send needs.</summary>
     public bool WaitsForCoach => kept.Exists(b => b.Place.Taf is null && b.Waiting.Count > 0);
 
-    static void Keep(ChatBox box, WaitingMessage message, int count, Refusal why)
+    /// <summary>It wasn't taken. What was written after it doesn't go without it: it's kept as not sent too, for the person to send again.</summary>
+    static void Keep(ChatBox box, WaitingMessage message, IReadOnlyList<string> ids, Refusal why)
     {
         box = box.Now;
-        box.Went(count);
-        box.Files.PutBack(message.Files);
-        if (why.Consent) box.GiveBack(message.Text);
-        else box.Unsent.Add(UnsentMessage.After(message.Text, why, DateTimeOffset.UtcNow, box.Place.TakesId ? message.Id : null, message.FileIds));
+        List<WaitingMessage> notSent = [message, .. box.Waiting.Where(m => !ids.Contains(m.Id))];
+        box.Went(box.Waiting.Select(m => m.Id).ToList());
+        foreach (var m in notSent) box.Files.PutBack(m.Files);
+        if (why.Consent) box.GiveBack(string.Join("\n", notSent.Select(m => m.Text).Where(t => t.Trim().Length > 0)));
+        else foreach (var m in notSent) box.Unsent.Add(UnsentMessage.After(m.Text, why, DateTimeOffset.UtcNow, box.Place.TakesId ? m.Id : null, m.FileIds));
         box.Tell();
     }
 

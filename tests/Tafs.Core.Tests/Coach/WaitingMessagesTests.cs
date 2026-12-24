@@ -15,7 +15,7 @@ public sealed class WaitingMessagesTests
     {
         sent.Add((place, m));
         return Task.FromResult((session, why));
-    }, () => online, "It can't go up.");
+    }, () => online, "It can't go up.", _ => Task.FromResult(false), _ => Task.CompletedTask);
 
     static PickedFile Photo(ChatBox box, string id, Func<(ChatFile?, string?)> up)
     {
@@ -63,8 +63,8 @@ public sealed class WaitingMessagesTests
         Assert.Empty(box.Unsent);
         box.Wait("Two", "m2");
         await Back();
-        Assert.Equal([("m1", "One"), ("m1", "One")], sent.Select(s => (s.Message.Id, s.Message.Text)));
-        Assert.Equal(["Two"], box.Waiting.Select(m => m.Text));
+        Assert.Equal([("m1", "One"), ("m1", "One"), ("m2", "Two")], sent.Select(s => (s.Message.Id, s.Message.Text)));
+        Assert.Empty(box.Waiting);
     }
 
     [Theory]
@@ -104,7 +104,7 @@ public sealed class WaitingMessagesTests
         box.Wait("One", "m1");
         var answer = new TaskCompletionSource<(string?, Refusal?)>();
         var tries = 0;
-        Task Go() => boxes.GoAsync(1000, (_, _) => { tries++; return answer.Task; }, () => true, "");
+        Task Go() => boxes.GoAsync(1000, (_, _) => { tries++; return answer.Task; }, () => true, "", _ => Task.FromResult(false), _ => Task.CompletedTask);
         var first = Go();
         await Go();
         Assert.False(box.DontSend("m1"));
@@ -139,14 +139,104 @@ public sealed class WaitingMessagesTests
         Assert.Single(box.Files.All);
     }
 
+    /// <summary>
+    /// What can't go as one message goes one after the other, each once the chat has answered: with the internet there nothing stays
+    /// "Waiting to send", which would hold back everything written after it too.
+    /// </summary>
     [Fact]
-    public async Task Past_one_message_s_length_the_rest_waits_its_turn()
+    public async Task Past_one_message_s_length_the_rest_goes_in_its_turn()
     {
         var box = boxes.Open(Notes);
         box.Wait("12345", "m1");
         box.Wait("67890", "m2");
-        await Back(limit: 8);
-        Assert.Equal(["m2"], box.Waiting.Select(m => m.Id));
+        List<string> happened = [];
+        var working = 0;
+        await boxes.GoAsync(8, (_, m) =>
+        {
+            happened.Add(m.Id);
+            working = 2;
+            return Task.FromResult<(string?, Refusal?)>((null, null));
+        }, () => true, "", _ => Task.FromResult(working > 0), asked =>
+        {
+            happened.Add($"at work {asked}");
+            working--;
+            // Written while the first is being answered: it waits behind the second, and goes too.
+            if (happened.Count == 2) box.Wait("abc", "m3");
+            return Task.CompletedTask;
+        });
+        Assert.Equal(["m1", "at work 0", "at work 1", "m2", "at work 0", "at work 1", "m3"], happened);
+        Assert.Empty(box.Waiting);
+    }
+
+    /// <summary>The internet went while a message was on its way, and another was written after it: both go, the first as it was.</summary>
+    [Fact]
+    public async Task Written_after_one_that_may_have_landed_it_goes_after_it()
+    {
+        var box = boxes.Open(Notes);
+        box.WaitAgain("One", "m1", []);
+        box.Wait("Two", "m2");
+        await Back();
+        Assert.Equal([("m1", "One"), ("m2", "Two")], sent.Select(s => (s.Message.Id, s.Message.Text)));
+        Assert.Empty(box.Waiting);
+    }
+
+    /// <summary>The newest chat is left while its message is on its way, for a new one already begun: it's still on its way there, and goes once.</summary>
+    [Fact]
+    public async Task Its_chat_left_while_it_is_on_its_way_it_still_goes_once()
+    {
+        var begun = boxes.Open(ChatPlace.New);
+        begun.Wait("Two", "m2");
+        var box = boxes.Open(ChatPlace.Latest);
+        box.Wait("One", "m1");
+        var answers = new Dictionary<string, TaskCompletionSource<(string?, Refusal?)>> { ["m1"] = new(), ["m2"] = new() };
+        List<string> went = [];
+        Task Go() => boxes.GoAsync(1000, (_, m) => { went.Add(m.Id); return answers[m.Id].Task; }, () => true, "", _ => Task.FromResult(false), async _ => await Task.Yield());
+        var first = Go();
+        boxes.Leave(box);
+        Assert.False(box.DontSend("m1"));
+        Assert.False(box.DontSend("m2"));
+        await Go();
+        foreach (var id in went.ToList()) answers[id].SetResult((null, null));
+        await first;
+        Assert.Equal(["m1", "m2"], went.Order());
+        Assert.Empty(box.Now.Waiting);
+    }
+
+    /// <summary>Waiting for the chat's answer, a message isn't on its way yet: Don't send still takes it back.</summary>
+    [Fact]
+    public async Task While_the_chat_is_at_work_what_waits_can_be_taken_back()
+    {
+        var box = boxes.Open(Notes);
+        box.Wait("One", "m1");
+        await boxes.GoAsync(1000, (place, m) => { sent.Add((place, m)); return Task.FromResult<(string?, Refusal?)>((null, null)); }, () => true, "",
+            _ => Task.FromResult(box.Waiting.Count > 0), _ => { Assert.True(box.DontSend("m1")); return Task.CompletedTask; });
+        Assert.Empty(sent);
+        Assert.Equal("One", box.Words);
+    }
+
+    /// <summary>The internet goes again while the chat is at work: it waits on, and goes when it's back.</summary>
+    [Fact]
+    public async Task Gone_again_while_the_chat_is_at_work_it_waits_on()
+    {
+        var box = boxes.Open(Notes);
+        box.Wait("One", "m1");
+        await boxes.GoAsync(1000, (_, _) => throw new InvalidOperationException("nothing goes"), () => false, "", _ => Task.FromResult(true), _ => Task.CompletedTask);
+        Assert.Equal(["m1"], box.Waiting.Select(m => m.Id));
+        await Back();
+        Assert.Single(sent);
+    }
+
+    /// <summary>Refused, what was written after it doesn't go without it: both are kept as not sent, in their order.</summary>
+    [Fact]
+    public async Task Refused_what_was_written_after_it_does_not_go_alone()
+    {
+        var box = boxes.Open(Notes);
+        box.Wait("Call the plumber", "m1");
+        box.Wait("tomorrow at 9", "m2");
+        await Back(why: new Refusal("Too long.", Status: 400), limit: 20);
+        Assert.Equal("m1", Assert.Single(sent).Message.Id);
+        Assert.Equal(["Call the plumber", "tomorrow at 9"], box.Unsent.Select(m => m.Text));
+        Assert.Empty(box.Waiting);
     }
 
     /// <summary>A new chat with Coach is named by its first message's answer, as any other.</summary>

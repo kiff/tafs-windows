@@ -27,6 +27,11 @@ public sealed partial class MainWindow
             if (place.Improves is { } improved) return await CoachSend.ImproveAsync(w, improved, m.Text, send, m.FileIds);
             return coach is null ? (null, new Refusal(w.Get("error.offline")))
                 : await CoachSend.SendAsync(w, coach, m.Text, CoachConversation.At(place), send, m.FileIds, m.Id);
-        }, () => Internet.Here, w.Get("error.offline"));
+        }, () => Internet.Here, w.Get("error.offline"),
+        // A chat that can't be read isn't waited for: the send itself says what's wrong. A new one has nothing to wait for.
+        async place => place.Taf is { } taf
+            ? (await TafChat.LoadAsync(w, taf, path => read(path), place.Trial ? TafTrials.ConversationPath(taf) : null)).Thread?.Working is not null
+            : place.Improves is null && (place.Session is not null || place.Newest) && (await CoachChat.LoadAsync(w, path => read(path), CoachConversation.At(place))).Thread?.Working is not null,
+        asked => Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 5 * (asked + 1)))));
     }
 }
