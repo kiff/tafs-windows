@@ -28,6 +28,9 @@ public class CoachToolsTests
         return JsonDocument.Parse(setup.ToJsonString()).RootElement.Clone();
     }
 
+    /// <summary>The step's row in tafs cloud's own words, from the contract: a sentence reworded there is the one shown here.</summary>
+    static string RowServed => Setup().GetProperty("tools").GetProperty("coach_tools_step").GetProperty("row").GetString()!;
+
     sealed class Stubs
     {
         public readonly List<string> Calls = [];
@@ -64,7 +67,7 @@ public class CoachToolsTests
         Assert.True(tools.ToGive);
         Assert.NotNull(tools.Together);
         Assert.Equal(("connect", "draft"), (tools.Together!.Connect!.Id, tools.Together.Draft!.Id));
-        Assert.Equal("Coach's tools are waiting for you · Give them", tools.Row(En));
+        Assert.Equal(RowServed, tools.Row(En));
         Assert.Equal(("Give Coach its tools", "Not now"), (tools.Step!.Give, tools.Step.NotNow));
         Assert.NotEmpty(tools.Step.Groups);
         Assert.Null(CoachTools.Read(Setup("given"))!.Row(En));
@@ -169,7 +172,7 @@ public class CoachToolsTests
     {
         var tools = CoachTools.Read(Setup())!;
         Assert.True(tools.LocksBox);
-        Assert.Equal("Coach's tools are waiting for you · Give them", tools.LockedLine(En));
+        Assert.Equal(RowServed, tools.LockedLine(En));
         foreach (var blank in new[] { "", "  " })
             Assert.Equal("Coach's tools", CoachTools.Read(Setup(change: t => t["coach_tools_step"]!["row"] = blank))!.LockedLine(En));
         Assert.Equal("Coach's tools", CoachTools.Read(Setup(change: t => t["coach_tools_step"]!.AsObject().Remove("row")))!.LockedLine(En));
