@@ -207,6 +207,7 @@ public sealed partial class ConnectAppsPage : Page
     /// <summary>
     /// The first page for what was typed, as the iPad's <c>loadConnectApps</c>: a new search empties the list while it's read;
     /// the proof goes with it, so tafs cloud can say which removed tafs' connections may be cleared. A read that fails says so.
+    /// tafs cloud's list and planque's connections are asked for at once, and each is drawn when it comes: neither waits for the other.
     /// </summary>
     async Task ReadAsync(string q)
     {
@@ -219,21 +220,28 @@ public sealed partial class ConnectAppsPage : Page
         }
         query = q;
         var proof = opening.Proof is { } signed ? await signed() : null;
+        if (mine != request) return;
+        var connections = ReadGrantsAsync(mine);
         var answer = await read(ConnectAppsScreen.Path(q), proof);
         if (mine != request) return;
         Reading.Visibility = Visibility.Collapsed;
         if (answer.Answer is { } json) Show(ConnectAppsScreen.Read(json.GetRawText()));
         else Problem.Text = App.Words.Get("connect.apps_not_read", ("why", answer.Why ?? ""));
         Problem.Visibility = Seen(answer.Answer is null);
-        // The account's connections, as this PC reads them, so a row opens its connections where it has any.
-        if (opening.Connections is { } calls && await calls.Grants() is { } read2 && mine == request)
-        {
-            (grants, grantsRead) = (read2, true);
-            Show(shown);
-            // For a screenshot (--page connect-connections): the first app whose connections open.
-            if (opening.OpenFirst && shown?.Apps.FirstOrDefault(a => AppConnections.Opens(a, grants)) is { } first)
-                DispatcherQueue.TryEnqueue(() => Open(first, calls));
-        }
+        // Whoever reads again after an ending gets both.
+        await connections;
+        // For a screenshot (--page connect-connections): the first app whose connections open.
+        if (mine == request && opening is { OpenFirst: true, Connections: { } calls } && shown?.Apps.FirstOrDefault(a => AppConnections.Opens(a, grants)) is { } first)
+            DispatcherQueue.TryEnqueue(() => Open(first, calls));
+    }
+
+    /// <summary>The account's connections, as this PC reads them, so a row opens its connections where it has any.</summary>
+    async Task ReadGrantsAsync(int mine)
+    {
+        if (opening?.Connections is not { } calls || await calls.Grants() is not { } read || mine != request) return;
+        (grants, grantsRead) = (read, true);
+        // Before tafs cloud's list there's no row to draw yet; it's drawn with these when it comes.
+        if (shown is not null) Show(shown);
     }
 
     /// <summary>The account's connections, as this PC last read them; none until read, or without the read.</summary>

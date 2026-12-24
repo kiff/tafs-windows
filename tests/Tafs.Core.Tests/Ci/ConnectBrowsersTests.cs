@@ -61,6 +61,19 @@ public class ConnectBrowsersTests
         Assert.DoesNotContain("ShowWays", Code);
     }
 
+    /// <summary>The list and the account's connections are on their way together, and each is drawn as it comes: neither waits for the other.</summary>
+    [Fact]
+    public void Its_list_and_the_connections_are_asked_for_at_once()
+    {
+        var read = Body(Code, "async Task ReadAsync(string q)");
+        int At(string what) => read.IndexOf(what, StringComparison.Ordinal) is >= 0 and var at ? at : throw new Xunit.Sdk.XunitException(what);
+        Assert.True(At("var connections = ReadGrantsAsync(mine);") < At("var answer = await read("));
+        Assert.True(At("Show(ConnectAppsScreen.Read(json.GetRawText()));") < At("await connections;"));
+        Assert.DoesNotContain("await calls.Grants()", read);
+        Assert.Contains("(grants, grantsRead) = (read, true);", Body(Code, "async Task ReadGrantsAsync(int mine)"));
+        Assert.Contains("if (shown is not null) Show(shown);", Body(Code, "async Task ReadGrantsAsync(int mine)"));
+    }
+
     [Fact]
     public void Its_card_takes_every_brush_from_the_theme_it_shows_and_is_drawn_again_when_it_changes()
     {
