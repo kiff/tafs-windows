@@ -129,7 +129,8 @@ here confirms anything.
   shown, so a Card is never confirmed with an amount the person couldn't read, and it never crashes.
 - **The lines the person reads** (`DraftCard.Lines`): KIFF's own, in the reader's language. This PC words none of a
   Card's terms; a Card with terms and no KIFF lines is refused before it's drawn ("KIFF's words for this Card are
-  missing"), unless it's signed already.
+  missing"), unless it's signed already. So is a draft that takes a Card away and came without that Card's terms: what goes is
+  said before it's signed.
 - **The Card's name:** the name the draft was submitted with ("Refunds assistant's Card"), never its agent id; else
   "The taf's Card".
 

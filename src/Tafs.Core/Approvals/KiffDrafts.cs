@@ -149,7 +149,7 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
 
     /// <summary>
     /// A Card with terms (an action or a total) that comes without KIFF's own lines: a new Card's terms, the terms in force it
-    /// revises, or a Card it retires. This PC words no Card's terms itself, so <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>
+    /// revises, or a Card it retires, one that came with no terms at all among them: what goes is said before it's signed. This PC words no Card's terms itself, so <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>
     /// refuses such a draft before anything is drawn or signed ("KIFF's words for this Card are missing"). KIFF leaves a Card's
     /// <c>lines</c> out when it can't word it, so this happens. Lines that are blank, or only direction marks, controls and
     /// characters that draw nothing (<see cref="ServedWords.Shows"/>), are no words, as on the iPhone and Android.
@@ -159,7 +159,7 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
         get
         {
             static bool Bare(DraftCard? c) => c is { HasTerms: true } && !(c.KiffLines ?? []).Any(ServedWords.Shows);
-            return (Cards ?? []).Any(c => Bare(c) || Bare(c.Current)) || (Retires ?? []).Any(r => Bare(r.Current));
+            return (Cards ?? []).Any(c => Bare(c) || Bare(c.Current)) || (Retires ?? []).Any(r => r.Current is null || Bare(r.Current));
         }
     }
 
