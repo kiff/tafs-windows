@@ -486,6 +486,9 @@ each its own screen with Back.
     cloud's refusal (a signature it can't check, or none once it requires one) is said in its words.
   - Then `POST /v1/tafs/{id}/versions/{n}/live` (with a Card, unsigned: its Card was confirmed), and the versions, the dial and Home are read again. A switch under way
     says the taf doesn't run until it's done, with Finish and Cancel.
+  - **On a PC that asks a phone** (`TafInstalling.AskPhone`), nothing is begun here: the switch is what the phone is asked to sign
+    (`TafSwitch.Asked`), so the taf goes on running until its person says yes. Then the versions are read again, and one that
+    isn't live yet stands there with Finish and Cancel; Cancel needs no approval.
 - **Usage:** its credits this period in tafs cloud's words (`GET /v1/usage/credits/tafs/{id}`), then its runs newest first,
   each with tafs cloud's words and when it ended, and More while there are more (`?after=`).
 - **Trying a version** (`TafTrials`, `TafPage.Trial.cs`, `MainWindow.Trials.cs`; the iPad's `TrialViews`),

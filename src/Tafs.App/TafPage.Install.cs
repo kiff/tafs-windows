@@ -9,11 +9,18 @@ using Tafs.Core.Words;
 namespace Tafs.App;
 
 /// <summary>
-/// Install this version, for whoever manages a tafs cloud taf on a PC whose passkey signs (the iPad's <c>prepareSwitch</c>,
+/// Install this version, for whoever manages a tafs cloud taf, on a PC whose passkey signs or that asks a phone (the iPad's <c>prepareSwitch</c>,
 /// <c>VersionCardSheet</c> and <c>useVersion</c>): the switch begun, the Card it waits for read, the install, and Not now.
 /// </summary>
 public sealed record TafInstalling(Func<int, bool, bool, Task<SwitchBegun>> Begin, Func<string, Task<(AgentDraft? Draft, string? Why)>> Card,
-    Func<int, AgentDraft?, Task<SwitchResult>> Install, Func<Task<string?>> Cancel);
+    Func<int, AgentDraft?, Task<SwitchResult>> Install, Func<Task<string?>> Cancel)
+{
+    /// <summary>
+    /// On a PC that approves nothing: the version asked of the phone (<see cref="TafSwitch.Asked"/>), in place of the steps above but
+    /// for Cancel, which needs no approval. Whether it went live is read from the versions after, never taken from the phone's yes.
+    /// </summary>
+    public Func<int, Task<string?>>? AskPhone { get; init; }
+}
 
 public sealed partial class TafPage
 {
@@ -98,6 +105,11 @@ public sealed partial class TafPage
         ShowVersionsAgain();
         try
         {
+            if (calls.AskPhone is { } ask)
+            {
+                installWhy = await ask(v.N);
+                return;
+            }
             var begun = await calls.Begin(v.N, redraft, stopBlocking);
             if (opening != mine) return;
             if (begun.Switch is not { } sw)
@@ -243,7 +255,9 @@ public sealed partial class TafPage
         if (opening?.Installing is null) return null;
         var live = new Button
         {
-            Content = installing is null ? w.Count("knob.make_live", pending.Changes, ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)) : w.Get("common.confirming"),
+            // Asked of the phone, no Windows Hello is named.
+            Content = installing is null && opening.Installing.AskPhone is not null ? w.Get("version.install_this")
+                : installing is null ? w.Count("knob.make_live", pending.Changes, ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)) : w.Get("common.confirming"),
             Style = Look("TafsPrimary"), IsEnabled = installing is null, HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetAutomationId(live, "setup.makeLive");
