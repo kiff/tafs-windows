@@ -289,6 +289,16 @@ public class TafSwitchTests
         Assert.Equal([Versions], calls.Said);
     }
 
+    /// <summary>Finish on one that went live after the page stopped looking: the phone isn't asked for what's there.</summary>
+    [Fact]
+    public async Task Finish_on_a_version_that_is_live_by_now_asks_for_nothing()
+    {
+        var calls = new Calls();
+        calls.Cloud[Versions] = At(live: 3);
+        Assert.Equal((null, null), await Ask(calls, () => Answer("{}")));
+        Assert.Equal([Versions], calls.Said);
+    }
+
     /// <summary>No yes: nothing is read as if there had been one, and why is said where there's a why.</summary>
     [Fact]
     public async Task A_switch_the_phone_did_not_approve_goes_no_further()
