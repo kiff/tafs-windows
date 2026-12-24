@@ -92,9 +92,16 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     public bool? SignedIn { get; init; }
     /// <summary>
     /// planque's <c>sign_in_tap</c>: signing in here gives nothing by itself, so the person's own session opens it, with no
-    /// signature (<see cref="ApprovalWindow.SignInOpenPath"/>). Only planque's own <c>true</c> says so; left out, it's signed as ever.
+    /// signature (<see cref="ApprovalWindow.SignInOpenPath"/>). Only planque's own <c>true</c> says so; left out, it's signed as ever. And
+    /// only on a grant that asks for the sign-in alone, as this PC reads it: with a tool, a browser, a profile or Setup's reads in it,
+    /// a mark set wrongly opens nothing.
     /// </summary>
-    public bool SignInTap { get; init; }
+    public bool SignInTap
+    {
+        get => signInTap && Request.Tools.Count == 0 && Browser == GrantBrowser.None && Profile is null && !Reasked;
+        init => signInTap = value;
+    }
+    readonly bool signInTap;
     public string? HeldUntil { get; init; }
     public string? Entry { get; init; }
     public string? Provider { get; init; }

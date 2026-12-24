@@ -83,17 +83,37 @@ public sealed partial class MainWindow
     /// <summary>
     /// A sign-in card's button on this PC, as the iPad's <c>signInAgain</c>: planque set up by this session first, then the same
     /// approval as Connect apps' (<see cref="ConnectFlow.ApproveAsync"/>), over the grant and KIFF's words the card drew. A sign-in
-    /// by a tap sets nothing up first: planque gave this PC the grant, so it knows it already.
+    /// by a tap sets nothing up, and one that planque wants signed after all does, before it's signed (<see cref="ConnectCalls.Ready"/>).
     /// </summary>
     async Task<(string? Answer, string? Note)> SignInCardAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, PlanqueGrant shown, ProfileWords? shownWords)
     {
         var w = App.Words;
-        // Not set up, or its Windows Hello closed: nothing was tried at the vendor's, so the card says it and Coach isn't told.
-        if (!shown.SignInTap && await PlanqueFirstAsync(session) is { } notReady) return (null, notReady);
         // Windows Hello names the act as the card does: "Sign in at Gmail".
         using var named = HelloAct.Naming(Tafs.Core.Coach.SignInCard.Title(w, card, shown));
         return Tafs.Core.Coach.SignInCard.Came(w,
-            await ConnectFlow.ApproveAsync(w, session.Tenant, shown.Id, shown.Digest, shownWords, ConnectCallsFor(session, session.PasskeyId)));
+            await ConnectFlow.ApproveAsync(w, session.Tenant, shown.Id, shown.Digest, shownWords, ConnectCallsFor(session, session.PasskeyId) with
+            {
+                // Not set up, or its Windows Hello closed: nothing was tried at the vendor's, so the card says it and Coach isn't told.
+                Ready = session.PasskeyId is null ? null : () => PlanqueFirstAsync(session),
+            }));
+    }
+
+    /// <summary>
+    /// "Sign in to Gmail" on Coach's approval card (<see cref="Tafs.Core.Coach.ApprovalCard.SignsInHere"/>), on any PC: tafs cloud's
+    /// checks with planque's read proof, planque's two steps as this session, and the report, which nobody signs since nothing was.
+    /// </summary>
+    async Task<Tafs.Core.Coach.ApproveResult> SignInByTapAsync(KeptSession session, Tafs.Core.Coach.CoachCard card, string? conversation, PlanqueGrant shown)
+    {
+        if (CoachMode.CoachId is not { } coach) return new(null);
+        var w = App.Words;
+        var gen = sessions;
+        var calls = Tafs.Core.Coach.ApproveCalls.OnTap(
+            async () => { try { return await SetupProofAsync(session); } catch (System.Security.Cryptography.CryptographicException) { return null; } },
+            (path, body, proof) => ApprovalTappedAsync(session.AccessToken, path, body, proof), () => gen == sessions, SessionStore.Why,
+            (planque, body) => ConnectFlow.AskedByTapAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, session.PasskeyId)));
+        // For files picked on the way, whose Windows Hello names them.
+        using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
+        return await Tafs.Core.Coach.CoachApproval.ApproveAsync(w, coach, card, session.Tenant, conversation, shown.Digest, null, calls);
     }
 
     /// <summary>KIFF's words for exactly a grant's profile, read with the session and checked before they're shown; or why not.</summary>

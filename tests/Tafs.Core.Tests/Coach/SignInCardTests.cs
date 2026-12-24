@@ -172,9 +172,14 @@ public class SignInCardTests
         Assert.Contains("open.Click += (_, _) => _ = SignInAsync(c, signs, kiffWords);", page);
         // For whoever may use Coach, before and outside what only a PC that signs is given: a sign-in by a tap opens on any PC.
         Assert.Contains("\n        CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);\n"
+            + "        CoachMode.SignInByTap = (card, conversation, grant) => SignInByTapAsync(session, card, conversation, grant);\n"
             + "        // Approve, only a session that signs with its passkey.\n        if (Tafs.Core.Coach.CoachStart.MayStart(session))\n            CoachMode.Approve = ",
             Source("MainWindow.xaml.cs"));
         Assert.Contains("CoachMode.SignInHere = null;", Source("MainWindow.xaml.cs"));
+        // Coach's approval card has it before Approve and before the phone, on any PC, and goes back to them once it takes a signature.
+        Assert.Contains("if (SignInByTap is not null && ApprovalCard.SignsInHere(thread, c, grant) && !signed.Contains((c.Id, grant!.Digest)))\n", page);
+        Assert.Contains("signIn.Click += (_, _) => _ = SignInOnCardAsync(c, grant);", page);
+        Assert.Contains("CoachMode.SignInByTap = null;", Source("MainWindow.xaml.cs"));
     }
 
     /// <summary>An empty conversation draws nothing of the one before: not what it made beside it, nor the pill for its waiting card.</summary>

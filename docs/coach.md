@@ -307,6 +307,8 @@ work, where the iPad's decoder fails the thread.
       card says "This device can't approve. Approve on another device signed in to your account."
       (`approval.device_can_not_approve_approve`), and nothing is signed, confirmed or reported. It never says the app
       needs an update, since no update changes it.
+    - **A sign-in that gives nothing yet** (`ApprovalCard.SignsInHere`): a card for a connection alone, on a grant planque marks
+      `sign_in_tap`, has "Sign in to Gmail" in Approve's place and in the phone's, on any PC (docs/connect-apps.md).
     - **The phone asked for a connection's approve** (3.1, `ApprovalCard.PhoneGrantAsk`, as the Mac's): where this PC
       doesn't approve a connection's card, a session that may ask its phone (`Asks.MayAsk`, with its TPM key) gets the
       same Approve as a PC that signs, with Decline beside it at one height. One place draws it for every card, a held call's and Coach's

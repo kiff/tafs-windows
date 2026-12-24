@@ -1710,6 +1710,7 @@ public sealed partial class MainWindow : Window
         CoachMode.Approve = null;
         CoachMode.ApproveOnPhone = null;
         CoachMode.SignInHere = null;
+        CoachMode.SignInByTap = null;
         CoachMode.ReadProfileWords = null;
         CoachMode.Approves = false;
         CoachMode.Drafts = null;
@@ -1921,6 +1922,7 @@ public sealed partial class MainWindow : Window
         // A sign-in, as the iPad's Coach cards, for whoever may use Coach, on a PC that can't sign too: one that gives nothing yet opens
         // by a tap, and SignInCard.Press sends any other to the phone from there.
         CoachMode.SignInHere = (card, grant, words) => SignInCardAsync(session, card, grant, words);
+        CoachMode.SignInByTap = (card, conversation, grant) => SignInByTapAsync(session, card, conversation, grant);
         // Approve, only a session that signs with its passkey.
         if (Tafs.Core.Coach.CoachStart.MayStart(session))
             CoachMode.Approve = (card, conversation, digest, version, words, noAppDraft, kinds, grant) => ApproveCardAsync(session, card, conversation, digest, version, words, noAppDraft, kinds, grant);

@@ -327,6 +327,27 @@ public class ApprovalCardTests
     static PlanqueGrant AskableGrant() => Grant() with { Id = AskGrant, Digest = AskDigest, RequestDigest = AskedDigest, DigestMatches = true };
 
     /// <summary>
+    /// The card's yes is the app's own sign-in, on any PC, only for a connection alone that planque says gives nothing yet, still
+    /// waiting on the person, at the request shown. Any other is approved as before.
+    /// </summary>
+    [Fact]
+    public void A_connection_that_gives_nothing_yet_is_signed_in_to_from_its_approval_card()
+    {
+        var taps = AskableGrant() with { SignInTap = true };
+        bool Here(CoachThread t, PlanqueGrant? g) => ApprovalCard.SignsInHere(t, t.Shown[0].Card, g);
+        Assert.True(Here(Thread(WaitingConnect()), taps));
+        Assert.True(Here(Thread(WaitingConnect(answer: """, "answer": {"state": "answered", "answer": "failed: closed", "words": "Didn't go through"}""")), taps));
+        Assert.False(Here(Thread(WaitingConnect()), AskableGrant()));
+        Assert.False(Here(Thread(WaitingConnect()), null));
+        Assert.False(Here(Thread(WaitingConnect()), taps with { DigestMatches = false }));
+        Assert.False(Here(Thread(WaitingConnect()), taps with { Id = "grt_another_123456789" }));
+        Assert.False(Here(Thread(WaitingConnect()), taps with { Status = "connected" }));
+        Assert.False(Here(Thread(WaitingConnect(more: ", \"draft\": \"d_01\"")), taps));
+        Assert.False(Here(Thread(WaitingConnect(answer: Answered("approved"))), taps));
+        Assert.False(Here(Thread(WaitingConnect(), WaitingConnect("a2", at: "2026-11-15T09:10:05Z")), taps));
+    }
+
+    /// <summary>
     /// Where this PC doesn't approve, a connection's card asks the phone for planque's approve of its grant (3.1): the digest shown,
     /// in its JCS bytes, at planque's approve path on this account. Only for a card still waiting and not replaced, a grant whose
     /// digest this PC rebuilt, not connected, not re-asked, and no taf's Card on the card; a profile by its own hash.

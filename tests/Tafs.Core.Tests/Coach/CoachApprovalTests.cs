@@ -269,6 +269,64 @@ public class CoachApprovalTests
 
     static readonly CoachCard Card = new("approval", "a1") { Grant = "g_01", Draft = "d_01" };
 
+    static readonly CoachCard Connects = new("approval", "a1") { Grant = "g_01" };
+
+    static string TapAsk(string more = ", \"tap\": true", string digest = Digest) => $$$"""
+        {"outcome": "sign", "ask": {"id": "ask_3", "step": "connect", "message": "tafs.connect.v1|t_01|g_01|{{{digest}}}", "reason": "r", "key": "window"{{{more}}},
+          "planque": {"grant": "g_01", "body": {"digest": "{{{digest}}}" } } } }
+        """;
+
+    /// <summary>A sign-in pressed on the approval card: what tafs cloud answers, what planque's two steps come to, and what was sent.</summary>
+    static async Task<(ApproveResult Result, List<string> Sent)> Pressed(string answer, ConnectCame? came)
+    {
+        var sent = new List<string>();
+        var calls = ApproveCalls.OnTap(() => Task.FromResult<string?>("proof"),
+            (path, body, proof) =>
+            {
+                sent.Add($"{path} {Encoding.UTF8.GetString(body)} {proof}");
+                return Task.FromResult(CloudRead.Of(Json(path.EndsWith("/approval", StringComparison.Ordinal) ? answer
+                    : """{"outcome": "answered", "answer": "approved", "note": "Signed in"}""")));
+            }, () => true, e => e.Message,
+            (planque, body) => { sent.Add($"open {planque.Grant} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(came); });
+        return (await CoachApproval.ApproveAsync(En, "taf_coach", Connects, "t_01", "s1", Digest, null, calls), sent);
+    }
+
+    /// <summary>
+    /// A sign-in that gives nothing yet, pressed on the approval card: tafs cloud says that this very request is one, planque's page
+    /// opens by the person's session, and it's reported with no signature, since nobody signed.
+    /// </summary>
+    [Fact]
+    public async Task A_sign_in_on_the_approval_card_is_asked_opened_and_reported_unsigned()
+    {
+        var (result, sent) = await Pressed(TapAsk(), new("connected"));
+        Assert.Equal(new ApproveResult("Signed in", ReadAgain: true), result);
+        Assert.Equal([
+            $$"""/v1/tafs/taf_coach/components/a1/approval {"grant":"g_01","shown_digest":"{{Digest}}","session":"s1"} proof""",
+            $$"""open g_01 {"digest":"{{Digest}}"}""",
+            """/v1/tafs/taf_coach/components/a1/approval/ask_3 {"result":"connected","session":"s1"} proof"""], sent);
+    }
+
+    /// <summary>
+    /// Nothing opens without tafs cloud's own <c>true</c>, or for a request other than the one shown; and where either server wants a
+    /// signature, the card is told so, with nothing reported.
+    /// </summary>
+    [Fact]
+    public async Task A_sign_in_on_the_approval_card_opens_only_on_tafs_clouds_word_for_this_request()
+    {
+        foreach (var said in new[] { "", ", \"tap\": false", ", \"tap\": \"true\"", ", \"tap\": 1" })
+        {
+            var (signs, asked) = await Pressed(TapAsk(said), new("connected"));
+            Assert.Equal(new ApproveResult(null, TakesSignature: true), signs);
+            Assert.Single(asked);
+        }
+        var (other, before) = await Pressed(TapAsk(digest: new string('b', 64)), new("connected"));
+        Assert.Equal(En.Get("coach.ask_not_this_cards"), other.Note);
+        Assert.Single(before);
+        var (after, opened) = await Pressed(TapAsk(), null);
+        Assert.Equal(new ApproveResult(null, TakesSignature: true), after);
+        Assert.Equal(2, opened.Count);
+    }
+
     /// <summary>
     /// The cards step, as the iPad's approve: the ask with the proof, one Windows Hello over KIFF's confirm of the version
     /// shown, the confirm, a fresh proof, and the report signed by the device key over this very request; then tafs cloud's note.

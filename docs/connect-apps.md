@@ -228,7 +228,13 @@ approves with its own passkey. Anyone else sees Connect dimmed.
   with the person's own session (`KiffHttp.PlanqueSignInAsync`). These two are the only planque calls that carry KIFF's token
   (`PlanqueProof.IsSignInTap`). planque never says it of an app that reaches only picked files: those are named and signed, as
   below, whatever opened the sign-in. The sign-in is held (`listed`): the tools still wait for the person's yes on their taf. Where planque answers 409 `signature_required`, it's signed from step 1,
-  or, on a PC that can't sign, says where it's approved.
+  or, on a PC that can't sign, says where it's approved. The mark counts only on a request for the sign-in alone (no tool, browser,
+  profile or Setup's read in it).
+- **On Coach's approval card too** (`ApprovalCard.SignsInHere`): a connection asked for alone has "Sign in to Gmail" where Approve,
+  or the phone's button, would stand, on any PC. tafs cloud is asked first, as for Approve, and has to answer `tap: true` for the
+  very request shown (`CoachApproval.ApproveAsync` with `ApproveCalls.OnTap`); then planque's two steps
+  (`ConnectFlow.AskedByTapAsync`); then the report, unsigned, since nobody signed. Where either wants a signature, nothing is
+  opened or reported, and the card asks for it as for any other connection.
 - Windows Hello closed, or the sign-in that never came back, changes nothing and says nothing.
 
 **An app that reaches only the files the owner picks** (Google Sheets with `drive.file`, when planque's `PLANQUE_PICKED_FILES`

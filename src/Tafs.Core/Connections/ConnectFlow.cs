@@ -34,6 +34,12 @@ public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grant
     /// itself (<see cref="PlanqueGrant.SignInTap"/>). None given, it's signed as any other.
     /// </summary>
     public Func<string, byte[], Task<(int Status, string Body)>>? SessionTap { get; init; }
+
+    /// <summary>
+    /// This PC set up with planque, before its key signs anything there: none once it is, else why not. A sign-in by the person's
+    /// session needs none, so it's asked only where one is signed after all.
+    /// </summary>
+    public Func<Task<string?>>? Ready { get; init; }
 }
 
 /// <summary>
@@ -89,6 +95,9 @@ public static class ConnectFlow
             && await StepsAsync(session, ApprovalWindow.SignInOpenPath(tenant, grant.Id), ApprovalWindow.SignInConfirmPath(tenant, grant.Id), tap: true) is { } byTap)
             return byTap;
         if (!calls.Current()) return none;
+        var notReady = calls.Ready is { } ready ? await ready() : null;
+        if (!calls.Current()) return none;
+        if (notReady is not null) return new(false, Why: notReady, Untried: true);
 
         OpenWindow? window;
         try { window = await WindowAsync(calls, fresh: false); }
@@ -159,9 +168,32 @@ public static class ConnectFlow
         try { window = await WindowAsync(calls, fresh: false); }
         catch (WindowRefused refused) { return new("failed", Why: refused.Message); }
         if (window is null) throw new OperationCanceledException();
+        return (await AskedStepsAsync(w, p, body, calls, async (path, sent) =>
+        {
+            var (status, answer, opened) = await TapAsync(calls, window, path, sent);
+            window = opened ?? window;
+            return (status, answer);
+        }, ApprovalWindow.ApprovePath(tenant, p.Grant), ApprovalWindow.ConfirmPath(tenant, p.Grant), tap: false))!;
+    }
+
+    /// <summary>
+    /// The same step where tafs cloud and planque both say that it's a sign-in that gives nothing by itself: the person's own session
+    /// sends the two steps (<see cref="ConnectCalls.SessionTap"/>), with no window and no Windows Hello. None where planque asks for
+    /// a signature after all, or this session can't: nothing changed there, and the card goes on as for any other connection.
+    /// </summary>
+    public static Task<Tafs.Core.Coach.ConnectCame?> AskedByTapAsync(WordBook w, string tenant, Tafs.Core.Coach.ApprovalPlanque p, byte[] body, ConnectCalls calls) =>
+        calls.SessionTap is { } session
+            ? AskedStepsAsync(w, p, body, calls, session, ApprovalWindow.SignInOpenPath(tenant, p.Grant), ApprovalWindow.SignInConfirmPath(tenant, p.Grant), tap: true)
+            : Task.FromResult<Tafs.Core.Coach.ConnectCame?>(null);
+
+    /// <summary>planque's two steps for Coach's approval card and the vendor's page between them, the same whoever sends them.</summary>
+    static async Task<Tafs.Core.Coach.ConnectCame?> AskedStepsAsync(WordBook w, Tafs.Core.Coach.ApprovalPlanque p, byte[] body, ConnectCalls calls,
+        Func<string, byte[], Task<(int Status, string Body)>> send, string openPath, string confirmPath, bool tap)
+    {
         try
         {
-            var approved = await TapAsync(calls, window, ApprovalWindow.ApprovePath(tenant, p.Grant), body);
+            var approved = await send(openPath, body);
+            if (tap && NeedsSignature(approved)) return null;
             if (approved.Status is < 200 or > 299) return new("failed", Why: Refusal(w, approved.Status, approved.Body));
             if (Read(approved.Body) is not { } answer) return new("failed", Why: w.Get("kiff.kiff_did_not_answer_expected"));
             string? code;
@@ -176,7 +208,8 @@ public static class ConnectFlow
             // The files picked for this sign-in, named and signed; refused, nothing is confirmed, as Windows Hello closed.
             var (go, picked) = await PickedForConfirmAsync(w, p.Grant, calls);
             if (!go) throw new OperationCanceledException();
-            var confirmed = await TapAsync(calls, approved.Window ?? window, ApprovalWindow.ConfirmPath(tenant, p.Grant), ApprovalWindow.ConfirmBody(code, picked));
+            var confirmed = await send(confirmPath, ApprovalWindow.ConfirmBody(code, picked));
+            if (tap && NeedsSignature(confirmed)) return null;
             if (confirmed.Status is < 200 or > 299) return new("failed", Why: Refusal(w, confirmed.Status, confirmed.Body));
             var status = Status(confirmed.Body);
             return status is "connected" or "listed" ? new(answer.SignIn is null && status == "listed" ? "listed" : "connected")
