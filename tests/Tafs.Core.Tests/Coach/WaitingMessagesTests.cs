@@ -67,6 +67,59 @@ public sealed class WaitingMessagesTests
         Assert.Empty(box.Waiting);
     }
 
+    /// <summary>What was joined and lost on the way goes again whole: tafs cloud may have it so under that id, and would refuse a part of it there.</summary>
+    [Fact]
+    public async Task Joined_and_not_reached_it_goes_again_whole()
+    {
+        var box = boxes.Open(Notes);
+        box.Wait("One", "m1");
+        box.Wait("Two", "m2");
+        await Back(new Refusal("Not reached."), online: false);
+        Assert.Equal(["One\nTwo"], box.Waiting.Select(m => m.Text));
+        box.Wait("Three", "m3");
+        await Back();
+        Assert.Equal([("m1", "One\nTwo"), ("m1", "One\nTwo"), ("m3", "Three")], sent.Select(s => (s.Message.Id, s.Message.Text)));
+        Assert.Empty(box.Waiting);
+        Assert.Empty(box.Unsent);
+    }
+
+    /// <summary>Two chats become one while each has a message under way: the one whose photo goes up leaves the other's on its way.</summary>
+    [Fact]
+    public async Task Chats_joined_meanwhile_each_message_stays_on_its_way()
+    {
+        var begun = boxes.Open(ChatPlace.New);
+        begun.Wait("Two", "m2");
+        var box = boxes.Open(ChatPlace.Latest);
+        var up = new TaskCompletionSource<(ChatFile?, string?)>();
+        Photo(box, "f1", () => default).Up = () => up.Task;
+        box.Wait("One", "m1");
+        var answers = new Dictionary<string, TaskCompletionSource<(string?, Refusal?)>> { ["m1"] = new(), ["m2"] = new() };
+        List<string> went = [];
+        var going = boxes.GoAsync(1000, (_, m) => { went.Add(m.Id); return answers[m.Id].Task; }, () => true, "", _ => Task.FromResult(false), async _ => await Task.Yield());
+        boxes.Leave(box);
+        up.SetResult((Up("f1"), null));
+        for (var i = 0; i < 100 && went.Count < 2; i++) await Task.Delay(10);
+        Assert.Equal(["m1", "m2"], went.Order());
+        Assert.False(box.DontSend("m1"));
+        Assert.False(box.DontSend("m2"));
+        foreach (var answer in answers.Values) answer.SetResult((null, null));
+        await going;
+        Assert.Empty(box.Now.Waiting);
+    }
+
+    /// <summary>Joined and lost on the way, Don't send gives back all its words, once.</summary>
+    [Fact]
+    public async Task Joined_and_not_reached_it_is_taken_back_whole()
+    {
+        var box = boxes.Open(Notes);
+        box.Wait("One", "m1");
+        box.Wait("Two", "m2");
+        await Back(new Refusal("Not reached."), online: false);
+        Assert.True(box.DontSend("m1"));
+        Assert.Equal("One\nTwo", box.Words);
+        Assert.Empty(box.Waiting);
+    }
+
     [Theory]
     [InlineData(0, true)]
     [InlineData(503, true)]

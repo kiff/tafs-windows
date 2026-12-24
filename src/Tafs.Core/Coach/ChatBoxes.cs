@@ -101,7 +101,15 @@ public sealed class ChatBox
 
     internal (WaitingMessage Message, int Count) NextToGo(int limit) => Coach.Waiting.Next(waiting, limit, tried);
 
-    internal void Tried(string id) => tried = id;
+    /// <summary>It goes now, whole, and from here it's the one that waits, in place of the messages it was joined from: lost on the way, it
+    /// may have landed, and goes again as it was.</summary>
+    internal void Tried(WaitingMessage whole, IReadOnlyList<string> joined)
+    {
+        var at = waiting.FindIndex(m => joined.Contains(m.Id));
+        waiting.RemoveAll(m => joined.Contains(m.Id));
+        waiting.Insert(at, whole);
+        (tried, OnItsWay) = (whole.Id, [.. OnItsWay.Except(joined), whole.Id]);
+    }
 
     /// <summary>It went, or tafs cloud said no to it: it waits no more.</summary>
     internal void Went(IReadOnlyList<string> ids)
@@ -270,7 +278,8 @@ public sealed class ChatBoxes
                 Keep(box, message, ids, new Refusal(message.Files.First(f => f.Ready is null).Why ?? stuck, Status: 400));
                 return true;
             }
-            box.Now.Tried(message.Id);
+            box.Now.Tried(message, ids);
+            ids = [message.Id];
             var (session, why) = await send(box.Now.Place, message);
             // Signed out meanwhile: nothing of the last account's is kept.
             if (!Has(box)) return false;

@@ -518,7 +518,8 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 - **One quiet line over the box,** in Coach's chat and a taf's: "No internet. You can keep writing.", and once something waits,
   "Your messages go by themselves when it's back."
 - **What's sent then waits in its own chat** (`WaitingMessage`), with its photos, dashed, "Waiting to send", and Don't send, which
-  puts it back in the box. One that was on its way as the internet went waits under the id it had, as it was, since it may have landed.
+  puts it back in the box. One that was on its way as the internet went waits under the id it had, as it was, since it may have landed:
+  joined from several, it's the one that waits from then on, whole, in their place.
 - **It's back:** the files go up, then what waits goes, in every chat, on screen or not. What fits in one message goes as one. The
   rest goes one after the other, each once the chat has answered the one before, so two answers are never asked for at once;
   what's written meanwhile waits behind it. A new conversation shows the chat its message made.
