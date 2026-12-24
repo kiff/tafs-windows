@@ -101,6 +101,9 @@ public sealed partial class CoachPanel : UserControl
 
     bool startGate;
 
+    /// <summary>The conversation was looked for since this session began: whether Coach has one, or that it couldn't be read, is known.</summary>
+    bool lookedFor;
+
     /// <summary>While Start runs, as the iPad's <c>startingSetup</c>: Start says "Starting…" and is off.</summary>
     bool starting;
 
@@ -142,10 +145,12 @@ public sealed partial class CoachPanel : UserControl
         var on = startCoach is not null && !starting && !firstStart && !mismatch && !unworded;
         // No internet, or Windows Hello not ready, for a session that could start: its line and buttons in Start's place.
         var notReady = !startGate && startCoach is not null ? ApprovalGate.Stops() : null;
-        StartHello.Content = notReady;
-        StartHello.Visibility = notReady is null ? Visibility.Collapsed : Visibility.Visible;
-        Start.Visibility = startGate || notReady is not null || mismatch ? Visibility.Collapsed : Visibility.Visible;
-        StartGateLine.Visibility = startGate || mismatch ? Visibility.Visible : Visibility.Collapsed;
+        // Signed in, and it isn't known yet whether Coach has a conversation: nothing is said of Start, or of what this PC can't do.
+        var looking = (startGate || startCoach is not null) && !lookedFor;
+        StartHello.Content = looking ? new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center } : notReady;
+        StartHello.Visibility = StartHello.Content is null ? Visibility.Collapsed : Visibility.Visible;
+        Start.Visibility = looking || startGate || notReady is not null || mismatch ? Visibility.Collapsed : Visibility.Visible;
+        StartGateLine.Visibility = !looking && (startGate || mismatch) ? Visibility.Visible : Visibility.Collapsed;
         StartGateLine.Text = App.Words.Get(mismatch && !startGate ? "version.out_of_date_card" : "approval.device_can_not_approve_approve");
         Start.IsEnabled = on;
         Start.Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"];
@@ -442,7 +447,7 @@ public sealed partial class CoachPanel : UserControl
         ShapeView.Visibility = Visibility.Collapsed;
         ShapeItems.Children.Clear();
         Intro.Visibility = Visibility.Visible;
-        starting = false;
+        (starting, lookedFor) = (false, false);
         ShowFirstStart(null);
         ForgetChats();
     }
@@ -528,6 +533,7 @@ public sealed partial class CoachPanel : UserControl
             return r;
         }, conversation);
         if (gen != generation || mine != conversationGen) return;
+        lookedFor = true;
         var served = setup?.Answer is { } answer ? FirstStart.Read(answer) : null;
         ShowFirstStart(served);
         // Coach's tools still to give: its row over the box (P8).
