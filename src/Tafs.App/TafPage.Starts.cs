@@ -140,7 +140,7 @@ public sealed partial class TafPage
             Style = Look("TafsAmberWords"),
         });
         foreach (var line in k.DraftWords) inside.Children.Add(Words(line, 13, "TafsSoftText"));
-        if (MakeLiveButton(App.Words, pending) is { } live) inside.Children.Add(ApprovalGate.Wrap(live));
+        if (MakeLiveButton(App.Words, pending) is { } live) inside.Children.Add(ApprovalGate.Wrap(live, hello: opening?.Installing?.AskPhone is null));
         SetupPane.Children.Add(panel);
     }
 

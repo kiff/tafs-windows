@@ -229,5 +229,7 @@ public class TafSwitchTests
         var trials = App("MainWindow.Trials.cs");
         Assert.InRange(trials.IndexOf("if (AsksPhone(session))", StringComparison.Ordinal), 0, trials.IndexOf("TafSwitch.BeginAsync(", StringComparison.Ordinal));
         Assert.Contains("if (InstallingFor(taf) is not { AskPhone: null })", App("MainWindow.HoldInstall.cs"));
+        // Setup's button doesn't wait for a Windows Hello that this install never asks.
+        Assert.Contains("ApprovalGate.Wrap(live, hello: opening?.Installing?.AskPhone is null)", App("TafPage.Starts.cs"));
     }
 }
