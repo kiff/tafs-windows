@@ -127,7 +127,9 @@ public sealed partial class CoachPanel
             await ApiDoorDialogs.ShowKeyOnceAsync(XamlRoot, ActualTheme, added.Key, added.Door, signing.Cloud);
             return;
         }
-        state.Said = sent.Words ?? sent.Why ?? App.Words.Get("error.ours");
+        // Added, with no key to show here (the phone signed it): the draft read again says it's used, in tafs cloud's words.
+        if (sent.Answer is not null) (state.Draft, state.Said) = (null, null);
+        else state.Said = sent.Words ?? sent.Why ?? App.Words.Get("error.ours");
         Redraw();
     }
 }

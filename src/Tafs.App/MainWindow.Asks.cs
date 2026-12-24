@@ -1,6 +1,9 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.SignIn;
+using Tafs.Core.Taf;
 
 namespace Tafs.App;
 
@@ -38,6 +41,53 @@ public sealed partial class MainWindow
     async Task CancelAskAsync(HeldCall call)
     {
         if (call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask)) await ask.CancelAsync();
+    }
+
+    /// <summary>Whether <paramref name="session"/> has its acts signed by a phone: it approves nothing here, and its device key can ask.</summary>
+    static bool AsksPhone(KeptSession session) =>
+        !HeldAnswers.Approves(session.Mode, session.PasskeyId) && Asks.MayAsk(session) && TpmKey.Exists(session.KeyName);
+
+    /// <summary>
+    /// An act pressed outside a card, on a PC that doesn't approve: the press is the asking, and a window named by the act says how it
+    /// goes (<see cref="PhonePanel"/>), as a card does. KIFF decides whether the phone is asked, and where it isn't, the window says
+    /// where the act is done. Closed while the phone is being asked, the ask is cancelled. An empty answer once approved, for the
+    /// screen to read again what changed; none otherwise, since the window has said why.
+    /// </summary>
+    async Task<CloudRead?> AskedOfPhoneAsync(KeptSession session, AskService service, HttpMethod method, string path, byte[] body, string act, string place)
+    {
+        if (Content is not FrameworkElement { XamlRoot: { } root } frame) return null;
+        var w = App.Words;
+        var reading = sessions;
+        var open = true;
+        var approved = false;
+        PhoneAsk? ask = null;
+        var said = new Border { MinWidth = 420 };
+        var window = new ContentDialog { XamlRoot = root, RequestedTheme = frame.ActualTheme, Title = act, Content = said, CloseButtonText = w.Get("common.close") };
+        AskShown Now() => HeldAskScreen.Shown(w, ask!.State, DateTimeOffset.UtcNow, place);
+        void Draw()
+        {
+            if (!open) return;
+            var now = Now();
+            said.Child = now.Line is null
+                ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(); } : null, null, frame.ActualTheme));
+        }
+        async Task GoAsync()
+        {
+            var end = await ask!.AskAsync();
+            if (!open) return;
+            approved = end == PhoneAskEnd.Approved;
+            if (approved || end is PhoneAskEnd.SignedOut or PhoneAskEnd.Dropped || reading != sessions) window.Hide();
+            else Draw();
+        }
+        ask = new PhoneAsk(AskCalls(session, service, method.Method, path, body), () => open && reading == sessions, Draw);
+        window.Opened += (_, _) => _ = GoAsync();
+        Draw();
+        try { await window.ShowAsync(); }
+        catch (System.Runtime.InteropServices.COMException) { return null; }
+        open = false;
+        if (!approved) await ask.CancelAsync();
+        return approved ? new CloudRead(System.Text.Json.JsonDocument.Parse("{}").RootElement) : null;
     }
 
     /// <summary>

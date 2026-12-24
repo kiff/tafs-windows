@@ -185,6 +185,17 @@ public class HeldAskScreenTests
         Assert.Equal(En.Value.Get("approval.ask_again"), shown.ButtonWords(En.Value));
     }
 
+    /// <summary>A taf's doors, their keys and a held reply: KIFF says the phone does them, and the line names the phone's own screen, with nothing to press here.</summary>
+    [Theory]
+    [InlineData(GoOn.OnPhone, "This is done on your phone, in Tafs.")]
+    [InlineData(GoOn.NotYet, "Your phone's tafs app can't show this one yet. Do it on your phone, in Tafs.")]
+    public void An_act_on_a_tafs_page_says_where_on_the_phone_its_done(GoOn word, string line)
+    {
+        var shown = HeldAskScreen.Shown(En.Value, new HeldAsk(Refused: AskRefused.NotAskable, GoOn: word), Now, HeldAskScreen.InHome);
+        Assert.Equal(line, shown.Line);
+        Assert.False(shown.Button || shown.Cancel || shown.AddPhone);
+    }
+
     [Fact]
     public void A_pause_names_the_phone_KIFF_named()
     {

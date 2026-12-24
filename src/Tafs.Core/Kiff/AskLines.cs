@@ -119,7 +119,7 @@ public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, 
 public static class HeldAskScreen
 {
     /// <summary>The phone's own names for the screens an ask stands on, the same words as here.</summary>
-    public const string InNeedsYou = "needs_you.title", InCoach = "coach.title";
+    public const string InNeedsYou = "needs_you.title", InCoach = "coach.title", InHome = "home.title";
 
     /// <summary>
     /// Whether a held call's Approve sends it to the phone as an ask: only when KIFF says it may (<c>askable</c>, by the rule

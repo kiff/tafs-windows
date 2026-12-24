@@ -3145,12 +3145,15 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// A door "From another application"'s signed changes (the iPad's <c>signDoorRequest</c>), for whoever manages the taf on a PC
     /// that approves with its passkey, as <see cref="RemoveFor"/>: Windows Hello names the act, the passkey asserts over the
-    /// method, path and exact body, and the change goes to tafs cloud with <c>KIFF-Passkey-Assertion</c>. None for anyone else.
+    /// method, path and exact body, and the change goes to tafs cloud with <c>KIFF-Passkey-Assertion</c>. On a PC that doesn't approve,
+    /// the phone is asked for the same request (<see cref="AskedOfPhoneAsync"/>). None for anyone else.
     /// </summary>
     TafDoorSigning? DoorSigningFor(HomeTaf taf)
     {
-        if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null) return null;
-        if (App.Sessions.Kept() is not { } session || !HaltResume.MayResume(session) || session.PasskeyId is not { } id) return null;
+        if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null || App.Sessions.Kept() is not { } session) return null;
+        if (AsksPhone(session))
+            return new((method, path, body, act) => AskedOfPhoneAsync(session, AskService.Tafs, method, path, body, act, HeldAskScreen.InHome), HomeList.Api);
+        if (!HaltResume.MayResume(session) || session.PasskeyId is not { } id) return null;
         var bearer = session.AccessToken;
         var w = App.Words;
         return new(async (method, path, body, act) =>
