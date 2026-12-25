@@ -200,11 +200,11 @@ public static class Asks
     public static bool IsBatch(string method, string path) => method == "POST" && path == "/v1/connections/batch";
 
     /// <summary>
-    /// Whether this session may ask its phone: a paired PC (its device id), with a tenant to sign the ask for, whatever its mode.
-    /// Who may ask is KIFF's: the phone that paired this PC (the pairing's <c>approved_by</c>), or <c>403 no_phone_to_ask</c>.
+    /// Whether this session may ask a phone: any with a tenant to sign the ask for, whatever its mode, paired or signed in through
+    /// the browser, since either gave KIFF this PC's device key. Who is asked is KIFF's: the phone that paired this PC, or for one
+    /// nobody paired its person's own phone, which says so and offers "This wasn't me"; with none, <c>403 no_phone_to_ask</c>.
     /// </summary>
-    public static bool MayAsk(KeptSession? kept) =>
-        kept is { } k && k.Tenant.Length > 0 && k.DeviceId is { Length: > 0 };
+    public static bool MayAsk(KeptSession? kept) => kept is { Tenant.Length: > 0 };
 
     /// <summary>
     /// A path as KIFF takes one in an ask: under <c>/v1/</c>, each part an id or a word a phone can read (<see cref="IsId"/>), so with
