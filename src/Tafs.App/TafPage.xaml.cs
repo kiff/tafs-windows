@@ -550,7 +550,7 @@ public sealed partial class TafPage : Page
     void ReadAgain()
     {
         if (opening is not { } mine || !boxShown) return;
-        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox typing && typing != Draft)
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox typing && typing != Draft && OnThisPage(typing))
         {
             typing.LostFocus -= OnTyped;
             typing.LostFocus += OnTyped;
@@ -559,6 +559,13 @@ public sealed partial class TafPage : Page
         if (!missed.Again(Internet.Here)) return;
         chatMissed = 0;
         foreach (var each in mine.InTrial is null ? Enum.GetValues<TafTab>() : [TafTab.Chat]) _ = ReadTabAsync(each);
+    }
+
+    /// <summary>Whether it's a box of this page, and not Coach's or a dialog's beside it.</summary>
+    bool OnThisPage(DependencyObject? box)
+    {
+        while (box is not null && box != this) box = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(box);
+        return box is not null;
     }
 
     void OnTyped(object sender, RoutedEventArgs e)

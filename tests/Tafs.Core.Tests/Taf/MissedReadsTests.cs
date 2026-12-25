@@ -48,6 +48,7 @@ public class MissedReadsTests
         var again = page.Split("void ReadAgain()")[1].Split("void OnTyped(")[0];
         Assert.Contains("ReadTabAsync(each)", again);
         Assert.True(again.IndexOf("typing.LostFocus += OnTyped", StringComparison.Ordinal) < again.IndexOf("missed.Again(Internet.Here)", StringComparison.Ordinal));
+        Assert.Contains("typing != Draft && OnThisPage(typing))", again);
         Assert.Contains("Read = missed.Noting(read)", page);
     }
 

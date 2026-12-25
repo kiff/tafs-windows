@@ -98,12 +98,12 @@ public sealed partial class BuyingPage : Page, IReadsAgain
         if (mine != reading) return;
         Clear(Form);
         unread = false;
-        if (Tafs.Core.Coach.CoachAccess.Capabilities(who.Answer) is not { } may)
+        if (who.Answer is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said))
         {
             NotRead(w, who);
             return;
         }
-        if (!may.Contains("billing.manage"))
+        if (Tafs.Core.Coach.CoachAccess.Capabilities(said)?.Contains("billing.manage") != true)
         {
             Show(null);
             return;

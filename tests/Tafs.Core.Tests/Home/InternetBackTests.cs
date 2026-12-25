@@ -27,12 +27,12 @@ public class InternetBackTests
     public void Home_begins_to_try_again() =>
         Assert.Contains("if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } again)\n        {\n            retries = 0;\n            _ = ReadHomeAsync(again);", Source("MainWindow.Waiting.cs"));
 
-    /// <summary>Who this is couldn't be read: Buying says so, and never that only people who manage billing may see it and nothing more.</summary>
+    /// <summary>Who this is couldn't be read, which isn't an account that lists no rights: Buying says so, and never that only people who manage billing may see it and nothing more.</summary>
     [Fact]
     public void Buying_never_takes_an_unread_right_for_no()
     {
         var load = Source("BuyingPage.xaml.cs").Split("async Task LoadAsync(")[1];
-        var unread = load.IndexOf("CoachAccess.Capabilities(who.Answer) is not { } may)\n        {\n            NotRead(w, who);\n            return;", StringComparison.Ordinal);
-        Assert.InRange(unread, 0, load.IndexOf("may.Contains(\"billing.manage\")", StringComparison.Ordinal));
+        var unread = load.IndexOf("CoachAccess.IsAccount(said))\n        {\n            NotRead(w, who);\n            return;", StringComparison.Ordinal);
+        Assert.InRange(unread, 0, load.IndexOf("Capabilities(said)?.Contains(\"billing.manage\") != true)", StringComparison.Ordinal));
     }
 }
