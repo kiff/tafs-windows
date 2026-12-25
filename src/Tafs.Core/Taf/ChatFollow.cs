@@ -78,11 +78,12 @@ public sealed class ChatFollow
     public static readonly TimeSpan GoesOnFor = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Whether the person's own message is the last thing in the thread, sent moments ago: its run may not say it's at work yet, and
-    /// a thread read just then has nothing else that moves. Read on until something follows it, or its run failed.
+    /// Whether what the person typed is the last thing written in the thread, sent moments ago: its run may not say it's at work yet,
+    /// and a thread read just then has nothing else that moves. Read on until something follows it, or its run failed. What's said in
+    /// a call answers nobody who typed, so its turns are passed over.
     /// </summary>
     public static bool Unanswered(CoachThread? thread, DateTimeOffset now) =>
-        thread is { Failed: null, Messages: [.., { From: ChatFrom.Owner } last] } && now - last.At < GoesOnFor
+        thread is { Failed: null } && thread.Messages.LastOrDefault(m => !m.From.Spoken()) is { From: ChatFrom.Owner } last && now - last.At < GoesOnFor
         && !thread.Shown.Any(s => s.FirstAt > last.At);
 
     /// <summary>

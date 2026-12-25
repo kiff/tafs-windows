@@ -37,6 +37,9 @@ public class ChatFollowTests
         var at = asked.Messages[1].At;
         Assert.True(ChatFollow.Unanswered(asked, at.AddSeconds(1)));
         Assert.True(ChatFollow.Follows(asked, at.AddSeconds(1)));
+        // A turn said in a call lands after it, the voice's or theirs, and it's still waited for.
+        foreach (var said in new[] { ChatFrom.Voice, ChatFrom.OwnerSpoken })
+            Assert.True(ChatFollow.Unanswered(asked with { Messages = [.. asked.Messages, asked.Messages[1] with { From = said, At = at.AddSeconds(1) }] }, at.AddSeconds(2)));
         // Five minutes at most, and not once it's answered or its run failed.
         Assert.False(ChatFollow.Unanswered(asked, at + ChatFollow.GoesOnFor));
         Assert.False(ChatFollow.Unanswered(Thread("Hello") with { Working = null }, at));
