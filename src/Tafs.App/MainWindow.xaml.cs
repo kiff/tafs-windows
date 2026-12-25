@@ -391,7 +391,7 @@ public sealed partial class MainWindow : Window
         // The first Home: Ask Coach starts a new taf (the iPad's startNewTaf), How tafs works opens the first pages again.
         OverviewPage.AskCoachChosen += () => OnNewTaf(this, new RoutedEventArgs());
         OverviewPage.HowItWorksChosen += () => _ = FirstPagesView.AgainAsync(Root.XamlRoot, Root.ActualTheme);
-        FirstPagesView.CoachChosen += () => CoachMode.Open();
+        FirstPagesView.CoachChosen += () => CoachMode.Open(toBox: true);
         CoachMode.FirstCard = FirstCardAsync;
         NamedHello.First = () => YesFirstAsync(Tafs.Core.SignIn.FirstPages.Signer.Computer);
         // Plan & usage's Choose a plan: the wide view of what kiff.dev sells.
@@ -744,7 +744,7 @@ public sealed partial class MainWindow : Window
                     HideGate();
                     Nav.SelectedItem = BrandItem;
                     _ = CloudSendAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path, Tafs.Core.SignIn.Welcome.SeenBody);
-                    CoachMode.Open();
+                    CoachMode.Open(toBox: true);
                     pages.TrySetResult();
                 });
                 break;

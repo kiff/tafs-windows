@@ -515,7 +515,8 @@ public sealed partial class CoachPanel : UserControl
 
     /// <summary>It slides in from the right (fades, with Windows' animations off), and focus moves to Back.</summary>
     /// <param name="animate">False to be there at once, as for a screenshot.</param>
-    public void Open(bool animate = true)
+    /// <param name="toBox">The keyboard starts in the box, for who was just told to talk to Coach; else on Back.</param>
+    public void Open(bool animate = true, bool toBox = false)
     {
         if (closing)
         {
@@ -531,7 +532,7 @@ public sealed partial class CoachPanel : UserControl
         Hold(slide ? Off : 0, fade ? 0 : 1, animate ? 0 : 1);
         Visibility = Visibility.Visible;
         if (animate) Animate(0, 1, 1);
-        DispatcherQueue.TryEnqueue(() => Back.Focus(FocusState.Programmatic));
+        DispatcherQueue.TryEnqueue(() => (toBox ? (Control)CoachDraft : Back).Focus(FocusState.Programmatic));
         _ = LoadThreadAsync();
     }
 

@@ -153,6 +153,16 @@ public class FirstPagesTests
         Assert.True(start > 0 && first > start && code.IndexOf(asks, start, StringComparison.Ordinal) > first, $"{file}: {method}");
     }
 
+    /// <summary>Left for Coach, right after a sign-in or opened again from Account, the keyboard is in Coach's box.</summary>
+    [Fact]
+    public void The_pages_lead_into_Coachs_box()
+    {
+        var window = App().Single(f => f.Name == "MainWindow.xaml.cs").Code;
+        Assert.Contains("FirstPagesView.CoachChosen += () => CoachMode.Open(toBox: true);", window);
+        Assert.Matches(@"FirstPagesView\.Whole\([^;]*;[^}]*CoachMode\.Open\(toBox: true\);", window);
+        Assert.Contains("(toBox ? (Control)CoachDraft : Back).Focus(", App().Single(f => f.Name == "CoachPanel.xaml.cs").Code);
+    }
+
     /// <summary>Attack: a first taf's Card approved from Coach without its own page. Every Approve there starts in one method, and the page comes before anything of it.</summary>
     [Fact]
     public void A_first_tafs_Card_is_approved_only_after_its_own_page()
