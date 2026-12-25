@@ -55,7 +55,14 @@ public sealed class PairingOffer
     public string Nonce { get; }
     public DateTimeOffset Expires { get; }
 
-    public bool IsExpired(DateTimeOffset now) => now >= Expires;
+    /// <summary>
+    /// How long this PC still asks once its code has ended: a yes KIFF took in the code's last seconds is handed over at the next ask, and
+    /// a PC whose clock runs a little fast isn't over before KIFF is. A phone takes no code past its end.
+    /// </summary>
+    public static readonly TimeSpan AsksOn = TimeSpan.FromSeconds(10);
+
+    /// <summary>Whether nothing can come of the code any more: ended, and asked for a little longer.</summary>
+    public bool IsOver(DateTimeOffset now) => now >= Expires + AsksOn;
 
     /// <param name="devicePub">The device key's SPKI DER (signs with no prompt).</param>
     /// <param name="approvalPub">The Hello key's SPKI DER, or null for <see cref="ApprovalKind.Passkey"/>.</param>

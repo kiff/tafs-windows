@@ -66,7 +66,7 @@ sealed class PairingRun
         (this.show, this.offline, this.terms) = (show, offline, terms);
         clock.Tick += (_, _) =>
         {
-            if (Offer is not null && Offer.IsExpired(DateTimeOffset.UtcNow))
+            if (Offer is not null && Offer.IsOver(DateTimeOffset.UtcNow))
             {
                 Say(PairingStep.Expired);
                 // Its passkey was never registered: out of Windows' list. A new code makes another.
