@@ -153,14 +153,19 @@ public class FirstPagesTests
         Assert.True(start > 0 && first > start && code.IndexOf(asks, start, StringComparison.Ordinal) > first, $"{file}: {method}");
     }
 
-    /// <summary>Left for Coach, right after a sign-in or opened again from Account, the keyboard is in Coach's box.</summary>
+    /// <summary>
+    /// Left for Coach, right after a sign-in or opened again from Account, the keyboard goes to Coach's box: once it's there, since
+    /// it shows only when the chat is read, and from Back alone.
+    /// </summary>
     [Fact]
     public void The_pages_lead_into_Coachs_box()
     {
         var window = App().Single(f => f.Name == "MainWindow.xaml.cs").Code;
         Assert.Contains("FirstPagesView.CoachChosen += () => CoachMode.Open(toBox: true);", window);
         Assert.Matches(@"FirstPagesView\.Whole\([^;]*;[^}]*CoachMode\.Open\(toBox: true\);", window);
-        Assert.Contains("(toBox ? (Control)CoachDraft : Back).Focus(", App().Single(f => f.Name == "CoachPanel.xaml.cs").Code);
+        Assert.Contains("boxNext = toBox;", App().Single(f => f.Name == "CoachPanel.xaml.cs").Code);
+        Assert.Matches(@"CoachComposer\.Visibility = [^;]*;\s*if \(boxNext && CoachComposer\.Visibility == Visibility\.Visible\)\s*\{\s*boxNext = false;[^}]*Back\.FocusState != FocusState\.Unfocused\) CoachDraft\.Focus\(",
+            App().Single(f => f.Name == "CoachPanel.Chats.cs").Code);
     }
 
     /// <summary>Attack: a first taf's Card approved from Coach without its own page. Every Approve there starts in one method, and the page comes before anything of it.</summary>

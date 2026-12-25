@@ -159,6 +159,12 @@ public sealed partial class CoachPanel
         var locked = coach is not null && answer is not null && tools is { LocksBox: true };
         // Coach talking first: the box is there before Coach is, and its Send starts Coach.
         CoachComposer.Visibility = (coach is not null || talksFirst) && answer is not null && !locked ? Visibility.Visible : Visibility.Collapsed;
+        if (boxNext && CoachComposer.Visibility == Visibility.Visible)
+        {
+            boxNext = false;
+            // Only from Back, where the panel put it: a person who has gone elsewhere since stays there.
+            DispatcherQueue.TryEnqueue(() => { if (Back.FocusState != FocusState.Unfocused) CoachDraft.Focus(FocusState.Programmatic); });
+        }
         ToolsLocked.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
         ToolsLockedText.Text = tools is { LocksBox: true } t ? t.LockedLine(w) : "";
         AutomationProperties.SetName(ToolsLocked, ToolsLockedText.Text);
