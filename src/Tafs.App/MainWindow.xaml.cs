@@ -40,6 +40,10 @@ public sealed partial class MainWindow : Window
     /// <summary>tafs' own events in the Record as last read, kept when a read fails.</summary>
     IReadOnlyList<RecordEntry> recordEvents = [];
 
+    /// <summary>The Record was read in this session; and why its last read didn't come, said on its page until one does.</summary>
+    bool recordRead;
+    string? recordWhy;
+
     /// <summary>"Did this happen?": KIFF's money calls it can't prove, read when Needs you opens, and whether the person answers held calls.</summary>
     IReadOnlyList<Unproven> unproven = [];
     bool mayAnswerHolds = true;
@@ -801,6 +805,7 @@ public sealed partial class MainWindow : Window
             // Said quietly at the sidebar's foot, and read again a moment later (the iPad's refreshFailed).
             HomeReadFailed(read, homeRead);
             HeldNotRead(homeRead);
+            RecordNotRead(homeRead.Why ?? w.Get("error.ours"));
             return;
         }
         HomeReadWent();
@@ -846,17 +851,31 @@ public sealed partial class MainWindow : Window
         _ = ReadUsedByAsync(listed, reading);
     }
 
+    /// <summary>The Record's read didn't come: with none read in this session, its page says why, never that there's nothing yet.</summary>
+    void RecordNotRead(string why)
+    {
+        recordWhy = why;
+        if (!recordRead && Pages.Content is RecordPage page) page.ShowEntries(record);
+    }
+
     /// <summary>
     /// The Record from KIFF's activity, with each refresh of Home's list, as the iPad's <c>refresh</c>: the calls of the tafs
     /// on <paramref name="listed"/>, by each taf's agent in KIFF. A read that fails, or that KIFF answers in a way it can't
-    /// read, leaves the Record as it was, as the iPad's does; one that lands after another session began is dropped.
+    /// read, leaves the Record as it was, as the iPad's does, and with none read yet its page says why; one that lands after
+    /// another session began is dropped.
     /// </summary>
     async Task ReadRecordAsync(HomeAnswer listed, int reading)
     {
         if (kiffRead is not { } read) return;
-        var answer = (await read(KiffActivity.Path)).Answer;
-        if (reading != sessions || answer is not { } json || KiffActivity.Read(json) is not { } calls) return;
+        var answer = await read(KiffActivity.Path);
+        if (reading != sessions) return;
         var w = App.Words;
+        if (answer.Answer is not { } json || KiffActivity.Read(json) is not { } calls)
+        {
+            RecordNotRead(answer.Why ?? w.Get("error.ours"));
+            return;
+        }
+        (recordRead, recordWhy) = (true, null);
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
         var lines = KiffActivity.Lines(w, calls, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
         // Drawn first, as the iPad's: what each line acted on and tafs' own events come after, and it's drawn again.
@@ -1568,6 +1587,7 @@ public sealed partial class MainWindow : Window
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
         // The Record's taf chips: every taf of the account's, as the iPad's.
+        RecordPage.WasRead = () => (recordRead, recordWhy);
         RecordPage.AccountTafs = () => home?.Tafs.Select(t => (t.Name, t.Colour)).ToList();
         // Given before Coach's read, which reads them as it draws its approvals.
         CoachMode.Grants = () => GrantsAsync(session);
@@ -1708,8 +1728,10 @@ public sealed partial class MainWindow : Window
         TafPage.PreviewBytes = null;
         RecordPage.Held = null;
         RecordPage.AccountTafs = null;
+        RecordPage.WasRead = null;
         record = [];
         recordEvents = [];
+        (recordRead, recordWhy) = (false, null);
         heldRead = false;
         heldWhy = null;
         heldUnread = 0;

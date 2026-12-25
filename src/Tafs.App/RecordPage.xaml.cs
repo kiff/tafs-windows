@@ -450,6 +450,9 @@ public sealed partial class RecordPage : Page
     /// <summary>KIFF's holds once read, for a held line's words; none before (a held line then still waits).</summary>
     public static Func<IReadOnlyList<Tafs.Core.NeedsYou.HeldCall>?>? Held { get; set; }
 
+    /// <summary>Whether KIFF's activity was read in this session, and if not, why its last read didn't come. None in the sample and in a picture, whose Record is given.</summary>
+    public static Func<(bool Read, string? Why)>? WasRead { get; set; }
+
     /// <summary>Draws the chips, the chosen ones inverted, and the days the filter and the taf leave.</summary>
     void Show()
     {
@@ -473,7 +476,8 @@ public sealed partial class RecordPage : Page
                 open ? reads.Select(x => RecordLineView.Of(x, TimeZoneInfo.Local)).ToList() : [],
                 reads.Count > 0 ? RecordScreen.ReadsLine(w, reads.Count, open) : "", reads.Count > 0 ? Visibility.Visible : Visibility.Collapsed, d.Day);
         }).ToList();
-        Empty.Text = RecordScreen.Empty(w, filter, taf);
+        var (read, why) = WasRead?.Invoke() ?? (true, null);
+        Empty.Text = RecordScreen.Empty(w, filter, taf, read, why);
         Empty.Visibility = days.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
