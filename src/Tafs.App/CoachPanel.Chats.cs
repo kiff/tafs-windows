@@ -290,8 +290,8 @@ public sealed partial class CoachPanel
         });
     }
 
-    /// <summary>Coach works, a sent message waits, or a new version is still being prepared: the thread changes by itself.</summary>
-    bool Moving => thread?.Working is not null || coachSent.Count > 0 || thread?.AwaitsImprovement(DateTimeOffset.UtcNow) == true;
+    /// <summary>Coach works, a sent message waits, or a new taf or version is still being made: the thread changes by itself.</summary>
+    bool Moving => thread?.Working is not null || coachSent.Count > 0 || thread?.AwaitsResult(DateTimeOffset.UtcNow) == true;
 
     /// <summary>
     /// The next read, while the thread moves or a card waits that the phone may answer. Each says how long until the next
