@@ -95,8 +95,8 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
             : w.Get("halt.explain.halted"),
     };
 
-    /// <summary>A halt row's second line (the iPad's <c>HaltRow</c>): "Stop it until you resume" while running, else the headline.</summary>
-    public static string RowLine(WordBook w, Halt h) => h.State == HaltState.Running ? w.Get("halt.row_running") : Headline(w, h);
+    /// <summary>A halt row's second line (the iPad's <c>HaltRow</c>): "Stop it until you resume" while running, else the headline. None for a halt nobody could read (null).</summary>
+    public static string RowLine(WordBook w, Halt? h) => h is null ? "" : h.State == HaltState.Running ? w.Get("halt.row_running") : Headline(w, h);
 
     /// <summary>
     /// Whether Home offers every taf's halt (the iPad's <c>showsAccountHalt</c>): to someone who manages Cards, while a taf

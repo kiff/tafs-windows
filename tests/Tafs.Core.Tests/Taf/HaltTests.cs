@@ -102,6 +102,10 @@ public class HaltTests
         Assert.Equal("Since Sun, Nov 15, 2026 at 18:05. Resuming starts only new work.", Halt.Explanation(En, since, false, TimeZoneInfo.Utc, since.HaltedAt!.Value.AddDays(60)));
         Assert.Equal("Halted. Resuming starts only new work.", Halt.Explanation(En, since with { HaltedAt = null }, false, TimeZoneInfo.Utc));
         Assert.Equal(("Stop it until you resume", "Halted"), (Halt.RowLine(En, Halt.Running), Halt.RowLine(En, since)));
+        // One nobody could read says neither, and no caller puts "running" in its place.
+        Assert.Equal("", Halt.RowLine(En, null));
+        foreach (var app in Directory.GetFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "*.cs"))
+            Assert.DoesNotContain(": Halt.Running", File.ReadAllText(app));
     }
 
     /// <summary>

@@ -111,7 +111,7 @@ public delegate Task<(int Status, string Body, System.Net.Http.HttpResponseMessa
 public sealed record TafHoldInstall(int N, Func<Task> AfterLive);
 
 /// <summary>A taf's halt row, for whoever manages the taf: how its halt is read, and what opens its screen.</summary>
-public sealed record TafHalt(Func<Task<Halt>> Read, Action Open);
+public sealed record TafHalt(Func<Task<Halt?>> Read, Action Open);
 
 /// <summary>The sample's Setup, as taf-setup.png: its job and the notes it keeps.</summary>
 public sealed record SetupOpening(string Job, IReadOnlyList<MemoryNote> Notes);
@@ -2197,7 +2197,9 @@ public sealed partial class TafPage : Page
     Button HaltRow(TafHalt halt)
     {
         var w = App.Words;
-        var line = Words(Tafs.Core.Taf.Halt.RowLine(w, Tafs.Core.Taf.Halt.Running), 13, "TafsDimText");
+        // Its state only once it's read: until then, and where it can't be, the row says what it opens and nothing more.
+        var line = Words("", 13, "TafsDimText");
+        line.Visibility = Visibility.Collapsed;
         var title = new TextBlock { Text = w.Get("taf.halt.title"), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
         var words = new StackPanel { Spacing = 2, Children = { title, line } };
         var row = new Grid { ColumnSpacing = 12 };
@@ -2214,14 +2216,15 @@ public sealed partial class TafPage : Page
         row.Children.Add(caret);
         var button = new Button { Style = Look("TafsBox"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(16), Content = row };
-        AutomationProperties.SetName(button, $"{title.Text}. {line.Text}");
+        AutomationProperties.SetName(button, title.Text);
         button.Click += (_, _) => halt.Open();
         _ = ShowHaltAsync();
         return button;
 
         async Task ShowHaltAsync()
         {
-            var h = await halt.Read();
+            if (await halt.Read() is not { } h) return;
+            line.Visibility = Visibility.Visible;
             line.Text = Tafs.Core.Taf.Halt.RowLine(w, h);
             if (h.State != Tafs.Core.Taf.HaltState.Running) line.Style = Look("TafsNoText");
             AutomationProperties.SetName(button, $"{title.Text}. {line.Text}");

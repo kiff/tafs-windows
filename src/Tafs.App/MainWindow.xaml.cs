@@ -3129,7 +3129,7 @@ public sealed partial class MainWindow : Window
     TafHalt? HaltFor(HomeTaf taf)
     {
         if (!Halt.HasRow(taf) || taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is not { } read || haltSend is null) return null;
-        return new(async () => (await read(Halt.Path(taf.Id))).Answer is { } a && Halt.Read(a) is { } h ? h : Halt.Running,
+        return new(async () => (await read(Halt.Path(taf.Id))).Answer is { } a && Halt.Read(a) is { } h ? h : null,
             () => OpenHalt(taf.Id, taf.Name));
     }
 
