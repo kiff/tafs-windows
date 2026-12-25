@@ -29,8 +29,11 @@ public sealed partial class CalendarPage : Page, IReadsAgain
     public static Func<string, Action?>? Opener { get; set; }
 
     CalendarRead? read;
-    string? readWhy;
     (DateOnly, DateOnly)? reading;
+    /// <summary>The range whose last read failed, and why.</summary>
+    ((DateOnly, DateOnly) Range, string Why)? missed;
+    /// <summary>Why the range on screen couldn't be read; another month's failure isn't said over this one.</summary>
+    string? ReadWhy => missed is { } m && m.Range == CalendarWork.Range(state.Selected) ? m.Why : null;
     /// <summary>The session the kept read is for: another one starts from nothing.</summary>
     Func<string, Task<CloudRead>>? readFor;
 
@@ -59,7 +62,7 @@ public sealed partial class CalendarPage : Page, IReadsAgain
     {
         if (reading is not null) return Task.CompletedTask;
         read = null;
-        return LoadAsync();
+        return LoadAsync(again: true);
     }
 
     /// <param name="e">The view to open on (Day for the reference set's day screenshot); Week otherwise.</param>
@@ -79,6 +82,8 @@ public sealed partial class CalendarPage : Page, IReadsAgain
         AutomationProperties.SetName(PillPrevious, w.Get("calendar.previous_month"));
         AutomationProperties.SetName(PillNext, w.Get("calendar.next_month"));
         TryAgain.Content = w.Get("common.try_again");
+        // Opened again, a range that couldn't be read is asked once more.
+        missed = null;
         Show();
     }
 
@@ -92,27 +97,30 @@ public sealed partial class CalendarPage : Page, IReadsAgain
     }
 
     /// <summary>The read for the selected date's range, unless it's read or being read; a later answer for another range is dropped.</summary>
-    async Task LoadAsync()
+    /// <param name="again">Asked by a person, or by the internet coming back: a range whose read failed is read once more.</param>
+    async Task LoadAsync(bool again = false)
     {
         if (Read is not { } cloud) return;
-        if (!ReferenceEquals(readFor, cloud)) (read, readWhy, reading, readFor) = (null, null, null, cloud);
+        if (!ReferenceEquals(readFor, cloud)) (read, missed, reading, readFor) = (null, null, null, cloud);
+        if (again) missed = null;
         var range = CalendarWork.Range(state.Selected);
-        if (CalendarWork.Current(read, state.Selected) is not null || reading == range) return;
-        (reading, readWhy) = (range, null);
+        if (!CalendarWork.Reads(read, state.Selected, reading, missed?.Range)) return;
+        (reading, missed) = (range, null);
+        ShowReadState(App.Words);
         var answer = await cloud(CalendarRead.Path(range.From, range.To));
         // Another range asked since, or another session: the last account's work is never drawn for the next.
         if (!CalendarWork.Lands(range, reading, cloud, Read)) return;
         reading = null;
         if (answer.Answer is { } a && CalendarRead.Read(a) is { } r) read = r;
-        else readWhy = answer.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected");
+        else missed = (range, answer.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected"));
         Show();
     }
 
-    void OnTryAgain(object sender, RoutedEventArgs e) => _ = LoadAsync();
+    void OnTryAgain(object sender, RoutedEventArgs e) => _ = LoadAsync(again: true);
 
     void IReadsAgain.InternetBack()
     {
-        if (readWhy is not null) _ = LoadAsync();
+        if (missed is not null) _ = LoadAsync(again: true);
     }
 
     IReadOnlyList<CalendarEvent> Events => CalendarWork.Current(read, state.Selected)?.Events ?? [];
@@ -196,15 +204,15 @@ public sealed partial class CalendarPage : Page, IReadsAgain
     {
         var current = CalendarWork.Current(read, state.Selected);
         var said = Read is null ? null
-            : readWhy is { } why ? why
+            : ReadWhy is { } why ? why
             : current is null ? w.Get("calendar.reading")
             : current.Halted || current.More ? current.Words : null;
         ReadState.Visibility = Seen(said is not null);
-        Reading.IsActive = Read is not null && readWhy is null && current is null;
+        Reading.IsActive = Read is not null && ReadWhy is null && current is null;
         Reading.Visibility = Seen(Reading.IsActive);
         ReadWords.Text = said ?? "";
-        ReadWords.Style = (Style)Application.Current.Resources[readWhy is not null || current?.Halted == true ? "TafsNoText" : "TafsDimText"];
-        TryAgain.Visibility = Seen(readWhy is not null);
+        ReadWords.Style = (Style)Application.Current.Resources[ReadWhy is not null || current?.Halted == true ? "TafsNoText" : "TafsDimText"];
+        TryAgain.Visibility = Seen(ReadWhy is not null);
     }
 
     /// <summary>
