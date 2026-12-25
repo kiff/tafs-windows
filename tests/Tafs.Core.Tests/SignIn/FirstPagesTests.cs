@@ -161,7 +161,8 @@ public class FirstPagesTests
         var start = code.IndexOf("async Task ApproveAsync(CoachCard c", StringComparison.Ordinal);
         var page = code.IndexOf("await first(signer,", start, StringComparison.Ordinal);
         Assert.True(start > 0 && page > start);
-        Assert.True(code.IndexOf("if (left != FirstPagesView.Left.Approve) return;", page, StringComparison.Ordinal) < code.IndexOf("await ApprovingAsync(", start, StringComparison.Ordinal));
+        var stops = code.IndexOf("if (left != FirstPagesView.Left.Approve) return;", page, StringComparison.Ordinal);
+        Assert.InRange(stops, page, code.IndexOf("await ApprovingAsync(", start, StringComparison.Ordinal));
         // For a taf with no app too, and for a Card KIFF gave no categories of: whatever has a line to read.
         Assert.Contains("OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own))", code);
         Assert.Contains("if (mayDo is null && lines.Count == 0) return null;", code);
