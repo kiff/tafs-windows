@@ -148,7 +148,7 @@ public static class HeldAskScreen
 
     /// <summary>
     /// The card's ask lines, in <paramref name="w"/>'s words, at <paramref name="now"/>. No ask, or this PC's own Cancel: the gate's
-    /// button that asks, as before. Open: "Sent to {device}. Approve it there." and the time left, with Cancel. Ended: its line
+    /// button that asks, as before. Open: "Sent to {device}. Open tafs there to answer it." and the time left, with Cancel. Ended: its line
     /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause, with how it ends and Ask again, or no
     /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
     /// says it didn't go through and the button asks again.

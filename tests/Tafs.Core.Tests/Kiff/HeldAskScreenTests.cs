@@ -111,7 +111,7 @@ public class HeldAskScreenTests
     public void An_open_ask_names_the_phone_counts_down_and_offers_cancel_only()
     {
         var shown = Shown(With(AskStatus.Open));
-        Assert.Equal("Sent to Pixel 9. Approve it there.", shown.Line);
+        Assert.Equal("Sent to Pixel 9. Open tafs there to answer it.", shown.Line);
         Assert.Equal("Confirm it with your face or fingerprint. 4:12 left.", shown.Wait);
         Assert.True(shown.Cancel);
         Assert.False(shown.Asks);
@@ -122,7 +122,7 @@ public class HeldAskScreenTests
     public void A_status_this_app_doesnt_know_still_waits_never_shown_as_an_end()
     {
         var shown = Shown(With(AskStatus.NotKnown));
-        Assert.Equal("Sent to Pixel 9. Approve it there.", shown.Line);
+        Assert.Equal("Sent to Pixel 9. Open tafs there to answer it.", shown.Line);
         Assert.True(shown.Cancel);
     }
 
@@ -137,11 +137,11 @@ public class HeldAskScreenTests
     [Fact]
     public void A_phone_with_no_name_reads_as_your_phone_in_whole_lines()
     {
-        Assert.Equal("Sent to your phone. Approve it there.", Shown(With(AskStatus.Open, phone: "")).Line);
+        Assert.Equal("Sent to your phone. Open tafs there to answer it.", Shown(With(AskStatus.Open, phone: "")).Line);
         // A name that is only hidden code points and spaces is no name once cleaned, never a "?".
         Assert.Equal("", Asked.Phone("\u200b\u202e "));
         Assert.Equal("", Asked.Phone("   "));
-        Assert.Equal("Sent to your phone. Approve it there.", Shown(With(AskStatus.Open, phone: Asked.Phone("\u200b\u202e "))).Line);
+        Assert.Equal("Sent to your phone. Open tafs there to answer it.", Shown(With(AskStatus.Open, phone: Asked.Phone("\u200b\u202e "))).Line);
         Assert.Equal("?", Asked.Phone("?"));
         Assert.Equal("Pixel 9", Asked.Phone("\u200bPixel 9"));
         // Each end that names the phone has its own nameless line; "can't approve" names none.
