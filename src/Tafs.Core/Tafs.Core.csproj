@@ -43,5 +43,9 @@
          (NeedsTheWords), and the tests read the table, so neither ships or passes without it. -->
     <EmbeddedResource Include="..\..\shared\contracts\tax-ids.json" LogicalName="tax-ids.json"
                       Condition="Exists('..\..\shared\contracts\tax-ids.json')" />
+    <!-- The first screens, in the order and words every app draws them in (tafs's contracts/flows/welcome.json), carried once
+         shared/ is synced, as the tax ids are; the app's build needs it (NeedsTheFirstPages). -->
+    <EmbeddedResource Include="..\..\shared\contracts\flows\welcome.json" LogicalName="welcome-flow.json"
+                      Condition="Exists('..\..\shared\contracts\flows\welcome.json')" />
   </ItemGroup>
 </Project>

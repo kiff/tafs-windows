@@ -49,4 +49,19 @@ public static class Welcome
         && welcome.ValueKind == JsonValueKind.Object
         && welcome.TryGetProperty("show", out var show)
         && show.ValueKind == JsonValueKind.True;
+
+    /// <summary>What <c>POST</c> sends once the page about the yes is read: its button was pressed, and not Not now.</summary>
+    public static byte[] YesSeenBody => Encoding.UTF8.GetBytes("""{"seen":"yes"}""");
+
+    /// <summary>
+    /// Whether the page about the yes shows before a fingerprint, passkey or key is asked for. The other way round from
+    /// <see cref="Shows"/>: it shows unless tafs cloud answers 200 and says <c>show</c> is false, since a second reading costs
+    /// nothing, and a fingerprint asked for with no word of what it does is what it's there to end.
+    /// </summary>
+    public static bool YesShows(CloudRead? read) =>
+        !(read is { Status: 200, Answer: { ValueKind: JsonValueKind.Object } answer }
+          && answer.TryGetProperty("yes", out var yes)
+          && yes.ValueKind == JsonValueKind.Object
+          && yes.TryGetProperty("show", out var show)
+          && show.ValueKind == JsonValueKind.False);
 }
