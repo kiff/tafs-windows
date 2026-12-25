@@ -11,6 +11,16 @@ namespace Tafs.Core.SignIn;
 /// <param name="Conversation">The conversation the card stands in.</param>
 public sealed record WaitedYes(string? Card, string Conversation, string Tenant, string Subject)
 {
+    /// <summary>
+    /// How long after the phone was added a card goes on by itself. Read later than that, by a slow list or a chat opened again, it's
+    /// asked by its own button: a request never reaches a phone long after anybody pressed anything.
+    /// </summary>
+    public static readonly TimeSpan GoesOnFor = TimeSpan.FromMinutes(1);
+
+    /// <summary>Whether <paramref name="card"/> is the one that goes on by itself, added at <paramref name="added"/>, still now.</summary>
+    public static bool GoesOnNow((string Card, DateTimeOffset Added)? waits, string card, DateTimeOffset now) =>
+        waits is { } w && w.Card == card && now - w.Added < GoesOnFor;
+
     public static WaitedYes In(KeptSession session, string? card, string conversation) => new(card, conversation, session.Tenant, session.Subject);
 
     /// <summary>

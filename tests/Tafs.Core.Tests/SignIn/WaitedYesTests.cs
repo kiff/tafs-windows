@@ -26,4 +26,15 @@ public class WaitedYesTests
 
     [Fact]
     public void Signed_out_it_goes_nowhere() => Assert.False(Waited.GoesOnIn(null));
+
+    /// <summary>Attack: the card can't be read, and an hour later, with nobody pressing anything, it is, and a request reaches their phone.</summary>
+    [Fact]
+    public void It_goes_on_by_itself_within_a_minute_or_never()
+    {
+        var added = DateTimeOffset.UnixEpoch;
+        Assert.True(WaitedYes.GoesOnNow(("card-1", added), "card-1", added.AddSeconds(20)));
+        Assert.False(WaitedYes.GoesOnNow(("card-1", added), "card-1", added.AddMinutes(1)));
+        Assert.False(WaitedYes.GoesOnNow(("card-1", added), "card-2", added.AddSeconds(20)));
+        Assert.False(WaitedYes.GoesOnNow(null, "card-1", added));
+    }
 }

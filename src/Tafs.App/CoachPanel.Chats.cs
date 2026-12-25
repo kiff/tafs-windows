@@ -74,7 +74,7 @@ public sealed partial class CoachPanel
         {
             if (!IsOpen || coachSending) { coachClock.Stop(); return; }
             if (MainWindow.Hidden) return;
-            _ = Moving ? LoadThreadAsync() : LookAgainAsync();
+            _ = AtWork ? LoadThreadAsync() : LookAgainAsync();
         };
         try { chosen = CoachWidth.Read(File.Exists(WidthFile) ? File.ReadAllText(WidthFile) : null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -291,8 +291,14 @@ public sealed partial class CoachPanel
         });
     }
 
-    /// <summary>Coach works, a sent message waits, or a new taf or version is still being made: the thread changes by itself.</summary>
-    bool Moving => thread?.Working is not null || coachSent.Count > 0 || thread?.AwaitsResult(DateTimeOffset.UtcNow) == true;
+    /// <summary>Coach works, or a sent message waits: each read is drawn.</summary>
+    bool AtWork => thread?.Working is not null || coachSent.Count > 0;
+
+    /// <summary>
+    /// And a new taf or version is still being made: the thread changes by itself. Only that being so, it's drawn again just when it
+    /// changed (<see cref="LookAgainAsync"/>), since it can take minutes, and somebody may be reading further up.
+    /// </summary>
+    bool Moving => AtWork || thread?.AwaitsResult(DateTimeOffset.UtcNow) == true;
 
     /// <summary>
     /// The next read, while the thread moves or a card waits that the phone may answer. Each says how long until the next

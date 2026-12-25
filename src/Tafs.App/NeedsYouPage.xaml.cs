@@ -184,6 +184,9 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Add this Windows PC, from a card's answers.</summary>
     public static event Action? AddThisDeviceChosen;
 
+    /// <summary>A call the phone may answer, and there's no phone to ask.</summary>
+    public static event Action? AddPhoneChosen;
+
     /// <summary>An answer chosen on a held call.</summary>
     public static event Action<HeldCall, HeldAnswer>? HeldAnswerChosen;
 
@@ -396,7 +399,7 @@ public sealed partial class NeedsYouPage : Page
             // The phone reads the call itself and signs its own answer.
             if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.CanAnswer(call))
                 return Answering.AskOf is { } askOf ? AskPanel(w, call, askOf(call))
-                    : PhonePanel.Draw(Tafs.Core.Kiff.AskShown.NoPhoneYet, new(() => Tafs.Core.Kiff.AskShown.NoPhoneYet, null, null, () => AddThisDeviceChosen?.Invoke(), null, ChatViews.WindowTheme));
+                    : PhonePanel.Draw(Tafs.Core.Kiff.AskShown.NoPhoneYet, new(() => Tafs.Core.Kiff.AskShown.NoPhoneYet, null, null, () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme));
             // Any other: the gate goes, and it's answered on the phone.
             var onPhone = Button(gate.OnPhone, "TafsOutlineButton", sending: false);
             AutomationProperties.SetAutomationId(onPhone, "approval.on-phone");
@@ -421,7 +424,7 @@ public sealed partial class NeedsYouPage : Page
     {
         Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow, Tafs.Core.Kiff.HeldAskScreen.InNeedsYou, ChatViews.Zone);
         return PhonePanel.Draw(Now(), new(Now, () => AskPhoneChosen?.Invoke(call), () => AskCancelChosen?.Invoke(call),
-            () => AddThisDeviceChosen?.Invoke(), null, ChatViews.WindowTheme));
+            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme));
     }
 
     /// <summary>Approve handed to the phone, or Ask again: this PC can't approve, so its phone is asked.</summary>

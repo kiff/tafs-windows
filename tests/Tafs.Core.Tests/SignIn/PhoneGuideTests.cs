@@ -64,20 +64,85 @@ public class PhoneGuideTests
         Assert.InRange(hello, 1, page);
         Assert.True(page < adds.IndexOf("PhoneGuideView.Open(", StringComparison.Ordinal));
         // What waited opens for the same person alone, and only once a phone was added.
-        Assert.Contains("guide.PhoneAdded += () => { if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return; if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn, guide.WentOn);", adds);
+        Assert.Contains("guide.PhoneAdded += () => { RenewPage(); if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return; if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn, guide.WentOn);", adds);
         var view = App("PhoneGuideView.cs");
         Assert.Contains("if (step == PairingStep.Added) { Next(); PhoneAdded?.Invoke(); return; }", view);
         Assert.Equal(1, view.Split("PhoneAdded?.Invoke()").Length - 1);
         // Asked once, only as the card's own button would: read whole, askable, and not asked already.
         var ask = App("CoachPanel.GrantAsk.cs");
-        var goes = ask.IndexOf("if (goesOn is { } waited && send is not null && asked is null && waited == thread.CardRef(c.Id)) {", StringComparison.Ordinal);
+        var goes = ask.IndexOf("if (send is not null && asked is null && global::Tafs.Core.SignIn.WaitedYes.GoesOnNow(goesOn, thread.CardRef(c.Id), DateTimeOffset.UtcNow)) {", StringComparison.Ordinal);
         Assert.InRange(ask.IndexOf("ReadOf(c, grant) != CardRead.Read) return", StringComparison.Ordinal), 1, goes);
-        Assert.InRange(ask.IndexOf("goesOn = null; var asks = send;", goes, StringComparison.Ordinal), goes, ask.Length);
+        Assert.InRange(ask.IndexOf("goesOn = null; var (asks, gen, mine) = (send, generation, conversationGen);", goes, StringComparison.Ordinal), goes, ask.Length);
         // Attack: they went to another conversation meanwhile, or signed out, and coming back to this one asks their phone out of nowhere.
-        Assert.Contains("OpenOn(conversation); goesOn = card; wentOn = (card, told);", ask);
+        Assert.Contains("OpenOn(conversation); goesOn = (card, DateTimeOffset.UtcNow); wentOn = (card, told);", ask);
         var chats = App("CoachPanel.Chats.cs");
         Assert.Contains("goesOn = null;", chats[chats.IndexOf("void ShowOther(", StringComparison.Ordinal)..chats.IndexOf("void ForgetChats()", StringComparison.Ordinal)]);
-        Assert.Contains("grantAsks.Clear(); goesOn = null; wentOn = null;", App("CoachPanel.xaml.cs"));
+        var panel = App("CoachPanel.xaml.cs");
+        Assert.Contains("grantAsks.Clear(); goesOn = null; wentOn = null;", panel);
+        // Attack: Coach closed before the card could be read, and opened an hour later just to look.
+        Assert.Contains("public void Close() { goesOn = null; wentOn = null;", panel);
+        Assert.Contains("if (gen != generation || mine != conversationGen || !IsOpen) return; goingOn = true;", ask);
+    }
+
+    /// <summary>
+    /// Attack: they said what an unknown tool does and pressed Approve, the phone was added, and it's asked for the Card without what they
+    /// said. And the page of their first Card, read before the guide, covers the guide's end.
+    /// </summary>
+    [Fact]
+    public void What_goes_on_is_the_card_as_they_left_it()
+    {
+        var ask = App("CoachPanel.GrantAsk.cs");
+        Assert.Contains("kindPicks.For(draft).Count > 0 ? null : from.CardRef(card);", ask);
+        Assert.Contains("() => add(GoesOnAs(thread, c.Id), session)", ask);
+        var panel = App("CoachPanel.xaml.cs");
+        Assert.Contains("if (!(goingOn && cardPageRead == page) && FirstCard is { } first", panel);
+        Assert.Contains("if (left != FirstPagesView.Left.Approve) return; cardPageRead = page;", panel);
+    }
+
+    /// <summary>
+    /// Attack: the page under the guide was made for the session that the phone's yes ended, so its Resume asks for a phone again, and its
+    /// Halt goes out signed out.
+    /// </summary>
+    [Fact]
+    public void The_page_under_the_guide_is_the_new_sessions()
+    {
+        var window = App("MainWindow.xaml.cs");
+        Assert.Contains("if (Pages.Content is HaltPage) haltAgain = haltOpen; else if (Pages.Content is not (OverviewPage or NeedsYouPage)) Nav.SelectedItem = BrandItem;", window);
+        // Once the list is read, which says how a taf resumes; and never a taf of the account before.
+        Assert.Contains("ShowHaltAll(); OpenHaltAgain();", window);
+        Assert.Contains("if (halt.Taf is null || home?.Tafs.Any(t => t.Id == halt.Taf) == true) OpenHalt(halt.Taf, halt.Name); else Nav.SelectedItem = BrandItem;", window);
+    }
+
+    /// <summary>
+    /// Attack: a new taf takes three minutes to be made, and every read of its chat folds the Details they opened and scrolls to the end.
+    /// It's drawn again just when something changed, which what the taf came to does (<c>ChatFollow.Signature</c>).
+    /// </summary>
+    [Fact]
+    public void While_a_taf_is_made_its_chat_is_drawn_again_only_when_it_changed()
+    {
+        var chats = App("CoachPanel.Chats.cs");
+        Assert.Contains("_ = AtWork ? LoadThreadAsync() : LookAgainAsync();", chats);
+        Assert.Contains("bool AtWork => thread?.Working is not null || coachSent.Count > 0;", chats);
+        Assert.Contains("bool Moving => AtWork || thread?.AwaitsResult(DateTimeOffset.UtcNow) == true;", chats);
+    }
+
+    /// <summary>
+    /// Attack: Later or Back pressed in the second the phone said yes. What waited went to a phone they had backed out of asking, or the
+    /// guide closed with a phone added and nobody told.
+    /// </summary>
+    [Fact]
+    public void Once_the_phone_said_yes_no_way_out_undoes_half_of_it()
+    {
+        var view = App("PhoneGuideView.cs");
+        Assert.Contains("public void Leave() { if (run?.Landed != true) End(); }", view);
+        Assert.Contains("leave.Click += (_, _) => Leave();", view);
+        Assert.Contains("view.column, view.Leave);", view);
+        Assert.Contains("back.Click += (_, _) => { if (run?.Landed != true && at.Back is { } to)", view);
+        // Attack: the PC couldn't keep the session, and the ways out stay shut for good.
+        var pairing = App("PairingRun.cs");
+        Assert.Contains("keyKept = Landed = true;", pairing);
+        Assert.Contains("if (step != PairingStep.Added) Landed = false;", pairing);
+        Assert.Contains("if (!stays) { Landed = false; return; }", pairing);
     }
 
     /// <summary>
@@ -94,7 +159,7 @@ public class PhoneGuideTests
         Assert.Contains("yesReadIn = yesShownIn = reading;", App("MainWindow.FirstYes.cs"));
         // Approve with no phone to ask opens it by itself, in the conversation it was pressed in alone.
         Assert.Contains("if (Here() && mine == conversationGen && !HelloHere.IsAvailable()", App("CoachPanel.GrantAsk.cs"));
-        Assert.Contains("cardInChat: true).AddPhone) AddPhone?.Invoke(from.CardRef(card), session);", App("CoachPanel.GrantAsk.cs"));
+        Assert.Contains("cardInChat: true).AddPhone) AddPhone?.Invoke(GoesOnAs(from, card), session);", App("CoachPanel.GrantAsk.cs"));
         Assert.Contains("on.Card == thread.CardRef(c.Id) && now.Cancel) { wentOn = null;", App("CoachPanel.GrantAsk.cs"));
         Assert.Contains("if (step.Waited is { } on && wentOn is not null)", App("PhoneGuideView.cs"));
     }
@@ -110,8 +175,7 @@ public class PhoneGuideTests
         // Each step gives the keyboard a place: its button, or the way out of the one that waits.
         Assert.Contains("(step.Go is null ? (Control)leave : go).Focus(FocusState.Programmatic);", to);
         // The phone just added ends the session before it, and doesn't close the guide.
-        Assert.Contains("public void SessionEnded() { if (run?.Landed != true) End(); }", view);
-        Assert.Contains("public bool Landed => keyKept;", App("PairingRun.cs"));
+        Assert.Contains("phoneGuide?.Leave();", App("MainWindow.xaml.cs"));
     }
 
     [Theory]
@@ -144,15 +208,17 @@ public class PhoneGuideTests
     }
 
     /// <summary>
-    /// The guide opens where a yes is wanted (<c>opened_by</c>), whichever page wants it: Coach, a call that waits, a limit, a halted taf.
-    /// Adding this PC for its own sake, from the notice or Account, keeps its page.
+    /// The guide opens where a yes is wanted and there's no phone to ask (<c>opened_by</c>), whichever page wants it: Coach, a call that
+    /// waits, a halted taf. Adding this PC for its own sake keeps its page: from the notice, Account, or under an answer no phone gives.
+    /// Attack: somebody with a phone presses that one, and is led to add a phone again and again.
     /// </summary>
     [Fact]
     public void Every_page_that_wants_a_yes_opens_the_guide()
     {
         var window = App("MainWindow.xaml.cs");
-        Assert.Contains("NeedsYouPage.AddThisDeviceChosen += AddPhoneForYes;", window);
-        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), AddPhoneForYes);", window);
+        Assert.Contains("NeedsYouPage.AddThisDeviceChosen += OpenPairing; NeedsYouPage.AddPhoneChosen += AddPhoneForYes;", window);
+        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);", window);
+        Assert.Equal(2, App("NeedsYouPage.xaml.cs").Split("() => AddPhoneChosen?.Invoke()").Length - 1);
         Assert.Contains("Current, resumed, AddPhoneForYes);", window);
         Assert.Contains("is { } session) _ = AddPhoneAsync(session, null, null); else OpenPairing();", window);
         Assert.Contains("AccountPage.AddThisDeviceChosen += OpenPairing;", window);

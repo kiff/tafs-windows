@@ -122,7 +122,7 @@ public sealed partial class CoachPanel
         var w = App.Words;
         var phoneAsk = grantAsks.Of(thread, c.Id);
         var asked = phoneAsk?.State;
-        Action? adds = AddPhone is { } add ? () => add(thread.CardRef(c.Id), session) : null;
+        Action? adds = AddPhone is { } add ? () => add(GoesOnAs(thread, c.Id), session) : null;
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(thread.CardRef(c.Id)) ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme);
@@ -137,12 +137,18 @@ public sealed partial class CoachPanel
             // Not added with a phone yet, so there's none to ask: the same button adds one. Not under a request no phone approves either.
             return AddPhone is null || !ApprovalCard.ApprovedHere(c, grant) ? null : PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null));
         }
-        if (goesOn is { } waited && send is not null && asked is null && waited == thread.CardRef(c.Id))
+        if (send is not null && asked is null && global::Tafs.Core.SignIn.WaitedYes.GoesOnNow(goesOn, thread.CardRef(c.Id), DateTimeOffset.UtcNow))
         {
             // Once, and after this card is drawn: what's sent draws it again.
             goesOn = null;
-            var asks = send;
-            DispatcherQueue.TryEnqueue(() => _ = asks());
+            var (asks, gen, mine) = (send, generation, conversationGen);
+            DispatcherQueue.TryEnqueue(async () =>
+            {
+                if (gen != generation || mine != conversationGen || !IsOpen) return;
+                goingOn = true;
+                try { await asks(); }
+                finally { goingOn = false; }
+            });
         }
         var now = Now();
         // Its request is with the phone: only now is it said to be there.
@@ -157,8 +163,24 @@ public sealed partial class CoachPanel
         return PhonePanel.Draw(now, Acts(send));
     }
 
-    /// <summary>The card to ask the phone for by itself, by its <see cref="ShownCard.Ref"/>, once it's read whole and can be asked; none otherwise, and none once its conversation is left.</summary>
-    string? goesOn;
+    /// <summary>
+    /// The card to ask the phone for by itself, by its <see cref="ShownCard.Ref"/>, and since when: once it's read whole and can be asked,
+    /// within a minute (<see cref="global::Tafs.Core.SignIn.WaitedYes.GoesOnFor"/>). None once its conversation is left or Coach is closed.
+    /// </summary>
+    (string Card, DateTimeOffset Added)? goesOn;
+
+    /// <summary>The ask that's beginning is what waited, going on by itself.</summary>
+    bool goingOn;
+
+    /// <summary>The card whose own page was read and answered with Approve: what goes on by itself doesn't show it again.</summary>
+    string? cardPageRead;
+
+    /// <summary>
+    /// The card as what waits while a phone is added, or none where the person chose what one of its tools does: the choice ends with this
+    /// session, so its conversation opens and they choose again, and no Card goes to the phone without what they said of it.
+    /// </summary>
+    string? GoesOnAs(CoachThread from, string card) =>
+        from.CardFor(card)?.Card.Draft is { } own && drafts.TryGetValue(own, out var draft) && kindPicks.For(draft).Count > 0 ? null : from.CardRef(card);
 
     /// <summary>Who is told, once, that the phone was asked for that card, by the name it has on screen.</summary>
     (string Card, Action<string> Told)? wentOn;
@@ -170,7 +192,7 @@ public sealed partial class CoachPanel
     public void GoOnWith(string conversation, string card, Action<string> told)
     {
         OpenOn(conversation);
-        goesOn = card;
+        goesOn = (card, DateTimeOffset.UtcNow);
         wentOn = (card, told);
     }
 
@@ -209,7 +231,7 @@ public sealed partial class CoachPanel
         // No phone to ask, on a PC that can't sign either: the guide that adds one opens at once, over the card that waits.
         if (Here() && mine == conversationGen && !HelloHere.IsAvailable()
             && HeldAskScreen.Shown(App.Words, ask.State, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true).AddPhone)
-            AddPhone?.Invoke(from.CardRef(card), session);
+            AddPhone?.Invoke(GoesOnAs(from, card), session);
         return end;
     }
 

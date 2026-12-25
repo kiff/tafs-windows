@@ -175,7 +175,7 @@ public class AppSignInTests
         var pairing = Line("PairingRun.cs");
         Assert.Contains("public void StopClaim() => cancel.Cancel();", pairing);
         Assert.True(pairing.IndexOf("await SessionLanding.KeepAsync(", StringComparison.Ordinal) < pairing.IndexOf("App.Sessions.KeepAsync(", StringComparison.Ordinal));
-        Assert.Contains("if (!stays) return; Paired?.Invoke(session);", pairing);
+        Assert.Contains("if (!stays) { Landed = false; return; } Paired?.Invoke(session);", pairing);
         Assert.Single(flow.Split("AppSignIn.TokenPath").Skip(1));
     }
 }

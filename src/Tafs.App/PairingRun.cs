@@ -37,8 +37,11 @@ sealed class PairingRun
     /// <summary>Its code, to scan.</summary>
     public BitmapImage? Qr { get; private set; }
 
-    /// <summary>KIFF handed this PC a session, which is kept: nothing ends this pairing any more.</summary>
-    public bool Landed => keyKept;
+    /// <summary>
+    /// The phone said yes and KIFF handed this PC a session, on its way to being kept: nothing takes that back, so what draws this
+    /// waits for its end, which is said next. False again once the end is said to be anything but added.
+    /// </summary>
+    public bool Landed { get; private set; }
 
     /// <summary>Whether a code offers this PC's own passkey: until the person chose to pair without one.</summary>
     public bool WithPasskey { get; set; } = true;
@@ -154,7 +157,7 @@ sealed class PairingRun
                 {
                     // Claimed before anything is awaited: a code expiring, or the page closing, while it's kept removes nothing.
                     offered.Claim();
-                    keyKept = true;
+                    keyKept = Landed = true;
                     clock.Stop();
                     // Kept before Added shows, so a relaunch reads it instead of pairing the same key again.
                     // A passkey session keeps its passkey's credential id, the one the QR offered, so Windows Hello can be asked for it.
@@ -176,7 +179,7 @@ sealed class PairingRun
                 // A PC that was signed in already has let its older session go once this one is kept, so this one stays.
                 () => kept && replaces is not null ? false
                     : token.IsCancellationRequested || (!kept && !PairingClaim.Stands(replaces, App.Sessions.Kept()?.AccessToken)));
-                if (!stays) return;
+                if (!stays) { Landed = false; return; }
                 Paired?.Invoke(session);
             }
             var step = PairingScreen.After(result.Status);
@@ -231,6 +234,7 @@ sealed class PairingRun
 
     void Say(PairingStep step, string? why = null)
     {
+        if (step != PairingStep.Added) Landed = false;
         show(step, why);
         if (step == PairingStep.Waiting) return;
         clock.Stop();

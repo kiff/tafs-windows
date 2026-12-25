@@ -549,6 +549,11 @@ public class ApprovalCardTests
         Assert.NotEqual(Later(c => c with { ConnectionDone = null }), Later(c => c with { ConnectionDone = "Stripe is connected" }));
         Assert.NotEqual(Later(c => c with { Wider = null }), Later(c => c with { Wider = "This sign-in asks for more than the job." }));
         Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
+        // What a card came to, though its answer stays: the taf is made, and "Setting up" goes.
+        string Came(CardOutcome? to) => Tafs.Core.Taf.ChatFollow.Signature(
+            answered with { Cards = answered.Shown.Select(s => s with { Answer = s.Answer! with { Outcome = to } }).ToList() }, 0);
+        Assert.NotEqual(Came(null), Came(new("taf_1", null, null, null)));
+        Assert.NotEqual(Came(new("taf_1", null, null, null)), Came(new("taf_1", 2, null, null)));
     }
 
     /// <summary>

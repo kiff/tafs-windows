@@ -264,7 +264,8 @@ public sealed partial class MainWindow : Window
         // A kept session says how this PC approves: the notice shows exactly when it's view.
         ViewOnly.IsOpen = viewOnly || (screenshot is null && App.Sessions.Kept() is { } viewKept && viewKept.Mode.IsViewOnly());
 
-        NeedsYouPage.AddThisDeviceChosen += AddPhoneForYes;
+        NeedsYouPage.AddThisDeviceChosen += OpenPairing;
+        NeedsYouPage.AddPhoneChosen += AddPhoneForYes;
         NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
         // Your step draws again with each answer from Windows, as every approval's gate does.
@@ -827,6 +828,7 @@ public sealed partial class MainWindow : Window
         // A run waiting on its taf's question, on Needs you.
         ReadRepliesWaiting(answer);
         ShowHaltAll();
+        OpenHaltAgain();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
         // Who manages each taf and the account's capabilities, read with the list as the iPad's refreshAccess, then every
@@ -1094,7 +1096,7 @@ public sealed partial class MainWindow : Window
                 if (confirmed.Done && HoldAllow.SendsHeld(body)) callWent = true;
                 return confirmed;
             },
-            HeldAnswers.Approves(session.Mode, session.PasskeyId), AddPhoneForYes);
+            HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);
         await AllowDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, call, calls);
         // The call went with the Card: the run that paused on it goes on now, and from Needs you back to the chat that asked,
         // as after Approve once. Once the sheet has closed, so nothing moves under it.
@@ -1657,7 +1659,8 @@ public sealed partial class MainWindow : Window
         ended.Cancel();
         // So does adding this PC with the phone, started on that session: without it, it would be a first sign-in with no tick.
         (Pages.Content as PairingPage)?.StopClaim();
-        phoneGuide?.SessionEnded();
+        phoneGuide?.Leave();
+        haltAgain = null;
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
@@ -2057,6 +2060,7 @@ public sealed partial class MainWindow : Window
     void OpenHalt(string? taf, string name)
     {
         if (cloudRead is not { } read || haltSend is not { } send) return;
+        haltOpen = (taf, name);
         var reading = sessions;
         void Again()
         {
@@ -2066,6 +2070,33 @@ public sealed partial class MainWindow : Window
             _ = ReadAccountHaltAsync(reading);
         }
         Pages.Navigate(typeof(HaltPage), new HaltOpening(taf, name, read, send, Again, ResumeFor(taf, name, reading), PhoneResumeFor(taf, name, reading, Again)));
+    }
+
+    /// <summary>What the Halt screen was last opened for.</summary>
+    (string? Taf, string Name) haltOpen;
+
+    /// <summary>The Halt screen to open again once the new session's list is read, which says how each taf resumes.</summary>
+    (string? Taf, string Name)? haltAgain;
+
+    /// <summary>
+    /// A phone was added over the page that's open: that page was made for the session before it, and what it reads or sends would go out
+    /// signed out. Needs you and the Overview are filled again by the new session; the Halt screen opens again once the list is read; from
+    /// any other, the Overview, as after signing in.
+    /// </summary>
+    void RenewPage()
+    {
+        if (Pages.Content is HaltPage) haltAgain = haltOpen;
+        else if (Pages.Content is not (OverviewPage or NeedsYouPage)) Nav.SelectedItem = BrandItem;
+    }
+
+    /// <summary>The Halt screen again, in the session that's in use; the Overview where that account hasn't that taf.</summary>
+    void OpenHaltAgain()
+    {
+        if (haltAgain is not { } halt) return;
+        haltAgain = null;
+        if (Pages.Content is not HaltPage) return;
+        if (halt.Taf is null || home?.Tafs.Any(t => t.Id == halt.Taf) == true) OpenHalt(halt.Taf, halt.Name);
+        else Nav.SelectedItem = BrandItem;
     }
 
     /// <summary>tafs cloud's release of a halt, once KIFF has resumed it.</summary>
@@ -3449,8 +3480,8 @@ public sealed partial class MainWindow : Window
     PhoneGuideView? phoneGuide;
 
     /// <summary>
-    /// A yes wanted outside Coach, on a call that waits, a limit or a halted taf: its page stays as it is under the guide, and what waits
-    /// there is read again with the new session.
+    /// A yes wanted outside Coach, on a call that waits or a halted taf, and no phone to ask: what waits there is read again with the new
+    /// session, and asked by its own button.
     /// </summary>
     void AddPhoneForYes()
     {
@@ -3479,6 +3510,7 @@ public sealed partial class MainWindow : Window
         var guide = phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: yesShownIn == sessions);
         guide.PhoneAdded += () =>
         {
+            RenewPage();
             if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return;
             if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn, guide.WentOn);
             else CoachMode.OpenOn(waited.Conversation);

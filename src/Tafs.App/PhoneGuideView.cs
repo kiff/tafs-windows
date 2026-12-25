@@ -47,8 +47,8 @@ sealed class PhoneGuideView
         Grid.SetRow(scroll, 1);
         Grid.SetRow(go, 2);
         foreach (var part in new FrameworkElement[] { new Grid { Children = { back, leave } }, scroll, go }) column.Children.Add(part);
-        back.Click += (_, _) => { if (at.Back is { } to) To(steps.First(s => s.Id == to)); };
-        leave.Click += (_, _) => End();
+        back.Click += (_, _) => { if (run?.Landed != true && at.Back is { } to) To(steps.First(s => s.Id == to)); };
+        leave.Click += (_, _) => Leave();
         go.Click += (_, _) => { if (at.Waits is not null) _ = run?.NewCodeAsync(); else Next(); };
         go.Loaded += (_, _) => go.Focus(FocusState.Programmatic);
     }
@@ -58,7 +58,7 @@ sealed class PhoneGuideView
     {
         var view = new PhoneGuideView(theme, yesReadJustNow);
         view.To(view.at);
-        view.over = new OverWindow(root, theme, view.column, () => view.End());
+        view.over = new OverWindow(root, theme, view.column, view.Leave);
         return view;
     }
 
@@ -75,8 +75,12 @@ sealed class PhoneGuideView
         if (at == steps[^1]) page.Child = Drawn(at, Picture(at));
     }
 
-    /// <summary>The session it was opened on has ended: it goes with it, unless what ended that one is the phone just added.</summary>
-    public void SessionEnded()
+    /// <summary>
+    /// Left before its end, by a button or Escape, or since the session it was opened on ended. Not once the phone said yes: that session
+    /// is this PC's now, and the step that says so comes by itself. Closed there, what waited would go to a phone somebody had backed
+    /// out of asking, or a phone would be added and nobody told.
+    /// </summary>
+    public void Leave()
     {
         if (run?.Landed != true) End();
     }
