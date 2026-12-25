@@ -42,9 +42,24 @@ public class AccountScreenTests
             AccountScreen.Actions(En, AccountMode.Sample).Select(a => (a.Words, a.Action, a.Destructive)));
         Assert.Equal([("Sign out", AccountAction.SignOut, true)], AccountScreen.Actions(En, AccountMode.Kiff).Select(a => (a.Words, a.Action, a.Destructive)));
         Assert.Equal([AccountAction.SignIn], AccountScreen.Actions(En, AccountMode.SignedOut).Select(a => a.Action));
-        var (title, body) = AccountScreen.SignOutQuestion(En);
-        Assert.Equal("Sign out of KIFF?", title);
+        var (title, body, stay, go) = AccountScreen.SignOutQuestion(En, waits: false);
+        Assert.Equal(("Sign out of KIFF?", "Cancel", "Sign out"), (title, stay, go));
         Assert.Contains("Windows PC", body);
+        Assert.DoesNotContain("sent", body);
+    }
+
+    /// <summary>What waits for the internet goes with the session. The one question says so first, and still what signing out does to this PC.</summary>
+    [Fact]
+    public void Signing_out_with_a_message_waiting_says_it_wont_be_sent()
+    {
+        var (title, body, stay, go) = AccountScreen.SignOutQuestion(En, waits: true);
+        Assert.Equal(("Sign out of KIFF?", "Stay signed in", "Sign out anyway"), (title, stay, go));
+        Assert.StartsWith("What you wrote hasn't been sent yet. If you sign out now, it won't be sent.\n\n", body);
+        Assert.EndsWith(AccountScreen.SignOutQuestion(En, waits: false).Body, body);
+        // The page asks what waits as it opens the question, and staying is what Enter does.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("AccountScreen.SignOutQuestion(App.Words, App.Boxes.Waits);", page);
+        Assert.Contains("PrimaryButtonText = go, CloseButtonText = stay, DefaultButton = ContentDialogButton.Close,", page);
     }
 
     [Fact]
@@ -76,7 +91,7 @@ public class AccountScreenTests
     {
         var w = WordBook.Load(SharedFiles.Strings, language);
         var lines = new[] { AccountScreen.HowItWorks(w), AccountScreen.Legal(w, "settings.terms"), AccountScreen.Legal(w, "settings.privacy_policy"),
-            AccountScreen.SignOutQuestion(w).Body, AccountScreen.LanguageName(w.Language) }
+            AccountScreen.SignOutQuestion(w, waits: false).Body, AccountScreen.SignOutQuestion(w, waits: true).Body, AccountScreen.LanguageName(w.Language) }
             .Concat(Enum.GetValues<AccountMode>().SelectMany(m => AccountScreen.Actions(w, m).Select(a => a.Words).Append(AccountScreen.ModeWords(w, m))));
         Assert.All(lines, l => Assert.DoesNotContain("{", l));
     }
