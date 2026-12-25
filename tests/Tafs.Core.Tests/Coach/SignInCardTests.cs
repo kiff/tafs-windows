@@ -56,6 +56,7 @@ public class SignInCardTests
     [InlineData("confirm", "test", false)]
     [InlineData("sign_in", "not now", false)]
     [InlineData("drive", "approved", false)]
+    [InlineData("drive", "approved: the drive is on", false)]
     public void A_card_nobody_answered_is_nobody_s_yes_or_no(string kind, string answer, bool noted)
     {
         var card = Card(Thread()) with { Kind = kind };

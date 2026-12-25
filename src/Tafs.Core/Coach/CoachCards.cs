@@ -550,6 +550,8 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
         if (a.StartsWith("failed", StringComparison.Ordinal)) return a;
         // tafs cloud's settled answer: connected, with its Card next, is done.
         if (kind == "approval" && a == "connected") return "approved";
+        // The engine's own word for a drive that was let go on.
+        if (kind == "drive" && a == "approved: the drive is on") return "approved";
         string[] known = kind switch
         {
             "approval" => ["approved", "declined", "already approved"],
