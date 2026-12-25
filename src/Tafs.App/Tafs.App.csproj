@@ -50,9 +50,12 @@
     <Content Include="Assets\tafs.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- The package's logos, made from the mascot. -->
     <Content Include="Assets\Square150x150Logo.png;Assets\Square44x44Logo.png;Assets\StoreLogo.png;Assets\Wide310x150Logo.png" />
-    <!-- The words: languages.json and each language's folder. The shared repository's own bookkeeping isn't shipped. -->
-    <Content Include="..\..\shared\app\strings\**\*.json" Exclude="..\..\shared\app\strings\*_kept.json;..\..\shared\app\strings\same_as_english.json"
+    <!-- The words: each language's folder, and the three lists beside them that the app reads. The shared repository's own bookkeeping,
+         whatever it adds, isn't shipped. -->
+    <Content Include="..\..\shared\app\strings\**\*.json" Exclude="..\..\shared\app\strings\*.json"
              Link="Strings\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\shared\app\strings\languages.json;..\..\shared\app\strings\ages.json;..\..\shared\app\strings\held.json"
+             Link="Strings\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The ISO 4217 digits table Core carries once shared/ is synced (Tafs.Core.csproj): an app built without it would throw
        where a spend limit is drawn. -->
