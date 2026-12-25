@@ -179,6 +179,9 @@ public sealed partial class TafPage : Page
     /// <summary>Its thread, as tafs cloud last answered it, and why the last read didn't come (the iPad's chatErrors).</summary>
     Tafs.Core.Coach.CoachThread? chat;
     string? chatError;
+
+    /// <summary>How many reads in a row of this taf's thread didn't come (<see cref="ChatFollow.AfterMissed"/>).</summary>
+    int chatMissed;
     TafTab tab;
     List<MemoryNote> notes = [];
     bool paused;
@@ -353,6 +356,7 @@ public sealed partial class TafPage : Page
             sent = TafChatSend.Merge(thread.Messages, sent, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
+        chatMissed = thread is null ? chatMissed + 1 : 0;
         // Read afresh each time: no answer, no Talk.
         voice = answered is { } conversation ? TafVoice.Read(conversation) : null;
         _ = LoadVoiceAsync();
@@ -361,7 +365,12 @@ public sealed partial class TafPage : Page
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
         // A run no chat started that works or waits has its result card still to come: read again for it too.
-        if ((thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
+        if (ChatFollow.AfterMissed(chatMissed, Internet.Here) is { } soon)
+        {
+            chatClock.Interval = soon;
+            chatClock.Start();
+        }
+        else if ((thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
             && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;
@@ -527,6 +536,10 @@ public sealed partial class TafPage : Page
         ChatViews.ShowNoInternet(NoInternet, NoInternetText, Box);
         ShowSend();
         ShowChat();
+        // The internet is back: a thread that couldn't be read is read, and nobody has to open the taf again.
+        if (!Internet.Here || chatMissed == 0 || tab != TafTab.Chat) return;
+        chatMissed = 0;
+        _ = LoadChatAsync();
     }
 
     /// <summary>What waited here went: the taf's answer is read as after any message.</summary>

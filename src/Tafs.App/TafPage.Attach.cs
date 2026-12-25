@@ -22,6 +22,7 @@ public sealed partial class TafPage
     void OpenBox(TafOpening mine)
     {
         LeaveBox();
+        chatMissed = 0;
         openedBox = App.Boxes.Open(ChatPlace.WithTaf(mine.CloudId ?? "", mine.InTrial is not null));
         openedBox.Changed += ShowChat;
         openedBox.Rewriting += KeepWords;
