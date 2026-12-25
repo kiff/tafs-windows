@@ -1596,7 +1596,7 @@ public sealed partial class CoachPanel : UserControl
             buttons = PhonePanel.Buttons(approve, decline, hello: true);
         }
         // A whole job signed already: tafs cloud connects its apps by itself, so nothing here says it can't be approved.
-        else if (!(job && draft!.Signed) || grantAsks.ContainsKey(c.Id))
+        else if (!(job && draft!.Signed) || grantAsks.Has(thread, c.Id))
         {
             // The iPad's ApprovalGate: this PC doesn't approve, and says so where Approve would be. A re-ask's card sends no one
             // to another device, since none people have approves it yet (ApprovalCard.GateLine).
@@ -1741,12 +1741,13 @@ public sealed partial class CoachPanel : UserControl
     async Task ApproveAsync(CoachCard c, string? shownDigest, string? shownDraft, Tafs.Core.Kiff.ProfileWords? shownWords = null,
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
+        if (thread is not { } shownThread) return;
         // A whole job's yes is the phone's, on a PC that signs too.
         var approve = c.Draft is { } its && ApprovalCard.WholeJob(c, drafts.GetValueOrDefault(its)) ? null : Approve;
         if (approve is null && ApproveOnPhone is { } onPhone)
             approve = (card, conversation, digest, version, _, noApp, picked, grant) => onPhone(card, conversation, digest, version, noApp, picked, grant,
-                (path, body) => AskOnCardAsync(card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
-        if (approve is null || thread is not { } shownThread) return;
+                (path, body) => AskOnCardAsync(shownThread, card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
+        if (approve is null) return;
         // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
         if (FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own)) is { } card)
         {
