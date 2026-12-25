@@ -116,7 +116,7 @@ public sealed partial class CoachPanel
         global::Tafs.Core.Kiff.PhoneAsk? ask = null;
         ask = new(calls, () => open, Draw);
         string NotNow() => shown.Step?.NotNow is { Length: > 0 } nn ? nn : w.Get("common.not_now");
-        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow, global::Tafs.Core.Kiff.HeldAskScreen.InCoach);
+        global::Tafs.Core.Kiff.AskShown Now() => global::Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask?.State, DateTimeOffset.UtcNow, global::Tafs.Core.Kiff.HeldAskScreen.InCoach, ChatViews.Zone);
         void Draw()
         {
             var now = Now();

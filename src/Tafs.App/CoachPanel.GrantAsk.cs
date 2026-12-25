@@ -121,7 +121,7 @@ public sealed partial class CoachPanel
         var w = App.Words;
         var phoneAsk = grantAsks.GetValueOrDefault(c.Id);
         var asked = phoneAsk?.State;
-        AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach);
+        AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(c.Id) ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
         // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands

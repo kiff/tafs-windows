@@ -139,7 +139,7 @@ public class PhoneAskTests
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.True(ask.Unread);
         Assert.Equal(new AskShown("That request couldn't be read.", null, Asks: false, Busy: false, Cancel: false, AskAgain: false, CheckAgain: true),
-            HeldAskScreen.Shown(w, ask.State, now, HeldAskScreen.InNeedsYou));
+            HeldAskScreen.Shown(w, ask.State, now, HeldAskScreen.InNeedsYou, TimeZoneInfo.Utc));
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.True(ask.Unread);
         reads.Enqueue(Now(AskStatus.Done));
@@ -168,7 +168,7 @@ public class PhoneAskTests
         reads.Enqueue(Now(AskStatus.Open));
         Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
         Assert.False(ask.Unread);
-        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now, HeldAskScreen.InNeedsYou).AskAgain);
+        Assert.True(HeldAskScreen.Shown(WordBook.Load(SharedFiles.Strings, "en"), ask.State, now, HeldAskScreen.InNeedsYou, TimeZoneInfo.Utc).AskAgain);
     }
 
     [Fact]

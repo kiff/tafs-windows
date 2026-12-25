@@ -151,10 +151,13 @@ public static class HeldAskScreen
     /// button that asks, as before. Open: "Sent to {device}. Open tafs there to answer it." and the time left, with Cancel. Ended: its line
     /// (<see cref="AskLines.EndKey"/>), with "Ask again" only where <see cref="AskLines.OffersAgain"/>. Refused: KIFF's pause, with how it ends and Ask again, or no
     /// phone in its own words, with no way to ask again from here; anything else KIFF refused, or an ask that didn't get there,
-    /// says it didn't go through and the button asks again.
+    /// says it didn't go through and the button asks again. Asked too soon says from when it can be asked again.
     /// </summary>
     /// <param name="place">The screen on the phone where the same act is done, by its title's key (<see cref="InNeedsYou"/> and those beside it).</param>
-    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now, string place)
+    /// <param name="zone">The zone a time is said in.</param>
+    /// <param name="cardInChat">What's asked about is a card of Coach's chat, which the phone has in the same chat: with no answer in
+    /// time it still stands there, and a yes there counts. Not so of what this PC alone asked for.</param>
+    public static AskShown Shown(Tafs.Core.Words.WordBook w, HeldAsk? ask, DateTimeOffset now, string place, TimeZoneInfo zone, bool cardInChat = false)
     {
         if (ask is null) return new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false);
         if (ask is { Sending: true, Asked: null }) return new(null, null, Asks: true, Busy: true, Cancel: false, AskAgain: false);
@@ -174,7 +177,8 @@ public static class HeldAskScreen
                 return new(PhoneLine(w, "approval.sent_to_device", phone),
                     AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
                     Asks: false, Busy: false, Cancel: true, AskAgain: false);
-            return new(AskLines.EndKey(asked.Status) is { } end ? PhoneLine(w, end, phone) : null, null,
+            var ended = cardInChat && asked.Status == AskStatus.Expired ? "approval.ask_no_answer_in_chat" : AskLines.EndKey(asked.Status);
+            return new(ended is { } end ? PhoneLine(w, end, phone) : null, null,
                 Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status), Approved: asked.Status == AskStatus.Done,
                 Unclear: asked.Status == AskStatus.Unclear);
         }
@@ -182,6 +186,10 @@ public static class HeldAskScreen
             // Waiting never ends a pause: what does stands right after it, with Ask again for whoever has just lifted it. KIFF never
             // tells this PC that it's lifted, and an ask it refuses for the pause is no miss. A phone that's signed out says it whole.
             return new(PhoneLine(w, key, ask.RefusedPhone) + (refused == AskRefused.Paused ? " " + w.Get("approval.ask_paused_how") : ""), null,
+                Asks: false, Busy: false, Cancel: false, AskAgain: true);
+        // The minute after KIFF's time, unless it's a whole one: at the minute it says, the phone can be asked.
+        if (ask is { Refused: AskRefused.TooSoon, RetryAt: { } from })
+            return new(w.Get("approval.ask_too_soon", ("time", Coach.ChatTime.Deadline(WholeMinute(from), now, zone, w))), null,
                 Asks: false, Busy: false, Cancel: false, AskAgain: true);
         if (ask.Refused is { } no && SignDoor.After(no, ask.GoOn) is var next and not DoorAnswer.AskPhone)
             return new(next switch
@@ -195,12 +203,15 @@ public static class HeldAskScreen
             Asks: false, Busy: false, Cancel: false, AskAgain: true);
     }
 
+    static DateTimeOffset WholeMinute(DateTimeOffset at) =>
+        at.Ticks % TimeSpan.TicksPerMinute is var over && over == 0 ? at : at.AddTicks(TimeSpan.TicksPerMinute - over);
+
     /// <summary>
     /// The lines that name the phone (<c>{device}</c>), each with its own whole line for a phone KIFF sends no name for
     /// (<c>&lt;key&gt;_unnamed</c>, "your phone"), since the ask only goes to the phone this PC pairs with.
     /// </summary>
     static readonly string[] NamesPhone =
-        ["approval.sent_to_device", "approval.ask_approved_on", "approval.ask_approved_finishing", "approval.ask_approved_not_done", "approval.ask_approved_unknown", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused", "approval.phone_signed_out", "approval.ask_stale"];
+        ["approval.sent_to_device", "approval.ask_no_answer_in_chat", "approval.ask_approved_on", "approval.ask_approved_finishing", "approval.ask_approved_not_done", "approval.ask_approved_unknown", "approval.ask_declined_on", "approval.ask_no_answer", "approval.ask_paused", "approval.phone_signed_out", "approval.ask_stale"];
 
     /// <summary>
     /// <paramref name="key"/>'s line for <paramref name="phone"/> (cleaned, <see cref="Asked.PhoneName"/>): with KIFF's name in it,
