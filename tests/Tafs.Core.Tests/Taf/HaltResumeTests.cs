@@ -55,6 +55,35 @@ public class HaltResumeTests
             HaltResume.ResumeAsync(En, taf, agent, name, Sign, Kiff, Cloud, () => Current);
     }
 
+    /// <summary>Asked of the phone, a resume is KIFF's own request with no body; a taf with no KIFF agent has none to ask for.</summary>
+    [Fact]
+    public void Asked_of_the_phone_it_names_what_is_resumed_and_carries_nothing()
+    {
+        Assert.Equal("/v1/agents/agt_1/resume", HaltResume.AskedPath("taf_1", "agt_1"));
+        Assert.Equal("/v1/resume", HaltResume.AskedPath(null, null));
+        Assert.Null(HaltResume.AskedPath("taf_1", null));
+        Assert.Null(HaltResume.AskedPath("taf_1", ""));
+        var ask = JsonDocument.Parse(Ask.Of(AskService.Kiff, "POST", "/v1/agents/agt_1/resume", [])!.Body).RootElement;
+        Assert.Equal(("https://api.kiff.dev/v1/agents/agt_1/resume", ""), (ask.GetProperty("url").GetString(), ask.GetProperty("body").GetString()));
+    }
+
+    /// <summary>Signed on the phone, tafs cloud is told as after this PC's own signature, and says so when it didn't take it.</summary>
+    [Fact]
+    public async Task Once_the_phone_signed_tafs_cloud_lets_it_run()
+    {
+        var calls = new Calls();
+        Task<(Halt? Halt, string? Why)> Release() => HaltResume.ReleaseAsync(En, "taf_1", "Notes", calls.Cloud, () => calls.Current);
+        var (halt, why) = await Release();
+        Assert.Equal((HaltState.Running, (string?)null), (halt!.State, why));
+        Assert.Equal(["cloud " + Halt.Path("taf_1")], calls.Made);
+        calls.Release = CloudRead.Refused(En, 503, "");
+        (halt, why) = await Release();
+        Assert.Null(halt);
+        Assert.Contains("Notes", why);
+        calls.Current = false;
+        Assert.Equal((null, null), await Release());
+    }
+
     /// <summary>One taf at KIFF by its agent, every taf at /v1/resume; tafs cloud releases its own halt after KIFF did.</summary>
     [Fact]
     public async Task Resume_signs_then_tells_KIFF_then_tafs_cloud()

@@ -74,6 +74,23 @@ public static class HaltResume
             return (null, name is null ? w.Get("taf.halt.kiff_not_resumed_all", ("why", why)) : w.Get("taf.halt.kiff_not_resumed", ("taf", name), ("why", why)));
         }
 
+        return await ReleaseAsync(w, taf, name, cloudRelease, current);
+    }
+
+    /// <summary>
+    /// The resume asked of the phone, where this PC can't sign it: KIFF's path, with no body, since the ask names what's resumed and
+    /// carries no words of this PC's. None for a taf with no KIFF agent, which can't be resumed at KIFF.
+    /// </summary>
+    public static string? AskedPath(string? taf, string? agent) =>
+        taf is not null && string.IsNullOrEmpty(agent) ? null : KiffPath(taf is null ? null : agent);
+
+    /// <summary>
+    /// Once KIFF has resumed it, by this PC's signature or by the phone's: tafs cloud lets it run again, and says so only when KIFF
+    /// does. Not taken, KIFF resumed it, but tafs cloud didn't yet. Resumed, the halt as tafs cloud reads it now.
+    /// </summary>
+    public static async Task<(Halt? Halt, string? Why)> ReleaseAsync(WordBook w, string? taf, string? name,
+        Func<string, Task<CloudRead>> cloudRelease, Func<bool> current)
+    {
         var released = await cloudRelease(Halt.Path(taf));
         if (!current()) return (null, null);
         if (released.Answer is { } answer && Halt.Read(answer) is { } halt) return (halt, null);

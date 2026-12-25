@@ -326,4 +326,72 @@ public sealed class WaitingMessagesTests
         await Back();
         Assert.Empty(sent);
     }
+
+    /// <summary>Looked at once more and left again before the internet is back, it goes by itself all the same, with a taf and with Coach.</summary>
+    [Fact]
+    public async Task A_chat_opened_again_and_left_sends_what_waits_by_itself()
+    {
+        var coach = ChatPlace.Chat("s_1");
+        foreach (var place in new[] { Notes, coach })
+        {
+            var box = boxes.Open(place);
+            box.Wait("Call the plumber", "m-" + place.Session);
+            boxes.Leave(box);
+            var again = boxes.Open(place);
+            Assert.Same(box.Now, again.Now);
+            boxes.Leave(again);
+        }
+        await Back();
+        Assert.Equal([Notes, coach], sent.Select(s => s.Place));
+        Assert.False(boxes.Waits);
+    }
+
+    /// <summary>Closing tafs asks while something waits for the internet, in any chat, and never otherwise.</summary>
+    [Fact]
+    public async Task What_waits_is_known_in_every_chat_until_it_went_or_was_taken_back()
+    {
+        Assert.False(boxes.Waits);
+        var (notes, coach) = (boxes.Open(Notes), boxes.Open(ChatPlace.New));
+        notes.Words = "Still being typed";
+        Assert.False(boxes.Waits);
+        coach.Wait("Call the plumber", "m1");
+        Assert.True(boxes.Waits);
+        Assert.True(coach.DontSend("m1"));
+        Assert.False(boxes.Waits);
+        notes.Wait("Tomorrow at 9", "m2");
+        Assert.True(boxes.Waits);
+        await Back();
+        Assert.False(boxes.Waits);
+        notes.Wait("And at 10", "m3");
+        boxes.Forget();
+        Assert.False(boxes.Waits);
+    }
+
+    [Fact]
+    public void Both_ways_out_of_the_app_ask_first()
+    {
+        string Read(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        Assert.Contains("        AskBeforeClosing();\n", Read("MainWindow.xaml.cs"));
+        var closing = Read("MainWindow.Closing.cs");
+        Assert.InRange(closing.IndexOf("e.Cancel = true;", StringComparison.Ordinal), 1, closing.IndexOf("await MayLeaveAsync(Leaving.Close)", StringComparison.Ordinal));
+        Assert.Contains("keep.Loaded += (_, _) => keep.Focus(FocusState.Programmatic);", closing);
+        // Another language starts tafs again, which loses what waits as closing does. It isn't closing, so it asks in words of its own.
+        Assert.Contains("AccountPage.MayStartAgain = () => MayLeaveAsync(Leaving.Language);", Read("MainWindow.xaml.cs"));
+        Assert.Contains(": (\"chat.offline.language_waiting\", \"chat.offline.keep_language\", \"chat.offline.change_anyway\");", closing);
+        var account = Read("AccountPage.xaml.cs");
+        Assert.InRange(account.IndexOf("await mayStartAgain()", StringComparison.Ordinal), 1, account.IndexOf("App.ChooseLanguage(chosen.Code)", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A language is chosen by an act of its own. Heard as the selection moved, the sheet closed while the keyboard's focus was
+    /// moving, which Windows refuses, and tafs stopped; and the first arrow key chose the next language.
+    /// </summary>
+    [Fact]
+    public void A_language_is_chosen_by_a_press_and_never_by_passing_over_it()
+    {
+        var account = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.DoesNotContain("SelectionChanged", account);
+        Assert.Contains("IsItemClickEnabled = true,\n            SingleSelectionFollowsFocus = false", account);
+        Assert.Contains("list.ItemClick += (_, e) =>\n        {\n            chosen = e.ClickedItem as LanguageRow;\n            dialog.Hide();\n", account);
+    }
 }

@@ -48,6 +48,9 @@ public sealed partial class AccountPage : Page
 
     void OnClose(object sender, RoutedEventArgs e) => CloseChosen?.Invoke();
     public static event Action? UsageChosen;
+
+    /// <summary>Asks before tafs starts again, while a message still waits for the internet (<c>MainWindow.MayLeaveAsync</c>).</summary>
+    public static Func<Task<bool>>? MayStartAgain { get; set; }
     public static event Action? BuyingChosen;
 
     AccountOpening opening = new(false, ElementTheme.Default);
@@ -845,44 +848,44 @@ public sealed partial class AccountPage : Page
     /// <summary>
     /// The language picker, as Android's: "Language", with "This Windows PC's language" first, then each language tafs ships,
     /// named in itself (`AppLanguage.Picker`), the current choice marked. Choosing one applies it at
-    /// once (tafs starts again in it, still signed in); the one in use changes nothing.
+    /// once (tafs starts again in it, still signed in); the one in use changes nothing. The arrows only move through the list:
+    /// a language is chosen by a click, Enter or Narrator's own press, and never by the keyboard passing over it.
     /// </summary>
     async Task ChooseLanguageAsync()
     {
         var w = App.Words;
         var kept = App.KeptLanguage();
-        var list = new RadioButtons { MaxColumns = 1 };
-        list.Items.Add(new RadioButton { Content = w.Get("settings.language_device", ("device", w.Get("device.windows"))), Tag = "" });
-        var rows = AppLanguage.Picker(App.Shipped);
-        foreach (var (code, name) in rows)
-        {
-            var item = new RadioButton { Content = name, Tag = code };
-            // Read in its own language by Narrator.
-            item.Language = code;
-            list.Items.Add(item);
-        }
-        list.SelectedIndex = kept is null ? 0 : 1 + rows.ToList().FindIndex(l => l.Code == kept);
+        List<LanguageRow> rows = [new(null, w.Get("settings.language_device", ("device", w.Get("device.windows")))),
+            .. AppLanguage.Picker(App.Shipped).Select(l => new LanguageRow(l.Code, l.Name))];
+        var list = new ListView { ItemsSource = rows, SelectedIndex = rows.FindIndex(l => l.Code == kept), IsItemClickEnabled = true,
+            SingleSelectionFollowsFocus = false, MaxHeight = 440 };
+        AutomationProperties.SetName(list, w.Get("settings.language_title"));
+        // Read in its own language by Narrator.
+        list.ContainerContentChanging += (_, e) => e.ItemContainer.Language = (e.Item as LanguageRow)?.Code ?? w.Language;
+        list.Loaded += (_, _) => list.ScrollIntoView(list.SelectedItem);
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = w.Get("settings.language_title"), Content = new ScrollViewer { Content = list, MaxHeight = 440 },
+            XamlRoot = XamlRoot, Title = w.Get("settings.language_title"), Content = list,
             CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Close,
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(dialog, "settings.language_picker");
-        string? chosen = null;
-        var picked = false;
-        // Heard only once the sheet is open: the list marks the current choice as it loads, which is no choice, and closed it at
-        // once. Choosing the one already in use changes nothing.
-        dialog.Opened += (_, _) => list.SelectionChanged += (_, _) =>
+        LanguageRow? chosen = null;
+        list.ItemClick += (_, e) =>
         {
-            if (list.SelectedItem is not RadioButton { Tag: string code }) return;
-            var choice = code.Length == 0 ? null : code;
-            if (choice == kept) return;
-            (chosen, picked) = (choice, true);
+            chosen = e.ClickedItem as LanguageRow;
             dialog.Hide();
         };
         await dialog.ShowAsync();
-        if (!picked) return;
-        if (App.ChooseLanguage(chosen) is { } why) await new ContentDialog { XamlRoot = XamlRoot, Content = why, CloseButtonText = w.Get("common.ok") }.ShowAsync();
+        if (chosen is null || chosen.Code == kept) return;
+        // Another language starts tafs again, and what waits is kept in the running app alone.
+        if (MayStartAgain is { } mayStartAgain && !await mayStartAgain()) return;
+        if (App.ChooseLanguage(chosen.Code) is { } why) await new ContentDialog { XamlRoot = XamlRoot, Content = why, CloseButtonText = w.Get("common.ok") }.ShowAsync();
+    }
+
+    /// <summary>A line of the language picker: its code, none for Windows' own language, and its name in itself.</summary>
+    sealed record LanguageRow(string? Code, string Name)
+    {
+        public override string ToString() => Name;
     }
 
     /// <summary>The consent's screen, from its row: Allow sends this version.</summary>

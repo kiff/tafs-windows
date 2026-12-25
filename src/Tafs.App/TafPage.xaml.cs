@@ -1126,7 +1126,7 @@ public sealed partial class TafPage : Page
     readonly HashSet<string> questionTaken = [];
 
     /// <summary>
-    /// A run's result card (work#337's card): where it came from and when, its kind and title, then its body by kind. Every
+    /// A run's result card: where it came from and when, its kind and title, then its body by kind. Every
     /// word may be a stranger's (an email's sender), so each is a plain <see cref="TextBlock"/>: nothing made clickable, no
     /// markup drawn, nothing it names loaded. A done run with neither a result nor an answer draws nothing.
     /// </summary>

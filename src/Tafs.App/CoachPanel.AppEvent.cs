@@ -21,6 +21,9 @@ public sealed partial class CoachPanel
     /// </summary>
     public Func<string, Func<int, KnobItem, Task<KnobEventResult>>?>? EventApprover { get; set; }
 
+    /// <summary>Whether this person manages the taf (tafs cloud's id), whatever this PC can approve.</summary>
+    public Func<string, bool>? ManagesTaf { get; set; }
+
     /// <summary>The app-event card whose filters sheet is open, so no second sheet opens over it.</summary>
     string? approvingEvent;
 
@@ -72,7 +75,7 @@ public sealed partial class CoachPanel
                 var shown = thread.CardFor(c.Id);
                 var busy = approvingEvent is not null || (shown is not null && answered.Contains(shown.Ref));
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                // Only for whoever manages the taf, on a PC that signs; anyone else reads why there's no Approve.
+                // Only for whoever manages the taf, on a PC that signs; where it doesn't, they read where it's done on the phone.
                 if (EventApprover?.Invoke(tafId) is { } approve && knob!.Version is not null)
                 {
                     var on = !busy && answer is not null;
@@ -86,7 +89,8 @@ public sealed partial class CoachPanel
                     go.Click += (_, _) => _ = ApproveEventAsync(thread, c, tafId, approve);
                     buttons.Children.Add(go);
                 }
-                else lines.Children.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
+                else if (AppEventCard.OnPhone(w, ManagesTaf?.Invoke(tafId) == true, global::Tafs.Core.Kiff.HeldAskScreen.InCoach) is { } onPhone)
+                    lines.Children.Add(Words(onPhone, 13, "TafsSoftText"));
                 var notNow = new Button
                 {
                     Content = w.Get("common.not_now"), Style = (Style)Application.Current.Resources["TafsOutlineButton"],
@@ -98,7 +102,7 @@ public sealed partial class CoachPanel
                 lines.Children.Add(buttons);
             }
         }
-        if (notes.GetValueOrDefault(c.Id) is { } note) lines.Children.Add(Words(note, 13, "TafsNoText"));
+        if (notes.Of(thread, c.Id) is { } note) lines.Children.Add(Words(note, 13, "TafsNoText"));
         return Framed(lines, false);
     }
 
@@ -112,15 +116,15 @@ public sealed partial class CoachPanel
     {
         if (Read is not { } readCloud) return;
         approvingEvent = c.Id;
-        notes.Remove(c.Id);
+        notes.Forget(thread, c.Id);
         Redraw();
         try
         {
             var got = await readCloud(TafKnob.Path(taf));
             if (got.Answer is not { } a || TafKnob.Read(a) is not { } fresh)
             {
-                notes[c.Id] = App.Words.Get("common.could_not_read_why", ("what", App.Words.Get("setup.app_events")),
-                    ("why", got.Why ?? App.Words.Get("error.ours")));
+                notes.Keep(thread, c.Id, App.Words.Get("common.could_not_read_why", ("what", App.Words.Get("setup.app_events")),
+                    ("why", got.Why ?? App.Words.Get("error.ours"))));
                 return;
             }
             knobCards[taf] = fresh;

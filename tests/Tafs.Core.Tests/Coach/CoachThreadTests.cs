@@ -138,12 +138,15 @@ public class CoachThreadTests
         Assert.Equal("taf-coach/1", coach);
     }
 
-    /// <summary>As the iPad: no Coach, or /v1/setup unread, is no thread and no error (try?); a conversation unread says why.</summary>
+    /// <summary>No Coach is no thread and no error; whether there's one, or a conversation, that couldn't be read says why.</summary>
     [Fact]
-    public async Task With_no_Coach_there_s_no_thread_and_a_conversation_unread_says_why()
+    public async Task With_no_Coach_there_s_no_thread_and_what_couldn_t_be_read_says_why()
     {
         Assert.Equal((null, null, null), await CoachChat.LoadAsync(En, _ => Task.FromResult(CloudRead.Of(Json("""{"setup": null}""")))));
-        Assert.Equal((null, null, null), await CoachChat.LoadAsync(En, _ => Task.FromResult(CloudRead.Unreached(En))));
+        var offline = En.Get("coach.conversation_not_loaded", ("why", En.Get("error.offline")));
+        Assert.Equal((null, offline, null), await CoachChat.LoadAsync(En, _ => Task.FromResult(CloudRead.Unreached(En))));
+        // Nor is a new conversation offered as if there were no Coach.
+        Assert.Equal(new CoachLoad(null, offline, null, null), await CoachChat.LoadAsync(En, _ => Task.FromResult(CloudRead.Unreached(En)), CoachConversation.New));
 
         Task<CloudRead> Unread(string path) => Task.FromResult(path == "/v1/setup" ? CloudRead.Of(Json("""{"setup": {"id": "c"}}"""))
             : path.EndsWith("/chats") ? CloudRead.Unreached(En) : CloudRead.Refused(En, 503, """{"words": "Try again in a minute."}"""));

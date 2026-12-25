@@ -173,7 +173,7 @@ public class AccountDeletionTests
     public async Task A_PC_with_no_window_to_sign_planque_s_erase_in_erases_nothing_and_asks_nothing()
     {
         var keyMode = new Calls { NoWindow = true };
-        Assert.Equal((Deleted.No, En.Get("approval.device_can_not_approve_approve")), await keyMode.Delete());
+        Assert.Equal((Deleted.No, "This is done on your phone, in Account."), await keyMode.Delete());
         Assert.Empty(keyMode.Made);
         Assert.Null(keyMode.Signed);
     }

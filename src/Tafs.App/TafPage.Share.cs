@@ -134,7 +134,9 @@ public sealed partial class TafPage
                 body.Children.Add(Words(w.Get("people.share.one_person"), 11, "TafsDimText"));
                 foreach (var person in people)
                     body.Children.Add(Pick(new TafShare(null, person.Subject), person.Label, null));
-                body.Children.Add(Words(w.Get(sharing.Adds ? "people.share.choose_someone" : "approval.device_can_not_approve_approve"), 12, "TafsDimText"));
+                // Sharing with somebody new is never asked for from a computer (KIFF's own rule), so it says where on the phone.
+                body.Children.Add(Words(sharing.Adds ? w.Get("people.share.choose_someone")
+                    : w.Get("approval.go_on_on_phone", ("place", w.Get("people.share.action"))), 12, "TafsDimText"));
                 (dialog.PrimaryButtonText, dialog.CloseButtonText, dialog.IsPrimaryButtonEnabled) = (w.Get("common.next"), w.Get("common.cancel"), Changed());
             }
             else

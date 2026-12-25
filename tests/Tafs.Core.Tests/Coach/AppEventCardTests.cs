@@ -105,4 +105,19 @@ public class AppEventCardTests
         Assert.Equal("Approved", Outcome(""", "answer": {"state": "answered", "words": "Genehmigt", "answer": "approved"}"""));
         Assert.Equal("Later, please", Outcome(""", "answer": {"state": "answered", "words": "Later, please"}"""));
     }
+
+    [Fact]
+    public void Where_this_pc_cant_approve_its_manager_reads_where_on_the_phone_and_nobody_else_is_told_so()
+    {
+        Assert.Equal("This is done on your phone, in Coach.", AppEventCard.OnPhone(En, manages: true, Tafs.Core.Kiff.HeldAskScreen.InCoach));
+        Assert.Equal("This is done on your phone, in Setup.", AppEventCard.OnPhone(En, manages: true, "taf.section.setup"));
+        Assert.Null(AppEventCard.OnPhone(En, manages: false, Tafs.Core.Kiff.HeldAskScreen.InCoach));
+
+        // Both places that offer its Approve say it where Approve isn't, and neither says that no device here can.
+        string Read(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        Assert.Contains("AppEventCard.OnPhone(w, ManagesTaf?.Invoke(tafId) == true,", Read("CoachPanel.AppEvent.cs"));
+        Assert.DoesNotContain("approval.device_can_not_approve_approve", Read("CoachPanel.AppEvent.cs"));
+        Assert.Contains("AppEventCard.OnPhone(w, manages, \"taf.section.setup\")", Read("TafPage.Starts.cs"));
+        Assert.Contains("&& Manages(its);", Read("MainWindow.xaml.cs"));
+    }
 }

@@ -298,12 +298,25 @@ public class ApprovalCardTests
     public void This_PC_cant_approve_is_said_only_once_the_conversation_was_looked_for()
     {
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).ReplaceLineEndings("\n");
-        Assert.Contains("var looking = (startGate || startCoach is not null) && !lookedFor;", panel);
+        Assert.Contains("var looking = (startGate || startCoach is not null || unread) && !lookedFor;", panel);
         Assert.Contains("StartGateLine.Visibility = !looking && (startGate || mismatch)", panel);
         Assert.Contains("Start.Visibility = looking || startGate", panel);
-        // Known once the read came back, whatever it said; forgotten with the session, so the next one is looked for too.
-        Assert.Contains("if (gen != generation || mine != conversationGen) return;\n        lookedFor = true;\n        var served", panel);
-        Assert.Contains("(starting, lookedFor) = (false, false);", panel);
+        Assert.Contains("LineText.Visibility = looking ? Visibility.Collapsed", panel);
+        Assert.Contains("Footnote.Visibility = looking ||", panel);
+        // Known once tafs cloud answered, and never by a read that failed; forgotten with the session, so the next one is looked for too.
+        Assert.Contains("if (gen != generation || mine != conversationGen) return;\n        unread = setup?.Answer is null;\n        if (setup?.Answer is not { } answer)\n", panel);
+        Assert.Contains("(starting, lookedFor, unread) = (false, false, false);", panel);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(panel, "lookedFor = true;"));
+        Assert.Contains("            return;\n        }\n        lookedFor = true;\n        var served", panel);
+    }
+
+    /// <summary>Coach opened with no internet is read again once it's back, before anything that waits is sent.</summary>
+    [Fact]
+    public void Coach_that_couldn_t_be_read_is_read_again_when_the_internet_is_back()
+    {
+        string Source(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        Assert.Contains("if (!Internet.Here) return;\n        CoachMode.OnInternet();\n", Source("MainWindow.Waiting.cs"));
+        Assert.Contains("if (IsOpen && unread) ReadAgain();", Source("CoachPanel.xaml.cs"));
     }
 
     /// <summary>
@@ -676,7 +689,7 @@ public class ApprovalCardTests
         // After a yes whose act isn't known to be done, the thread is read, and Ask again stands only while the card can still be asked
         // for: one that turns out done has no act to ask, so its panel has no button.
         var area = ask[ask.IndexOf("FrameworkElement? GrantAskArea(", StringComparison.Ordinal)..];
-        Assert.Contains("new(Now, send is null || approving.Holds(c.Id) ? null : () => _ = send(),", area);
+        Assert.Contains("new(Now, send is null || approving.Holds(thread.CardRef(c.Id)) ? null : () => _ = send(),", area);
         Assert.Contains("if (now.CheckAgain) send ??= () => ReadAskAgainAsync(thread, c.Id);\n        return PhonePanel.Draw(now, Acts(send));", area.ReplaceLineEndings("\n"));
         Assert.Contains("var link = act is null ? null : Link(", Read("PhonePanel.cs"));
         // Said once, where Approve will be.

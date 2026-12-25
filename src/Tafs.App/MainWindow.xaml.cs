@@ -199,6 +199,8 @@ public sealed partial class MainWindow : Window
         Activated += OnReturned;
         // The approval window kept open while the person uses tafs, and closed when the screen locks.
         KeepWindowWhileUsed();
+        AskBeforeClosing();
+        AccountPage.MayStartAgain = () => MayLeaveAsync(Leaving.Language);
         // --theme for CI's screenshots, else the one chosen in Account last time, else the system's.
         Root.RequestedTheme = Element(ThemeChoices.AtLaunch(theme, screenshot is not null, () => ThemeChoices.Read(ThemeFile)));
         // What code draws takes its colours from the window's theme as it shows, kept as it changes. Set here too, not only once
@@ -329,6 +331,7 @@ public sealed partial class MainWindow : Window
         // Coach's dial card offers Versions only to whoever installs there: manages the taf, on a PC that approves.
         CoachMode.CanInstall = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } knobTaf && InstallingFor(knobTaf) is not null;
         // Coach's app-event card approves for a taf this person manages, on a PC that signs, as its Setup does.
+        CoachMode.ManagesTaf = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } its && Manages(its);
         CoachMode.EventApprover = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } eventTaf ? EventFor(eventTaf) : null;
         // The watch's days and times in the account's zone, as KIFF has it.
         CoachMode.AccountTimeZone = () => kiffAccount?.TimeZone;
@@ -2046,13 +2049,53 @@ public sealed partial class MainWindow : Window
     {
         if (cloudRead is not { } read || haltSend is not { } send) return;
         var reading = sessions;
-        Pages.Navigate(typeof(HaltPage), new HaltOpening(taf, name, read, send, () =>
+        void Again()
         {
             if (reading != sessions) return;
             // The list reads it halted (or running) at once, not at its next read, as the iPad's refresh() after a halt.
             _ = ReadHomeAsync(read);
             _ = ReadAccountHaltAsync(reading);
-        }, ResumeFor(taf, name, reading)));
+        }
+        Pages.Navigate(typeof(HaltPage), new HaltOpening(taf, name, read, send, Again, ResumeFor(taf, name, reading), PhoneResumeFor(taf, name, reading, Again)));
+    }
+
+    /// <summary>tafs cloud's release of a halt, once KIFF has resumed it.</summary>
+    static async Task<CloudRead> ReleaseHaltAsync(string path, string bearer)
+    {
+        try
+        {
+            var (status, body) = await KiffHttp.DeleteAsync(new Uri(HomeList.Api, path), bearer, App.Words.Language);
+            return Answered(App.Words, status, body);
+        }
+        catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
+    }
+
+    /// <summary>
+    /// Resume asked of the phone, for a session that can't sign it here and may ask: KIFF says whether the phone takes it, and how it
+    /// goes on where it doesn't. None for a session that resumes itself. One that waits is the same however often its screen is opened.
+    /// </summary>
+    PhoneResume? PhoneResumeFor(string? taf, string name, int reading, Action resumed)
+    {
+        if (App.Sessions.Kept() is not { } session || HaltResume.MayResume(session)
+            || !Tafs.Core.Kiff.Asks.MayAsk(session) || !TpmKey.Exists(session.KeyName)
+            || HaltResume.AskedPath(taf, taf is null ? null : home?.Tafs.FirstOrDefault(t => t.Id == taf)?.Agent) is not { } path) return null;
+        var bearer = session.AccessToken;
+        bool Current() => reading == sessions && App.Sessions.Kept()?.AccessToken == bearer;
+        if (phoneResumes.GetValueOrDefault(path) is { Waits: true } waiting && waiting.Of == reading) return waiting.Resume;
+        var resume = new PhoneResume(AskCalls(session, Tafs.Core.Kiff.AskService.Kiff, "POST", path, []),
+            () => HaltResume.ReleaseAsync(App.Words, taf, taf is null ? null : name, halted => ReleaseHaltAsync(halted, bearer), Current),
+            Current, resumed, OpenPairing);
+        phoneResumes[path] = new(reading, resume);
+        return resume;
+    }
+
+    /// <summary>The resumes asked of the phone, by KIFF's path: each waits here, whichever screen is open.</summary>
+    readonly Dictionary<string, KeptResume> phoneResumes = [];
+
+    /// <param name="Of">The session it was asked in: another one's is never shown.</param>
+    sealed record KeptResume(int Of, PhoneResume Resume)
+    {
+        public bool Waits => Resume.Waits;
     }
 
     /// <summary>
@@ -2077,15 +2120,7 @@ public sealed partial class MainWindow : Window
                 },
                 async (path, signature) => (await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), HaltResume.Body(), bearer,
                     App.Words.Language, signature: signature)).Status,
-                async path =>
-                {
-                    try
-                    {
-                        var (status, body) = await KiffHttp.DeleteAsync(new Uri(HomeList.Api, path), bearer, App.Words.Language);
-                        return Answered(App.Words, status, body);
-                    }
-                    catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(App.Words); }
-                },
+                path => ReleaseHaltAsync(path, bearer),
                 () => reading == sessions && App.Sessions.Kept()?.AccessToken == bearer);
         };
     }

@@ -101,8 +101,11 @@ public sealed partial class CoachPanel : UserControl
 
     bool startGate;
 
-    /// <summary>The conversation was looked for since this session began: whether Coach has one, or that it couldn't be read, is known.</summary>
+    /// <summary>tafs cloud answered since this session began: whether there's a Coach is known.</summary>
     bool lookedFor;
+
+    /// <summary>The last read of whether there's a Coach didn't come through: it's read again when the internet is back, or on Try again.</summary>
+    bool unread;
 
     /// <summary>While Start runs, as the iPad's <c>startingSetup</c>: Start says "Starting…" and is off.</summary>
     bool starting;
@@ -146,8 +149,13 @@ public sealed partial class CoachPanel : UserControl
         // No internet, or Windows Hello not ready, for a session that could start: its line and buttons in Start's place.
         var notReady = !startGate && startCoach is not null ? ApprovalGate.Stops() : null;
         // Signed in, and it isn't known yet whether Coach has a conversation: nothing is said of Start, or of what this PC can't do.
-        var looking = (startGate || startCoach is not null) && !lookedFor;
-        StartHello.Content = looking ? new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center } : notReady;
+        // A read that failed says so above, with Try again here, and still offers no first start.
+        var looking = (startGate || startCoach is not null || unread) && !lookedFor;
+        StartHello.Content = !looking ? notReady : unread ? LookAgainButton()
+            : new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center };
+        // What a first start says, too, waits until it's known that there is one to offer.
+        LineText.Visibility = looking ? Visibility.Collapsed : Visibility.Visible;
+        Footnote.Visibility = looking || Footnote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         StartHello.Visibility = StartHello.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Start.Visibility = looking || startGate || notReady is not null || mismatch ? Visibility.Collapsed : Visibility.Visible;
         StartGateLine.Visibility = !looking && (startGate || mismatch) ? Visibility.Visible : Visibility.Collapsed;
@@ -157,6 +165,32 @@ public sealed partial class CoachPanel : UserControl
         // The Card step's button is the whole sentence for this PC ("Approve with your passkey"); else Start in its words.
         Start.Content = starting ? App.Words.Get("common.starting")
             : shown is { CardStep: true } card ? card.Words!.Give : shown?.Words?.Start ?? App.Words.Get("coach.start");
+    }
+
+    /// <summary>Try again, where Start would be, while it isn't known whether there's a Coach.</summary>
+    Button LookAgainButton()
+    {
+        var again = new Button { Content = App.Words.Get("common.try_again"), HorizontalAlignment = HorizontalAlignment.Center,
+            Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
+        AutomationProperties.SetAutomationId(again, "coach.look-again");
+        again.Click += (_, _) => ReadAgain();
+        return again;
+    }
+
+    /// <summary>The internet is back: whether there's a Coach is read again, where the last read didn't come through.</summary>
+    internal void OnInternet()
+    {
+        if (IsOpen && unread) ReadAgain();
+    }
+
+    void ReadAgain()
+    {
+        unread = false;
+        // Why a chosen conversation wasn't there goes with the read it was about; what a send said stays.
+        if (thread is null) chatError = null;
+        IntroError.Visibility = Visibility.Collapsed;
+        ShowStart();
+        _ = LoadThreadAsync();
     }
 
     /// <summary>
@@ -174,7 +208,6 @@ public sealed partial class CoachPanel : UserControl
         LineText.Foreground = Brush(shown is null ? "TafsSoft" : "TafsInk");
         LineText.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
         Footnote.Text = shown is null ? intro.Footnote : shown.Words!.Does;
-        Footnote.Visibility = Footnote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Given.Children.Clear();
         Given.Visibility = shown is null ? Visibility.Collapsed : Visibility.Visible;
         if (shown is { CardStep: true } step) ShowCardStep(step);
@@ -393,10 +426,13 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>The cards whose approval is going through, as the iPad's <c>connecting</c>: one at a time until its app's page is open.</summary>
     readonly Tafs.Core.Connections.ApprovalsUnderWay approving = new();
 
+    /// <summary>The approval last begun: the card's id, as its page's opening names it, and the card in its own conversation.</summary>
+    (string Id, string Card)? going;
+
     /// <summary>The app's own page is open in the browser for this card's approval: it says so, and can be told no.</summary>
     public void SignInOpened(string card, Tafs.Core.Connections.VendorSignIn page)
     {
-        approving.Opened(card, page);
+        if (going is { } its && its.Id == card) approving.Opened(its.Card, page);
         Redraw();
     }
 
@@ -466,7 +502,7 @@ public sealed partial class CoachPanel : UserControl
         ShapeView.Visibility = Visibility.Collapsed;
         ShapeItems.Children.Clear();
         Intro.Visibility = Visibility.Visible;
-        (starting, lookedFor) = (false, false);
+        (starting, lookedFor, unread) = (false, false, false);
         ShowFirstStart(null);
         ForgetChats();
     }
@@ -475,7 +511,7 @@ public sealed partial class CoachPanel : UserControl
     string? coach;
     CoachThread? thread;
     readonly HashSet<string> answered = [];
-    readonly Dictionary<string, string> notes = [];
+    readonly KeptByCard<string> notes = new();
     readonly Dictionary<string, QuestionsCardState> cards = [];
 
     public CoachPanel()
@@ -543,7 +579,7 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// The conversation shown, read as the panel opens, as the iPad's <c>loadSetupThread</c>: the newest, as at launch, or the
     /// one chosen here; a new one has nothing to read yet. With messages, or once Coach was started here or a conversation
-    /// chosen, it shows in place of the intro; with no Coach yet, none, or a read that fails, the intro stays.
+    /// chosen, it shows in place of the intro; with no Coach yet, or none, the intro stays.
     /// </summary>
     async Task LoadThreadAsync()
     {
@@ -557,11 +593,25 @@ public sealed partial class CoachPanel : UserControl
             return r;
         }, conversation);
         if (gen != generation || mine != conversationGen) return;
+        unread = setup?.Answer is null;
+        if (setup?.Answer is not { } answer)
+        {
+            // Nothing new is known: a conversation shown stays as it is. With none, or one chosen that isn't there yet, it says why.
+            IntroError.Text = loaded.Error ?? "";
+            IntroError.Visibility = Visibility.Visible;
+            ShowStart();
+            if (thread is null && Intro.Visibility == Visibility.Collapsed)
+            {
+                chatError = loaded.Error;
+                ShowChatTools();
+            }
+            return;
+        }
         lookedFor = true;
-        var served = setup?.Answer is { } answer ? FirstStart.Read(answer) : null;
+        var served = FirstStart.Read(answer);
         ShowFirstStart(served);
         // Coach's tools still to give: its row over the box (P8).
-        ShowTools(setup?.Answer);
+        ShowTools(answer);
         coach = loaded.Coach;
         // Coach talks first (design/coach-talks-first-mockup, frame 2): no Coach yet, and tafs cloud's start is its agent
         // alone, which this PC sends with no Windows Hello: the box is there from the start, and Send starts Coach.
@@ -992,7 +1042,7 @@ public sealed partial class CoachPanel : UserControl
             row.Children.Add(choice);
         }
         box.Children.Add(row);
-        if (notes.GetValueOrDefault(c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
+        if (notes.Of(thread, c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
         return box;
     }
 
@@ -1133,7 +1183,7 @@ public sealed partial class CoachPanel : UserControl
         {
             var again = new StackPanel { Spacing = 10 };
             again.Children.Add(Words(SignInCard.Title(w, c, grant), 20, "TafsInkText"));
-            again.Children.Add(Words(notes.GetValueOrDefault(c.Id) ?? w.Get("coach.answer_did_not_reach_setup"), 13, "TafsNoText"));
+            again.Children.Add(Words(notes.Of(thread, c.Id) ?? w.Get("coach.answer_did_not_reach_setup"), 13, "TafsNoText"));
             var tell = new Button { Content = w.Get("common.try_again"), HorizontalAlignment = HorizontalAlignment.Stretch,
                 Style = (Style)Application.Current.Resources["TafsPrimary"], IsEnabled = !answered.Contains(thread.CardRef(c.Id)) };
             AutomationProperties.SetAutomationId(tell, "coach.sign_in.tell_again");
@@ -1158,8 +1208,8 @@ public sealed partial class CoachPanel : UserControl
         // A sign-in wider than the job, in tafs cloud's words, before the button.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
         var press = SignInCard.Press(thread, c, grant, Approves, AskPhone is null ? null : AskTenant, taps: SignInHere is not null);
-        var busy = approving.Holds(c.Id) || (answered.Contains(thread.CardRef(c.Id)) && !failed);
-        if (approving.Page(c.Id) is { } page)
+        var busy = approving.Holds(thread.CardRef(c.Id)) || (answered.Contains(thread.CardRef(c.Id)) && !failed);
+        if (approving.Page(thread.CardRef(c.Id)) is { } page)
         {
             SignInWaits(box, c, grant, page, new Button { Content = w.Get("common.not_now"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] }, "not now");
             return Framed(box, failed);
@@ -1175,7 +1225,7 @@ public sealed partial class CoachPanel : UserControl
             var on = SignInHere is not null && answer is not null && !busy && (signs.Profile is null || kiffWords is not null);
             var open = new Button
             {
-                Content = approving.Its(c.Id) ? w.Get("connect.opening_sign_in") : SignInCard.Button(w, c, grant, failed), IsEnabled = on,
+                Content = approving.Its(thread.CardRef(c.Id)) ? w.Get("connect.opening_sign_in") : SignInCard.Button(w, c, grant, failed), IsEnabled = on,
                 HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"],
             };
             AutomationProperties.SetAutomationId(open, "coach.sign_in.open");
@@ -1217,7 +1267,7 @@ public sealed partial class CoachPanel : UserControl
             notNow.Click += (_, _) => _ = AnswerAsync(thread, c.Id, "not now");
             box.Children.Add(notNow);
         }
-        if (notes.GetValueOrDefault(c.Id) is { } note) box.Children.Add(Words(note, 13, "TafsNoText"));
+        if (notes.Of(thread, c.Id) is { } note) box.Children.Add(Words(note, 13, "TafsNoText"));
         return Framed(box, failed);
     }
 
@@ -1548,9 +1598,9 @@ public sealed partial class CoachPanel : UserControl
         // Decline, the card's own answer, and Approve, as the iPad's: off on every card while an approval goes through, until
         // its app's page is open, and on this one while its answer is on its way.
         var shown = thread.CardFor(c.Id);
-        var busy = approving.Holds(c.Id) || (shown is not null && answered.Contains(shown.Ref) && !failed);
+        var busy = approving.Holds(thread.CardRef(c.Id)) || (shown is not null && answered.Contains(shown.Ref) && !failed);
         FrameworkElement buttons;
-        if (approving.Page(c.Id) is { } page)
+        if (approving.Page(thread.CardRef(c.Id)) is { } page)
         {
             SignInWaits(box, c, grant, page, new Button { Content = w.Get("coach.approval.decline"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] }, "declined");
             return Framed(box, failed);
@@ -1568,7 +1618,7 @@ public sealed partial class CoachPanel : UserControl
             var on = answer is not null && !busy;
             var signIn = new Button
             {
-                Content = approving.Its(c.Id) ? w.Get("connect.opening_sign_in") : failed ? w.Get("common.try_again")
+                Content = approving.Its(thread.CardRef(c.Id)) ? w.Get("connect.opening_sign_in") : failed ? w.Get("common.try_again")
                     : w.Get("connect.v2.sign_in_to", ("app", SignInCard.App(c, grant) ?? grant.Vendor)),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
@@ -1589,7 +1639,7 @@ public sealed partial class CoachPanel : UserControl
             var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
             var approve = new Button
             {
-                Content = w.Get(approving.Its(c.Id) ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
+                Content = w.Get(approving.Its(thread.CardRef(c.Id)) ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft);
@@ -1615,7 +1665,7 @@ public sealed partial class CoachPanel : UserControl
         }
         else buttons = PhonePanel.Buttons(null, decline);
         box.Children.Add(buttons);
-        if (notes.GetValueOrDefault(c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
+        if (notes.Of(thread, c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
         return Framed(box, failed);
     }
 
@@ -1657,7 +1707,7 @@ public sealed partial class CoachPanel : UserControl
         if (!cards.TryGetValue(shown.Ref, out var state)) cards[shown.Ref] = state = new QuestionsCardState();
         // Busy as the iPad's isAnswered: by cardRef, so every card under one id goes quiet together.
         return new QuestionsCardView(shown, thread.AnswerTo(shown.Card.Id), state, answered.Contains(thread.CardRef(shown.Card.Id)),
-            notes.GetValueOrDefault(shown.Card.Id), answer is null ? null : text => _ = AnswerAsync(thread, shown.Card.Id, text), Brush);
+            notes.Of(thread, shown.Card.Id), answer is null ? null : text => _ = AnswerAsync(thread, shown.Card.Id, text), Brush);
     }
 
     /// <summary>
@@ -1674,7 +1724,7 @@ public sealed partial class CoachPanel : UserControl
         var gen = generation;
         // Marked as answering before anything is signed, so a second click meanwhile sends nothing.
         answered.Add(shown.Ref);
-        notes.Remove(id);
+        notes.Forget(thread, id);
         Redraw();
         // An Agree over KIFF's rows goes with a fresh planque read proof (AgreeSigned), from which tafs cloud builds the rows
         // again; without one, tafs cloud answers 409 rows_none and the thread is read again.
@@ -1686,7 +1736,7 @@ public sealed partial class CoachPanel : UserControl
         // A sign-in that happened is never lost with the answer that says so.
         if (shown.Card.Kind == "sign_in" && text != "not now" && sent is not (CardSent.Sent or CardSent.ReadAgain)) unsaid[shown.Ref] = text;
         else unsaid.Remove(shown.Ref);
-        if (CoachChat.NotTaken(App.Words, came) is { } why) notes[id] = why;
+        if (CoachChat.NotTaken(App.Words, came) is { } why) notes.Keep(thread, id, why);
         if (sent is CardSent.Sent or CardSent.ReadAgain) await LoadThreadAsync();
         else Redraw();
     }
@@ -1763,37 +1813,40 @@ public sealed partial class CoachPanel : UserControl
             var (ok, picked) = kindPicks.ToConfirm(held);
             if (!ok)
             {
-                notes[c.Id] = App.Words.Get("version.out_of_date_card");
+                notes.Keep(shownThread, c.Id, App.Words.Get("version.out_of_date_card"));
                 Redraw();
                 return;
             }
             kinds = picked;
         }
-        await ApprovingAsync(c, () => approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
+        await ApprovingAsync(shownThread, c, () => approve(c, shownThread.CardFor(c.Id)?.Session, shownDigest, shownDraft, shownWords, noAppDraft, kinds,
             grantReads.For(shownThread, c)));
     }
 
     /// <summary>One approval at a time: the card says that it's going through, then what it came to.</summary>
-    async Task ApprovingAsync(CoachCard c, Func<Task<ApproveResult>> approve)
+    async Task ApprovingAsync(CoachThread from, CoachCard c, Func<Task<ApproveResult>> approve)
     {
-        if (!approving.Begin(c.Id))
+        // The card in its own conversation: another one may be open when this ends.
+        var card = from.CardRef(c.Id);
+        if (!approving.Begin(card))
         {
-            notes[c.Id] = App.Words.Get("connect.another_approval");
+            notes.Keep(from, c.Id, App.Words.Get("connect.another_approval"));
             Redraw();
             return;
         }
-        var (gen, from) = (generation, thread);
+        var gen = generation;
+        going = (c.Id, card);
         string? instead = null;
-        notes.Remove(c.Id);
+        notes.Forget(from, c.Id);
         Redraw();
         ApproveResult result;
         // Whatever goes wrong, the card never stays "Approving…": it says why.
         try { result = await approve(); }
         catch (Exception e) { result = new(App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}")), ReadAgain: true); }
-        finally { if (gen == generation) instead = approving.Over(c.Id); }
+        finally { if (gen == generation) instead = approving.Over(card); }
         if (gen != generation || result.Stop) return;
-        if (instead is not null && from is not null) { await AnswerAsync(from, c.Id, instead); return; }
-        if (result.Note is { } note) notes[c.Id] = note;
+        if (instead is not null) { await AnswerAsync(from, c.Id, instead); return; }
+        if (result.Note is { } note) notes.Keep(from, c.Id, note);
         if (result.TakesSignature && grants?.FirstOrDefault(g => g.Id == c.Grant) is { } its) signed.Add((c.Id, its.Digest));
         if (result.ReadAgain) await LoadThreadAsync();
         else Redraw();
@@ -1827,33 +1880,35 @@ public sealed partial class CoachPanel : UserControl
     async Task SignInOnCardAsync(CoachCard c, Tafs.Core.Kiff.PlanqueGrant shown)
     {
         if (SignInByTap is not { } signIn || thread is not { } from) return;
-        await ApprovingAsync(c, () => signIn(c, from.CardFor(c.Id)?.Session, shown));
+        await ApprovingAsync(from, c, () => signIn(c, from.CardFor(c.Id)?.Session, shown));
     }
 
     /// <summary>The sign-in pressed, one approval at a time, and what it came to told to Coach or noted on the card.</summary>
     async Task SignInAsync(CoachCard c, Tafs.Core.Kiff.PlanqueGrant shown, Tafs.Core.Kiff.ProfileWords? shownWords)
     {
         if (SignInHere is not { } signIn || thread is not { } from) return;
-        if (!approving.Begin(c.Id))
+        var card = from.CardRef(c.Id);
+        if (!approving.Begin(card))
         {
-            notes[c.Id] = App.Words.Get("connect.another_approval");
+            notes.Keep(from, c.Id, App.Words.Get("connect.another_approval"));
             Redraw();
             return;
         }
         var gen = generation;
+        going = (c.Id, card);
         string? instead = null;
-        notes.Remove(c.Id);
+        notes.Forget(from, c.Id);
         Redraw();
         (string? Answer, string? Note) came;
         // Whatever goes wrong, the card never stays opening: it says why.
         try { came = await signIn(c, shown, shownWords); }
         catch (Exception e) { came = (null, App.Words.Get("coach.answer_not_reached", ("why", $"0x{e.HResult:X8}"))); }
-        finally { if (gen == generation) instead = approving.Over(c.Id); }
+        finally { if (gen == generation) instead = approving.Over(card); }
         if (gen != generation) return;
         if (instead is not null) { await AnswerAsync(from, c.Id, instead); return; }
         // To the conversation the card was pressed in, even with another one open since.
         if (came.Answer is { } reply) { await AnswerAsync(from, c.Id, reply); return; }
-        if (came.Note is { } note) notes[c.Id] = note;
+        if (came.Note is { } note) notes.Keep(from, c.Id, note);
         await LoadThreadAsync();
     }
 

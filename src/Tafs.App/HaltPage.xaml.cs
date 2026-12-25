@@ -10,16 +10,61 @@ namespace Tafs.App;
 /// halt as the session; and what reads the list again once a halt is sent, as the iPad's <c>refresh()</c>.
 /// </summary>
 /// <param name="Resume">Resume behind one Windows Hello (<see cref="HaltResume.ResumeAsync"/>), for a PC that resumes; none
-/// for any other, which reads why it can't and approves on another device.</param>
+/// for any other, which asks its phone (<paramref name="Phone"/>).</param>
+/// <param name="Phone">The resume asked of the phone, for a PC that can't sign it; none where nothing can be asked.</param>
 public sealed record HaltOpening(string? Taf, string Name, Func<string, Task<CloudRead>> Read, Func<string, Task<CloudRead>> Send, Action Halted,
-    Func<Task<(Halt? Halt, string? Why)>>? Resume = null);
+    Func<Task<(Halt? Halt, string? Why)>>? Resume = null, PhoneResume? Phone = null);
+
+/// <summary>
+/// A resume asked of the phone, kept by the window and not by this screen: once the phone signed it, tafs cloud lets the taf run only
+/// when it's told, so leaving the screen meanwhile must not leave the taf resumed at KIFF and stopped there.
+/// </summary>
+public sealed class PhoneResume(Tafs.Core.Kiff.PhoneAskCalls calls, Func<Task<(Halt? Halt, string? Why)>> release, Func<bool> current, Action resumed, Action addPhone)
+{
+    Tafs.Core.Kiff.PhoneAsk? ask;
+
+    /// <summary>What the screen draws, called at each change; none while no Halt screen shows this resume.</summary>
+    public Action? Changed { get; set; }
+
+    /// <summary>What it came to, told to the Halt screen that shows it then, if any.</summary>
+    public Action<Halt?, string?>? Came { get; set; }
+
+    public Action AddPhone { get; } = addPhone;
+
+    /// <summary>Where the ask is; none before the first.</summary>
+    public Tafs.Core.Kiff.HeldAsk? State => ask?.State;
+
+    /// <summary>Whether the phone signed it and tafs cloud is being told.</summary>
+    public bool Releasing { get; private set; }
+
+    /// <summary>Whether it still has something to wait for, whoever looks.</summary>
+    public bool Waits => Releasing || ask is { Waits: true };
+
+    public Task CancelAsync() => ask?.CancelAsync() ?? Task.CompletedTask;
+
+    /// <summary>
+    /// Asks the phone, and tells tafs cloud once it signed: the lists are read again, and the screen told, if one is open. Not
+    /// approved, <see cref="State"/> has its line.
+    /// </summary>
+    public async Task AskAsync()
+    {
+        ask ??= new(calls, current, () => Changed?.Invoke());
+        if (await ask.AskAsync() != Tafs.Core.Kiff.PhoneAskEnd.Approved || !current()) return;
+        Releasing = true;
+        Changed?.Invoke();
+        var (halt, why) = await release();
+        (Releasing, ask) = (false, null);
+        if (halt is not null) resumed();
+        Came?.Invoke(halt, why);
+    }
+}
 
 /// <summary>
 /// A halt of one taf or, with none, of every taf, as the iPad's <c>HaltScreen</c>. Halting is one click with no Windows
 /// Hello: it only takes authority away. It reads Halted only once kiff/agents, KIFF and planque all hold it, Halting… until
 /// then, and is read again every 2 seconds while halting, for up to 2 minutes. Resuming gives authority back, so it's
-/// signed by this PC's passkey behind Windows Hello ("Resume with Windows Hello"); a PC that can't sign it says to approve
-/// on another device.
+/// signed by this PC's passkey behind Windows Hello ("Resume with Windows Hello"); a PC that can't sign it asks its phone, and
+/// KIFF says how it goes on where it can't be asked.
 /// </summary>
 public sealed partial class HaltPage : Page
 {
@@ -44,6 +89,8 @@ public sealed partial class HaltPage : Page
     {
         opening = e.Parameter as HaltOpening;
         if (opening is null) return;
+        // One still waiting since an earlier look at this screen is drawn as it stands now.
+        if (opening.Phone is { } waiting) (waiting.Changed, waiting.Came) = (Show, Settle);
         var w = App.Words;
         Heading.Text = w.Get(opening.Taf is null ? "taf.halt.title_all" : "taf.halt.title");
         TafName.Text = App.Drawn(opening.Taf is null ? w.Get("taf.halt.all_tafs") : opening.Name);
@@ -59,7 +106,11 @@ public sealed partial class HaltPage : Page
         await FollowAsync(at);
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e) => shown++;
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        shown++;
+        if (opening?.Phone is { } waiting) (waiting.Changed, waiting.Came) = (null, null);
+    }
 
     /// <summary>The halt as tafs cloud has it now (the iPad's <c>refreshHalt</c>); a read that fails leaves it as it was.</summary>
     async Task RefreshAsync(int at)
@@ -124,11 +175,27 @@ public sealed partial class HaltPage : Page
         var (h, why) = await resume();
         if (at != shown) return;
         busy = false;
-        if (h is not null)
-        {
-            halt = h;
-            opening.Halted();
-        }
+        if (h is not null) opening.Halted();
+        Settle(h, why);
+    }
+
+    /// <summary>The panel in Resume's place on a PC that can't sign it, as every other act its phone is asked for.</summary>
+    UIElement PhoneArea(PhoneResume phone)
+    {
+        var place = opening?.Taf is null ? Tafs.Core.Kiff.HeldAskScreen.InHaltAll : Tafs.Core.Kiff.HeldAskScreen.InHalt;
+        Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(App.Words, phone.State, DateTimeOffset.UtcNow, place, ChatViews.Zone);
+        return PhonePanel.Draw(Now(), new(Now, busy || phone.Releasing ? null : () =>
+            {
+                Error.Visibility = Visibility.Collapsed;
+                _ = phone.AskAsync();
+            },
+            () => _ = phone.CancelAsync(), phone.AddPhone, null, ActualTheme));
+    }
+
+    /// <summary>What resuming came to: the halt as it reads now, or why it stays.</summary>
+    void Settle(Halt? h, string? why)
+    {
+        if (h is not null) halt = h;
         else if (why is not null)
         {
             Error.Text = why;
@@ -181,7 +248,10 @@ public sealed partial class HaltPage : Page
         ResumeButton.IsEnabled = !busy;
         if (busy && resumable) ResumeButton.Content = w.Get("taf.halt.resuming");
         else ResumeButton.Content = w.Get("taf.halt.resume_with", ("biometry", Tafs.Core.Coach.CoachScreen.Biometry));
-        ResumeElsewhere.Visibility = resumable && opening.Resume is null ? Visibility.Visible : Visibility.Collapsed;
+        var phone = resumable && opening.Resume is null ? opening.Phone : null;
+        ResumePhone.Content = phone is null ? null : PhoneArea(phone);
+        ResumePhone.Visibility = phone is null ? Visibility.Collapsed : Visibility.Visible;
+        ResumeElsewhere.Visibility = resumable && opening.Resume is null && phone is null ? Visibility.Visible : Visibility.Collapsed;
         // Beside Resume, what runs first once it's resumed, when anything waits.
         var held = resumable && opening.Taf is null ? halt.HeldLine : null;
         HeldLine.Text = held ?? "";

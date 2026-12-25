@@ -307,6 +307,9 @@ public sealed class ChatBoxes
     /// <summary>What waited in a chat went: whoever shows that chat reads it again.</summary>
     public event Action<ChatBox>? Went;
 
+    /// <summary>Something written waits for the internet, in any conversation: it's kept in the running app alone.</summary>
+    public bool Waits => kept.Exists(b => b.Waiting.Count > 0);
+
     /// <summary>Something waits in a conversation with Coach, whose id a send needs.</summary>
     public bool WaitsForCoach => kept.Exists(b => b.Place.Taf is null && b.Waiting.Count > 0);
 

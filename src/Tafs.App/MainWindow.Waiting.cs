@@ -4,12 +4,13 @@ using Tafs.Core.Taf;
 
 namespace Tafs.App;
 
-/// <summary>The internet is back: the files that didn't go up, then what was written meanwhile, go by themselves, in every chat.</summary>
+/// <summary>The internet is back: Coach is read where it couldn't be, and the files that didn't go up, then what was written meanwhile, go by themselves, in every chat.</summary>
 public sealed partial class MainWindow
 {
     async void OnInternet()
     {
         if (!Internet.Here) return;
+        CoachMode.OnInternet();
         await App.Boxes.RetryFilesAsync();
         if (cloudSend is not { } send || cloudRead is not { } read) return;
         var w = App.Words;
