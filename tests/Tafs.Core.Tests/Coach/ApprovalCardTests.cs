@@ -673,6 +673,12 @@ public class ApprovalCardTests
             1, ask.IndexOf("AskPhone is not null ? ApprovalCard.PhoneGrantAsk", StringComparison.Ordinal));
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         Assert.Contains("var ready = read == CardRead.Read && (", panel);
+        // After a yes whose act isn't known to be done, the thread is read, and Ask again stands only while the card can still be asked
+        // for: one that turns out done has no act to ask, so its panel has no button.
+        var area = ask[ask.IndexOf("FrameworkElement? GrantAskArea(", StringComparison.Ordinal)..];
+        Assert.Contains("new(Now, send is null || approving.Holds(c.Id) ? null : () => _ = send(),", area);
+        Assert.Contains("if (now.CheckAgain) send ??= () => ReadAskAgainAsync(c.Id);\n        return PhonePanel.Draw(now, Acts(send));", area.ReplaceLineEndings("\n"));
+        Assert.Contains("var link = act is null ? null : Link(", Read("PhonePanel.cs"));
         // Said once, where Approve will be.
         Assert.Contains("if (read != CardRead.Read) box.Children.Add(ReadLine(read, DraftWhy(c)));", panel);
     }
