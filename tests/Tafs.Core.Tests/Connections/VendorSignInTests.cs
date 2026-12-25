@@ -137,7 +137,7 @@ public class VendorSignInTests
     {
         string Source(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Replace("\r\n", "\n");
         var panel = Source("CoachPanel.xaml.cs");
-        Assert.Equal(2, panel.Split("if (approving.Page(c.Id) is { } page)\n").Length - 1);
+        Assert.Equal(2, panel.Split("if (approving.Page(thread.CardRef(c.Id)) is { } page)\n").Length - 1);
         Assert.Contains("\"not now\");\n            return Framed(box, failed);", panel);
         Assert.Contains("\"declined\");\n            return Framed(box, failed);", panel);
         Assert.Equal(2, panel.Split("if (instead is not null").Length - 1);

@@ -98,7 +98,7 @@ public sealed partial class CoachPanel
                 lines.Children.Add(buttons);
             }
         }
-        if (notes.GetValueOrDefault(c.Id) is { } note) lines.Children.Add(Words(note, 13, "TafsNoText"));
+        if (notes.Of(thread, c.Id) is { } note) lines.Children.Add(Words(note, 13, "TafsNoText"));
         return Framed(lines, false);
     }
 
@@ -112,15 +112,15 @@ public sealed partial class CoachPanel
     {
         if (Read is not { } readCloud) return;
         approvingEvent = c.Id;
-        notes.Remove(c.Id);
+        notes.Forget(thread, c.Id);
         Redraw();
         try
         {
             var got = await readCloud(TafKnob.Path(taf));
             if (got.Answer is not { } a || TafKnob.Read(a) is not { } fresh)
             {
-                notes[c.Id] = App.Words.Get("common.could_not_read_why", ("what", App.Words.Get("setup.app_events")),
-                    ("why", got.Why ?? App.Words.Get("error.ours")));
+                notes.Keep(thread, c.Id, App.Words.Get("common.could_not_read_why", ("what", App.Words.Get("setup.app_events")),
+                    ("why", got.Why ?? App.Words.Get("error.ours"))));
                 return;
             }
             knobCards[taf] = fresh;

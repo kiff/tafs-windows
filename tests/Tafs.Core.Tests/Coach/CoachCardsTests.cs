@@ -207,7 +207,7 @@ public class CoachCardsTests
         Assert.Null(CoachChat.NotTaken(En, CloudRead.Refused(En, 403, """{"code": "ai_consent_required", "words": "Allow it first."}""")));
         Assert.Null(CoachChat.NotTaken(En, CloudRead.Of(Json("""{"run": "r", "session": "s", "status": "running"}"""))));
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
-        Assert.Contains("CoachChat.NotTaken(App.Words, came) is { } why) notes[id] = why;", panel);
+        Assert.Contains("CoachChat.NotTaken(App.Words, came) is { } why) notes.Keep(thread, id, why);", panel);
     }
 
     /// <summary>As the iPad's SetupThread.plan: the latest plan, pinned above the thread, never in it; a step it can't read fails it.</summary>

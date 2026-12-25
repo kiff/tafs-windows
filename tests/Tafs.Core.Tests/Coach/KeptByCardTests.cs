@@ -36,7 +36,10 @@ public class KeptByCardTests
     public void Coachs_panel_keeps_nothing_that_outlives_a_conversation_by_a_cards_id_alone()
     {
         var root = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
-        foreach (var (file, name) in new[] { ("CoachPanel.GrantAsk.cs", "grantAsks"), ("CoachPanel.GrantAsk.cs", "unreadSince"), ("CoachPanel.Door.cs", "doorCards") })
+        foreach (var (file, name) in new[] { ("CoachPanel.GrantAsk.cs", "grantAsks"), ("CoachPanel.GrantAsk.cs", "unreadSince"), ("CoachPanel.Door.cs", "doorCards"), ("CoachPanel.xaml.cs", "notes") })
             Assert.Matches($@"readonly KeptByCard<[A-Za-z?]+> {name} = new\(\);", File.ReadAllText(Path.Combine(root, file)));
+        // An approval under way stands on its own conversation's card alone, its open page and its no with it.
+        foreach (var file in Directory.GetFiles(root, "CoachPanel*.cs"))
+            Assert.DoesNotMatch(@"approving\.(Holds|Its|Page|Begin|Over|Opened)\(c\.Id", File.ReadAllText(file));
     }
 }
