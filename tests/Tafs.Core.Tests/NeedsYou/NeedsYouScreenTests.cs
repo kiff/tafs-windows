@@ -43,6 +43,21 @@ public class NeedsYouScreenTests
     }
 
     /// <summary>
+    /// Attack: what somebody may do can't be read for once, and they're shown the answers and the alerts of someone who may do it all,
+    /// for as long as that read counts.
+    /// </summary>
+    [Fact]
+    public void Rights_that_werent_read_stay_as_they_were_and_are_read_again()
+    {
+        var window = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("me is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said)) return; meReadAt = DateTimeOffset.UtcNow; capabilitiesRead = Tafs.Core.Coach.CoachAccess.Capabilities(said);", window);
+        // One place reads them, for the held calls and for "Did this happen?".
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(window, @"meReadAt = DateTimeOffset\.UtcNow"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(window, @"await ReadRightsAsync\(read, reading\); if \(reading != sessions\) return;").Count);
+        Assert.Contains("HoldToast.Notifies(capabilitiesRead)", window);
+    }
+
+    /// <summary>
     /// Attack: "Did this happen?" can't be read, and "Nothing is waiting." stands over a payment that waits for its person's word; or
     /// the page opens empty before anything was read, which says the same.
     /// </summary>

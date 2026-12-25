@@ -919,14 +919,8 @@ public sealed partial class MainWindow : Window
         if (kiffRead is not { } read || sampleHeld) return;
         // Who answers, and who manages Cards, as the iPad's mayAnswerHolds and canManageCards: KIFF's capabilities on /v1/me.
         // The minute's own read uses those already read, and reads them again only every 15 minutes (HeldWatch.ReadsMe).
-        var capabilities = capabilitiesRead;
-        if (HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow))
-        {
-            capabilities = Tafs.Core.Coach.CoachAccess.Capabilities((await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer);
-            if (reading != sessions) return;
-            meReadAt = DateTimeOffset.UtcNow;
-            (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
-        }
+        if (HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow)) await ReadRightsAsync(read, reading);
+        if (reading != sessions) return;
         var asked = await read(KiffHeld.Path);
         if (reading != sessions) return;
         // Each hold on its own: one this app can't read is left out and counted, never the list.
@@ -961,10 +955,23 @@ public sealed partial class MainWindow : Window
         // loses its notification (removeAlerts(forHold:)).
         Toasts.Remove(HoldToast.Gone(notified, calls));
         var alerts = Alerts.Prefs;
-        if (HoldToast.Notifies(capabilities) && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))
+        if (HoldToast.Notifies(capabilitiesRead) && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))
             foreach (var fresh in HoldToast.New(notified, calls, DateTimeOffset.UtcNow))
                 if (HoldToast.Lines(App.Words, fresh, TimeZoneInfo.Local, Toasts.Locked()) is { } lines) Toasts.Show(lines, alerts.Sound);
         notified = calls.Where(c => c.KiffId is not null).Select(c => c.KiffId!).ToHashSet();
+    }
+
+    /// <summary>
+    /// What this person may do on the account, from <c>GET /v1/me</c>. A read that fails keeps what was read before, and the next look
+    /// reads again: an account that lists no rights has them all, and one that wasn't read doesn't say that.
+    /// </summary>
+    async Task ReadRightsAsync(Func<string, Task<CloudRead>> read, int reading)
+    {
+        var me = (await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer;
+        if (reading != sessions || me is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said)) return;
+        meReadAt = DateTimeOffset.UtcNow;
+        capabilitiesRead = Tafs.Core.Coach.CoachAccess.Capabilities(said);
+        (mayAnswerHolds, managesCards) = (DidThisHappen.MayAnswerHolds(capabilitiesRead), capabilitiesRead?.Contains("cards.manage") ?? true);
     }
 
     /// <summary>The held calls weren't read: those read before stay, and Needs you says so.</summary>
@@ -1026,10 +1033,8 @@ public sealed partial class MainWindow : Window
     {
         if (kiffRead is not { } read || sampleHeld) return;
         // Read into locals first: an answer from an earlier session never replaces this one's, as the iPad's accountGeneration.
-        var capabilities = Tafs.Core.Coach.CoachAccess.Capabilities((await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer);
+        await ReadRightsAsync(read, reading);
         if (reading != sessions) return;
-        meReadAt = DateTimeOffset.UtcNow;
-        (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
         ShowHeld(held);
         var said = mayAnswerHolds ? await read(DidThisHappen.Path) : null;
         if (reading != sessions) return;
