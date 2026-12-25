@@ -18,7 +18,7 @@ interface IReadsAgain
 /// </summary>
 static class Internet
 {
-    static readonly HttpClient Probe = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false })) { Timeout = TimeSpan.FromSeconds(6) };
+    static readonly HttpClient Probe = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false }, tells: false)) { Timeout = TimeSpan.FromSeconds(6) };
     static readonly TimeSpan Again = TimeSpan.FromSeconds(10);
     static DispatcherQueue? queue;
     static int looking;
@@ -94,7 +94,6 @@ static class Internet
     /// <summary>A call didn't get through, on any thread: asked once at a time, however many fail together.</summary>
     static async Task DoubtAsync()
     {
-        // Our own asking fails the same way: it raises no doubt of its own.
         if (Interlocked.Exchange(ref asking, 1) == 1) return;
         var done = new TaskCompletionSource();
         if (queue?.TryEnqueue(async () => { try { await SureAsync(); } finally { done.SetResult(); } }) != true) done.SetResult();
