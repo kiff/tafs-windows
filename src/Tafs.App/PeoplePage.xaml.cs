@@ -23,7 +23,7 @@ public sealed record PeopleOpening(Func<string, Task<CloudRead>>? Read, Func<str
 /// as KIFF allows. Adding someone and a role change are approved by this PC's passkey, as a share is, so they're offered only
 /// where it has one. Not for KIFF's default group, which is everyone on the account.
 /// </summary>
-public sealed partial class PeoplePage : Page
+public sealed partial class PeoplePage : Page, IReadsAgain
 {
     PeopleOpening? opening;
     IReadOnlyList<Person> shownPeople = [];
@@ -72,6 +72,11 @@ public sealed partial class PeoplePage : Page
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e) => again.Stop();
+
+    void IReadsAgain.InternetBack()
+    {
+        if (Error.Visibility == Visibility.Visible) _ = ReadAsync();
+    }
 
     /// <summary>The groups, the people and the account, as the iPad's <c>refreshPeople</c>: a read that works clears the error.</summary>
     async Task ReadAsync()

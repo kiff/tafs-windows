@@ -15,7 +15,7 @@ namespace Tafs.App;
 /// each day's marks, the calendar beside it (Day and Week as hours, Month as a grid) and an agenda under them; compact, the
 /// strip of days and the selected day's list. A taf's work opens the taf.
 /// </summary>
-public sealed partial class CalendarPage : Page
+public sealed partial class CalendarPage : Page, IReadsAgain
 {
     const double HourHeight = 44;
     DateOnly today;
@@ -109,6 +109,11 @@ public sealed partial class CalendarPage : Page
     }
 
     void OnTryAgain(object sender, RoutedEventArgs e) => _ = LoadAsync();
+
+    void IReadsAgain.InternetBack()
+    {
+        if (readWhy is not null) _ = LoadAsync();
+    }
 
     IReadOnlyList<CalendarEvent> Events => CalendarWork.Current(read, state.Selected)?.Events ?? [];
 

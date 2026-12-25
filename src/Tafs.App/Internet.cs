@@ -4,6 +4,13 @@ using Windows.Networking.Connectivity;
 
 namespace Tafs.App;
 
+/// <summary>A page that reads for itself, so the window can have it read again what it couldn't, once the internet is back.</summary>
+interface IReadsAgain
+{
+    /// <summary>The internet is back: only what this page says it couldn't read is read again.</summary>
+    void InternetBack();
+}
+
 /// <summary>
 /// Whether tafs cloud can be reached, for the chats' one line and what waits for it. Windows alone isn't believed when it says
 /// there's no internet, since some offices' networks look so to it and work: tafs cloud is tried too, and again until it answers.

@@ -66,7 +66,7 @@ public sealed class PhoneResume(Tafs.Core.Kiff.PhoneAskCalls calls, Func<Task<(H
 /// signed by this PC's passkey behind Windows Hello ("Resume with Windows Hello"); a PC that can't sign it asks its phone, and
 /// KIFF says how it goes on where it can't be asked.
 /// </summary>
-public sealed partial class HaltPage : Page
+public sealed partial class HaltPage : Page, IReadsAgain
 {
     HaltOpening? opening;
     Halt halt = Halt.Running;
@@ -129,7 +129,14 @@ public sealed partial class HaltPage : Page
         Show();
     }
 
-    async void OnReadAgain(object sender, RoutedEventArgs e)
+    void OnReadAgain(object sender, RoutedEventArgs e) => ReadAgain();
+
+    void IReadsAgain.InternetBack()
+    {
+        if (!known && unread is not null) ReadAgain();
+    }
+
+    async void ReadAgain()
     {
         var at = shown;
         unread = null;

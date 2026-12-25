@@ -59,7 +59,7 @@ public sealed record RecordLineView(string Title, string Time, string Detail, Br
 }
 
 /// <summary>The Record: KIFF's activity for the session's tafs, or the iPad's sample; redrawn as each read lands.</summary>
-public sealed partial class RecordPage : Page
+public sealed partial class RecordPage : Page, IReadsAgain
 {
     IReadOnlyList<RecordEntry> entries = [];
 
@@ -303,6 +303,12 @@ public sealed partial class RecordPage : Page
         }
         else searchError = answer.Why ?? App.Words.Get("error.ours");
         ShowSearch();
+    }
+
+    // The Record itself comes with Home; a search is the page's own read.
+    void IReadsAgain.InternetBack()
+    {
+        if (searchError is not null && searched is { } asked) _ = SearchAsync(asked, more: pages.Count > 0);
     }
 
     /// <summary>

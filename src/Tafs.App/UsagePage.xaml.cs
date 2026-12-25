@@ -12,7 +12,7 @@ public sealed record UsageReads(Balance? Balance, Credits? This, Credits? Previo
 /// Plan &amp; usage. tafs cloud's reads come in their own change: until then the page shows its title only, never a balance
 /// it hasn't read, or the iPad's sample. Buying, Raise the limit, who bills the plan and members' requests come with them.
 /// </summary>
-public sealed partial class UsagePage : Page
+public sealed partial class UsagePage : Page, IReadsAgain
 {
     UsageReads reads = new(null, null, null);
     bool previous;

@@ -120,7 +120,7 @@ public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, st
 /// Connect apps: tafs cloud's list read as the session, searched as the person types, More apps for its next page; or the
 /// iPad's sample. Connect stays dimmed until connecting is ported.
 /// </summary>
-public sealed partial class ConnectAppsPage : Page
+public sealed partial class ConnectAppsPage : Page, IReadsAgain
 {
     readonly ConnectColumnsView columns = new();
     ConnectAppsOpening? opening;
@@ -475,6 +475,11 @@ public sealed partial class ConnectAppsPage : Page
 
     /// <summary>Reads the list again as it's searched now: after the live sign-in view closes, its health may have changed.</summary>
     internal Task ReadAgainAsync() => ReadAsync(query);
+
+    void IReadsAgain.InternetBack()
+    {
+        if (Problem.Visibility == Visibility.Visible) _ = ReadAgainAsync();
+    }
 
     /// <summary>
     /// Browsers (the Connect apps mockup's first section): where tafs browse, then the two ways (the iPad's

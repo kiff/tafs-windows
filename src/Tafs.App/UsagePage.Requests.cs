@@ -40,6 +40,11 @@ public sealed partial class UsagePage
     bool busy;
     string? said;
 
+    void IReadsAgain.InternetBack()
+    {
+        if ((balanceWhy ?? creditsWhy ?? previousWhy ?? kiffWhy) is not null) _ = LoadAsync();
+    }
+
     /// <summary>
     /// Everything read again: tafs cloud's balance and credits, KIFF's usage, what kiff.dev sells the account (KIFF's offering)
     /// and who manages billing.

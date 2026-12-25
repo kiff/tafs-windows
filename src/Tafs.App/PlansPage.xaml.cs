@@ -19,7 +19,7 @@ namespace Tafs.App;
 /// signed in through KIFF's one-time link (else the plain page), one at a time. Read again when the window comes back to the
 /// front, so the plan bought there shows.
 /// </summary>
-public sealed partial class PlansPage : Page
+public sealed partial class PlansPage : Page, IReadsAgain
 {
     PlansView view = PlansView.Nothing;
     bool busy;
@@ -202,6 +202,9 @@ public sealed partial class PlansPage : Page
 
     /// <summary>The window came back to the front: the offering read again, so a plan bought on kiff.dev shows as the account's.</summary>
     internal void CameBack() => _ = LoadAsync();
+
+    // A read that failed draws nothing, and isn't said, so it's read again whatever is here.
+    void IReadsAgain.InternetBack() => CameBack();
 
     /// <summary>
     /// A Buy, one at a time (a second press while one is out is ignored): KIFF's one-time link to kiff.dev's upgrade page opens

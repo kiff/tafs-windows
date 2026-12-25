@@ -1589,8 +1589,7 @@ public sealed partial class MainWindow : Window
         // a company's), and from KIFF whether this person manages billing, which tafs cloud checks again.
         BuyingPage.Read = path => CloudReadAsync(bearer, path);
         BuyingPage.Put = (path, body) => CloudChangeAsync(bearer, HttpMethod.Put, path, body);
-        BuyingPage.ManagesBilling = async () =>
-            Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true;
+        BuyingPage.Me = () => KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath);
         // Export receipts: tafs cloud's answer as it came, so KIFF's receipts are exactly as issued.
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
         TafPage.ThumbBytes = path => CloudBytesAsync(bearer, path);
