@@ -45,7 +45,7 @@ public sealed partial class PairingPage : Page
         run = new PairingRun(Show, offline, (e.Parameter as Ticked)?.TermsVersion);
         run.Making += making => NewCode.IsEnabled = !making;
         // First, why: the card says what the passkey is for, and its button asks Windows Hello. Never a prompt out of nowhere.
-        if (e.Parameter is "why" || PairingScreen.AsksWhyFirst(App.Sessions.Kept(), WindowsHello.IsAvailable(), offline))
+        if (e.Parameter is "why" || PairingScreen.AsksWhyFirst(App.Sessions.Kept(), HelloHere.IsAvailable(), offline))
         {
             ShowWhy();
             return;

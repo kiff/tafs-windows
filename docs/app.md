@@ -123,6 +123,7 @@ The app speaks the first of the person's Windows languages that tafs ships (`App
 | `--sample` | show the iPad's sample held calls, Record, Plan & usage and Connect apps |
 | `--home contract.json` | read Home's list from a contract file (`shared/contracts/home.json`) in place of tafs cloud, and each taf's runs, report, Activity and Setup from the contracts beside it (Your brief from a `brief.json` beside it, if there is one); with `--page taf` or `taf-setup`, open the first taf there |
 | `--no-internet 60` | start as with no internet for that many seconds, or for a day with no number: what's written waits, and goes when they're over |
+| `--no-hello` | start as on a PC with no Windows Hello: a phone is added by its guide, and this PC makes no passkey |
 | `--new-version v1.0.2` | show the sidebar's "a new version is out" line for that release, without reading GitHub |
 | `--screenshot out.png` | save the window (1280×800) as a PNG and quit |
 | `--size 1920x1080` | with `--screenshot`, the window's size in pixels in place of 1280×800, to see a page on a big screen |

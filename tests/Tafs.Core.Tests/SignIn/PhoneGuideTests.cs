@@ -59,7 +59,7 @@ public class PhoneGuideTests
     {
         var adds = App("MainWindow.xaml.cs");
         adds = adds[adds.IndexOf("async Task AddPhoneAsync(", StringComparison.Ordinal)..];
-        var hello = adds.IndexOf("if (Tafs.Core.Approvals.WindowsHello.IsAvailable() ||", StringComparison.Ordinal);
+        var hello = adds.IndexOf("if (HelloHere.IsAvailable() ||", StringComparison.Ordinal);
         var page = adds.IndexOf("OpenPairing(); return; }", StringComparison.Ordinal);
         Assert.InRange(hello, 1, page);
         Assert.True(page < adds.IndexOf("PhoneGuideView.Open(", StringComparison.Ordinal));
@@ -100,5 +100,19 @@ public class PhoneGuideTests
             .Concat(s.Waited is { } on ? [w.Get(on.Words, (on.With, "Office paper"))] : [])
             .Concat(s.Check is { } code ? [w.Get(code.Words, [.. code.With.Select(d => (d, w.Get("device.windows")))])] : []));
         Assert.All(said, line => { Assert.NotEmpty(line); Assert.DoesNotContain("{", line); });
+    }
+
+    /// <summary>
+    /// Every place asks whether this PC can approve by itself in one way, and the option to try the app without it only takes it away.
+    /// </summary>
+    [Fact]
+    public void One_place_says_whether_this_pc_can_approve_by_itself()
+    {
+        Assert.Contains("IsAvailable() => !without && WindowsHello.IsAvailable();", App("HelloHere.cs"));
+        foreach (var file in (string[])["MainWindow.xaml.cs", "PairingPage.xaml.cs", "PairingRun.cs"])
+        {
+            Assert.Contains("HelloHere.IsAvailable()", App(file));
+            Assert.DoesNotContain("WindowsHello.IsAvailable()", App(file));
+        }
     }
 }

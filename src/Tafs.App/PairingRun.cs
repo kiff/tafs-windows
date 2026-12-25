@@ -131,7 +131,7 @@ sealed class PairingRun
             var replaces = App.Sessions.Kept()?.AccessToken;
             deviceKeyName ??= TpmKey.NewPairingKeyName();
             deviceKey ??= TpmKey.OpenOrCreate(deviceKeyName);
-            MakePasskey? make = WithPasskey && WindowsHello.IsAvailable()
+            MakePasskey? make = WithPasskey && HelloHere.IsAvailable()
                 ? (challenge, c) => new WindowsHello(() => App.WindowHandle)
                     .CreateAsync(PairingAttempt.PasskeyUserId(deviceKey.PublicKeyDer), name, name, challenge, c)
                 : null;

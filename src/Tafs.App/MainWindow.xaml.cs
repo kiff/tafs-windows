@@ -3455,7 +3455,7 @@ public sealed partial class MainWindow : Window
     /// <param name="card">The card that waits; none for what is no card, whose conversation opens alone.</param>
     async Task AddPhoneAsync(KeptSession session, string? card, string? conversation)
     {
-        if (Tafs.Core.Approvals.WindowsHello.IsAvailable() || Content is not FrameworkElement { XamlRoot: { } root } frame)
+        if (HelloHere.IsAvailable() || Content is not FrameworkElement { XamlRoot: { } root } frame)
         {
             CoachMode.Close();
             OpenPairing();
