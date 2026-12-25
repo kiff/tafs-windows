@@ -168,6 +168,18 @@ public class FirstPagesTests
             App().Single(f => f.Name == "CoachPanel.Chats.cs").Code);
     }
 
+    /// <summary>
+    /// Change something leads to Coach's box: the page puts the keyboard back where it was, on Approve, before it answers, and never
+    /// after. The other way round, a space typed for Coach pressed Approve.
+    /// </summary>
+    [Fact]
+    public void The_page_gives_the_keyboard_back_before_it_answers()
+    {
+        var view = App().Single(f => f.Name == "FirstPagesView.cs").Code;
+        Assert.Matches(@"void End\(Left left\)\s*\{[^}]*popup\.IsOpen = false;[^}]*before\?\.Focus\([^}]*ended\.SetResult\(left\);\s*\}", view);
+        Assert.DoesNotContain("ended.TrySetResult", view);
+    }
+
     /// <summary>Attack: a first taf's Card approved from Coach without its own page. Every Approve there starts in one method, and the page comes before anything of it.</summary>
     [Fact]
     public void A_first_tafs_Card_is_approved_only_after_its_own_page()

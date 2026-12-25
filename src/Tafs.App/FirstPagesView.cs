@@ -112,10 +112,12 @@ static class FirstPagesView
         void OnRoot(XamlRoot sender, XamlRootChangedEventArgs args) => Sized();
         void End(Left left)
         {
-            if (!ended.TrySetResult(left)) return;
+            if (!popup.IsOpen) return;
             root.Changed -= OnRoot;
             popup.IsOpen = false;
+            // The answer last: where it takes the keyboard, as to Coach's box, isn't undone here.
             before?.Focus(FocusState.Programmatic);
+            ended.SetResult(left);
         }
         back.Click += (_, _) => { if (at.Back is { } to) Follow(to); };
         leave.Click += (_, _) => Follow(at.Leave.To);
