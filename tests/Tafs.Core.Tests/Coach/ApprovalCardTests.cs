@@ -301,6 +301,8 @@ public class ApprovalCardTests
         Assert.Contains("var looking = (startGate || startCoach is not null || unread) && !lookedFor;", panel);
         Assert.Contains("StartGateLine.Visibility = !looking && (startGate || mismatch)", panel);
         Assert.Contains("Start.Visibility = looking || startGate", panel);
+        Assert.Contains("LineText.Visibility = looking ? Visibility.Collapsed", panel);
+        Assert.Contains("Footnote.Visibility = looking ||", panel);
         // Known once tafs cloud answered, and never by a read that failed; forgotten with the session, so the next one is looked for too.
         Assert.Contains("if (gen != generation || mine != conversationGen) return;\n        unread = setup?.Answer is null;\n        if (setup?.Answer is not { } answer)\n", panel);
         Assert.Contains("(starting, lookedFor, unread) = (false, false, false);", panel);

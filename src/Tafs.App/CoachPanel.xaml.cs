@@ -153,6 +153,8 @@ public sealed partial class CoachPanel : UserControl
         var looking = (startGate || startCoach is not null || unread) && !lookedFor;
         StartHello.Content = !looking ? notReady : unread ? LookAgainButton()
             : new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center };
+        // What a first start says, too, waits until it's known that there is one to offer.
+        LineText.Visibility = looking ? Visibility.Collapsed : Visibility.Visible;
         Footnote.Visibility = looking || Footnote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         StartHello.Visibility = StartHello.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Start.Visibility = looking || startGate || notReady is not null || mismatch ? Visibility.Collapsed : Visibility.Visible;
