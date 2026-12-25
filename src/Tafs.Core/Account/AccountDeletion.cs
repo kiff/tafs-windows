@@ -41,7 +41,7 @@ public static class AccountDeletion
         Func<Task<CloudRead>> cloudDelete, Func<Task<(Func<Task<(int Status, string? Refused)>>? Erase, string? Refused)>>? planqueWindow, Func<string, Task<int>> kiffDelete,
         Func<byte[], Task<byte[]>> signDer, Func<string> signedAt, Func<bool> current)
     {
-        if (planqueWindow is null) return (Deleted.No, w.Get("approval.device_can_not_approve_approve"));
+        if (planqueWindow is null) return (Deleted.No, w.Get("approval.go_on_on_phone", ("place", w.Get("settings.title"))));
         var confirmed = await confirm(w.Get("settings.delete_account.prompt"));
         if (!current()) return (Deleted.Stopped, null);
         // Closed or failing: nothing is deleted, and it says so. ("Cancelled. Nothing changed." replaces this once it's pinned.)
