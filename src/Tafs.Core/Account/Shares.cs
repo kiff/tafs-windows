@@ -55,10 +55,11 @@ public static class Shares
     /// <summary>
     /// Who uses it, under the taf's name, as the iPad's <c>ShareLine.sharedWith</c>: "Shared with Support and ana@acme.com";
     /// "Shared with everyone" for KIFF's default group alone; "Not shared" when no one else does (the person reading it is
-    /// never named); "Sharing…" while it's read.
+    /// never named); "Sharing…" while it's read. None when it's shared with a group KIFF doesn't list and nobody else: it is shared, and
+    /// with whom isn't known.
     /// </summary>
     /// <param name="you">Whether a subject is the person reading the line.</param>
-    public static string SharedWith(WordBook w, IReadOnlyList<TafShare>? shares, IReadOnlyList<PeopleGroup> groups, Func<string, bool> you,
+    public static string? SharedWith(WordBook w, IReadOnlyList<TafShare>? shares, IReadOnlyList<PeopleGroup> groups, Func<string, bool> you,
         Func<string, string> label)
     {
         if (shares is null) return w.Get("people.sharing");
@@ -67,6 +68,7 @@ public static class Shares
         var names = shares.Select(s => s.Group is { Length: > 0 } g ? groups.FirstOrDefault(x => x.Id == g) is { } found ? People.ShownName(w, found) : null
                 : s.Subject is { } subject && !you(subject) ? label(subject) : null)
             .OfType<string>().ToList();
+        if (names.Count == 0 && shares.Any(s => s.Group is { Length: > 0 })) return null;
         return names.Count == 0 ? w.Get("people.not_shared") : w.Get("people.shared_with_prefix") + Lists.And(w.Language, names);
     }
 
