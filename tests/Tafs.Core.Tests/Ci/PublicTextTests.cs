@@ -47,7 +47,7 @@ public partial class PublicTextTests
     /// line's own words (the all-caps hand-off word with an arrow, a board's line), or a coding session's own link: private, and
     /// it names the session that wrote the change.
     /// </summary>
-    [GeneratedRegex(@"kiff/work|\b(?i:the) PM\b|\bPM's\b|\(PM[ ,):]|\bPM,? [0-9]{1,2}:[0-9]{2}|(?<![0-9] )\bPM:|\b(review|probe|ask|point|negatives|read) (on|of)( #[0-9]+)?\)|\bowner(?:'s|,) [0-9]{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|\bREADY\s*(?:→|->)|\bBOARD:|claude\.ai/code/session_")]
+    [GeneratedRegex(@"kiff/work|\bwork#[0-9]|\b(?i:the) PM\b|\bPM's\b|\(PM[ ,):]|\bPM,? [0-9]{1,2}:[0-9]{2}|(?<![0-9] )\bPM:|\b(review|probe|ask|point|negatives|read) (on|of)( #[0-9]+)?\)|\bowner(?:'s|,) [0-9]{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b|\bREADY\s*(?:→|->)|\bBOARD:|claude\.ai/code/session_")]
     private static partial Regex Said();
 
     /// <summary>
@@ -87,6 +87,7 @@ public partial class PublicTextTests
 
     [Theory]
     [InlineData("see kiff/work#20")]
+    [InlineData("the card (work#20)")]
     [InlineData("as the PM's ruling")]
     [InlineData("pricing (PM)")]
     [InlineData("the owner's 22 Nov rule")]
