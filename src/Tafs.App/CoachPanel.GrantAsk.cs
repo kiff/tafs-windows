@@ -122,7 +122,7 @@ public sealed partial class CoachPanel
         var phoneAsk = grantAsks.GetValueOrDefault(c.Id);
         var asked = phoneAsk?.State;
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach);
-        PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving is not null ? null : () => _ = send(),
+        PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(c.Id) ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
         // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands
         // (ReadLine), and the button waits.
@@ -148,7 +148,7 @@ public sealed partial class CoachPanel
     /// </summary>
     async Task AskGrantAsync(string card, string path, byte[] body)
     {
-        if (await AskOnCardAsync(card, AskService.Planque, path, body) != PhoneAskEnd.Approved) return;
+        if (await AskOnCardAsync(card, AskService.Planque, path, body) is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;
         await LoadThreadAsync();
         SettleAsk(card);
     }
@@ -156,7 +156,7 @@ public sealed partial class CoachPanel
     /// <summary>An ask whose end couldn't be read, read again on a card that no longer asks for anything new.</summary>
     async Task ReadAskAgainAsync(string card)
     {
-        if (grantAsks.GetValueOrDefault(card) is not { Unread: true } ask || await ask.AskAsync() != PhoneAskEnd.Approved) return;
+        if (grantAsks.GetValueOrDefault(card) is not { Unread: true } ask || await ask.AskAsync() is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;
         await LoadThreadAsync();
         SettleAsk(card);
     }

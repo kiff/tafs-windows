@@ -159,6 +159,8 @@ public class KiffDraftsTests
             // The terms in force it revises, and a Card it retires, count too.
             D($$$"""{"grants": [{"action": "READ"}], "lines": ["Read"], "current": {"grants": [{{{opens}}}]}}"""),
             D("""{"grants": [{"action": "READ"}], "lines": ["Read"]}""", more: $$$""", "retires": [{"id": "c_9", "current": {"grants": [{{{opens}}}]}}]"""),
+            // One that came with no terms at all: what goes would never be said.
+            D("""{"grants": [{"action": "READ"}], "lines": ["Read"]}""", more: """, "retires": [{"id": "c_9"}]"""),
         })
         {
             var read = ReadAs(json);

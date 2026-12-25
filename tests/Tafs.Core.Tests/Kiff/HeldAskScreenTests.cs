@@ -24,6 +24,30 @@ public class HeldAskScreenTests
         Assert.Equal(new AskShown(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false), shown);
     }
 
+    /// <summary>While its act is being done nothing can be pressed: it's signed, so there's nothing to cancel, and past KIFF's minute it isn't known, never "no answer".</summary>
+    [Fact]
+    public void A_signed_ask_is_finishing_until_KIFF_says_what_it_came_to()
+    {
+        var shown = Shown(With(AskStatus.Acting));
+        Assert.Equal(new AskShown("Approved on Pixel 9. Finishing…", null, Asks: false, Busy: true, Cancel: false, AskAgain: false, Approved: true), shown);
+        Assert.False(shown.Declinable);
+        var end = DateTimeOffset.Parse(Ends, System.Globalization.CultureInfo.InvariantCulture);
+        string? At(TimeSpan after) => HeldAskScreen.Shown(En.Value, With(AskStatus.Acting), end + after, HeldAskScreen.InNeedsYou).Line;
+        Assert.Equal(shown.Line, At(AskLines.Grace + AskLines.ActingFor - TimeSpan.FromSeconds(1)));
+        Assert.Equal(Shown(With(AskStatus.Unclear)).Line, At(AskLines.Grace + AskLines.ActingFor));
+    }
+
+    /// <summary>
+    /// The person's phone is there and signed out: it's named, with what helps, and asked again after. Nobody is sent to add a phone they
+    /// have, though KIFF says so beside it for apps that don't read the name.
+    /// </summary>
+    [Theory]
+    [InlineData(GoOn.AddPhone)]
+    [InlineData(GoOn.Unsaid)]
+    public void A_phone_that_is_signed_out_is_named_and_never_added(GoOn goOn) =>
+        Assert.Equal(new AskShown("You're signed out of tafs on Pixel 9. Sign in there again, then ask again.", null, Asks: false, Busy: false, Cancel: false, AskAgain: true),
+            Shown(new HeldAsk(Refused: AskRefused.PhoneSignedOut, RefusedPhone: "Pixel 9", GoOn: goOn)));
+
     /// <summary>One button for every card a PC hands to the phone, whatever the card is: no screen has its own words for it.</summary>
     [Fact]
     public void The_button_that_asks_says_approve_as_on_a_PC_that_signs_itself()
@@ -40,7 +64,8 @@ public class HeldAskScreenTests
     public void Only_the_phones_yes_is_drawn_as_approved()
     {
         Assert.True(Shown(With(AskStatus.Done)).Approved);
-        foreach (var status in Enum.GetValues<AskStatus>().Where(s => s != AskStatus.Done)) Assert.False(Shown(With(status)).Approved);
+        Assert.True(Shown(With(AskStatus.Acting)).Approved);
+        foreach (var status in Enum.GetValues<AskStatus>().Where(s => s is not (AskStatus.Done or AskStatus.Acting))) Assert.False(Shown(With(status)).Approved);
         var unread = HeldAskScreen.Shown(En.Value, With(AskStatus.Open) with { LastReadFailed = true }, DateTimeOffset.Parse("2026-12-15T18:00:00Z"), HeldAskScreen.InNeedsYou);
         Assert.Equal((false, true, false), (unread.Approved, unread.CheckAgain, unread.AskAgain));
     }
@@ -52,7 +77,7 @@ public class HeldAskScreenTests
         foreach (var status in Enum.GetValues<AskStatus>())
         {
             var shown = Shown(With(status));
-            Assert.Equal(!shown.Cancel && !shown.CheckAgain && status != AskStatus.Done, shown.Declinable);
+            Assert.Equal(!shown.Cancel && !shown.CheckAgain && status is not (AskStatus.Done or AskStatus.Acting or AskStatus.Unclear), shown.Declinable);
         }
         Assert.False(Shown(With(AskStatus.Open)).Declinable);
         Assert.True(Shown(With(AskStatus.Declined)).Declinable);
@@ -144,9 +169,13 @@ public class HeldAskScreenTests
         {
             (With(AskStatus.Open, phone: ""), "approval.sent_to_device"),
             (With(AskStatus.Done, phone: ""), "approval.ask_approved_on"),
+            (With(AskStatus.Acting, phone: ""), "approval.ask_approved_finishing"),
+            (With(AskStatus.NotDone, phone: ""), "approval.ask_approved_not_done"),
+            (With(AskStatus.Unclear, phone: ""), "approval.ask_approved_unknown"),
             (With(AskStatus.Declined, phone: ""), "approval.ask_declined_on"),
             (With(AskStatus.Expired, phone: ""), "approval.ask_no_answer"),
             (new HeldAsk(Refused: AskRefused.Paused), "approval.ask_paused"),
+            (new HeldAsk(Refused: AskRefused.PhoneSignedOut), "approval.phone_signed_out"),
         })
         {
             var line = HeldAskScreen.Shown(w, ask, Now, HeldAskScreen.InNeedsYou).Line;
@@ -158,10 +187,12 @@ public class HeldAskScreenTests
 
     [Theory]
     [InlineData(AskStatus.Done, "Approved on Pixel 9.", false)]
+    [InlineData(AskStatus.NotDone, "Approved on Pixel 9. It wasn't done: open it to see why.", true)]
+    [InlineData(AskStatus.Unclear, "Approved on Pixel 9. Whether it was done isn't known: look at it before you ask again.", true)]
     [InlineData(AskStatus.Declined, "Declined on Pixel 9. Nothing was approved.", true)]
     [InlineData(AskStatus.Expired, "No answer from Pixel 9. Nothing was approved.", true)]
     [InlineData(AskStatus.Ended, "This device can't approve. Approve on another device signed in to your account.", false)]
-    public void An_ended_ask_says_how_with_ask_again_only_after_a_decline_or_no_answer(AskStatus status, string line, bool again)
+    public void An_ended_ask_says_how_and_offers_what_can_be_done_about_it(AskStatus status, string line, bool again)
     {
         var shown = Shown(With(status));
         Assert.Equal(line, shown.Line);
@@ -169,6 +200,8 @@ public class HeldAskScreenTests
         Assert.Null(shown.Wait);
         Assert.False(shown.Cancel);
         Assert.False(shown.Asks);
+        // A line is never all that's left on a card: only a done act, and a PC that can ask nobody, have nothing more to press.
+        Assert.Equal(status is not (AskStatus.Done or AskStatus.Ended), shown.Button);
     }
 
     [Fact]

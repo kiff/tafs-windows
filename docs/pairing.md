@@ -148,6 +148,13 @@ A PC that doesn't approve may ask its person's phone to sign one act (KIFF's `PO
   `declined`, `expired` or `ended`, and any other word as not known, never as done, and still waited on until the ask's
   end; refusals `409 ask_open`, `403 asks_paused`, `403 view_only` (its phone removed: the screen that asks keeps the session
   as view from then on), `400 not_askable` and `503 ask_unavailable`.
+- **What a yes came to** (`Asks.CameTo`): `done` says that the phone signed, and not that its act was done. Beside it KIFF's
+  `came_to` says `acting`, `taken`, `refused` or `unknown`. While it's `acting` the ask is read on, with nothing to cancel, for the
+  minute KIFF gives it at most, and then it isn't known. Only `taken` is said as approved and done; a word this app doesn't know is
+  taken as not known. With no `came_to`, from an act whose service doesn't say it yet, `done` stands as before. Not known, the screen
+  is read again for what's true, no Decline stands, and nothing is marked as done (`PhoneAskEnd.Unclear`). Not done and not known both have Ask again: a new ask
+  needs a new yes, and can be pressed only where the act still waits. A window closed while the
+  act is being done cancels nothing, and isn't told that it was done.
 - **Sending and waiting** (`AskFlow.AskAsync`, `AskFlow.CheckAsync`, over the app's `IAskCalls`): nothing is sent for a
   session that may not ask or an ask that isn't in its form. KIFF's `201` must name an id this PC can read again (an id the
   phone reads, so its path is the ask's own), or it isn't an ask. Each read goes to that ask's own path, and an answer about another ask, or a failed read, is no answer: the wait
@@ -160,7 +167,10 @@ A PC that doesn't approve may ask its person's phone to sign one act (KIFF's `PO
   never offered.
 - **A paused PC** (`403 asks_paused`) says how the pause ends, on the phone in Devices, with Ask again beside it: KIFF never
   tells this PC that it was lifted, and an ask refused for the pause doesn't count against it.
-- **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, declined, no answer and paused each
+- **A phone that's signed out** (`403 no_phone_to_ask` with a `phone_name`, by somebody or by its time) is named, with to sign in
+  there again and Ask again beside it (`AskRefused.PhoneSignedOut`). KIFF may say `add_phone` beside the name, for apps that don't
+  read it: nobody is sent to add a phone they have.
+- **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, being finished, not done, not known, declined, no answer, paused and signed out each
   name the phone as KIFF gives it (`phone_name`, cleaned). With no name, each takes its own whole line (`<key>_unnamed`,
   "your phone"), since the ask only goes to the phone this PC pairs with; "A device" is never put into a sentence.
 

@@ -49,6 +49,14 @@ public class PhoneCardTests
         Assert.Equal(2, sent.Count);
     }
 
+    /// <summary>Signed, and nobody can say whether it was done: tafs cloud isn't told of a yes, and the thread is read for what's true.</summary>
+    [Fact]
+    public async Task A_yes_whose_act_isnt_known_is_read_again_and_not_passed_on()
+    {
+        Assert.Equal(new ApproveResult(null, ReadAgain: true), await Approve(PhoneAskEnd.Unclear));
+        Assert.Equal(2, sent.Count);
+    }
+
     /// <summary>The phone is asked for the version shown here, or for nothing.</summary>
     [Fact]
     public async Task A_Card_changed_since_it_was_shown_is_never_asked()

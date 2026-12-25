@@ -2436,7 +2436,8 @@ public sealed partial class MainWindow : Window
             },
             () => SigningTime.Next(DateTimeOffset.UtcNow), () => gen == sessions, SessionStore.Why,
             // Connecting the app the card asks for (P9): in KIFF's window, opened with this PC's passkey.
-            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body, ConnectCallsFor(session, passkeyId)));
+            (planque, body) => Tafs.Core.Connections.ConnectFlow.AskedAsync(w, session.Tenant, planque, body,
+                ConnectCallsFor(session, passkeyId, page => CoachMode.SignInOpened(card.Id, page))));
         // Windows Hello names the act: the card's own title, as Coach shows it, or else the card's own heading ("Coach asks
         // you to approve"), a held line.
         using var named = HelloAct.Naming(card.Title is { Length: > 0 } title ? title : w.Get("coach.approval.title"));
@@ -2590,6 +2591,8 @@ public sealed partial class MainWindow : Window
         if (Pages.Content is OverviewPage overview) overview.ShowRows(overviewRows, home?.Labels);
         // A taf page open on a taf Home no longer lists (removed, here or elsewhere) says it's gone, as the iPad's LateNote.
         if (Pages.Content is TafPage tafPage && tafPage.OnScreen is { } open) tafPage.ShowGone(read.Tafs.All(t => t.Id != open.Id));
+        // One that's there has its Cards as they are now: a version's yes, here or on the phone, may have changed its limits.
+        if (Pages.Content is TafPage shownTaf && shownTaf.OnScreen is { } on && read.Tafs.FirstOrDefault(t => t.Id == on.Id) is { } its) shownTaf.HomeRead(its);
         // Coach's result cards name and open the tafs on this list, and its empty chat draws board 7 with none or one.
         CoachMode.TafCount = read.Tafs.Count;
         CoachMode.Redraw();

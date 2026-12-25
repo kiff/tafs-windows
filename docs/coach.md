@@ -281,6 +281,10 @@ work, where the iPad's decoder fails the thread.
     - **After it,** Coach is told "signed in", or "failed" with why, as the iPad does. The sign-in left, Windows Hello closed,
       a request that changed since, or anything that stopped it before the approve was sent: a note on the card, and Coach
       isn't told. If Coach isn't reached to hear it, the card keeps the answer and **Try again** tells it, never signing in again.
+    - **While the app's own page is open,** the card says "If Stripe's sign-in page opened, finish it there and come back.", with
+      "Open Stripe's sign-in again" and its own no, Not now or Decline (`VendorSignIn`). A closed page tells nobody, so that no ends
+      the wait: nothing is confirmed or reported, and the no is the card's answer. Once the page has come back there's no no any
+      more. The wait holds its own card alone (`ApprovalsUnderWay`): the others are answered and approved meanwhile.
     - **An approve that connects by itself,** when planque already holds the sign-in, is signed in, with no vendor page.
     - **A request planque ended** (failed or disconnected) has no button, since no approval moves it: the card says why, with
       **Not now** (`SignInPress.Over`).
@@ -321,7 +325,7 @@ work, where the iPad's decoder fails the thread.
       approve (`AppConnections.WaitsOnApprove`: pending, and signed in already only with its tools chosen),
       with no browser or KIFF's hosted one: the owner's own Chrome is paired on this PC, and a browser it can't read is never
       asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, one panel stands in the buttons' place, as
-      high as they were: who it went to, the time left, and Cancel. Once it's over it says how it ended (`HeldAskScreen.Shown`): approved; or a
+      high as they were: who it went to, the time left, and Cancel. Once it's over it says how it ended (`HeldAskScreen.Shown`): approved; approved and not done, or not known to be ([pairing.md](pairing.md)), with Ask again; or a
       decline, no answer or a change while it waited, with Ask again, and Decline under the panel (`AskShown.Declinable`). An end that
       couldn't be read is never said as no answer: Check again reads that same ask, and there's no Decline, since the yes may have gone
       through. Approved, the thread is

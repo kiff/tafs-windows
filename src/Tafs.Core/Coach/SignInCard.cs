@@ -75,6 +75,12 @@ public static class SignInCard
         : grant is { NeedsReconnect: true } ? w.Get("connect.sign_in_again")
         : c.Yes ?? (c.Service is { } service ? w.Get("coach.sign_in.open", ("service", service)) : w.Get("coach.sign_in.open_sign_in"));
 
+    /// <summary>While the app's own page is open in the browser: what to do there, and the button that opens it again.</summary>
+    public static (string Line, string OpenAgain) Waits(WordBook w, CoachCard c, PlanqueGrant? grant) =>
+        App(c, grant) is { } app
+            ? (w.Get("coach.waiting_for_app", ("app", app)), w.Get("coach.sign_in.open_again_app", ("app", app)))
+            : (w.Get("coach.waiting_for_vendor"), w.Get("coach.sign_in.open_again"));
+
     /// <summary>Where it goes, always the app's own words, never Coach's: the card's service, else the vendor's page.</summary>
     public static string Opens(WordBook w, CoachCard c) =>
         w.Get("coach.sign_in.opens", ("destination", c.Service ?? w.Get("connect.the_vendors_page")));

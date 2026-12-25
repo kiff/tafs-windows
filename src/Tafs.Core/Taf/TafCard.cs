@@ -73,6 +73,16 @@ public sealed record TafCard(string Id, string Title, IReadOnlyList<CardRule> Ru
     string Environment = "", bool Live = true, bool Active = true, DateTimeOffset? Expires = null,
     IReadOnlyList<CardCounted>? Counted = null, IReadOnlyList<string>? EachItem = null)
 {
+    static readonly IReadOnlyList<CardRule> None = [];
+
+    /// <summary>Whether two reads of a taf's Cards say the same, line by line: an open page is drawn again only when they don't.</summary>
+    public static bool Same(IReadOnlyList<TafCard>? was, IReadOnlyList<TafCard>? now) =>
+        (was ?? []).Count == (now ?? []).Count && (was ?? []).Zip(now ?? []).All(p =>
+            p.First with { Rules = None, Counted = null, EachItem = null } == p.Second with { Rules = None, Counted = null, EachItem = null }
+            && p.First.Rules.SequenceEqual(p.Second.Rules)
+            && (p.First.Counted ?? []).SequenceEqual(p.Second.Counted ?? [])
+            && (p.First.EachItem ?? []).SequenceEqual(p.Second.EachItem ?? []));
+
     /// <summary>The pill on its face when it's scoped to an environment that isn't production ("TEST"); none for a live Card.</summary>
     public string? EnvironmentLabel => Live || Environment.Length == 0 ? null : Environment.ToUpperInvariant();
 

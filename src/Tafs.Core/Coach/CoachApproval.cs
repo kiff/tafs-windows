@@ -372,8 +372,8 @@ public static class CoachApproval
         if (kinds || Tafs.Core.Kiff.Ask.Of(Tafs.Core.Kiff.AskService.Kiff, "POST", path, body) is null) return new(w.Get("approval.device_can_not_approve_approve"));
         var end = await phone(path, body);
         if (!calls.Current() || end == PhoneAskEnd.SignedOut) return ApproveResult.Stopped;
-        // Declined, cancelled, refused or no answer: the ask's own line says which.
-        if (end != PhoneAskEnd.Approved) return new(null);
+        // Declined, cancelled, refused or no answer: the ask's own line says which. Signed and not known, the thread is read for what's true.
+        if (end != PhoneAskEnd.Approved) return new(null, ReadAgain: end == PhoneAskEnd.Unclear);
         var proof = await calls.Proof();
         if (!calls.Current()) return ApproveResult.Stopped;
         var again = await calls.Ask(Path(coach, card.Id), tapped, proof);

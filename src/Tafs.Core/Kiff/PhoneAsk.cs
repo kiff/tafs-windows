@@ -3,11 +3,13 @@ namespace Tafs.Core.Kiff;
 /// <summary>How one ask came out, for the screen that sent it.</summary>
 public enum PhoneAskEnd
 {
-    /// <summary>The phone signed it: what the screen shows is read again.</summary>
+    /// <summary>The phone signed it, and nothing says that its act wasn't done: what the screen shows is read again.</summary>
     Approved,
+    /// <summary>The phone signed it, and whether its act was done isn't known: what the screen shows is read again, and nothing is said to be done.</summary>
+    Unclear,
     /// <summary>KIFF's <c>401</c>: the session ended.</summary>
     SignedOut,
-    /// <summary>Declined, cancelled, refused, not sent, or no answer: <see cref="PhoneAsk.State"/> says which.</summary>
+    /// <summary>Declined, cancelled, refused before the phone or after its yes, not sent, or no answer: <see cref="PhoneAsk.State"/> says which.</summary>
     NotApproved,
     /// <summary>The screen that sent it is gone, or an ask is already on its way: nothing more to do.</summary>
     Dropped,
@@ -92,20 +94,22 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     /// </summary>
     public async Task CancelAsync()
     {
-        if (State?.Asked is not { } asked || asked.Status.IsOver()) return;
+        // Signed already: there's nothing left to cancel.
+        if (State?.Asked is not { } asked || asked.Status.IsOver() || asked.Status == AskStatus.Acting) return;
         Take(asked.Id, await CalledAsync(calls.Cancel, asked));
     }
 
     /// <summary>
     /// The screen that asked is being left: the ask is cancelled, and where KIFF doesn't take that, it's read once more, since the
-    /// phone may have answered in between. How it ended: approved is never lost, and nothing is waited for after this.
+    /// phone may have answered in between. How it ended: approved is never lost, one still being done is
+    /// <see cref="PhoneAskEnd.Unclear"/>, and nothing is waited for after this.
     /// </summary>
     public async Task<PhoneAskEnd> LeaveAsync()
     {
         leaving = true;
         await CancelAsync();
         if (State?.Asked is { } asked && Current(asked.Id)) Take(asked.Id, await CalledAsync(calls.Read, asked));
-        return ended?.End ?? PhoneAskEnd.Dropped;
+        return ended?.End ?? (State?.Asked?.Status == AskStatus.Acting ? PhoneAskEnd.Unclear : PhoneAskEnd.Dropped);
     }
 
     /// <summary>Set by <see cref="LeaveAsync"/>: an ask still being sent is cancelled as it comes back.</summary>
@@ -114,7 +118,7 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     async Task<PhoneAskEnd> WaitAsync(string id)
     {
         // Never longer than an ask lasts, whatever end KIFF gave.
-        var last = now() + AskLines.Longest + AskLines.Grace;
+        var last = now() + AskLines.Longest + AskLines.Grace + AskLines.ActingFor;
         while (!leaving && Current(id) && !AskLines.PastGrace(State!.Asked!, now()) && now() < last)
         {
             await pause(ReadEvery);
@@ -124,7 +128,7 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         if (!Current(id)) return PhoneAskEnd.Dropped;
         // Past its end with no word: drawn again, so the screen says no answer came.
         changed();
-        return PhoneAskEnd.NotApproved;
+        return State?.Asked?.Status == AskStatus.Acting ? PhoneAskEnd.Unclear : PhoneAskEnd.NotApproved;
     }
 
     /// <summary>One more read of an ask whose end couldn't be read: how it ended, or that it still can't be read.</summary>
@@ -154,7 +158,12 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         }
         // KIFF names the phone when it's asked; a later read may not.
         var asked = fresh with { PhoneName = fresh.PhoneName.Length > 0 ? fresh.PhoneName : State!.Asked!.PhoneName };
-        if (asked.Status.IsOver()) ended = (id, asked.Status == AskStatus.Done ? PhoneAskEnd.Approved : PhoneAskEnd.NotApproved);
+        if (asked.Status.IsOver()) ended = (id, asked.Status switch
+        {
+            AskStatus.Done => PhoneAskEnd.Approved,
+            AskStatus.Unclear => PhoneAskEnd.Unclear,
+            _ => PhoneAskEnd.NotApproved,
+        });
         Show(asked.Status == AskStatus.Cancelled ? null : new(Asked: asked));
     }
 

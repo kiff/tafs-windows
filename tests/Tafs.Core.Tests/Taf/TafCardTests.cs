@@ -232,6 +232,33 @@ public class TafCardTests
         Assert.All(card.Facts(w), f => Assert.DoesNotContain("{", f));
     }
 
+    /// <summary>
+    /// A version's yes, here or on the phone, changes a limit while the taf's page is open: Home reads it, and the open page takes it.
+    /// What says the same is left as it's drawn.
+    /// </summary>
+    [Fact]
+    public void An_open_page_takes_its_Cards_again_only_when_they_say_something_else()
+    {
+        TafCard Read(int? count = null, Outside outside = Outside.Hold) => new("c", "Read today's emails", [new("read", "Read", Day, CountPerWindow: count, Outside: outside)],
+            Counted: [], EachItem: ["read"]);
+        Assert.True(TafCard.Same([Read()], [Read()]));
+        Assert.True(TafCard.Same(null, []));
+        Assert.False(TafCard.Same([Read()], [Read(count: 2)]));
+        Assert.False(TafCard.Same([Read()], [Read(outside: Outside.Refuse)]));
+        Assert.False(TafCard.Same([Read()], [Read() with { EachItem = null }]));
+        Assert.False(TafCard.Same([Read()], [Read() with { Calls = new(2, 1, Day) }]));
+        Assert.False(TafCard.Same([Read()], []));
+        Assert.False(TafCard.Same([Read(), Read(2)], [Read(2), Read()]));
+
+        string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        var page = App("TafPage.xaml.cs") + App("TafPage.Versions.cs");
+        Assert.Contains("shownTaf.HomeRead(its);", App("MainWindow.xaml.cs"));
+        // Only as it opens: from there each part of the page draws the Cards Home read last.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"opening[?!]?\.Cards\b"));
+        // And the row to its versions says which one is live after an install.
+        Assert.Contains("await LoadVersionsAsync();\n                // The Card's row says which version is live, from the Setup read.\n                _ = LoadSetupAsync();", App("TafPage.Install.cs"));
+    }
+
     [Fact]
     public void Pending_use_shows_only_on_a_live_active_Card_and_unit_words_say_why_there_is_no_currency()
     {

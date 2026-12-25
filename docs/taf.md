@@ -458,6 +458,9 @@ each its own screen with Back.
   (`GET /v1/tafs/{id}/versions`) newest first: "Version 2" and Live now in green, what changed, who made it and when ("By
   Coach mode · 12 Nov 2026, 15:30 · brings a new Card"), each ended trial in a line ("Tried 11 Nov · 3 calls, 1 held ·
   installed"), and a switch under way. One version says so. Trying one is below.
+- **After an install,** made here or by the phone's yes, the page that's open is brought up to date by itself: its versions and
+  this row are read again, and its Cards, the bar over the chat and the side column take what Home's next read says
+  (`TafPage.HomeRead`, only where a line changed). An install under way holds to what the page opened with.
 - **Install this version** (`TafSwitch`, `TafPage.Install.cs`; the iPad's `prepareSwitch`, `VersionCardSheet` and
   `useVersion`), under a version that isn't live, for whoever manages the taf on a PC whose passkey signs; off while
   another switch is under way or a trial is open:

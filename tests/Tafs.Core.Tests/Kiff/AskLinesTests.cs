@@ -33,6 +33,8 @@ public class AskLinesTests
 
     [Theory]
     [InlineData(AskStatus.Done, "approval.ask_approved_on")]
+    [InlineData(AskStatus.NotDone, "approval.ask_approved_not_done")]
+    [InlineData(AskStatus.Unclear, "approval.ask_approved_unknown")]
     [InlineData(AskStatus.Declined, "approval.ask_declined_on")]
     [InlineData(AskStatus.Expired, "approval.ask_no_answer")]
     [InlineData(AskStatus.Ended, "approval.device_can_not_approve_approve")]
@@ -52,15 +54,19 @@ public class AskLinesTests
     [InlineData(AskStatus.Expired, true)]
     [InlineData(AskStatus.Stale, true)]
     [InlineData(AskStatus.Done, false)]
+    [InlineData(AskStatus.Acting, false)]
+    [InlineData(AskStatus.NotDone, true)]
+    [InlineData(AskStatus.Unclear, true)]
     [InlineData(AskStatus.Ended, false)]
     [InlineData(AskStatus.Cancelled, false)]
     [InlineData(AskStatus.Open, false)]
     [InlineData(AskStatus.NotKnown, false)]
-    public void Ask_again_follows_a_decline_no_answer_or_a_change_only(AskStatus status, bool again) =>
+    public void Ask_again_follows_every_end_but_a_done_act_and_a_device_gone(AskStatus status, bool again) =>
         Assert.Equal(again, AskLines.OffersAgain(status));
 
     [Theory]
     [InlineData(AskRefused.Paused, "approval.ask_paused")]
+    [InlineData(AskRefused.PhoneSignedOut, "approval.phone_signed_out")]
     [InlineData(AskRefused.NoPhone, null)]
     [InlineData(AskRefused.AskOpen, null)]
     [InlineData(AskRefused.ViewOnly, null)]

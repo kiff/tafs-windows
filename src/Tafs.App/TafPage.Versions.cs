@@ -204,7 +204,7 @@ public sealed partial class TafPage
     /// </summary>
     void ShowCounted(Tafs.Core.Words.WordBook w)
     {
-        var shown = opening?.Cards is { Count: > 0 } cards ? cards.FirstOrDefault(c => c.Id == front) ?? cards[0] : null;
+        var shown = itsCards is { Count: > 0 } cards ? cards.FirstOrDefault(c => c.Id == front) ?? cards[0] : null;
         foreach (var tool in shown?.Counted ?? [])
         {
             var lines = new StackPanel { Spacing = 8 };
