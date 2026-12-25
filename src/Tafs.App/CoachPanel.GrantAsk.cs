@@ -145,6 +145,12 @@ public sealed partial class CoachPanel
             DispatcherQueue.TryEnqueue(() => _ = asks());
         }
         var now = Now();
+        // Its request is with the phone: only now is it said to be there.
+        if (wentOn is { } on && on.Card == thread.CardRef(c.Id) && now.Cancel)
+        {
+            wentOn = null;
+            if (ApprovalCard.Named(w, c, grant) is { } named) on.Told(named);
+        }
         // Check again reads the ask that was sent, so it stands even on a card that no longer asks for anything new; the other
         // buttons only while the card is still askable: a grant approved, replaced or changed since asks nothing.
         if (now.CheckAgain) send ??= () => ReadAskAgainAsync(thread, c.Id);
@@ -154,14 +160,18 @@ public sealed partial class CoachPanel
     /// <summary>The card to ask the phone for by itself, by its <see cref="ShownCard.Ref"/>, once it's read whole and can be asked; none otherwise, and none once its conversation is left.</summary>
     string? goesOn;
 
+    /// <summary>Who is told, once, that the phone was asked for that card, by the name it has on screen.</summary>
+    (string Card, Action<string> Told)? wentOn;
+
     /// <summary>
     /// A phone was added for <paramref name="card"/>, which waited for one: its conversation opens, and the phone is asked for it as if its
     /// button were pressed, once. A card that turns out answered, changed or not askable is asked for nothing.
     /// </summary>
-    public void GoOnWith(string conversation, string card)
+    public void GoOnWith(string conversation, string card, Action<string> told)
     {
         OpenOn(conversation);
         goesOn = card;
+        wentOn = (card, told);
     }
 
     /// <summary>

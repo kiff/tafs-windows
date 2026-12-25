@@ -3472,13 +3472,19 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (phoneGuide is not null) return;
+        // The page about the yes comes first, once for each person, and its button opens the guide, which then doesn't say it again.
+        var (left, justRead) = await BeforeYesAsync(Tafs.Core.SignIn.FirstPages.Signer.Phone, null);
+        if (left != FirstPagesView.Left.Approve || phoneGuide is not null || App.Sessions.Kept()?.AccessToken != session.AccessToken) return;
         var waited = conversation is null ? null : Tafs.Core.SignIn.WaitedYes.In(session, card, conversation);
-        phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: false);
-        var added = await phoneGuide.Ended;
+        var guide = phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, justRead);
+        guide.PhoneAdded += () =>
+        {
+            if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return;
+            if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn, guide.WentOn);
+            else CoachMode.OpenOn(waited.Conversation);
+        };
+        await guide.Ended;
         phoneGuide = null;
-        if (!added || waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return;
-        if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn);
-        else CoachMode.OpenOn(waited.Conversation);
     }
 
     /// <summary>Signing in: the signed-out window, the one place to, with its one tick. The sample is left for it.</summary>

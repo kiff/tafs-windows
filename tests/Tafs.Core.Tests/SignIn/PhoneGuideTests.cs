@@ -64,17 +64,35 @@ public class PhoneGuideTests
         Assert.InRange(hello, 1, page);
         Assert.True(page < adds.IndexOf("PhoneGuideView.Open(", StringComparison.Ordinal));
         // What waited opens for the same person alone, and only once a phone was added.
-        Assert.Contains("if (!added || waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return; if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn);", adds);
+        Assert.Contains("guide.PhoneAdded += () => { if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return; if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn, guide.WentOn);", adds);
+        var view = App("PhoneGuideView.cs");
+        Assert.Contains("if (step == PairingStep.Added) { Next(); PhoneAdded?.Invoke(); return; }", view);
+        Assert.Equal(1, view.Split("PhoneAdded?.Invoke()").Length - 1);
         // Asked once, only as the card's own button would: read whole, askable, and not asked already.
         var ask = App("CoachPanel.GrantAsk.cs");
         var goes = ask.IndexOf("if (goesOn is { } waited && send is not null && asked is null && waited == thread.CardRef(c.Id)) {", StringComparison.Ordinal);
         Assert.InRange(ask.IndexOf("ReadOf(c, grant) != CardRead.Read) return", StringComparison.Ordinal), 1, goes);
         Assert.InRange(ask.IndexOf("goesOn = null; var asks = send;", goes, StringComparison.Ordinal), goes, ask.Length);
         // Attack: they went to another conversation meanwhile, or signed out, and coming back to this one asks their phone out of nowhere.
-        Assert.Contains("OpenOn(conversation); goesOn = card;", ask);
+        Assert.Contains("OpenOn(conversation); goesOn = card; wentOn = (card, told);", ask);
         var chats = App("CoachPanel.Chats.cs");
         Assert.Contains("goesOn = null;", chats[chats.IndexOf("void ShowOther(", StringComparison.Ordinal)..chats.IndexOf("void ForgetChats()", StringComparison.Ordinal)]);
-        Assert.Contains("grantAsks.Clear(); goesOn = null;", App("CoachPanel.xaml.cs"));
+        Assert.Contains("grantAsks.Clear(); goesOn = null; wentOn = null;", App("CoachPanel.xaml.cs"));
+    }
+
+    /// <summary>
+    /// The page about the yes comes first, as <c>cant_sign.none</c> says, and the guide leaves out the step that says it again. Attack: "is
+    /// on your phone now" is read while nothing was sent, or of a card that couldn't be asked.
+    /// </summary>
+    [Fact]
+    public void The_end_says_what_went_on_only_once_the_phone_was_asked()
+    {
+        var adds = App("MainWindow.xaml.cs");
+        adds = adds[adds.IndexOf("async Task AddPhoneAsync(", StringComparison.Ordinal)..];
+        Assert.InRange(adds.IndexOf("await BeforeYesAsync(", StringComparison.Ordinal), 1, adds.IndexOf("PhoneGuideView.Open(root, frame.ActualTheme, justRead)", StringComparison.Ordinal));
+        Assert.Contains("return (left, !yesRead);", App("MainWindow.FirstYes.cs"));
+        Assert.Contains("on.Card == thread.CardRef(c.Id) && now.Cancel) { wentOn = null;", App("CoachPanel.GrantAsk.cs"));
+        Assert.Contains("if (step.Waited is { } on && wentOn is not null)", App("PhoneGuideView.cs"));
     }
 
     /// <summary>Attack: a code left open behind another step, or after the session it was made on ended, is still claimed. Leaving a step ends its pairing.</summary>
@@ -84,9 +102,9 @@ public class PhoneGuideTests
         var view = App("PhoneGuideView.cs");
         var to = view[view.IndexOf("void To(PhoneGuide.Step step)", StringComparison.Ordinal)..];
         Assert.InRange(to.IndexOf("run?.End(); run = null;", StringComparison.Ordinal), 1, to.IndexOf("run = new PairingRun(", StringComparison.Ordinal));
-        Assert.Contains("void End(bool added) { run?.End();", view);
+        Assert.Contains("void End() { run?.End();", view);
         // The phone just added ends the session before it, and doesn't close the guide.
-        Assert.Contains("public void SessionEnded() { if (run?.Landed != true) End(false); }", view);
+        Assert.Contains("public void SessionEnded() { if (run?.Landed != true) End(); }", view);
         Assert.Contains("public bool Landed => keyKept;", App("PairingRun.cs"));
     }
 

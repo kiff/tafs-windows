@@ -495,6 +495,7 @@ public sealed partial class CoachPanel : UserControl
         setupReads.Clear();
         grantAsks.Clear();
         goesOn = null;
+        wentOn = null;
         signed.Clear();
         approving.Clear();
         ThreadItems.Children.Clear();

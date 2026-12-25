@@ -19,7 +19,7 @@ sealed class PhoneGuideView
     readonly ElementTheme theme;
     readonly IReadOnlyList<PhoneGuide.Step> steps;
     readonly bool offline;
-    readonly TaskCompletionSource<bool> ended = new();
+    readonly TaskCompletionSource ended = new();
     readonly HyperlinkButton back = new() { Content = App.Words.Get("common.back") }, leave = new() { HorizontalAlignment = HorizontalAlignment.Right };
     readonly Button go = new() { HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["TafsPrimary"] };
     readonly Border page = new();
@@ -28,6 +28,8 @@ sealed class PhoneGuideView
     OverWindow? over;
     PairingRun? run;
     PhoneGuide.Step at;
+    /// <summary>What waited, once the phone was asked for it, by its own name.</summary>
+    string? wentOn;
 
     /// <param name="yesReadJustNow">They come from the page about the yes, which the first step would say again.</param>
     /// <param name="offline">For a screenshot: a code nobody can claim, and KIFF isn't asked.</param>
@@ -46,7 +48,7 @@ sealed class PhoneGuideView
         Grid.SetRow(go, 2);
         foreach (var part in new FrameworkElement[] { new Grid { Children = { back, leave } }, scroll, go }) column.Children.Add(part);
         back.Click += (_, _) => { if (at.Back is { } to) To(steps.First(s => s.Id == to)); };
-        leave.Click += (_, _) => End(false);
+        leave.Click += (_, _) => End();
         go.Click += (_, _) => { if (at.Waits is not null) _ = run?.NewCodeAsync(); else Next(); };
         go.Loaded += (_, _) => go.Focus(FocusState.Programmatic);
     }
@@ -56,17 +58,27 @@ sealed class PhoneGuideView
     {
         var view = new PhoneGuideView(theme, yesReadJustNow);
         view.To(view.at);
-        view.over = new OverWindow(root, theme, view.column, () => view.End(false));
+        view.over = new OverWindow(root, theme, view.column, () => view.End());
         return view;
     }
 
-    /// <summary>How it ended: true once a phone was added and its last button pressed, false when it was left.</summary>
-    public Task<bool> Ended => ended.Task;
+    /// <summary>It has closed, by its last button or left before.</summary>
+    public Task Ended => ended.Task;
+
+    /// <summary>A phone was added, and the session it gave is in use: what waited can go on, while the last step shows.</summary>
+    public event Action? PhoneAdded;
+
+    /// <summary>The phone was asked for what waited: the last step says so by its name, and never before.</summary>
+    public void WentOn(string what)
+    {
+        wentOn = what;
+        if (at == steps[^1]) page.Child = Drawn(at, Picture(at));
+    }
 
     /// <summary>The session it was opened on has ended: it goes with it, unless what ended that one is the phone just added.</summary>
     public void SessionEnded()
     {
-        if (run?.Landed != true) End(false);
+        if (run?.Landed != true) End();
     }
 
     /// <summary>For a screenshot (<c>--page guide-1</c> to 4): a step on a panel over the window.</summary>
@@ -77,15 +89,15 @@ sealed class PhoneGuideView
         return new Grid { Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0x66, 0, 0, 0)), Children = { FirstPagesView.Framed(theme, view.column) } };
     }
 
-    void End(bool added)
+    void End()
     {
         run?.End();
-        if (over?.Close() == true) ended.SetResult(added);
+        if (over?.Close() == true) ended.SetResult();
     }
 
     void Next()
     {
-        if (at == steps[^1]) End(true);
+        if (at == steps[^1]) End();
         else To(steps[steps.ToList().IndexOf(at) + 1]);
     }
 
@@ -113,7 +125,7 @@ sealed class PhoneGuideView
     void Paired(PairingStep step, string? why)
     {
         if (at.Waits is null || run is null) return;
-        if (step == PairingStep.Added) { Next(); return; }
+        if (step == PairingStep.Added) { Next(); PhoneAdded?.Invoke(); return; }
         var lines = PairingScreen.Lines(App.Words, step, run.Offer, why);
         go.Visibility = lines.NewCode is null ? Visibility.Collapsed : Visibility.Visible;
         go.IsEnabled = true;
@@ -174,6 +186,13 @@ sealed class PhoneGuideView
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         drawn.Children.Add(title);
         foreach (var body in step.Lines(PhoneGuide.Device.PhoneSigns)) drawn.Children.Add(Line(w.Get(body), 15, "TafsSoft"));
+        if (step.Waited is { } on && wentOn is not null)
+        {
+            var goes = Line(w.Get(on.Words, (on.With, wentOn)), 15, "TafsInk");
+            AutomationProperties.SetAutomationId(goes, "guide.goes-on");
+            AutomationProperties.SetLiveSetting(goes, AutomationLiveSetting.Polite);
+            drawn.Children.Add(goes);
+        }
         if (stopped is not null)
         {
             var why = Line(stopped, 15, "TafsInk");
