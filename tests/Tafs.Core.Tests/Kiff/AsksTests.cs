@@ -558,6 +558,21 @@ public class AskFlowTests
         Assert.Empty(none.Sent);
     }
 
+    /// <summary>KIFF's own time to ask again is kept, for that refusal alone, and one that isn't a time is none.</summary>
+    [Theory]
+    [InlineData(429, "{\"error\":\"asks_wait\",\"retry_at\":\"2026-12-15T01:10:00Z\"}", AskRefused.TooSoon, "2026-12-15T01:10:00Z")]
+    [InlineData(429, "{\"error\":\"asks_wait\",\"retry_at\":\"soon\"}", AskRefused.TooSoon, null)]
+    [InlineData(429, "{\"error\":\"asks_wait\"}", AskRefused.TooSoon, null)]
+    [InlineData(429, "{\"error\":\"asks_stale\",\"retry_at\":\"2026-12-15T01:10:00Z\"}", AskRefused.StaleCapped, null)]
+    public async Task A_PC_that_asked_too_soon_keeps_when_it_may_ask_again(int status, string body, AskRefused refused, string? at)
+    {
+        using var key = new TestSigner();
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.View, device: null), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At,
+            new Fake(Answer(status, body)));
+        Assert.Equal((SentKind.Refused, refused), (sent.Kind, sent.Refused!.Value));
+        Assert.Equal(at is null ? null : DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture), sent.RetryAt);
+    }
+
     [Theory]
     [InlineData(409, "{\"error\":\"ask_open\"}", SentKind.Refused, AskRefused.AskOpen)]
     [InlineData(403, "{\"error\":\"asks_paused\"}", SentKind.Refused, AskRefused.Paused)]

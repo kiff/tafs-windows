@@ -93,7 +93,7 @@ public static class AskLines
 /// <see cref="Asked"/> is what KIFF said before a read that got no answer. Sending with an ask is that ask being read again.
 /// </summary>
 public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefused? Refused = null, bool Failed = false, string RefusedPhone = "",
-    bool LastReadFailed = false, GoOn GoOn = GoOn.Unsaid);
+    bool LastReadFailed = false, GoOn GoOn = GoOn.Unsaid, DateTimeOffset? RetryAt = null);
 
 /// <summary>
 /// What the card shows for its ask: a line (who it went to, or how it ended), the countdown under it, and which buttons stand:

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Tafs.Core.SignIn;
@@ -39,6 +40,11 @@ public enum AskRefused
     /// again an hour after the first of them.
     /// </summary>
     StaleCapped,
+    /// <summary>
+    /// <c>429 asks_wait</c>: this PC is one no phone paired, and its person's phone said no, or nothing, a moment ago. It may ask again
+    /// at <see cref="Asks.RetryAtOf"/>, which KIFF says.
+    /// </summary>
+    TooSoon,
     /// <summary><c>503 ask_unavailable</c>: try again.</summary>
     Unavailable,
     /// <summary>Anything else.</summary>
@@ -298,9 +304,19 @@ public static class Asks
             (403, "no_phone_to_ask") => named ? AskRefused.PhoneSignedOut : AskRefused.NoPhone,
             (400, "not_askable") => AskRefused.NotAskable,
             (429, "asks_stale") => AskRefused.StaleCapped,
+            (429, "asks_wait") => AskRefused.TooSoon,
             (503, _) => AskRefused.Unavailable,
             _ => AskRefused.Other,
         };
+    }
+
+    /// <summary>When a PC asked too soon may ask again (<c>retry_at</c>); none for any other refusal, or a time this app can't read.</summary>
+    public static DateTimeOffset? RetryAtOf(int status, byte[] body)
+    {
+        if (RefusedOf(status, body) != AskRefused.TooSoon) return null;
+        using var doc = JsonDocument.Parse(body);
+        return Lenient.Text(doc.RootElement, "retry_at") is { } at && IsTime(at) &&
+            DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
     }
 
     /// <summary>
@@ -467,7 +483,8 @@ public enum SentKind
 }
 
 /// <summary>What sending an ask came to, with KIFF's ask when it took it, and why when it didn't, with how it goes on from there.</summary>
-public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "", GoOn GoOn = GoOn.Unsaid);
+public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "", GoOn GoOn = GoOn.Unsaid,
+    DateTimeOffset? RetryAt = null);
 
 /// <summary>What reading an ask again came to.</summary>
 public enum CheckedKind
@@ -507,7 +524,8 @@ public static class AskFlow
             401 => new(SentKind.SignedOut),
             >= 200 and <= 299 => Asked.Read(answer.Body) is { ReadPath: not null } asked ? new(SentKind.Asked, asked) : new(SentKind.Failed),
             _ => new(SentKind.Refused, Refused: Asks.RefusedOf(answer.Status, answer.Body),
-                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body), GoOn: GoOns.Of(answer.Body)),
+                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body), GoOn: GoOns.Of(answer.Body),
+                RetryAt: Asks.RetryAtOf(answer.Status, answer.Body)),
         };
     }
 
