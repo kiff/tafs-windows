@@ -120,9 +120,6 @@ public class HaltTests
         Assert.False(Halt.ShowsAccountHalt(true, false, Halt.Running));
         Assert.True(Halt.ShowsAccountHalt(true, false, halted));
         Assert.False(Halt.ShowsAccountHalt(false, true, halted));
-        Assert.True(Halt.ManagesCards(["cards.manage"]));
-        Assert.False(Halt.ManagesCards(["members.manage"]));
-        Assert.True(Halt.ManagesCards(null));
     }
 
     /// <summary>Who manages a taf, by its agent, as KIFF's access says; an access that doesn't read says nothing.</summary>

@@ -48,12 +48,6 @@ public static class HoldToast
     public static string? Named(HeldCall call) => call.Listed || call.Avatar ? call.Taf : null;
 
     /// <summary>
-    /// Whether this session is notified at all, as the iPad's <c>canAnswerHolds</c>: only someone who answers held calls
-    /// (KIFF's <c>holds.answer</c> on <c>GET /v1/me</c>; none listed allows).
-    /// </summary>
-    public static bool Notifies(IReadOnlyList<string>? capabilities) => capabilities?.Contains("holds.answer") ?? true;
-
-    /// <summary>
     /// A hold's notification tag: its id's SHA-256 in hex, 64 characters, Windows' limit, so two ids never share one.
     /// </summary>
     public static string Tag(string hold) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hold))).ToLowerInvariant();

@@ -60,7 +60,7 @@ public sealed partial class MainWindow
             CoachMode.Improve(taf.Id, taf.Name);
             CoachMode.Write(ask.CoachText, newConversation: false);
         } : null,
-        mayAnswerHolds && CardUnitTaf(ask)?.Agent is not null ? () => _ = DismissCardUnitAsync(ask) : null,
+        rights.AnswersHolds && CardUnitTaf(ask)?.Agent is not null ? () => _ = DismissCardUnitAsync(ask) : null,
         dismissingCardUnits.Contains(ask.Id), cardUnitWhy.GetValueOrDefault(ask.Id));
 
     /// <summary>The taf a request is about, by tafs cloud's id on Home.</summary>

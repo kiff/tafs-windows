@@ -6,6 +6,7 @@ namespace Tafs.App;
 /// Who's answering the held calls on this PC and how it answers them (the iPad's <c>mayAnswerHolds</c>, <c>canAnswer</c>,
 /// <c>canManageCards</c>, <c>unanswerable</c> and the cards being sent), for the card's answers.
 /// </summary>
+/// <param name="MayAnswerHolds">Whether the person answers held calls; null until their rights were read, when no answer is drawn.</param>
 /// <param name="CanAnswer">Whether this PC answers the call: KIFF's hold with its version, the tenant and the device key.</param>
 /// <param name="Approves">A passkey session with this PC's own passkey: Approve once and Extra room.</param>
 /// <param name="Lasting">KIFF's lasting refusal for a hold, by its id.</param>
@@ -17,7 +18,7 @@ namespace Tafs.App;
 /// none for a session that may not ask (<see cref="Tafs.Core.Kiff.Asks.MayAsk"/>), and for one that may, the call's ask or
 /// none yet. Null for a session that may not ask at all.</param>
 /// <param name="Added">Whether a phone added this PC: an answer it can't sign or ask for is then done on that phone.</param>
-sealed record HeldAnswering(bool MayAnswerHolds, Func<HeldCall, bool> CanAnswer, bool Approves, bool ManagesCards,
+sealed record HeldAnswering(bool? MayAnswerHolds, Func<HeldCall, bool> CanAnswer, bool Approves, bool ManagesCards,
     IReadOnlyDictionary<string, string> Lasting, IReadOnlySet<string> Sending, Func<HeldCall, bool> OffersAllow,
     Func<HeldCall, bool>? MayImprove = null, Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>? AskOf = null, bool Added = false)
 {

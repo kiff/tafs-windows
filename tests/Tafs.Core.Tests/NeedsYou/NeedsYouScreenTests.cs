@@ -50,11 +50,15 @@ public class NeedsYouScreenTests
     public void Rights_that_werent_read_stay_as_they_were_and_are_read_again()
     {
         var window = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        Assert.Contains("me is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said)) return; meReadAt = DateTimeOffset.UtcNow; capabilitiesRead = Tafs.Core.Coach.CoachAccess.Capabilities(said);", window);
-        // One place reads them, for the held calls and for "Did this happen?".
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(window, @"meReadAt = DateTimeOffset\.UtcNow"));
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(window, @"await ReadRightsAsync\(read, reading\); if \(reading != sessions\) return;").Count);
-        Assert.Contains("HoldToast.Notifies(capabilitiesRead)", window);
+        Assert.Contains("if (Tafs.Core.Account.Rights.Of(answer) is not { } said) return false;", window);
+        // One place keeps them, whoever read them: Needs you, "Did this happen?" and Coach.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(window, @"\(rights, meReadAt\) = \(said, DateTimeOffset\.UtcNow\)"));
+        Assert.Contains("if (rights.AnswersHolds && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))", window);
+        // Never read this session: the page says why, for the held calls and for "Did this happen?", and draws no answer.
+        Assert.Contains("heldWhy = rights.IsRead ? null : unread ??", window);
+        Assert.Contains("unprovenWhy = rights.IsRead ? null : unread ??", window);
+        Assert.Contains("return new(rights.IsRead ? rights.AnswersHolds : null, ", window);
+        Assert.Equal(new HeldAnswerLines(null, false), NeedsYouScreen.Answers(En, Call(TimeSpan.FromMinutes(5)), mayAnswerHolds: null, managesCards: false, approves: false));
     }
 
     /// <summary>
@@ -70,7 +74,7 @@ public class NeedsYouScreenTests
         string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var window = Source("MainWindow.xaml.cs");
         Assert.Contains("HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy ?? unprovenWhy);", window);
-        Assert.Contains("(unproven, unprovenWhy) = (calls, null); else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get(\"error.ours\"); ShowHeld(held);", window);
+        Assert.Contains("(unproven, unprovenWhy) = (calls, null); else if (said is null) unprovenWhy = rights.IsRead ? null : unread ?? App.Words.Get(\"error.ours\"); else unprovenWhy = said.Why ?? App.Words.Get(\"error.ours\"); ShowHeld(held);", window);
         Assert.Contains("(heldWhy, unprovenWhy) = (null, null);", window);
         // The line goes by itself once KIFF answers again.
         Assert.Contains("ShowHeld(calls); // KIFF answers again: \"Did this happen?\" is read too, where it couldn't be, and nobody has to press Try again. if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);", window);

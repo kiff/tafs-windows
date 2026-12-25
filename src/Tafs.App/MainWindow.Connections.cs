@@ -21,7 +21,7 @@ public sealed partial class MainWindow
             TafOf: g => home?.Tafs.FirstOrDefault(t => t.Agent == g.Request.Agent && !t.Revoked)?.Name,
             // The other tafs whose Card draws on its tools, from Home's Cards (the iPad's alsoStops).
             AlsoStops: g => AppConnections.AlsoStops(g, home?.Tafs ?? []),
-            Manages: Halt.ManagesCards(capabilities),
+            Manages: rights.MayStop,
             End: async (ids, prompt) =>
             {
                 using var key = TpmKey.Open(session.KeyName);
