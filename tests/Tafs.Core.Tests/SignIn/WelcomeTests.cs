@@ -89,7 +89,7 @@ public class WelcomeTests
     }
 
     [Fact]
-    public void After_the_read_the_celebration_the_app_or_nothing_for_a_later_session()
+    public void After_the_read_the_first_pages_the_app_or_nothing_for_a_later_session()
     {
         var shows = Read("""{"welcome":{"show":true}}""");
         var seen = Read("""{"welcome":{"show":false,"seen_at":"2026-12-06T21:00:00.000Z"}}""");
@@ -104,7 +104,7 @@ public class WelcomeTests
     }
 
     [Fact]
-    public void The_sign_in_screen_waits_at_most_1_5_s_so_the_celebration_comes_within_2_s_or_not_at_all()
+    public void The_sign_in_screen_waits_at_most_1_5_s_so_the_first_pages_come_within_2_s_or_not_at_all()
     {
         // Android's WELCOME_WAIT_MS is 1 500: a slow answer past it opens the app, and the welcome is asked again next time.
         Assert.Equal(TimeSpan.FromMilliseconds(1500), Welcome.Wait);

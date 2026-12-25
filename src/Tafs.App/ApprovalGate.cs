@@ -74,8 +74,10 @@ public static class ApprovalGate
     /// internet the button stays, off, over the line that says so: an approval never waits for it. It follows each change.
     /// </summary>
     /// <param name="hello">Windows Hello confirms this one; not one the phone is asked for.</param>
+    /// <param name="why">Whether "Why?" stands under it: where Windows Hello confirms it, unless said.</param>
     /// <param name="around">What the button stands in, such as its row beside Decline: the line goes under it whole.</param>
-    public static FrameworkElement Wrap(FrameworkElement approve, bool hello = true, Func<FrameworkElement, FrameworkElement>? around = null)
+    public static FrameworkElement Wrap(FrameworkElement approve, bool hello = true, Func<FrameworkElement, FrameworkElement>? around = null,
+        bool? why = null)
     {
         var before = approve.Parent as Panel;
         var at = before?.Children.IndexOf(approve) ?? 0;
@@ -83,6 +85,7 @@ public static class ApprovalGate
         var host = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = approve.VerticalAlignment };
         var line = NoInternetLine();
+        var asks = why ?? hello ? Why() : null;
         // A button that's hidden stays hidden: the gate only stands where the approval would show.
         void Draw()
         {
@@ -91,9 +94,11 @@ public static class ApprovalGate
             host.Content = hello && shown && !offline && HelloGate.NotReady(App.Words, HelloState.Readiness) is { } notReady ? NotReadyView(notReady) : approve;
             host.IsEnabled = !offline;
             line.Visibility = offline ? Visibility.Visible : Visibility.Collapsed;
+            if (asks is not null) asks.Visibility = shown && !offline && ReferenceEquals(host.Content, approve) ? Visibility.Visible : Visibility.Collapsed;
         }
         approve.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Draw());
         var whole = new StackPanel { Children = { around?.Invoke(host) ?? host, line } };
+        if (asks is not null) whole.Children.Add(asks);
         // A button already laid out: the gate takes its place there, and the button moves into the gate.
         if (before is not null)
         {
@@ -110,6 +115,15 @@ public static class ApprovalGate
         host.Unloaded += (_, _) => Changed -= OnChanged;
         host.Loaded += (_, _) => { Changed -= OnChanged; Changed += OnChanged; Draw(); };
         return whole;
+    }
+
+    /// <summary>"Why?", beside an approval Windows Hello confirms here: the page about the yes again, over what they were doing.</summary>
+    static HyperlinkButton Why()
+    {
+        var why = new HyperlinkButton { Content = App.Words.Get("welcome.why"), Padding = new Thickness(0, 6, 0, 6) };
+        AutomationProperties.SetAutomationId(why, "approval.why");
+        why.Click += (_, _) => _ = FirstPagesView.BeforeAsync(why.XamlRoot, why.ActualTheme, Tafs.Core.SignIn.FirstPages.Signer.Computer, why: true);
+        return why;
     }
 
     static TextBlock NoInternetLine()
@@ -139,6 +153,8 @@ public static class ApprovalGate
         var notice = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var content = new StackPanel { Spacing = 12, Children = { notice } };
         if (dialog.Content is UIElement before) content.Children.Add(before);
+        var why = Why();
+        content.Children.Add(why);
         dialog.Content = content;
         var offByNotice = false;
         void Draw()
@@ -146,6 +162,7 @@ public static class ApprovalGate
             var notReady = Stops();
             notice.Content = notReady;
             notice.Visibility = notReady is null ? Visibility.Collapsed : Visibility.Visible;
+            why.Visibility = notReady is null ? Visibility.Visible : Visibility.Collapsed;
             if (redraw is not null) redraw();
             else if (notReady is not null && dialog.IsPrimaryButtonEnabled) (dialog.IsPrimaryButtonEnabled, offByNotice) = (false, true);
             else if (notReady is null && offByNotice) (dialog.IsPrimaryButtonEnabled, offByNotice) = (true, false);

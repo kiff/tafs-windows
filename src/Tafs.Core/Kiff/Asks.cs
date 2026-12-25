@@ -476,6 +476,8 @@ public enum SentKind
     Refused,
     /// <summary>Nothing sent: this session may not ask (<see cref="Asks.MayAsk"/>), or the request isn't one that can be put in an ask.</summary>
     NotAsked,
+    /// <summary>Nothing sent: the person said Not now on the page about the yes, before it was asked for.</summary>
+    NotNow,
     /// <summary>KIFF's <c>401</c>: the session ended.</summary>
     SignedOut,
     /// <summary>It didn't get there, or KIFF's answer wasn't one.</summary>

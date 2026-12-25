@@ -120,7 +120,7 @@ public sealed partial class SignedOutPage : Page
     }
 
     /// <summary>
-    /// Continue: KIFF's sign-in in the browser (<c>AppSignInFlow</c>), then the celebration and the three cards. Declining
+    /// Continue: KIFF's sign-in in the browser (<c>AppSignInFlow</c>), then the first pages. Declining
     /// leaves the welcome as it was; terms that changed since the tick untick the box.
     /// </summary>
     async void OnContinue(object sender, RoutedEventArgs e)

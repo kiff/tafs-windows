@@ -547,14 +547,13 @@ public sealed partial class AccountPage : Page
             Section(null, ExportRows(w));
             Footer(w.Get("export.own_chats_each_taf_coach"));
         }
-        // How it works, one section: the sign-in's line for this PC, then the three cards again, each opening where it's tapped
+        // How it works, one section: the sign-in's line for this PC, then the first pages again, each opening where it's tapped
         // (the iPad's HowTafsWorksView). Chrome's and the code's lines sit beside their own rows above.
         Section(w.Get("onboarding.how_it_works"),
         [
             Words(AccountScreen.HowItWorks(w), "TafsSoftText", 15),
-            .. Enum.GetValues<Onboarding.Card>().Select(card =>
-                (UIElement)Opens(Row(Onboarding.Title(w, card), "", chevron: true), Onboarding.Title(w, card),
-                    () => _ = OnboardingCards.ShowAsync(XamlRoot, ActualTheme, card))),
+            .. FirstPages.At(FirstPages.When.SignedIn).Select(page => (page.Id, Title: w.Get(page.Words(FirstPages.Signer.Phone).Title))).Select(page =>
+                (UIElement)Opens(Row(page.Title, "", chevron: true), page.Title, () => _ = FirstPagesView.AgainAsync(XamlRoot, ActualTheme, page.Id))),
         ]);
         // The four legal pages, KIFF's and tafs's, each titled as its page is; one kiff.dev lacks in this language says so.
         Section(w.Get("settings.legal"), Onboarding.LegalRows(w).Select(row => Action(

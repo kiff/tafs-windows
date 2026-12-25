@@ -122,4 +122,58 @@ public class FirstPagesTests
         Assert.True(Welcome.YesShows(null));
         Assert.True(Welcome.YesShows(CloudRead.Answered(w, 200, """{"yes":false}""")));
     }
+
+    static IEnumerable<(string Name, string Code)> App() =>
+        Directory.EnumerateFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Select(f => (Path.GetFileName(f), File.ReadAllText(f)));
+
+    /// <summary>
+    /// Attack: a yes asked for with no word of what it does. Windows is asked in two places, and the phone in one, and in each the
+    /// page comes before it. A new place that asks fails here until it does too. Pairing's own is this PC being added, before
+    /// anybody is signed in.
+    /// </summary>
+    [Theory]
+    [InlineData(@"new WindowsHello\(|\bWindowsHello \w+ = new\(", new[] { "NamedHello.cs", "PairingPage.xaml.cs" })]
+    [InlineData(@"RequestVerificationForWindowAsync\(|RequestVerificationAsync\(", new[] { "MainWindow.xaml.cs" })]
+    [InlineData(@"AskFlow\.AskAsync\(", new[] { "MainWindow.Asks.cs" })]
+    [InlineData(": IPasskeyAuthenticator", new[] { "NamedHello.cs" })]
+    public void A_yes_is_asked_for_only_where_the_page_comes_first(string asks, string[] places) =>
+        Assert.Equal(places, App().SelectMany(f => Enumerable.Repeat(f.Name, System.Text.RegularExpressions.Regex.Count(f.Code, asks))).Order(StringComparer.Ordinal));
+
+    [Theory]
+    [InlineData("NamedHello.cs", "Task<PasskeyAssertion> GetAssertionAsync(", "!await first()) throw new OperationCanceledException()", "inner.GetAssertionAsync(")]
+    [InlineData("MainWindow.xaml.cs", "Task<StepConfirmed> ConfirmStepAsync(", "!await first()) return StepConfirmed.Cancelled", "RequestVerificationForWindowAsync(")]
+    [InlineData("MainWindow.Asks.cs", "PhoneAskCalls AskCalls(", "!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow)", "AskFlow.AskAsync(")]
+    public void The_page_comes_before_the_yes_is_asked_for(string file, string method, string page, string asks)
+    {
+        var code = App().Single(f => f.Name == file).Code;
+        var start = code.IndexOf(method, StringComparison.Ordinal);
+        var first = code.IndexOf(page, start, StringComparison.Ordinal);
+        Assert.True(start > 0 && first > start && code.IndexOf(asks, start, StringComparison.Ordinal) > first, $"{file}: {method}");
+    }
+
+    /// <summary>Attack: a first taf's Card approved from Coach without its own page. Every Approve there starts in one method, and the page comes before anything of it.</summary>
+    [Fact]
+    public void A_first_tafs_Card_is_approved_only_after_its_own_page()
+    {
+        var code = App().Single(f => f.Name == "CoachPanel.xaml.cs").Code;
+        var start = code.IndexOf("async Task ApproveAsync(CoachCard c", StringComparison.Ordinal);
+        var page = code.IndexOf("await first(signer,", start, StringComparison.Ordinal);
+        Assert.True(start > 0 && page > start);
+        Assert.True(code.IndexOf("if (left != FirstPagesView.Left.Approve) return;", page, StringComparison.Ordinal) < code.IndexOf("await ApprovingAsync(", start, StringComparison.Ordinal));
+        // What a window hands Coach to approve with is called there alone.
+        Assert.Equal(1, code.Split("=> approve(c, ").Length - 1);
+    }
+
+    /// <summary>What a page asks of the app beside its own pages: "Why?" by its words, and a PC that can't sign says the phone's.</summary>
+    [Fact]
+    public void Why_and_a_PC_that_cant_sign_are_as_the_file_says()
+    {
+        var pages = Flow().GetProperty("pages");
+        Assert.Equal(("welcome.why", "yes"), (pages.GetProperty("why").GetProperty("words").GetString(), pages.GetProperty("why").GetProperty("opens").GetString()));
+        Assert.Equal(("phone", "approve"), (pages.GetProperty("cant_sign").GetProperty("words").GetString(), pages.GetProperty("cant_sign").GetProperty("phone_added").GetString()));
+        Assert.Contains("App.Words.Get(\"welcome.why\")", App().Single(f => f.Name == "ApprovalGate.cs").Code);
+        Assert.Contains("FirstPages.Signer.Phone", App().Single(f => f.Name == "MainWindow.Asks.cs").Code);
+    }
 }

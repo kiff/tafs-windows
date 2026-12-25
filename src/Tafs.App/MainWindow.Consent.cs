@@ -22,7 +22,9 @@ public sealed partial class MainWindow
     {
         var answer = (await read(AiConsent.Path)).Answer;
         if (reading != sessions || consentPutOff || answer is not { } json || AiConsent.Read(json) is not { Given: false, Drawable: true } consent) return;
-        await AskConsentAsync(consent);
+        // First they understand, then they're asked: the first pages are read before it.
+        await firstPagesLeft;
+        if (reading == sessions) await AskConsentAsync(consent);
     }
 
     /// <summary>

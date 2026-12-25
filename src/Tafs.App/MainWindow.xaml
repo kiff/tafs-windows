@@ -157,7 +157,7 @@
         </Grid>
       </Border>
     </Grid>
-    <!-- Signed out, and the celebration after signing in: the whole window, over the app. -->
+    <!-- Signed out, and the first pages after signing in: the whole window, over the app. -->
     <Frame x:Name="Gate" Visibility="Collapsed" />
   </Grid>
 </Window>

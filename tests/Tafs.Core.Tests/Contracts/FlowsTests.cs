@@ -227,20 +227,10 @@ public class FlowsTests
     };
 
     /// <summary>
-    /// The parts of <c>welcome.json</c> this app doesn't draw yet, each with why: it still shows the first pages it had. The
-    /// change that draws one takes it off this list, and a part the file drops fails here too.
-    /// </summary>
-    static readonly Dictionary<string, string> WelcomeGaps = new()
-    {
-        ["pages"] = "the first pages, the Card's page and the fingerprint's are drawn from the file in a later version",
-        ["first_card"] = "the page of a first taf's Card comes with them",
-        ["yes"] = "so does the page about the fingerprint",
-    };
-
-    /// <summary>
     /// The first-run welcome follows <c>welcome.json</c>: what <see cref="Welcome.Decide"/> does with each of tafs cloud's
     /// answers, what Let's go sends, and the read that starts before the account's own load. A part of the file this runner
-    /// doesn't read fails here, so a new kind of case is never skipped without a word.
+    /// doesn't read fails here, so a new kind of case is never skipped without a word. <c>pages</c>, <c>first_card</c>
+    /// and <c>yes</c> are run by <see cref="Tafs.Core.Tests.SignIn.FirstPagesTests"/>.
     /// </summary>
     [Fact]
     public void The_welcome_follows_the_file()
@@ -248,8 +238,7 @@ public class FlowsTests
         using var file = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("flows/welcome.json")));
         var root = file.RootElement;
         Assert.Equal("welcome", root.GetProperty("flow").GetString());
-        ReadsOnly(root, ["flow", "about", "rule", "decided_within_ms", "reads", "lets_go", "starts", "open", .. WelcomeGaps.Keys], "welcome.json");
-        foreach (var gap in WelcomeGaps.Keys) Assert.True(root.TryGetProperty(gap, out _), $"{gap} is listed as a gap but the file has no such part");
+        ReadsOnly(root, ["flow", "about", "rule", "decided_within_ms", "reads", "lets_go", "starts", "pages", "first_card", "yes", "open"], "welcome.json");
         Assert.True(Welcome.Wait <= TimeSpan.FromMilliseconds(root.GetProperty("decided_within_ms").GetInt32()), $"waits {Welcome.Wait}");
         var w = WordBook.Load(SharedFiles.Strings, "en");
 
@@ -283,7 +272,7 @@ public class FlowsTests
             Assert.True(sends.GetProperty("path").GetString() == Welcome.Path, id);
             using var body = JsonDocument.Parse(Welcome.SeenBody);
             Assert.True(JsonSerializer.Serialize(sends.GetProperty("body")) == JsonSerializer.Serialize(body.RootElement), id);
-            // sheet_closes whatever tafs cloud answers: ConnectedPage.Done hides the sheet before it sends, and never reads
+            // sheet_closes whatever tafs cloud answers: MainWindow.Celebrate hides the pages before it sends, and never reads
             // the answer.
             Assert.True(c.GetProperty("expect").GetProperty("sheet_closes").GetBoolean(), id);
             letsGo++;

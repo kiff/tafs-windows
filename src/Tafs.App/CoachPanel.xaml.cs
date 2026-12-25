@@ -1588,7 +1588,7 @@ public sealed partial class CoachPanel : UserControl
                 Style = (Style)Application.Current.Resources[on ? "TafsPrimary" : "TafsPrimaryOff"], IsEnabled = on,
             };
             approve.Click += (_, _) => _ = ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft);
-            buttons = PhonePanel.Buttons(approve, decline);
+            buttons = PhonePanel.Buttons(approve, decline, hello: true);
         }
         // A whole job signed already: tafs cloud connects its apps by itself, so nothing here says it can't be approved.
         else if (!(job && draft!.Signed) || grantAsks.ContainsKey(c.Id))
@@ -1710,6 +1710,9 @@ public sealed partial class CoachPanel : UserControl
         Redraw();
     }
 
+    /// <summary>Before a taf's Card is approved: its own page when it's their first (the window's <c>FirstCardAsync</c>); none on the sample.</summary>
+    internal Func<global::Tafs.Core.SignIn.FirstPages.Signer, Func<UIElement>, Task<FirstPagesView.Left>>? FirstCard { get; set; }
+
     async Task ApproveAsync(CoachCard c, string? shownDigest, string? shownDraft, Tafs.Core.Kiff.ProfileWords? shownWords = null,
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
@@ -1719,6 +1722,15 @@ public sealed partial class CoachPanel : UserControl
             approve = (card, conversation, digest, version, _, noApp, picked, grant) => onPhone(card, conversation, digest, version, noApp, picked, grant,
                 (path, body) => AskOnCardAsync(card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
         if (approve is null || thread is not { } shownThread) return;
+        // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
+        if (FirstCard is { } first && c.Draft is { } own && drafts.GetValueOrDefault(own) is { Says: true } whose
+            && MayDo.Drawn(App.Words, whose, kindPicks, next: false) is { } mayDo)
+        {
+            var signer = approve == Approve ? global::Tafs.Core.SignIn.FirstPages.Signer.Computer : global::Tafs.Core.SignIn.FirstPages.Signer.Phone;
+            var left = await first(signer, () => MayDoSection(mayDo, next: false));
+            if (left == FirstPagesView.Left.Coach) CoachDraft.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+            if (left != FirstPagesView.Left.Approve) return;
+        }
         // The person's kinds, held to KIFF's preview read for exactly those picks: none read for them, nothing is asked.
         KindsPicked? kinds = null;
         if (c.Draft is { } named && drafts.TryGetValue(named, out var held))

@@ -32,7 +32,7 @@ public sealed partial class OverviewPage : Page
     /// <summary>The first Home's Ask Coach: a new conversation (the iPad's <c>startNewTaf</c>).</summary>
     public static event Action? AskCoachChosen;
 
-    /// <summary>The first Home's How tafs works: the three cards again.</summary>
+    /// <summary>The first Home's How tafs works: the first pages again.</summary>
     public static event Action? HowItWorksChosen;
 
     void OnAskCoach(object sender, RoutedEventArgs e) => AskCoachChosen?.Invoke();

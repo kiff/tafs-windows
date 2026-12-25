@@ -25,7 +25,7 @@ as standard base64 of SPKI DER, "tafs on Reception", with the name Windows has f
 session's answer, whose token is never printed. Once an account has an approval device, a browser sign-in is **view-only**:
 the PC gains approval authority only by [pairing](pairing.md) with a device that can already approve.
 
-## Signed out, the whole window (`SignedOut`, `SignedOutPage`, `ConnectedPage`)
+## Signed out, the whole window (`SignedOut`, `SignedOutPage`)
 
 The approved mockup (16 Nov), as the iPad's and the
 Mac's `SignInView`, on tafs's shared words.
@@ -41,10 +41,8 @@ Mac's `SignInView`, on tafs's shared words.
     sign-ins never land together and one never replaces the other's session.
 - **The drawings** are shapes only, with no word, letter or number in them (rule 14): a screen with its button and a lock,
   and a phone scanning a code. Every word is a shared key.
-- **The celebration:** either way of signing in ends on it, over the app (`SignedOut.AfterSignIn`, the iPad's
-  `justConnected`): the computer and the phone joined by a check, "You're connected. Let's build great things together.",
-  and **Let's go**, which opens the app on its Overview. Never over the sample.
-- `--page signed-out` and `--page connected` open them for screenshots.
+- **After either way of signing in:** the first pages ([below](#the-first-pages-firstpages-firstpagesview)), then Coach. Never over the sample.
+- `--page signed-out` opens it for screenshots.
 
 ## The legal pages (`SignInScreen`)
 
@@ -73,17 +71,19 @@ Continue opens KIFF's sign-in in the person's browser, as tafs-linux does (kiff/
 
 ## The welcome, once per person (`Welcome`)
 
-"You're connected" and the three cards after it are the first-run welcome, and tafs cloud keeps whether this person has seen it (kiff/tafs `docs/api.md`, `GET /v1/me/welcome`, `contracts/welcome.json`). So it shows right after a person's first sign-in, on this PC or any other device, and never again, whoever else signs in here.
+The first pages are the first-run welcome, and tafs cloud keeps whether this person has seen them (kiff/tafs `docs/api.md`, `GET /v1/me/welcome`, `contracts/welcome.json`). So they show right after a person's first sign-in, on this PC or any other device, and never again, whoever else signs in here.
 
-- **Asked first:** as soon as either way of signing in has kept the session, before the session's other reads, so the welcome never waits behind them. The sign-in screen stays until it answers, for at most 4 seconds (`Welcome.Wait`): later than that, no welcome, and the app opens.
+- **Asked first:** as soon as either way of signing in has kept the session, before the session's other reads, so the welcome never waits behind them. The sign-in screen stays until it answers, for at most 1.5 seconds (`Welcome.Wait`): later than that, no welcome, and the app opens.
 - **Shown only on `show: true`.** An older tafs cloud (404), a read that failed or timed out, or an answer without `show` draws none, and the window opens on the app: missing it once is better than showing it again. An answer that comes after a sign-out or another sign-in is dropped (`Welcome.Decide`).
-- **Let's go** sends `POST /v1/me/welcome`, then the three cards follow. A `POST` that fails only means the welcome may show once more.
-- Never over the sample, and `--page connected` still shows the celebration for screenshots.
-- **The shared flow:** `FlowsTests.The_welcome_follows_the_file` runs kiff/tafs `contracts/flows/welcome.json` at the pin. It covers each read's answer through `CloudRead.Answered`, the app's own read, and then `Welcome.Decide`, along with what Let's go sends. A part of the file it doesn't read fails it.
+- **Leaving them,** by the last button or Skip, sends `POST /v1/me/welcome` and opens Coach, whatever tafs cloud answers. A `POST` that fails only means they may show once more.
+- Never over the sample.
+- **The shared flow:** `FlowsTests.The_welcome_follows_the_file` runs kiff/tafs `contracts/flows/welcome.json` at the pin. It covers each read's answer through `CloudRead.Answered`, the app's own read, and then `Welcome.Decide`, along with what leaving them sends. A part of the file it doesn't read fails it.
 
-## The three cards (`OnboardingCards`)
+## The first pages (`FirstPages`, `FirstPagesView`)
 
-After the celebration's Let's go, as part of the welcome above: what a taf is (the sample's taf rows), a Card (the Card tab's own face, `TafPage.CardFace`), and staying in control (Needs you's held call, shown, not live). Skip from any card, Next, then Get started; the last card's lead is `onboarding.control_lead_desktop`. **Account › How tafs works** reopens each card, and Legal lists the four pages, KIFF's and tafs's, each titled as its page is. `--page cards-1`, `cards-2` and `cards-3` show them for screenshots.
+"First you understand. Then you're asked.": "Hi, I'm a taf", then "Coach gets me ready", then Coach's box. Their order, words and where each button leads are kiff/tafs `contracts/flows/welcome.json`, carried in Core; no page's words are written here. They fill the window, over the app, and are no dialog: Windows shows one dialog at a time, and the AI-data consent a sign-in may ask waits until they're left (`firstPagesLeft`). **Account › How tafs works** and the first Home open them again, in a dialog; Skip and Escape close it there, and Talk to Coach opens Coach. Legal lists the four pages, KIFF's and tafs's, each titled as its page is. `--page cards-1` and `cards-2` show them for screenshots, and `cards-3` the page about the yes.
+
+**"Your fingerprint is your yes"** shows once per person, on any device, before the first yes they're asked for: Windows Hello's (`NamedHello`, `ConfirmStepAsync`) or their phone's (`AskCalls`), through `MainWindow.YesFirstAsync`. It shows unless tafs cloud says, whole, that it's read. Its button goes on to the yes and records it; Not now and Escape end the approval as closing Windows Hello does, with nothing recorded and nothing sent. **"Why?"** beside each approval Windows Hello confirms here (`ApprovalGate`) opens it again with Back alone. Before **their first taf's Card,** Coach's Approve opens that Card on a page of its own first ("This is what I may do", `FirstCardAsync`), whatever they've read: Looks right goes on, Change something goes back to Coach's box. It's a layer over the window, since a yes is often asked from a dialog. Read for longer than two minutes, that approval is asked for again: what's signed carries its time.
 
 ## The link back, after an update
 

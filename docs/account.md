@@ -73,7 +73,7 @@ The sections, in the iPad's order:
     use changes nothing. A choice that can't be kept says so and changes nothing.
   - **At launch,** `--lang` wins (screenshots), then the kept choice, then Windows' languages (`AppLanguage.Resolve`). A
     kept code tafs doesn't ship is ignored. tafs cloud and KIFF follow at once, through `Accept-Language`.
-- **How it works:** one section: the sign-in's line for this Windows PC, then the three cards on how tafs works, each
+- **How it works:** one section: the sign-in's line for this Windows PC, then the first pages again, each
   opening where it's tapped.
 - **Each explanation sits beside its action, the same on every app** (`HelpSections`): what a Chrome does for tafs under
   People & apps' Chrome row, only where planque offers Chromes; "Never give this code to anyone" in the sign-in section,
