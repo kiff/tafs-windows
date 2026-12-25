@@ -1713,6 +1713,26 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>Before a taf's Card is approved: its own page when it's their first (the window's <c>FirstCardAsync</c>); none on the sample.</summary>
     internal Func<global::Tafs.Core.SignIn.FirstPages.Signer, Func<UIElement>, Task<FirstPagesView.Left>>? FirstCard { get; set; }
 
+    /// <summary>
+    /// A draft's Card as its own page shows it, app or no app: its title, then KIFF's lines by category, or its Cards' own lines
+    /// where it has no categories. None for a draft that says nothing to read.
+    /// </summary>
+    Func<UIElement>? OwnCard(Tafs.Core.Approvals.AgentDraft? draft)
+    {
+        if (draft is null) return null;
+        var mayDo = MayDo.Drawn(App.Words, draft, kindPicks, next: false);
+        var lines = (kindPicks.PreviewOf(draft) ?? draft).CardLines.SelectMany(l => l).ToList();
+        if (mayDo is null && lines.Count == 0) return null;
+        return () =>
+        {
+            var card = new StackPanel { Spacing = 6 };
+            card.Children.Add(Words(draft.CardTitle(App.Words).ToUpper(global::Tafs.Core.Words.Locale.Culture(App.Words.Language)), 11, "TafsEyebrow"));
+            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next: false));
+            else foreach (var line in lines) card.Children.Add(Mono(line, 12, "TafsInk"));
+            return new Border { Child = card, Padding = new Thickness(16), CornerRadius = new CornerRadius(14), Background = Brush("TafsPanel") };
+        };
+    }
+
     async Task ApproveAsync(CoachCard c, string? shownDigest, string? shownDraft, Tafs.Core.Kiff.ProfileWords? shownWords = null,
         Tafs.Core.Approvals.AgentDraft? noAppDraft = null)
     {
@@ -1723,11 +1743,10 @@ public sealed partial class CoachPanel : UserControl
                 (path, body) => AskOnCardAsync(card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
         if (approve is null || thread is not { } shownThread) return;
         // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
-        if (FirstCard is { } first && c.Draft is { } own && drafts.GetValueOrDefault(own) is { Says: true } whose
-            && MayDo.Drawn(App.Words, whose, kindPicks, next: false) is { } mayDo)
+        if (FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own)) is { } card)
         {
             var signer = approve == Approve ? global::Tafs.Core.SignIn.FirstPages.Signer.Computer : global::Tafs.Core.SignIn.FirstPages.Signer.Phone;
-            var left = await first(signer, () => MayDoSection(mayDo, next: false));
+            var left = await first(signer, card);
             if (left == FirstPagesView.Left.Coach) CoachDraft.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
             if (left != FirstPagesView.Left.Approve) return;
         }
