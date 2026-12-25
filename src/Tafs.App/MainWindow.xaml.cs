@@ -264,7 +264,7 @@ public sealed partial class MainWindow : Window
         // A kept session says how this PC approves: the notice shows exactly when it's view.
         ViewOnly.IsOpen = viewOnly || (screenshot is null && App.Sessions.Kept() is { } viewKept && viewKept.Mode.IsViewOnly());
 
-        NeedsYouPage.AddThisDeviceChosen += OpenPairing;
+        NeedsYouPage.AddThisDeviceChosen += AddPhoneForYes;
         NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
         // Your step draws again with each answer from Windows, as every approval's gate does.
@@ -1093,7 +1093,7 @@ public sealed partial class MainWindow : Window
                 if (confirmed.Done && HoldAllow.SendsHeld(body)) callWent = true;
                 return confirmed;
             },
-            HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);
+            HeldAnswers.Approves(session.Mode, session.PasskeyId), AddPhoneForYes);
         await AllowDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, call, calls);
         // The call went with the Card: the run that paused on it goes on now, and from Needs you back to the chat that asked,
         // as after Approve once. Once the sheet has closed, so nothing moves under it.
@@ -2092,7 +2092,7 @@ public sealed partial class MainWindow : Window
         if (phoneResumes.GetValueOrDefault(path) is { Waits: true } waiting && waiting.Of == reading) return waiting.Resume;
         var resume = new PhoneResume(AskCalls(session, Tafs.Core.Kiff.AskService.Kiff, "POST", path, []),
             () => HaltResume.ReleaseAsync(App.Words, taf, taf is null ? null : name, halted => ReleaseHaltAsync(halted, bearer), Current),
-            Current, resumed, OpenPairing);
+            Current, resumed, AddPhoneForYes);
         phoneResumes[path] = new(reading, resume);
         return resume;
     }
@@ -3446,6 +3446,16 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The guide that adds a phone, while it's open.</summary>
     PhoneGuideView? phoneGuide;
+
+    /// <summary>
+    /// A yes wanted outside Coach, on a call that waits, a limit or a halted taf: its page stays as it is under the guide, and what waits
+    /// there is read again with the new session.
+    /// </summary>
+    void AddPhoneForYes()
+    {
+        if (screenshot is null && App.Sessions.Kept() is { } session) _ = AddPhoneAsync(session, null, null);
+        else OpenPairing();
+    }
 
     /// <summary>
     /// Something waits for a yes that this PC can't give, and it has no phone to ask. With no Windows Hello here, the guide opens over it,

@@ -115,4 +115,20 @@ public class PhoneGuideTests
             Assert.DoesNotContain("WindowsHello.IsAvailable()", App(file));
         }
     }
+
+    /// <summary>
+    /// The guide opens where a yes is wanted (<c>opened_by</c>), whichever page wants it: Coach, a call that waits, a limit, a halted taf.
+    /// Adding this PC for its own sake, from the notice or Account, keeps its page.
+    /// </summary>
+    [Fact]
+    public void Every_page_that_wants_a_yes_opens_the_guide()
+    {
+        var window = App("MainWindow.xaml.cs");
+        Assert.Contains("NeedsYouPage.AddThisDeviceChosen += AddPhoneForYes;", window);
+        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), AddPhoneForYes);", window);
+        Assert.Contains("Current, resumed, AddPhoneForYes);", window);
+        Assert.Contains("is { } session) _ = AddPhoneAsync(session, null, null); else OpenPairing();", window);
+        Assert.Contains("AccountPage.AddThisDeviceChosen += OpenPairing;", window);
+        Assert.Contains("void OnAddThisDevice(object sender, RoutedEventArgs e) => OpenPairing();", window);
+    }
 }
