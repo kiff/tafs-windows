@@ -68,10 +68,12 @@ public static class AskLines
     const string CantApprove = "approval.device_can_not_approve_approve";
 
     /// <summary>
-    /// Whether "Ask again" follows the end: after a decline, no answer, or a change while it waited (stale), never after an
-    /// approval or a device gone.
+    /// Whether "Ask again" follows the end: after a decline, no answer, a change while it waited (stale), or a yes whose act wasn't
+    /// done or isn't known to be; never after an approval or a device gone. A new ask needs a new yes, for what's true then, and it
+    /// can be pressed only where the act still waits to be asked for.
     /// </summary>
-    public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired or AskStatus.Stale;
+    public static bool OffersAgain(AskStatus status) => status is AskStatus.Declined or AskStatus.Expired or AskStatus.Stale
+        or AskStatus.NotDone or AskStatus.Unclear;
 
     /// <summary>
     /// The line for an ask KIFF didn't take, where it has its own: a pause, which only the phone lifts, and how it does; or the

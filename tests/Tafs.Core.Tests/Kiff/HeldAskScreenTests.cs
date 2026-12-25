@@ -187,12 +187,12 @@ public class HeldAskScreenTests
 
     [Theory]
     [InlineData(AskStatus.Done, "Approved on Pixel 9.", false)]
-    [InlineData(AskStatus.NotDone, "Approved on Pixel 9. It wasn't done: open it to see why.", false)]
-    [InlineData(AskStatus.Unclear, "Approved on Pixel 9. Whether it was done isn't known: look at it before you ask again.", false)]
+    [InlineData(AskStatus.NotDone, "Approved on Pixel 9. It wasn't done: open it to see why.", true)]
+    [InlineData(AskStatus.Unclear, "Approved on Pixel 9. Whether it was done isn't known: look at it before you ask again.", true)]
     [InlineData(AskStatus.Declined, "Declined on Pixel 9. Nothing was approved.", true)]
     [InlineData(AskStatus.Expired, "No answer from Pixel 9. Nothing was approved.", true)]
     [InlineData(AskStatus.Ended, "This device can't approve. Approve on another device signed in to your account.", false)]
-    public void An_ended_ask_says_how_with_ask_again_only_after_a_decline_or_no_answer(AskStatus status, string line, bool again)
+    public void An_ended_ask_says_how_and_offers_what_can_be_done_about_it(AskStatus status, string line, bool again)
     {
         var shown = Shown(With(status));
         Assert.Equal(line, shown.Line);
@@ -200,6 +200,8 @@ public class HeldAskScreenTests
         Assert.Null(shown.Wait);
         Assert.False(shown.Cancel);
         Assert.False(shown.Asks);
+        // A line is never all that's left on a card: only a done act, and a PC that can ask nobody, have nothing more to press.
+        Assert.Equal(status is not (AskStatus.Done or AskStatus.Ended), shown.Button);
     }
 
     [Fact]

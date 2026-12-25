@@ -152,7 +152,8 @@ A PC that doesn't approve may ask its person's phone to sign one act (KIFF's `PO
   `came_to` says `acting`, `taken`, `refused` or `unknown`. While it's `acting` the ask is read on, with nothing to cancel, for the
   minute KIFF gives it at most, and then it isn't known. Only `taken` is said as approved and done; a word this app doesn't know is
   taken as not known. With no `came_to`, from an act whose service doesn't say it yet, `done` stands as before. Not known, the screen
-  is read again for what's true, no Decline stands, and nothing is marked as done (`PhoneAskEnd.Unclear`). A window closed while the
+  is read again for what's true, no Decline stands, and nothing is marked as done (`PhoneAskEnd.Unclear`). Not done and not known both have Ask again: a new ask
+  needs a new yes, and can be pressed only where the act still waits. A window closed while the
   act is being done cancels nothing, and isn't told that it was done.
 - **Sending and waiting** (`AskFlow.AskAsync`, `AskFlow.CheckAsync`, over the app's `IAskCalls`): nothing is sent for a
   session that may not ask or an ask that isn't in its form. KIFF's `201` must name an id this PC can read again (an id the

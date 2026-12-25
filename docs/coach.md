@@ -325,7 +325,7 @@ work, where the iPad's decoder fails the thread.
       approve (`AppConnections.WaitsOnApprove`: pending, and signed in already only with its tools chosen),
       with no browser or KIFF's hosted one: the owner's own Chrome is paired on this PC, and a browser it can't read is never
       asked (`GrantBrowser`, from `request.browser`'s `driver` alone). While it waits, one panel stands in the buttons' place, as
-      high as they were: who it went to, the time left, and Cancel. Once it's over it says how it ended (`HeldAskScreen.Shown`): approved; approved and not done, or not known to be ([pairing.md](pairing.md)); or a
+      high as they were: who it went to, the time left, and Cancel. Once it's over it says how it ended (`HeldAskScreen.Shown`): approved; approved and not done, or not known to be ([pairing.md](pairing.md)), with Ask again; or a
       decline, no answer or a change while it waited, with Ask again, and Decline under the panel (`AskShown.Declinable`). An end that
       couldn't be read is never said as no answer: Check again reads that same ask, and there's no Decline, since the yes may have gone
       through. Approved, the thread is
