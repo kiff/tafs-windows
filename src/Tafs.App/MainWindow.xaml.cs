@@ -146,6 +146,8 @@ public sealed partial class MainWindow : Window
     IReadOnlyList<OverviewRow> overviewRows;
     /// <summary>Home's answer from tafs cloud, for a taf's page; none until it's read.</summary>
     HomeAnswer? home;
+    /// <summary>Where that list stands: until it's read, no screen says that there are no tafs.</summary>
+    TafsList tafsList = TafsList.Read;
     /// <summary>How this window reads tafs cloud (as the session, or the contracts for a screenshot); none until Home is read.</summary>
     Func<string, Task<CloudRead>>? cloudRead;
     /// <summary>Coach's agent in KIFF (<c>GET /v1/setup</c>'s <c>kiff_agent</c>), once a held install needed it; none until then.</summary>
@@ -745,8 +747,8 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Home's list, once the window is up: the Overview's lines and Your tafs, then each taf's Last result from its runs.
-    /// An answer that can't be read leaves what it would fill as it was ("No tafs yet.", "–"). A screenshot never reads
-    /// tafs cloud.
+    /// An answer that can't be read leaves what it would fill as it was, and with no list read yet the line says that it
+    /// couldn't be. A screenshot never reads tafs cloud.
     /// </summary>
     async Task ReadHomeAsync(Func<string, Task<CloudRead>> read)
     {
@@ -1722,7 +1724,7 @@ public sealed partial class MainWindow : Window
         // last one's state first, and the click must still land once Needs you lists it. Only a sign-out drops it.
         Toasts.RemoveAll();
         heldClock.Stop();
-        ShowHome(new HomeAnswer([], null));
+        ShowHomeUnread(TafsList.Reading);
         CoachMode.Read = null;
         CoachMode.Answer = null;
         CoachMode.AgreeSigned = null;
@@ -2577,16 +2579,29 @@ public sealed partial class MainWindow : Window
         return File.Exists(file) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(file)) : CloudRead.Unreached(w);
     }
 
+    /// <summary>No list of tafs is known: the last session's goes, and the line says whether it's being read or couldn't be.</summary>
+    void ShowHomeUnread(TafsList list)
+    {
+        (home, tafsList, overviewRows) = (null, list, []);
+        ShowYourTafs();
+        NoTafs.Content = Sidebar.ListLine(App.Words, list);
+        NoTafs.Visibility = Visibility.Visible;
+        if (Pages.Content is OverviewPage overview) overview.ShowRows(overviewRows, null, list);
+        CoachMode.TafCount = 0;
+        CoachMode.Redraw();
+    }
+
     /// <summary>Home's answer on the Overview and under Your tafs, and for a taf's page.</summary>
     void ShowHome(HomeAnswer read)
     {
         var w = App.Words;
-        home = read;
+        (home, tafsList) = (read, TafsList.Read);
         App.MessageLimit = read.MessageLimit;
         overviewRows = WithUsedBy(HomeList.Rows(w, home, TimeZoneInfo.Local));
         // In their order and sections (MainWindow.Order.cs). As the iPad's sidebar: the line for no tafs only with none at
         // all, and with tafs but none relevant now, no Your tafs: they're all on the Overview.
         ShowYourTafs();
+        NoTafs.Content = Sidebar.NoTafs(w);
         NoTafs.Visibility = home.Tafs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (Pages.Content is OverviewPage overview) overview.ShowRows(overviewRows, home?.Labels);
         // A taf page open on a taf Home no longer lists (removed, here or elsewhere) says it's gone, as the iPad's LateNote.
@@ -2804,7 +2819,7 @@ public sealed partial class MainWindow : Window
         // Another screen chosen: Needs you's row opens the brief again.
         if (item != needsYouRow) needsYouUnderBrief = false;
         if (item == BrandItem)
-            Pages.Navigate(typeof(OverviewPage), new OverviewOpening(held, overviewRows, home?.Labels, HomeRecipesOpening(), NeedsYouRest(), FirstHomeLines(), readyList));
+            Pages.Navigate(typeof(OverviewPage), new OverviewOpening(held, overviewRows, home?.Labels, HomeRecipesOpening(), NeedsYouRest(), FirstHomeLines(), readyList, tafsList));
         else if (item.Tag is Screen.NeedsYou) ShowNeedsYouOrBrief();
         // A held call opens its taf's page, where its side column answers it, as the iPad's sidebar does. One whose taf isn't on
         // Home, or a window too narrow for that column, opens Needs you, which answers it at any width.

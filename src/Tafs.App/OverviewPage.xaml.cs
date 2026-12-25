@@ -19,7 +19,7 @@ public sealed record HeldLine(string Title, string AnswerBy, HeldCall? Call = nu
 /// the account's labels.
 /// </summary>
 public sealed record OverviewOpening(IReadOnlyList<HeldCall> Held, IReadOnlyList<OverviewRow> Rows, HomeLabels? Labels = null,
-    GalleryOpening? Recipes = null, string? Rest = null, (string Title, string? Lead)? FirstHome = null, ReadyList? Ready = null);
+    GalleryOpening? Recipes = null, string? Rest = null, (string Title, string? Lead)? FirstHome = null, ReadyList? Ready = null, TafsList List = TafsList.Read);
 
 public sealed partial class OverviewPage : Page
 {
@@ -76,6 +76,8 @@ public sealed partial class OverviewPage : Page
     /// <summary>Every taf's line, before a chip filters them.</summary>
     IReadOnlyList<OverviewRow> allRows = [];
     HomeLabels labels = HomeLabels.None;
+    /// <summary>Where the list stands: only one that was read may be said to be empty.</summary>
+    TafsList tafsList = TafsList.Read;
     /// <summary>The chosen label: none is All. The list opens on All every time, as the iPad's.</summary>
     string? chosen;
     /// <summary>"+N" was clicked: every label shows.</summary>
@@ -107,7 +109,7 @@ public sealed partial class OverviewPage : Page
         HowItWorks.Content = w.Get("onboarding.how_it_works");
         firstHome = opening?.FirstHome;
         ShowHeld(opening?.Held ?? [], opening?.Rest);
-        ShowRows(opening?.Rows ?? [], opening?.Labels);
+        ShowRows(opening?.Rows ?? [], opening?.Labels, opening?.List ?? TafsList.Read);
         ShowRecipes(opening?.Rows.Count == 0 ? opening.Recipes : null);
         ShowReady(opening?.Ready);
         ReadyWanted?.Invoke();
@@ -147,9 +149,9 @@ public sealed partial class OverviewPage : Page
     /// One line per taf under the headings, a line between them, as the iPad's grid: its avatar and name, what it's doing
     /// now, its Card, and its last result in the soft colour. The whole line opens the taf, and Narrator reads it as one.
     /// </summary>
-    internal void ShowRows(IReadOnlyList<OverviewRow> rows, HomeLabels? accountLabels = null)
+    internal void ShowRows(IReadOnlyList<OverviewRow> rows, HomeLabels? accountLabels = null, TafsList list = TafsList.Read)
     {
-        allRows = rows;
+        (allRows, tafsList) = (rows, list);
         labels = accountLabels ?? HomeLabels.None;
         // A label that's gone goes back to All.
         chosen = LabelChips.Chosen(chosen, labels);
@@ -201,7 +203,9 @@ public sealed partial class OverviewPage : Page
         // The drawings, once, in this page's theme: board 10 always (a desktop is the iPad's regular width), board 2 with no
         // taf (the recipes, when tafs cloud lists them, take the table's place instead).
         OverviewArt.Child ??= Illustrations.Overview();
-        NoTafsArt.Visibility = Empty.Visibility;
+        var unread = Sidebar.ListLine(App.Words, tafsList);
+        Empty.Text = unread ?? OverviewScreen.Lines(App.Words).Empty;
+        NoTafsArt.Visibility = unread is null ? Empty.Visibility : Visibility.Collapsed;
         ApplyFirstHome();
         if (allRows.Count == 0) NoTafsArt.Child ??= Illustrations.NoTafs();
         // Drawn again when tafs cloud answers: the lines under the headings go first.

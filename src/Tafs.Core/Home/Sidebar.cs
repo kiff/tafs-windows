@@ -57,6 +57,17 @@ public static class Sidebar
     }
 
     /// <summary>
+    /// What stands in the list's place while nobody knows which tafs there are, as the iPad's: it's being read, or it couldn't
+    /// be. None once it's read, and only then may a screen say there are no tafs.
+    /// </summary>
+    public static string? ListLine(WordBook w, TafsList list) => list switch
+    {
+        TafsList.Reading => w.Get("home.loading"),
+        TafsList.NotRead => w.Get("home.not_loaded"),
+        _ => null,
+    };
+
+    /// <summary>
     /// Under Your tafs while there are none: tafs cloud's line when it sends one, otherwise the app's own:
     /// connect an app for someone who may use Coach, or where shared tafs will show.
     /// </summary>
@@ -68,6 +79,9 @@ public static class Sidebar
         (w.Get("coach.title"), w.Get("settings.title"),
          account is null ? w.Get("settings.title") : w.Get("settings.account_named", ("account", account)));
 }
+
+/// <summary>Where the list of tafs stands: being read for the first time, not read (no answer), or read.</summary>
+public enum TafsList { Reading, NotRead, Read }
 
 /// <summary>The Overview's words: today across the tafs, one line each, each line opening its taf.</summary>
 public sealed record OverviewLines(string Title, string Subtitle, IReadOnlyList<string> Columns, string Empty, string Footnote);

@@ -28,7 +28,15 @@ public sealed partial class MainWindow
     /// <summary>Your tafs, in their order and sections, drawn again: after Home's read, the Record's, KIFF's access, or a return.</summary>
     void ShowYourTafs()
     {
-        if (home is not { } listed) return;
+        if (home is not { } listed)
+        {
+            // None known: the last session's rows go.
+            settledFor = [];
+            AddYourTafs([]);
+            AddSettingUp([]);
+            YourTafs.Visibility = Visibility.Visible;
+            return;
+        }
         var w = App.Words;
         var yours = HomeList.YourTafs(w, listed, DateTimeOffset.UtcNow);
         var waiting = Waiting(listed);

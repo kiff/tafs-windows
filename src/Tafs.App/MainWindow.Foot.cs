@@ -32,6 +32,7 @@ public sealed partial class MainWindow
     void HomeReadFailed(Func<string, Task<CloudRead>> read, CloudRead failed)
     {
         var w = App.Words;
+        if (home is null) ShowHomeUnread(TafsList.NotRead);
         unreachable = w.Get(failed.Status == 0 ? "home.cant_reach_kiff" : "home.couldnt_load_from_kiff");
         retryTimer?.Stop();
         retryingRefresh = retries < RetryWaits.Length;
