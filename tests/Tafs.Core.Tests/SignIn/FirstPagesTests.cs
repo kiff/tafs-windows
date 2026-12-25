@@ -134,7 +134,7 @@ public class FirstPagesTests
     /// anybody is signed in.
     /// </summary>
     [Theory]
-    [InlineData(@"new WindowsHello\(|\bWindowsHello \w+ = new\(", new[] { "NamedHello.cs", "PairingPage.xaml.cs" })]
+    [InlineData(@"new WindowsHello\(|\bWindowsHello \w+ = new\(", new[] { "NamedHello.cs", "PairingRun.cs" })]
     [InlineData(@"RequestVerificationForWindowAsync\(|RequestVerificationAsync\(", new[] { "MainWindow.xaml.cs" })]
     [InlineData(@"AskFlow\.AskAsync\(", new[] { "MainWindow.Asks.cs" })]
     [InlineData(": IPasskeyAuthenticator", new[] { "NamedHello.cs" })]

@@ -408,7 +408,7 @@ public sealed partial class MainWindow : Window
             Celebrate(App.Sessions.Kept());
         };
         // Paired with a key in the TPM: this PC approves, with its own passkey or the account's.
-        PairingPage.Paired += session =>
+        PairingRun.Paired += session =>
         {
             ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Celebrate(App.Sessions.Kept());
@@ -426,7 +426,7 @@ public sealed partial class MainWindow : Window
         };
         AccountPage.SignInChosen += SignIn;
         // The phone's code refused for a first sign-in with no ticked terms: the window that asks for the tick opens.
-        PairingPage.SignInNeeded += SignIn;
+        PairingRun.SignInNeeded += SignIn;
         // The choices only for a KIFF account, as the iPad's mode == .kiff: never over the sample.
         AccountPage.AlertsChosen += () => OpenBeside(typeof(AlertsPage), new AlertsOpening(sample ? null : App.Sessions.Kept()?.Tenant));
         AccountPage.DevicesChosen += () => OpenBeside(typeof(DevicesPage), new DevicesOpening(kiffRead, DevicesSigning()));

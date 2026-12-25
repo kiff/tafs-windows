@@ -169,7 +169,7 @@ public class PairingScreenTests
         Assert.Equal("tafs on Windows PC", PairingScreen.DeviceName(En, " \t"));
         Assert.Equal("tafs on ab", PairingScreen.DeviceName(En, "a\u0007b "));
         Assert.False(string.IsNullOrWhiteSpace(PairingScreen.ThisComputer()));
-        foreach (var file in new[] { "AppSignInFlow.cs", "PairingPage.xaml.cs" })
+        foreach (var file in new[] { "AppSignInFlow.cs", "PairingRun.cs" })
             Assert.Contains("PairingScreen.DeviceName(App.Words, PairingScreen.ThisComputer())",
                 File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)));
     }
