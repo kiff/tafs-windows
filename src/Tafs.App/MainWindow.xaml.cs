@@ -696,15 +696,25 @@ public sealed partial class MainWindow : Window
     void ShowGate(Type page)
     {
         CoachMode.Close();
-        Gate.Visibility = Visibility.Visible;
+        Gated(true);
         Gate.Navigate(page);
         Gate.BackStack.Clear();
     }
 
     void HideGate()
     {
-        Gate.Visibility = Visibility.Collapsed;
+        Gated(false);
         Gate.Content = null;
+    }
+
+    /// <summary>
+    /// What stands over the whole app, the sign-in or the first pages, or the app itself: never both. Covered and still there,
+    /// the app was read out by Narrator, and reached with the keyboard, behind a page that hides it.
+    /// </summary>
+    void Gated(bool up)
+    {
+        Gate.Visibility = up ? Visibility.Visible : Visibility.Collapsed;
+        Nav.Visibility = up ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>
@@ -739,7 +749,7 @@ public sealed partial class MainWindow : Window
         {
             case Tafs.Core.SignIn.Welcome.Next.Celebrate:
                 CoachMode.Close();
-                Gate.Visibility = Visibility.Visible;
+                Gated(true);
                 Gate.Content = FirstPagesView.Whole(Root.ActualTheme, () =>
                 {
                     // Left, by either button: tafs cloud records it, so no later sign-in, here or on another device, shows

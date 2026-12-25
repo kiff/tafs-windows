@@ -207,4 +207,15 @@ public class FirstPagesTests
         Assert.Contains("App.Words.Get(\"welcome.why\")", App().Single(f => f.Name == "ApprovalGate.cs").Code);
         Assert.Contains("FirstPages.Signer.Phone", App().Single(f => f.Name == "MainWindow.Asks.cs").Code);
     }
+
+    /// <summary>What covers the whole app takes it away: Narrator read Home out before somebody had signed in, and behind the first pages.</summary>
+    [Fact]
+    public void The_app_isnt_there_behind_the_sign_in_or_the_first_pages()
+    {
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("        Gate.Visibility = up ? Visibility.Visible : Visibility.Collapsed;\n        Nav.Visibility = up ? Visibility.Collapsed : Visibility.Visible;\n", window);
+        // Shown and hidden in that one place, so neither page can go up with the app left behind it.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(window, @"Gate\.Visibility\s*="));
+        Assert.Contains("                Gated(true);\n                Gate.Content = FirstPagesView.Whole(", window);
+    }
 }
