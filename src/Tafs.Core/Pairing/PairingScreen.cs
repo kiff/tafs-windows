@@ -107,10 +107,11 @@ public static class PairingScreen
         helloAvailable && !offline && Opening(kept) == PairingStep.Waiting;
 
     /// <summary>
-    /// Where the screen opens: added for a session that approves; waiting for a view-only one, a PC added with a phone too
-    /// (<see cref="ApprovalModes.IsViewOnly"/>), as the view-only notice's Add this device leads here.
+    /// Where the screen opens: added only for a session that approves with this PC's own passkey
+    /// (<see cref="Tafs.Core.NeedsYou.HeldAnswers.Approves"/>). Waiting for any other: a view-only one, a PC added with a phone, and
+    /// one signed in through the browser, which KIFF calls a passkey session though this PC holds no passkey yet.
     /// </summary>
-    public static PairingStep Opening(KeptSession? kept) => kept is { } k && !k.Mode.IsViewOnly() ? PairingStep.Added : PairingStep.Waiting;
+    public static PairingStep Opening(KeptSession? kept) => kept is { } k && Tafs.Core.NeedsYou.HeldAnswers.Approves(k.Mode, k.PasskeyId) ? PairingStep.Added : PairingStep.Waiting;
 
     /// <summary>Where a claim's answer leaves the screen. Pending and slow_down keep it waiting.</summary>
     public static PairingStep After(ClaimStatus status) => status switch

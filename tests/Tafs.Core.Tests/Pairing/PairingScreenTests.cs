@@ -95,12 +95,16 @@ public class PairingScreenTests
         byte[]? disk = null;
         Assert.Equal(PairingStep.Waiting, PairingScreen.Opening(Tafs.Core.Kiff.KeptSessions.Read(disk, api, Now)));
         var paired = Tafs.Core.Kiff.KeptSession.Of(api, "paired-token", "t1", "s1", "dev_1", Tafs.Core.Kiff.ApprovalMode.Passkey,
-            TimeSpan.FromDays(90), Now, "tafs paired device key");
+            TimeSpan.FromDays(90), Now, "tafs paired device key") with { PasskeyId = "AQ" };
         disk = Tafs.Core.Kiff.KeptSessions.Write(paired); // kept before Added, then the app closes
         var relaunch = Tafs.Core.Kiff.KeptSessions.Read(disk, api, Now.AddDays(1));
         Assert.Equal(PairingStep.Added, PairingScreen.Opening(relaunch));
         Assert.Equal("This Windows PC is added.", PairingScreen.Lines(En, PairingScreen.Opening(relaunch), offer: null).Status);
-        // A view-only session (from sign-in) still pairs.
+        // Signed in through the browser: KIFF calls it a passkey session, and this PC holds no passkey. It isn't added: it said "All set"
+        // to somebody whose phone had never been added.
+        Assert.Equal(PairingStep.Waiting, PairingScreen.Opening(paired with { PasskeyId = null }));
+        Assert.True(PairingScreen.AsksWhyFirst(paired with { PasskeyId = null }, helloAvailable: true, offline: false));
+        // A view-only session still pairs.
         Assert.Equal(PairingStep.Waiting, PairingScreen.Opening(paired with { Mode = Tafs.Core.Kiff.ApprovalMode.View }));
         // Added with a phone: view-only here, so the notice's Add this device opens the screen to add it, never "added".
         Assert.Equal(PairingStep.Waiting, PairingScreen.Opening(paired with { Mode = Tafs.Core.Kiff.ApprovalMode.Phone }));
@@ -232,7 +236,7 @@ public class PairingScreenTests
     {
         var api = new Uri("https://api.kiff.dev");
         var paired = Tafs.Core.Kiff.KeptSession.Of(api, "token", "t1", "s1", "dev_1", Tafs.Core.Kiff.ApprovalMode.Passkey,
-            TimeSpan.FromDays(90), Now, "key");
+            TimeSpan.FromDays(90), Now, "key") with { PasskeyId = "AQ" };
         Assert.True(PairingScreen.AsksWhyFirst(null, helloAvailable: true, offline: false));
         Assert.True(PairingScreen.AsksWhyFirst(paired with { Mode = Tafs.Core.Kiff.ApprovalMode.View }, true, false));
         Assert.False(PairingScreen.AsksWhyFirst(null, helloAvailable: false, offline: false));
