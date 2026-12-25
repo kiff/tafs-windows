@@ -490,10 +490,17 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
     public bool Failed => Text.StartsWith("failed", StringComparison.Ordinal);
 
     /// <summary>
-    /// An approval that's settled with tafs cloud's words alone: it answered itself (Coach asks again for the app, "asked again", or shows
-    /// the rules before any approval, "rules first"), or in a way this app doesn't know. It says neither approved nor declined, and offers no Approve.
+    /// A card that's settled with tafs cloud's words alone: it answered itself (Coach asks again for the app, "asked again", or shows
+    /// the rules before any approval, "rules first"), its request ran out, or it ended in a way this app doesn't know. It says neither
+    /// yes nor no, and offers nothing to press.
     /// </summary>
     public const string Noted = "noted";
+
+    /// <summary>tafs cloud's word for a card whose request ran out before anybody answered it, on any kind of card.</summary>
+    const string RanOut = "ran out";
+
+    /// <summary>What a settled card says: tafs cloud's words, or where it sent none, that the setup moved on.</summary>
+    public string NotedLine(WordBook w) => Words?.Trim() is { Length: > 0 } note ? note : w.Get("coach.setup_changed_request_see_below");
 
     public static CardReply? Parse(string message)
     {
@@ -519,7 +526,10 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
         var words = recorded.Words;
         var at = words.IndexOf(" · it didn't go through: ", StringComparison.Ordinal);
         var failed = at < 0 ? null : "failed: " + words[(at + " · it didn't go through: ".Length)..];
+        // Nobody answered it: on a question too, where any other word stands for the person's own.
+        if (recorded.Answer?.Trim() == RanOut) return new CardReply(card.Kind, card.Id, Noted, words);
         var stored = Stored(recorded.Answer, card.Kind);
+        if (card.Kind == "sign_in" && stored == Noted && words == "Signed in") stored = null;
         var text = card.Kind switch
         {
             "confirm" => card.Options?.FirstOrDefault(o => o.Label == words)?.Value ?? words,
@@ -548,7 +558,7 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
             _ => [],
         };
         if (known.Contains(a) || kind == "approval" && a.StartsWith("already approved", StringComparison.Ordinal)) return a;
-        return kind == "approval" ? Noted : null;
+        return kind is "approval" or "sign_in" or "drive" or "app_event" ? Noted : null;
     }
 }
 

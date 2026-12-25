@@ -24,12 +24,13 @@ public static class AppEventCard
             ? knob.AppEvents.FirstOrDefault(i => i.Id == trigger) : null;
 
     /// <summary>The card's answered line: Approved or Declined in the person's language, else the answer as recorded; none unanswered.</summary>
-    public static string? Outcome(WordBook w, CoachThread thread, string id) => thread.AnswerTo(id)?.Text switch
+    public static string? Outcome(WordBook w, CoachThread thread, string id) => thread.AnswerTo(id) switch
     {
         null => null,
-        Approved => w.Get("coach.answer.approved_short"),
-        Declined => w.Get("coach.answer.declined_short"),
-        var other => other,
+        { Text: Approved } => w.Get("coach.answer.approved_short"),
+        { Text: Declined } => w.Get("coach.answer.declined_short"),
+        { Text: CardReply.Noted } noted => noted.NotedLine(w),
+        var other => other.Text,
     };
 
     /// <summary>

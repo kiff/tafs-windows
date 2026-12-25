@@ -509,9 +509,10 @@ public static class CoachChat
         return a.Kind switch
         {
             "confirm" => card?.Options?.FirstOrDefault(o => o.Value == a.Text)?.Label ?? a.Text,
-            "approval" => a.Failed ? w.Get("coach.answer.approve_failed") : a.Text == "declined" ? w.Get("coach.answer.decline") : w.Get("approval.approve"),
-            "sign_in" => a.Failed ? w.Get("coach.answer.sign_in_failed") : a.Text == "not now" ? w.Get("common.not_now") : w.Get("coach.answer.signed_in"),
-            "drive" => a.Text == "declined" ? w.Get("common.not_now") : w.Get("approval.approve"),
+            "approval" => a.Failed ? w.Get("coach.answer.approve_failed") : a.Text == "declined" ? w.Get("coach.answer.decline")
+                : a.Text.StartsWith("approved", StringComparison.Ordinal) || a.Text.StartsWith("already approved", StringComparison.Ordinal) ? w.Get("approval.approve") : a.Text,
+            "sign_in" => a.Failed ? w.Get("coach.answer.sign_in_failed") : a.Text == "not now" ? w.Get("common.not_now") : a.Text == "signed in" ? w.Get("coach.answer.signed_in") : a.Text,
+            "drive" => a.Text == "declined" ? w.Get("common.not_now") : a.Text == "approved" ? w.Get("approval.approve") : a.Text,
             "questions" => QuestionAnswers.Words(w, a.Text, card?.Questions ?? []) ?? a.Text,
             _ => a.Text,
         };

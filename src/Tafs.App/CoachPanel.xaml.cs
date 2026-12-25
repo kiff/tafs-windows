@@ -1021,8 +1021,10 @@ public sealed partial class CoachPanel : UserControl
         var box = new StackPanel { Spacing = 8 };
         if (thread.AnswerTo(c.Id) is { } reply)
         {
+            var asked = (c.Text ?? w.Get("coach.questions.the_question")) + " · ";
             var chosen = c.Options?.FirstOrDefault(o => o.Value == reply.Text)?.Label ?? reply.Text;
-            box.Children.Add(QuestionsCardView.Outcome((c.Text ?? w.Get("coach.questions.the_question")) + " · " + chosen, Brush));
+            box.Children.Add(reply.Text == CardReply.Noted ? QuestionsCardView.Outcome(asked + reply.NotedLine(w), Brush, "\uE74B", "TafsDim")
+                : QuestionsCardView.Outcome(asked + chosen, Brush));
             return box;
         }
         box.Children.Add(Words(c.Text ?? "", 15, "TafsInkText"));
@@ -1193,6 +1195,7 @@ public sealed partial class CoachPanel : UserControl
             again.Children.Add(tell);
             return Framed(again, false);
         }
+        if (state == ApprovalState.Noted) return QuestionsCardView.Outcome(thread.AnswerTo(c.Id)!.NotedLine(w), Brush, "\uE74B", "TafsDim");
         if (state is ApprovalState.Done or ApprovalState.Declined)
             return QuestionsCardView.Outcome(SignInCard.Outcome(w, c, grant, state), Brush,
                 state == ApprovalState.Done ? "\uEC61" : "\uECC9", state == ApprovalState.Done ? "TafsOk" : "TafsDim");
