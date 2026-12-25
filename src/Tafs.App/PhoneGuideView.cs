@@ -113,6 +113,8 @@ sealed class PhoneGuideView
         if (step.Leave?.Words is { } later) leave.Content = w.Get(later);
         go.Visibility = step.Go is null ? Visibility.Collapsed : Visibility.Visible;
         if (step.Go?.Words is { } words) go.Content = w.Get(words);
+        // The keyboard is on the step's own button; on the step that waits, which has none, on the way out, since a hidden button drops it.
+        (step.Go is null ? (Control)leave : go).Focus(FocusState.Programmatic);
         scroll.ChangeView(null, 0, null, disableAnimation: true);
         if (step.Waits is null) { page.Child = Drawn(step, Picture(step)); return; }
         run = new PairingRun(Paired, offline);

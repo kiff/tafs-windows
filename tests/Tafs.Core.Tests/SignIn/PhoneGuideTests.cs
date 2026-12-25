@@ -107,6 +107,8 @@ public class PhoneGuideTests
         var to = view[view.IndexOf("void To(PhoneGuide.Step step)", StringComparison.Ordinal)..];
         Assert.InRange(to.IndexOf("run?.End(); run = null;", StringComparison.Ordinal), 1, to.IndexOf("run = new PairingRun(", StringComparison.Ordinal));
         Assert.Contains("void End() { run?.End();", view);
+        // Each step gives the keyboard a place: its button, or the way out of the one that waits.
+        Assert.Contains("(step.Go is null ? (Control)leave : go).Focus(FocusState.Programmatic);", to);
         // The phone just added ends the session before it, and doesn't close the guide.
         Assert.Contains("public void SessionEnded() { if (run?.Landed != true) End(); }", view);
         Assert.Contains("public bool Landed => keyKept;", App("PairingRun.cs"));
