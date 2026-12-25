@@ -42,10 +42,13 @@ public class PhoneCardTests
         Assert.Equal([Tapped, """phone /v1/me/agent-drafts/d_01/confirm {"version":"v3"}""", Tapped], sent);
     }
 
-    [Fact]
-    public async Task Not_signed_on_the_phone_nothing_more_is_sent()
+    /// <summary>Refused there, or left with Not now on the page before it, which asked no phone: tafs cloud hears of no yes.</summary>
+    [Theory]
+    [InlineData(PhoneAskEnd.NotApproved)]
+    [InlineData(PhoneAskEnd.Dropped)]
+    public async Task Not_signed_on_the_phone_nothing_more_is_sent(PhoneAskEnd end)
     {
-        Assert.Equal(new ApproveResult(null), await Approve(PhoneAskEnd.NotApproved));
+        Assert.Equal(new ApproveResult(null), await Approve(end));
         Assert.Equal(2, sent.Count);
     }
 
