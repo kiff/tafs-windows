@@ -549,6 +549,11 @@ public class ApprovalCardTests
         Assert.NotEqual(Later(c => c with { ConnectionDone = null }), Later(c => c with { ConnectionDone = "Stripe is connected" }));
         Assert.NotEqual(Later(c => c with { Wider = null }), Later(c => c with { Wider = "This sign-in asks for more than the job." }));
         Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(waits, 0), Tafs.Core.Taf.ChatFollow.Signature(answered with { Messages = waits.Messages }, 0));
+        // What a card came to, though its answer stays: the taf is made, and "Setting up" goes.
+        string Came(CardOutcome? to) => Tafs.Core.Taf.ChatFollow.Signature(
+            answered with { Cards = answered.Shown.Select(s => s with { Answer = s.Answer! with { Outcome = to } }).ToList() }, 0);
+        Assert.NotEqual(Came(null), Came(new("taf_1", null, null, null)));
+        Assert.NotEqual(Came(new("taf_1", null, null, null)), Came(new("taf_1", 2, null, null)));
     }
 
     /// <summary>
@@ -677,7 +682,8 @@ public class ApprovalCardTests
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);
         // Coach lies over the pages, so it closes before the page that adds this PC opens.
-        var adds = window[window.IndexOf("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>", StringComparison.Ordinal)..];
+        Assert.Contains("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : (card, conversation) => _ = AddPhoneAsync(session, card, conversation);", window);
+        var adds = window[window.IndexOf("async Task AddPhoneAsync(", StringComparison.Ordinal)..];
         Assert.InRange(adds.IndexOf("CoachMode.Close();", StringComparison.Ordinal), 1, adds.IndexOf("OpenPairing();", StringComparison.Ordinal));
         Assert.Contains("CoachMode.AddPhone = null;", window);
         // A request not read yet is said to be read, before anything is said of who can approve it.

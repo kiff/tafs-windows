@@ -494,6 +494,8 @@ public sealed partial class CoachPanel : UserControl
         kindPicks.Clear();
         setupReads.Clear();
         grantAsks.Clear();
+        goesOn = null;
+        wentOn = null;
         signed.Clear();
         approving.Clear();
         ThreadItems.Children.Clear();
@@ -1799,12 +1801,14 @@ public sealed partial class CoachPanel : UserControl
                 (path, body) => AskOnCardAsync(shownThread, card.Id, global::Tafs.Core.Kiff.AskService.Kiff, path, body));
         if (approve is null) return;
         // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
-        if (FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own)) is { } card)
+        var page = shownThread.CardRef(c.Id);
+        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own)) is { } card)
         {
             var signer = approve == Approve ? global::Tafs.Core.SignIn.FirstPages.Signer.Computer : global::Tafs.Core.SignIn.FirstPages.Signer.Phone;
             var left = await first(signer, card);
             if (left == FirstPagesView.Left.Coach) CoachDraft.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
             if (left != FirstPagesView.Left.Approve) return;
+            cardPageRead = page;
         }
         // The person's kinds, held to KIFF's preview read for exactly those picks: none read for them, nothing is asked.
         KindsPicked? kinds = null;
@@ -1946,9 +1950,14 @@ public sealed partial class CoachPanel : UserControl
             TextAlignment = align == HorizontalAlignment.Center ? TextAlignment.Center : TextAlignment.Left,
             Style = (Style)Application.Current.Resources[style] };
 
-    /// <summary>It slides back out to the right (or fades), then tells the window it has gone.</summary>
+    /// <summary>
+    /// It slides back out to the right (or fades), then tells the window it has gone. Closed, nothing of its cards is asked by itself
+    /// any more.
+    /// </summary>
     public void Close()
     {
+        goesOn = null;
+        wentOn = null;
         if (!IsOpen || closing) return;
         closing = true;
         Animate(Motion == CoachMotion.Slide ? Off : 0, Motion == CoachMotion.Fade ? 0 : 1, 0, () =>

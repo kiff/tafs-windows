@@ -14,6 +14,9 @@ public sealed partial class MainWindow
     /// <summary>The session tafs cloud has said has read the page: not asked again at its next yes.</summary>
     int? yesReadIn;
 
+    /// <summary>The session the page was read in, here on this PC: what follows doesn't say it again.</summary>
+    int? yesShownIn;
+
     /// <summary>The page is up, or being asked about: a second yes meanwhile asks for nothing.</summary>
     bool yesAsked;
 
@@ -72,7 +75,7 @@ public sealed partial class MainWindow
             if (reading != sessions) return FirstPagesView.Left.Back;
             if (left == FirstPagesView.Left.Approve && !yesRead)
             {
-                yesReadIn = reading;
+                yesReadIn = yesShownIn = reading;
                 _ = CloudSendAsync(kept.AccessToken, Welcome.Path, Welcome.YesSeenBody);
             }
             return left;

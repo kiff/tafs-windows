@@ -74,7 +74,7 @@ public sealed partial class CoachPanel
         {
             if (!IsOpen || coachSending) { coachClock.Stop(); return; }
             if (MainWindow.Hidden) return;
-            _ = Moving ? LoadThreadAsync() : LookAgainAsync();
+            _ = AtWork ? LoadThreadAsync() : LookAgainAsync();
         };
         try { chosen = CoachWidth.Read(File.Exists(WidthFile) ? File.ReadAllText(WidthFile) : null); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -121,6 +121,9 @@ public sealed partial class CoachPanel
         pinner?.Clear();
         conversationGen++;
         (conversation, session, thread, chatError, coachSending, drawnOrder) = (to, to.Session, null, null, false, null);
+        // Left, a card that was to go on is asked by its own button.
+        goesOn = null;
+        wentOn = null;
         // A card's id is its own chat's: what wasn't read in the last one says nothing of this one's.
         ReadAnew();
         coachSent.Clear();
@@ -288,8 +291,14 @@ public sealed partial class CoachPanel
         });
     }
 
-    /// <summary>Coach works, a sent message waits, or a new version is still being prepared: the thread changes by itself.</summary>
-    bool Moving => thread?.Working is not null || coachSent.Count > 0 || thread?.AwaitsImprovement(DateTimeOffset.UtcNow) == true;
+    /// <summary>Coach works, or a sent message waits: each read is drawn.</summary>
+    bool AtWork => thread?.Working is not null || coachSent.Count > 0;
+
+    /// <summary>
+    /// And a new taf or version is still being made: the thread changes by itself. Only that being so, it's drawn again just when it
+    /// changed (<see cref="LookAgainAsync"/>), since it can take minutes, and somebody may be reading further up.
+    /// </summary>
+    bool Moving => AtWork || thread?.AwaitsResult(DateTimeOffset.UtcNow) == true;
 
     /// <summary>
     /// The next read, while the thread moves or a card waits that the phone may answer. Each says how long until the next

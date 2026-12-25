@@ -341,10 +341,31 @@ public class CoachCardsTests
         // Read again until tafs cloud settles it, often after the run has ended (the owner's test); not once it's settled, nor
         // for a card long past.
         var shownAt = preparing.FirstAt;
-        Assert.True(On(preparing).AwaitsImprovement(shownAt.AddSeconds(3)));
-        Assert.False(On(made).AwaitsImprovement(shownAt.AddSeconds(3)));
-        Assert.False(On(failed).AwaitsImprovement(shownAt.AddSeconds(3)));
-        Assert.False(On(preparing).AwaitsImprovement(shownAt.AddMinutes(11)));
+        Assert.True(On(preparing).AwaitsResult(shownAt.AddSeconds(3)));
+        Assert.False(On(made).AwaitsResult(shownAt.AddSeconds(3)));
+        Assert.False(On(failed).AwaitsResult(shownAt.AddSeconds(3)));
+        Assert.False(On(preparing).AwaitsResult(shownAt.AddMinutes(11)));
+    }
+
+    /// <summary>
+    /// A new taf's page is read again until tafs cloud says it's made, or why it isn't. Attack: the run ends before the taf is made, no
+    /// card waits any more, and "Setting up…" stays on a taf that's ready.
+    /// </summary>
+    [Fact]
+    public void A_new_taf_still_being_set_up_is_read_again()
+    {
+        const string makes = """{"type": "result", "id": "n", "text": "Ready.", "taf": {"agent": "rae", "name": "Rae"}}""";
+        CoachThread On(ShownCard c) => new([], [], null, [c]);
+
+        var waits = OneResult(makes);
+        Assert.Equal(HandOverState.SettingUp, On(waits).HandOver(waits.Ref, listed: false).State);
+        Assert.True(On(waits).AwaitsResult(waits.FirstAt.AddMinutes(3)));
+        Assert.False(On(waits).AwaitsResult(waits.FirstAt.AddMinutes(11)));
+        var made = OneResult(makes, """{"taf_id": "taf-9"}""");
+        Assert.Equal(HandOverState.SetUp, On(made).HandOver(made.Ref, listed: false).State);
+        Assert.False(On(made).AwaitsResult(made.FirstAt.AddMinutes(3)));
+        var failed = OneResult(makes, """{"failed": "the Card wasn't confirmed"}""");
+        Assert.False(On(failed).AwaitsResult(failed.FirstAt.AddMinutes(3)));
     }
 
     /// <summary>As the iPad's KIFFMapping.toolWords: after its server and dots, a generated prefix dropped, words for the rest.</summary>

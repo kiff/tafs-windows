@@ -134,7 +134,7 @@ public class FirstPagesTests
     /// anybody is signed in.
     /// </summary>
     [Theory]
-    [InlineData(@"new WindowsHello\(|\bWindowsHello \w+ = new\(", new[] { "NamedHello.cs", "PairingPage.xaml.cs" })]
+    [InlineData(@"new WindowsHello\(|\bWindowsHello \w+ = new\(", new[] { "NamedHello.cs", "PairingRun.cs" })]
     [InlineData(@"RequestVerificationForWindowAsync\(|RequestVerificationAsync\(", new[] { "MainWindow.xaml.cs" })]
     [InlineData(@"AskFlow\.AskAsync\(", new[] { "MainWindow.Asks.cs" })]
     [InlineData(": IPasskeyAuthenticator", new[] { "NamedHello.cs" })]
@@ -176,7 +176,8 @@ public class FirstPagesTests
     public void The_page_gives_the_keyboard_back_before_it_answers()
     {
         var view = App().Single(f => f.Name == "FirstPagesView.cs").Code;
-        Assert.Matches(@"void End\(Left left\)\s*\{[^}]*popup\.IsOpen = false;[^}]*before\?\.Focus\([^}]*ended\.SetResult\(left\);\s*\}", view);
+        Assert.Matches(@"if \(over\?\.Close\(\) == true\) ended\.SetResult\(left\);", view);
+        Assert.Matches(@"public bool Close\(\)\s*\{[^}]*popup\.IsOpen = false;[^}]*before\?\.Focus\([^}]*return true;\s*\}", App().Single(f => f.Name == "OverWindow.cs").Code);
         Assert.DoesNotContain("ended.TrySetResult", view);
     }
 
@@ -206,5 +207,16 @@ public class FirstPagesTests
         Assert.Equal(("phone", "approve"), (pages.GetProperty("cant_sign").GetProperty("words").GetString(), pages.GetProperty("cant_sign").GetProperty("phone_added").GetString()));
         Assert.Contains("App.Words.Get(\"welcome.why\")", App().Single(f => f.Name == "ApprovalGate.cs").Code);
         Assert.Contains("FirstPages.Signer.Phone", App().Single(f => f.Name == "MainWindow.Asks.cs").Code);
+    }
+
+    /// <summary>What covers the whole app takes it away: Narrator read Home out before somebody had signed in, and behind the first pages.</summary>
+    [Fact]
+    public void The_app_isnt_there_behind_the_sign_in_or_the_first_pages()
+    {
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("        Gate.Visibility = up ? Visibility.Visible : Visibility.Collapsed;\n        Nav.Visibility = up ? Visibility.Collapsed : Visibility.Visible;\n", window);
+        // Shown and hidden in that one place, so neither page can go up with the app left behind it.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(window, @"Gate\.Visibility\s*="));
+        Assert.Contains("                Gated(true);\n                Gate.Content = FirstPagesView.Whole(", window);
     }
 }

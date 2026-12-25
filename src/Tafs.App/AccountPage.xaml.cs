@@ -577,11 +577,11 @@ public sealed partial class AccountPage : Page
             case AccountAction.SignIn: SignInChosen?.Invoke(); break;
             case AccountAction.ClearSample: ClearSampleChosen?.Invoke(); break;
             case AccountAction.SignOut:
-                var (title, body) = AccountScreen.SignOutQuestion(App.Words);
+                var (title, body, stay, go) = AccountScreen.SignOutQuestion(App.Words, App.Boxes.Waits);
                 var ask = new ContentDialog
                 {
-                    XamlRoot = XamlRoot, Title = title, Content = body, PrimaryButtonText = App.Words.Get("settings.sign_out"),
-                    CloseButtonText = App.Words.Get("common.cancel"), DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot, Title = title, Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
+                    PrimaryButtonText = go, CloseButtonText = stay, DefaultButton = ContentDialogButton.Close,
                 };
                 if (await ask.ShowAsync() != ContentDialogResult.Primary) return;
                 try

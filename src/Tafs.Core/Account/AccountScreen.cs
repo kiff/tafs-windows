@@ -57,9 +57,17 @@ public static class AccountScreen
     /// <summary>How it works, for this Windows PC.</summary>
     public static string HowItWorks(WordBook w) => w.Get("sign_in.every_action_taf_takes_goes", ("device", w.Get("device.windows")));
 
-    /// <summary>Sign out's question: its title and what it does to this Windows PC.</summary>
-    public static (string Title, string Body) SignOutQuestion(WordBook w) =>
-        (w.Get("settings.sign_out_of_kiff.title"), w.Get("settings.sign_out_of_kiff.body_device", ("device", w.Get("device.windows"))));
+    /// <summary>
+    /// Sign out's question: its title, what it does to this Windows PC, and its two answers. While a message still waits for the
+    /// internet (<paramref name="waits"/>), it says first that the message won't be sent: one question, and never a second one after it.
+    /// </summary>
+    public static (string Title, string Body, string Stay, string Go) SignOutQuestion(WordBook w, bool waits)
+    {
+        var (title, body) = (w.Get("settings.sign_out_of_kiff.title"), w.Get("settings.sign_out_of_kiff.body_device", ("device", w.Get("device.windows"))));
+        return waits
+            ? (title, w.Get("chat.offline.signout_waiting") + "\n\n" + body, w.Get("chat.offline.stay_signed_in"), w.Get("alert.sign_out_anyway"))
+            : (title, body, w.Get("common.cancel"), w.Get("settings.sign_out"));
+    }
 
     /// <summary>A language by its own name, as the iPad's Language row shows it: "English", "Français", "Português".</summary>
     public static string LanguageName(string language)

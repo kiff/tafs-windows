@@ -28,10 +28,10 @@ public sealed partial class SignedOutPage : Page
         InitializeComponent();
         // Board 1 on the KIFF half, as iOS's welcome and the Mac's sign-in: the owner's approved art replaces the old drawing.
         KiffArt.Child = Illustrations.FirstRun();
-        PairingPage.TermsOutdated += OnTermsOutdated;
+        PairingRun.TermsOutdated += OnTermsOutdated;
         Unloaded += (_, _) =>
         {
-            PairingPage.TermsOutdated -= OnTermsOutdated;
+            PairingRun.TermsOutdated -= OnTermsOutdated;
             // The welcome is gone: its attempt's link back is never used.
             AppSignInFlow.Forget();
         };

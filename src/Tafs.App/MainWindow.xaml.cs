@@ -265,6 +265,7 @@ public sealed partial class MainWindow : Window
         ViewOnly.IsOpen = viewOnly || (screenshot is null && App.Sessions.Kept() is { } viewKept && viewKept.Mode.IsViewOnly());
 
         NeedsYouPage.AddThisDeviceChosen += OpenPairing;
+        NeedsYouPage.AddPhoneChosen += AddPhoneForYes;
         NeedsYouPage.StepAnswerChosen += (step, done) => _ = AnswerStepAsync(step, done, fromNeedsYou: true);
         NeedsYouPage.HelloCheckChosen += () => _ = CheckHelloAsync();
         // Your step draws again with each answer from Windows, as every approval's gate does.
@@ -408,8 +409,9 @@ public sealed partial class MainWindow : Window
             Celebrate(App.Sessions.Kept());
         };
         // Paired with a key in the TPM: this PC approves, with its own passkey or the account's.
-        PairingPage.Paired += session =>
+        PairingRun.Paired += session =>
         {
+            PhoneHere.Added();
             ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Celebrate(App.Sessions.Kept());
         };
@@ -426,7 +428,7 @@ public sealed partial class MainWindow : Window
         };
         AccountPage.SignInChosen += SignIn;
         // The phone's code refused for a first sign-in with no ticked terms: the window that asks for the tick opens.
-        PairingPage.SignInNeeded += SignIn;
+        PairingRun.SignInNeeded += SignIn;
         // The choices only for a KIFF account, as the iPad's mode == .kiff: never over the sample.
         AccountPage.AlertsChosen += () => OpenBeside(typeof(AlertsPage), new AlertsOpening(sample ? null : App.Sessions.Kept()?.Tenant));
         AccountPage.DevicesChosen += () => OpenBeside(typeof(DevicesPage), new DevicesOpening(kiffRead, DevicesSigning()));
@@ -487,10 +489,11 @@ public sealed partial class MainWindow : Window
             standInSeesEveryTaf = true;
         }
 
-        // The first screens over the app, for a screenshot: the two after a sign-in, then the one about the yes.
-        if (page is "cards-1" or "cards-2" or "cards-3")
+        // The first screens over the app, for a screenshot: the two after a sign-in, then the one about the yes; and the guide that adds a phone.
+        if (page is "cards-1" or "cards-2" or "cards-3" or "guide-1" or "guide-2" or "guide-3" or "guide-4")
         {
-            var preview = FirstPagesView.Preview(page[^1] - '0', Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
+            var drawn = Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme;
+            var preview = page.StartsWith("guide-", StringComparison.Ordinal) ? PhoneGuideView.Preview(page[^1] - '0', drawn) : FirstPagesView.Preview(page[^1] - '0', drawn);
             Grid.SetRowSpan((FrameworkElement)preview, 99);
             Grid.SetColumnSpan((FrameworkElement)preview, 99);
             Root.Children.Add(preview);
@@ -696,15 +699,25 @@ public sealed partial class MainWindow : Window
     void ShowGate(Type page)
     {
         CoachMode.Close();
-        Gate.Visibility = Visibility.Visible;
+        Gated(true);
         Gate.Navigate(page);
         Gate.BackStack.Clear();
     }
 
     void HideGate()
     {
-        Gate.Visibility = Visibility.Collapsed;
+        Gated(false);
         Gate.Content = null;
+    }
+
+    /// <summary>
+    /// What stands over the whole app, the sign-in or the first pages, or the app itself: never both. Covered and still there,
+    /// the app was read out by Narrator, and reached with the keyboard, behind a page that hides it.
+    /// </summary>
+    void Gated(bool up)
+    {
+        Gate.Visibility = up ? Visibility.Visible : Visibility.Collapsed;
+        Nav.Visibility = up ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>
@@ -739,7 +752,7 @@ public sealed partial class MainWindow : Window
         {
             case Tafs.Core.SignIn.Welcome.Next.Celebrate:
                 CoachMode.Close();
-                Gate.Visibility = Visibility.Visible;
+                Gated(true);
                 Gate.Content = FirstPagesView.Whole(Root.ActualTheme, () =>
                 {
                     // Left, by either button: tafs cloud records it, so no later sign-in, here or on another device, shows
@@ -815,6 +828,7 @@ public sealed partial class MainWindow : Window
         // A run waiting on its taf's question, on Needs you.
         ReadRepliesWaiting(answer);
         ShowHaltAll();
+        OpenHaltAgain();
         _ = ReadGalleryAsync(read, reading);
         _ = ReadHomeRecipesAsync(read, reading);
         // Who manages each taf and the account's capabilities, read with the list as the iPad's refreshAccess, then every
@@ -1603,11 +1617,7 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhone = mayAsk ? (service, path, body) => AskCalls(session, service, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
-        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>
-        {
-            CoachMode.Close();
-            OpenPairing();
-        };
+        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : (card, conversation) => _ = AddPhoneAsync(session, card, conversation);
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1649,6 +1659,8 @@ public sealed partial class MainWindow : Window
         ended.Cancel();
         // So does adding this PC with the phone, started on that session: without it, it would be a first sign-in with no tick.
         (Pages.Content as PairingPage)?.StopClaim();
+        phoneGuide?.Leave();
+        haltAgain = null;
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
@@ -2048,6 +2060,7 @@ public sealed partial class MainWindow : Window
     void OpenHalt(string? taf, string name)
     {
         if (cloudRead is not { } read || haltSend is not { } send) return;
+        haltOpen = (taf, name);
         var reading = sessions;
         void Again()
         {
@@ -2057,6 +2070,33 @@ public sealed partial class MainWindow : Window
             _ = ReadAccountHaltAsync(reading);
         }
         Pages.Navigate(typeof(HaltPage), new HaltOpening(taf, name, read, send, Again, ResumeFor(taf, name, reading), PhoneResumeFor(taf, name, reading, Again)));
+    }
+
+    /// <summary>What the Halt screen was last opened for.</summary>
+    (string? Taf, string Name) haltOpen;
+
+    /// <summary>The Halt screen to open again once the new session's list is read, which says how each taf resumes.</summary>
+    (string? Taf, string Name)? haltAgain;
+
+    /// <summary>
+    /// A phone was added over the page that's open: that page was made for the session before it, and what it reads or sends would go out
+    /// signed out. Needs you and the Overview are filled again by the new session; the Halt screen opens again once the list is read; from
+    /// any other, the Overview, as after signing in.
+    /// </summary>
+    void RenewPage()
+    {
+        if (Pages.Content is HaltPage) haltAgain = haltOpen;
+        else if (Pages.Content is not (OverviewPage or NeedsYouPage)) Nav.SelectedItem = BrandItem;
+    }
+
+    /// <summary>The Halt screen again, in the session that's in use; the Overview where that account hasn't that taf.</summary>
+    void OpenHaltAgain()
+    {
+        if (haltAgain is not { } halt) return;
+        haltAgain = null;
+        if (Pages.Content is not HaltPage) return;
+        if (halt.Taf is null || home?.Tafs.Any(t => t.Id == halt.Taf) == true) OpenHalt(halt.Taf, halt.Name);
+        else Nav.SelectedItem = BrandItem;
     }
 
     /// <summary>tafs cloud's release of a halt, once KIFF has resumed it.</summary>
@@ -2084,7 +2124,7 @@ public sealed partial class MainWindow : Window
         if (phoneResumes.GetValueOrDefault(path) is { Waits: true } waiting && waiting.Of == reading) return waiting.Resume;
         var resume = new PhoneResume(AskCalls(session, Tafs.Core.Kiff.AskService.Kiff, "POST", path, []),
             () => HaltResume.ReleaseAsync(App.Words, taf, taf is null ? null : name, halted => ReleaseHaltAsync(halted, bearer), Current),
-            Current, resumed, OpenPairing);
+            Current, resumed, AddPhoneForYes);
         phoneResumes[path] = new(reading, resume);
         return resume;
     }
@@ -3434,6 +3474,49 @@ public sealed partial class MainWindow : Window
     {
         if (screenshot is null && App.Sessions.Kept() is null) SignIn();
         else OpenBeside(typeof(PairingPage), screenshot is not null);
+    }
+
+    /// <summary>The guide that adds a phone, while it's open.</summary>
+    PhoneGuideView? phoneGuide;
+
+    /// <summary>
+    /// A yes wanted outside Coach, on a call that waits or a halted taf, and no phone to ask: what waits there is read again with the new
+    /// session, and asked by its own button.
+    /// </summary>
+    void AddPhoneForYes()
+    {
+        if (screenshot is null && App.Sessions.Kept() is { } session) _ = AddPhoneAsync(session, null, null);
+        else OpenPairing();
+    }
+
+    /// <summary>
+    /// Something waits for a yes that this PC can't give, and it has no phone to ask. With no Windows Hello here, the guide opens over it,
+    /// and what waited goes on once the phone is added (<see cref="Tafs.Core.SignIn.WaitedYes"/>). A PC with Windows Hello can approve
+    /// by itself once it's added, so it goes to the page that adds it, which makes its passkey.
+    /// </summary>
+    /// <param name="card">The card that waits; none for what is no card, whose conversation opens alone.</param>
+    async Task AddPhoneAsync(KeptSession session, string? card, string? conversation)
+    {
+        if (HelloHere.IsAvailable() || Content is not FrameworkElement { XamlRoot: { } root } frame)
+        {
+            CoachMode.Close();
+            OpenPairing();
+            return;
+        }
+        if (phoneGuide is not null) return;
+        // The page about the yes comes first, once for each person, and its button opens the guide, which then doesn't say it again.
+        if (await BeforeYesAsync(Tafs.Core.SignIn.FirstPages.Signer.Phone, null) != FirstPagesView.Left.Approve || phoneGuide is not null || App.Sessions.Kept()?.AccessToken != session.AccessToken) return;
+        var waited = conversation is null ? null : Tafs.Core.SignIn.WaitedYes.In(session, card, conversation);
+        var guide = phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: yesShownIn == sessions);
+        guide.PhoneAdded += () =>
+        {
+            RenewPage();
+            if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return;
+            if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn, guide.WentOn);
+            else CoachMode.OpenOn(waited.Conversation);
+        };
+        await guide.Ended;
+        phoneGuide = null;
     }
 
     /// <summary>Signing in: the signed-out window, the one place to, with its one tick. The sample is left for it.</summary>

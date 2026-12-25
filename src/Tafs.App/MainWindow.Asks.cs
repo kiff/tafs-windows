@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             var now = Now();
             said.Child = now.Line is null
                 ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
-                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(); } : null, null, frame.ActualTheme));
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme));
         }
         async Task GoAsync()
         {
@@ -115,6 +115,7 @@ public sealed partial class MainWindow
             async () =>
             {
                 if (!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow);
+                if (PhoneHere.Refused is { } none) return none;
                 using var key = TpmKey.Open(session.KeyName);
                 var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
                 if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();

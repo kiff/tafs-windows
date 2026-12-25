@@ -168,7 +168,7 @@ public class SharesTests
     [Fact]
     public void Who_uses_it_under_its_name_never_naming_the_reader()
     {
-        string Line(IReadOnlyList<TafShare>? shares) =>
+        string? Line(IReadOnlyList<TafShare>? shares) =>
             Shares.SharedWith(En, shares, [Support, Everyone], s => s == "sub_ana", s => Find(s)?.Label ?? s);
         Assert.Equal("Sharing…", Line(null));
         Assert.Equal("Not shared", Line([]));
@@ -193,5 +193,15 @@ public class SharesTests
         Assert.Equal("Not shared", Shares.SharedWithLine(En, [new(null, "sub_ana")], [Support], [Ana with { You = null }, Bo], "ANA@x.test"));
         Assert.Equal("Not shared", Shares.SharedWithLine(En, [new(null, "me@x.test")], [Support], [Ana, Bo], "me@x.test"));
         Assert.Equal("Shared with bo@x.test", Shares.SharedWithLine(En, [new(null, "sub_bo")], [Support], [Ana with { You = null }, Bo], "ana@x.test"));
+    }
+
+    /// <summary>Attack: somebody who shared a taf with a team reads "Not shared", since KIFF's list, though read, hasn't that group.</summary>
+    [Fact]
+    public void A_group_that_isnt_listed_is_never_read_as_not_shared()
+    {
+        Assert.Null(Shares.SharedWith(En, [new("grp_gone", null)], [Support], _ => false, s => s));
+        Assert.Null(Shares.SharedWith(En, [new("grp_gone", null), new(null, "sub_me")], [Support], s => s == "sub_me", s => s));
+        Assert.Equal("Not shared", Shares.SharedWith(En, [new(null, "sub_me")], [Support], s => s == "sub_me", s => s));
+        Assert.Equal("Not shared", Shares.SharedWith(En, [], [Support], _ => false, s => s));
     }
 }

@@ -185,6 +185,10 @@ public static class ApprovalCard
         _ => w.Get("coach.setup_changed_request_see_below"),
     };
 
+    /// <summary>What a card is about, by the name it has on screen: Coach's title, else the app it connects; none for a taf with no app and no title.</summary>
+    public static string? Named(WordBook w, CoachCard c, PlanqueGrant? grant) =>
+        c.Title?.Trim() is { Length: > 0 } title ? title : c.IsNoApp ? null : VendorOrThe(w, grant?.Vendor ?? c.Service);
+
     /// <summary>
     /// An answered approval in one line, as the iPad's <c>outcome</c>: a Card KIFF says it signed, named first; Coach's title
     /// for the card; the draft's Card; else the vendor ("Approved · Stripe is connected"). Signed earlier, "Already approved · …".
