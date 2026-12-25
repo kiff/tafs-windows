@@ -36,10 +36,11 @@
       <Button x:Name="AgainButton" Style="{StaticResource TafsOutlineNo}" HorizontalAlignment="Left" Click="OnHalt" Visibility="Collapsed" />
       <!-- What runs first once it's resumed, in tafs cloud's words, when anything waits. -->
       <TextBlock x:Name="HeldLine" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
-      <!-- Resuming gives authority back, so it's signed: until this PC can sign it, the line for an approval made elsewhere. -->
+      <!-- Resuming gives authority back, so it's signed: by this PC, or by the phone it asks. The line stands where neither can be. -->
       <Button x:Name="ResumeButton" Style="{StaticResource TafsOutlineButton}" HorizontalAlignment="Left" Click="OnResume" Visibility="Collapsed"
               AutomationProperties.AutomationId="halt.resume" />
       <ContentControl x:Name="ResumeHello" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
+      <ContentControl x:Name="ResumePhone" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
       <TextBlock x:Name="ResumeElsewhere" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
       <TextBlock x:Name="Error" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" Visibility="Collapsed" />
     </StackPanel>
