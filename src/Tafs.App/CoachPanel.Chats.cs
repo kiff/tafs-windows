@@ -557,6 +557,7 @@ public sealed partial class CoachPanel
         var mid = improves is null ? messageId ?? TafChatSend.NewMessageId() : null;
         var (into, refused) = improves is { } taf ? await CoachSend.ImproveAsync(w, taf.Id, text, send, files)
             : await CoachSend.SendAsync(w, id, text, conversation, send, files, mid);
+        var gone = refused is { Status: 0 } && !await Internet.SureAsync();
         // Signed out: its box is gone.
         if (gen != generation) return null;
         ChangeBoxes(() =>
@@ -567,7 +568,7 @@ public sealed partial class CoachPanel
                 return;
             }
             // The internet went while it was on its way: it waits for it, under the id it went under, since it may have landed.
-            if (refused.Status == 0 && !Internet.Here && mid is not null)
+            if (gone && mid is not null)
             {
                 boxes.NotSent(from);
                 from.Now.WaitAgain(text, mid, going);

@@ -22,6 +22,9 @@ public static class AppBuild
             || string.Equals(url.Host, KeptSessions.TafsCloudStream.Host, StringComparison.OrdinalIgnoreCase))
             ? (Header, Value(running)) : null;
 
+    /// <summary>A request to tafs cloud didn't reach it: said on whatever thread it was sent from, and the caller still gets its failure.</summary>
+    public static event Action? NotReached;
+
     /// <summary>
     /// The handler every <see cref="HttpClient"/> in the app is made over (<see cref="Handler"/>): it puts the header on a
     /// request to tafs cloud, replacing any set before. It takes every trace header off every request, and puts a fresh
@@ -32,15 +35,21 @@ public static class AppBuild
     {
         readonly bool traces = TraceParent.MayCarryOver(inner);
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
-            if (SentTo(request.RequestUri, running()) is { } h)
+            var ours = SentTo(request.RequestUri, running());
+            if (ours is { } h)
             {
                 request.Headers.Remove(h.Header);
                 request.Headers.TryAddWithoutValidation(h.Header, h.Value);
             }
             TraceParent.Put(request, traces, fill);
-            return base.SendAsync(request, cancel);
+            try { return await base.SendAsync(request, cancel); }
+            catch (HttpRequestException) when (ours is not null)
+            {
+                NotReached?.Invoke();
+                throw;
+            }
         }
     }
 
