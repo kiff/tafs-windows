@@ -18,7 +18,7 @@ public class BriefTests
          "decisions":[
           {"id":"hold:ce_1","question":"Refund order 42, €150?","answers":[
              {"words":"Approve","answer":"approve","recommended":true},{"words":"Refuse","answer":"refuse","decline":true}],
-           "why":"It matches the policy.","meanwhile":"The customer waits.","deadline":"by 12:00","urgent":false,
+           "why":"It matches the policy.","meanwhile":"The customer waits.","deadline":"2026-12-26T23:40:33.769478108Z","deadline_words":"by 12:00","urgent":false,
            "later":{"words":"Later"},"ref":{"kind":"hold","id":"ce_1","taf":"Rae"}},
           {"id":"step:h_9","question":"Approve the transfer?","answers":[{"words":"Done","answer":"done"},{"words":"Skip","answer":"skip"}],
            "urgent":true,"later":{"words":"Later"},"now_why":"It expires at 12:00.","ref":{"kind":"step","id":"h_9","taf":"Ana"}},

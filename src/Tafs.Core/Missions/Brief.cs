@@ -147,7 +147,7 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
         T(d, "id") ?? "", T(d, "question") ?? "",
         Items(d, "answers").Select(a => new BriefAnswer(T(a, "words") ?? "", T(a, "answer") ?? "", B(a, "recommended"), B(a, "decline")))
             .Where(a => a.Words.Length > 0).ToList(),
-        T(d, "why"), T(d, "meanwhile") ?? "", T(d, "deadline"), B(d, "urgent"),
+        T(d, "why"), T(d, "meanwhile") ?? "", T(d, "deadline_words"), B(d, "urgent"),
         Obj(d, "later") is { } l ? T(l, "words") : null,
         // tafs cloud's route says why it can't wait as now_why.
         T(d, "cant_wait") ?? T(d, "now_why"), T(d, "note"),
