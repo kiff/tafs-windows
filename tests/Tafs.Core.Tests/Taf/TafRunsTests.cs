@@ -46,8 +46,9 @@ public class TafRunsTests
         Assert.Equal("Evidence went on the disputes; one waits for you.",
             TafRuns.LastResult(En, new LatestRun("sess3", Text: "Evidence went on the disputes; one waits for you."), LastRun, utc));
         Assert.Equal("Stopped", TafRuns.LastResult(En, new LatestRun(Error: "Stopped"), LastRun, utc));
-        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, new LatestRun("sess3", Status: "running"), LastRun, utc));
-        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, null, LastRun, utc));
+        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, new LatestRun("sess3", Status: "running"), LastRun, utc, LastRun));
+        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, null, LastRun, utc, LastRun));
+        Assert.Equal("Last ran on Fri, Oct 16 at 09:30", TafRuns.LastResult(En, null, LastRun, utc, LastRun.AddDays(1)));
         Assert.Equal("Nothing yet", TafRuns.LastResult(En, null, null, utc));
     }
 
@@ -101,7 +102,7 @@ public class TafRunsTests
     {
         var utc = TimeZoneInfo.Utc;
         Assert.Equal("Done: 3 refunds", TafRuns.LastResult(En, new LatestRun("s", Status: "idle", Text: "Done: 3 refunds", Error: "Stopped"), LastRun, utc));
-        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, new LatestRun("s", Status: "terminated"), LastRun, utc));
+        Assert.Equal("Last ran at 09:30", TafRuns.LastResult(En, new LatestRun("s", Status: "terminated"), LastRun, utc, LastRun));
     }
 
     /// <summary>With no run that started, the first run's time and error, and no report is asked for.</summary>

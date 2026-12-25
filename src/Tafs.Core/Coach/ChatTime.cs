@@ -67,6 +67,21 @@ public static partial class ChatTime
     }
 
     /// <summary>
+    /// A moment that may be days old, in a sentence: <paramref name="today"/>'s words, which take <c>time</c> alone, when it's today
+    /// in the zone, else <paramref name="otherDay"/>'s, which take <c>date</c> too, with the year when it isn't this one. An hour alone
+    /// reads as today's. <paramref name="clock"/> is the time as the screen writes it; none is 24-hour.
+    /// </summary>
+    public static string Since(WordBook w, string today, string otherDay, DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, string? clock = null)
+    {
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        var here = TimeZoneInfo.ConvertTime(now, zone).Date;
+        var time = clock ?? local.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (local.Date == here) return w.Get(today, ("time", time));
+        var culture = Locale.Culture(w.Language);
+        return w.Get(otherDay, ("date", local.ToString(DayPattern(culture, withYear: local.Year != here.Year), culture)), ("time", time));
+    }
+
+    /// <summary>
     /// What the language writes between a date and a time: its full date-and-time pattern with the long date and long time
     /// taken out (" ", ", ", " 'à' "), else a space.
     /// </summary>

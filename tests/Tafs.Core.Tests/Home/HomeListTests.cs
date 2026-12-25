@@ -30,7 +30,7 @@ public class HomeListTests
         Assert.Null(other[1].TimeZoneWords);
     }
 
-    static HomeAnswer Home(string json, TimeZoneInfo zone) => HomeList.Read(En, JsonDocument.Parse(json).RootElement, zone);
+    static HomeAnswer Home(string json, TimeZoneInfo zone, DateTimeOffset? now = null) => HomeList.Read(En, JsonDocument.Parse(json).RootElement, zone, now);
 
     /// <summary>The longest message is the figure tafs cloud serves with Home; one it doesn't say, or can't be, is none.</summary>
     [Fact]
@@ -194,13 +194,14 @@ public class HomeListTests
     [InlineData("""{"state": "halted"}""", "Halted · resume it from Halt", "halted")]
     [InlineData("""{"state": "working", "unscheduled": true}""", "Works from its chat", "working")]
     [InlineData("""{"state": "working", "next_run": "2026-10-16T12:30:00Z"}""", "Next run 14:30", "working")]
+    [InlineData("""{"state": "working", "next_run": "2026-10-18T12:30:00Z"}""", "Next run Sun, Oct 18 14:30", "working")]
     [InlineData("""{"state": "working"}""", "Running", "working")]
     [InlineData("""{"state": "idle"}""", "Acting under KIFF", "ready")]
     [InlineData("""{"state": "revoked"}""", "Card not active", "stopped")]
     public void Each_state_reads_as_the_iPad_says_it(string fields, string now, string head)
     {
         var json = $$"""{"tafs": [{{fields.TrimEnd('}')}}, "id": "t", "name": "T"}, {"id": "no name"}]}""";
-        var taf = Assert.Single(Home(json, TimeZoneInfo.CreateCustomTimeZone("Paris+2", TimeSpan.FromHours(2), "Paris+2", "Paris+2")).Tafs);
+        var taf = Assert.Single(Home(json, TimeZoneInfo.CreateCustomTimeZone("Paris+2", TimeSpan.FromHours(2), "Paris+2", "Paris+2"), new(2026, 10, 16, 8, 0, 0, TimeSpan.Zero)).Tafs);
 
         Assert.Equal((now, head), (taf.Now, taf.StateKey));
     }

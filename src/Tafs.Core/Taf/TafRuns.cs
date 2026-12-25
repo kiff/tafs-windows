@@ -60,7 +60,7 @@ public static class TafRuns
     /// run's report (its Markdown's <c>**</c> and <c>#</c> dropped), else that run's error; else when it last ran, from Home's
     /// <c>last_run</c>; else "Nothing yet". Before its report is read, <paramref name="report"/> is none.
     /// </summary>
-    public static string LastResult(WordBook w, LatestRun? report, DateTimeOffset? lastRun, TimeZoneInfo zone)
+    public static string LastResult(WordBook w, LatestRun? report, DateTimeOffset? lastRun, TimeZoneInfo zone, DateTimeOffset? now = null)
     {
         if (report is not null)
         {
@@ -69,7 +69,7 @@ public static class TafRuns
             if (report.Error is { } error) return error;
         }
         return lastRun is { } at
-            ? w.Get("people.last_ran", ("time", TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture)))
+            ? Coach.ChatTime.Since(w, "people.last_ran", "people.last_ran_day", at, now ?? DateTimeOffset.Now, zone)
             : w.Get("overview.nothing_yet");
     }
 }
