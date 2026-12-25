@@ -1050,7 +1050,7 @@ public sealed partial class MainWindow : Window
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
                 ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask.State : null)
-                : null);
+                : null, session.Mode.AsksPhone());
     }
 
     /// <summary>The held call's taf on Home, by its agent; none for one no taf has.</summary>
@@ -1115,7 +1115,7 @@ public sealed partial class MainWindow : Window
                 if (confirmed.Done && HoldAllow.SendsHeld(body)) callWent = true;
                 return confirmed;
             },
-            HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);
+            HeldAnswers.Approves(session.Mode, session.PasskeyId), session.Mode.AsksPhone(), OpenPairing);
         await AllowDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, call, calls);
         // The call went with the Card: the run that paused on it goes on now, and from Needs you back to the chat that asked,
         // as after Approve once. Once the sheet has closed, so nothing moves under it.

@@ -241,13 +241,17 @@ public static class NeedsYouScreen
         ($"{call.Taf} · {call.Summary}", AnswerBy(w, call, zone, now));
 
     /// <summary>
-    /// Where the answers go, until this PC approves with Windows Hello (its own change): why it can't, and Add
-    /// this Windows PC. Words, as the iPad's ApprovalNotReady, never buttons that can't work.
+    /// Where an answer this PC can't sign would go. A PC no phone has added: why it can't, and Add this Windows PC. One that a
+    /// phone added already: that it's done on that phone, in Needs you, and nothing to add. Words, as the iPad's
+    /// ApprovalNotReady, never buttons that can't work.
     /// </summary>
-    public static GateLines Gate(WordBook w)
+    /// <param name="added">Whether a phone added this PC (<see cref="Kiff.ApprovalModes.AsksPhone"/>). Not whether it may ask one:
+    /// a sign-in through the browser may, with no phone anywhere, and would lose the way to add one.</param>
+    public static GateLines Gate(WordBook w, bool added)
     {
+        if (added) return new GateLines(w.Get("approval.go_on_on_phone", ("place", w.Get(Kiff.HeldAskScreen.InNeedsYou))), null);
         var v = PairingScreen.ViewOnly(w);
-        return new GateLines(v.Title, v.Lead, v.Add, w.Get("approval.security_key.on_phone"));
+        return new GateLines(v.Lead, v.Add);
     }
 
     /// <summary>
@@ -319,4 +323,4 @@ public static class TafColors
 /// The gate where this PC can't approve (the iPad's <c>ApprovalGate</c>): why, Add this Windows PC, and "Approve on your phone
 /// instead", which puts the gate away: nothing is handed over, the call is answered on the phone.
 /// </summary>
-public sealed record GateLines(string Title, string Lead, string Add, string OnPhone);
+public sealed record GateLines(string Lead, string? Add);

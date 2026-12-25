@@ -144,7 +144,7 @@ public class NeedsYouScreenTests
     [Fact]
     public void Until_this_PC_approves_the_answers_are_words_and_the_way_to_add_it()
     {
-        var gate = NeedsYouScreen.Gate(En);
+        var gate = NeedsYouScreen.Gate(En, added: false);
         Assert.Contains("Approve on your phone", gate.Lead);
         Assert.Equal("Add this Windows PC", gate.Add);
     }
@@ -202,7 +202,7 @@ public class NeedsYouScreenTests
         var empty = NeedsYouScreen.Empty(w);
         var all = cards.SelectMany(l => new[] { l.Holder, l.Left, l.Summary, l.Reason, l.Footer, l.Amount ?? "x", l.Context ?? "x" })
             .Concat(calls.SelectMany(c => c.NextSteps))
-            .Concat([NeedsYouScreen.Title(w), empty.Lead, empty.Hint, NeedsYouScreen.Gate(w).Lead])
+            .Concat([NeedsYouScreen.Title(w), empty.Lead, empty.Hint, NeedsYouScreen.Gate(w, false).Lead, NeedsYouScreen.Gate(w, true).Lead])
             .Concat(calls.SelectMany(c => new[] { NeedsYouScreen.SidebarRow(w, c, TimeZoneInfo.Utc).Line, NeedsYouScreen.OverviewRow(w, c, TimeZoneInfo.Utc).AnswerBy }));
         Assert.All(all, line => { Assert.False(string.IsNullOrWhiteSpace(line)); Assert.DoesNotContain("{", line); });
     }

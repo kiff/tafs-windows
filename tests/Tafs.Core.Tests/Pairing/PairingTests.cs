@@ -337,12 +337,27 @@ public class PairingClaimTermsTests
 [Part("pairing")]
 public class GateOnPhoneTests
 {
+    /// <summary>
+    /// Attack: a PC that a phone added is told to add itself again, or offered "Approve on your phone instead", which only took the
+    /// words away. And one with no phone, signed in through the browser, is told that it's done on a phone it hasn't.
+    /// </summary>
     [Fact]
-    public void The_gate_offers_the_phone_instead_in_the_shared_words()
+    public void An_answer_this_PC_cant_sign_says_the_way_on_that_is_true_of_it()
     {
         var w = Tafs.Core.Words.WordBook.Load(Tafs.Core.Tests.Strings.SharedFiles.Strings, "en");
-        var gate = Tafs.Core.NeedsYou.NeedsYouScreen.Gate(w);
-        Assert.Equal(w.Get("approval.security_key.on_phone"), gate.OnPhone);
-        Assert.Equal(PairingScreen.ViewOnly(w).Add, gate.Add);
+        var added = Tafs.Core.NeedsYou.NeedsYouScreen.Gate(w, added: true);
+        Assert.Equal(("This is done on your phone, in Needs you.", null), (added.Lead, added.Add));
+        var not = Tafs.Core.NeedsYou.NeedsYouScreen.Gate(w, added: false);
+        Assert.Equal((PairingScreen.ViewOnly(w).Lead, PairingScreen.ViewOnly(w).Add), (not.Lead, not.Add));
+
+        string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var page = Source("NeedsYouPage.xaml.cs");
+        Assert.Contains("return Gate(NeedsYouScreen.Gate(w, Answering.Added));", page);
+        Assert.Contains("NeedsYouScreen.Gate(w, session?.Mode.AsksPhone() == true);", page);
+        Assert.DoesNotContain("approval.on-phone", page);
+        Assert.Contains("NeedsYouScreen.Gate(w, calls.Added);", Source("AllowDialog.cs"));
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), session.Mode.AsksPhone(), OpenPairing);", window);
+        Assert.Contains(": null, session.Mode.AsksPhone());", window);
     }
 }

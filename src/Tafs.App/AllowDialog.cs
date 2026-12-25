@@ -13,7 +13,7 @@ namespace Tafs.App;
 /// and shows nothing of it. <see cref="Approves"/> is a session that signs with this PC's passkey; any other keeps the gate.
 /// </summary>
 sealed record AllowCalls(Func<bool, Task<(AllowRead? Read, string? Why, bool Stopped)>> Load,
-    Func<AllowSheet, byte[], Task<(bool Done, string? Why, bool Stopped)>> Confirm, bool Approves, Action AddThisDevice);
+    Func<AllowSheet, byte[], Task<(bool Done, string? Why, bool Stopped)>> Confirm, bool Approves, bool Added, Action AddThisDevice);
 
 /// <summary>
 /// "Allow this from now on", as the iPad's <c>AllowSheetView</c>: tafs cloud's change, before and after, in its words; KIFF's
@@ -151,8 +151,9 @@ sealed class AllowDialog
         if (!calls.Approves)
         {
             // The iPad's ApprovalGate: why this PC can't approve, and the way to add it.
-            var gate = NeedsYouScreen.Gate(w);
+            var gate = NeedsYouScreen.Gate(w, calls.Added);
             body.Children.Add(Words(gate.Lead, 13, "TafsSoft"));
+            if (gate.Add is null) return;
             var add = Button(gate.Add, "TafsOutlineButton");
             add.Click += (_, _) => { dialog?.Hide(); calls.AddThisDevice(); };
             body.Children.Add(add);
