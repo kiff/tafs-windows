@@ -487,10 +487,11 @@ public sealed partial class MainWindow : Window
             standInSeesEveryTaf = true;
         }
 
-        // The first screens over the app, for a screenshot: the two after a sign-in, then the one about the yes.
-        if (page is "cards-1" or "cards-2" or "cards-3")
+        // The first screens over the app, for a screenshot: the two after a sign-in, then the one about the yes; and the guide that adds a phone.
+        if (page is "cards-1" or "cards-2" or "cards-3" or "guide-1" or "guide-2" or "guide-3" or "guide-4")
         {
-            var preview = FirstPagesView.Preview(page[^1] - '0', Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
+            var drawn = Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme;
+            var preview = page.StartsWith("guide-", StringComparison.Ordinal) ? PhoneGuideView.Preview(page[^1] - '0', drawn) : FirstPagesView.Preview(page[^1] - '0', drawn);
             Grid.SetRowSpan((FrameworkElement)preview, 99);
             Grid.SetColumnSpan((FrameworkElement)preview, 99);
             Root.Children.Add(preview);
@@ -1613,11 +1614,7 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhone = mayAsk ? (service, path, body) => AskCalls(session, service, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
-        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>
-        {
-            CoachMode.Close();
-            OpenPairing();
-        };
+        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : (what, conversation) => _ = AddPhoneAsync(session, what, conversation);
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -1659,6 +1656,7 @@ public sealed partial class MainWindow : Window
         ended.Cancel();
         // So does adding this PC with the phone, started on that session: without it, it would be a first sign-in with no tick.
         (Pages.Content as PairingPage)?.StopClaim();
+        phoneGuide?.SessionEnded();
         readyList = null;
         // The pages' in-memory caches go with the account: every taf's Setup, the Connect apps list, and what Back would reopen.
         TafPage.ForgetSetups();
@@ -3444,6 +3442,31 @@ public sealed partial class MainWindow : Window
     {
         if (screenshot is null && App.Sessions.Kept() is null) SignIn();
         else OpenBeside(typeof(PairingPage), screenshot is not null);
+    }
+
+    /// <summary>The guide that adds a phone, while it's open.</summary>
+    PhoneGuideView? phoneGuide;
+
+    /// <summary>
+    /// Something waits for a yes that this PC can't give, and it has no phone to ask. With no Windows Hello here, the guide opens over it,
+    /// and what waited opens again once the phone is added (<see cref="Tafs.Core.SignIn.WaitedYes"/>). A PC with Windows Hello can approve
+    /// by itself once it's added, so it goes to the page that adds it, which makes its passkey.
+    /// </summary>
+    /// <param name="what">What waits, by its own name; none for what stands in no conversation.</param>
+    async Task AddPhoneAsync(KeptSession session, string? what, string? conversation)
+    {
+        if (Tafs.Core.Approvals.WindowsHello.IsAvailable() || Content is not FrameworkElement { XamlRoot: { } root } frame)
+        {
+            CoachMode.Close();
+            OpenPairing();
+            return;
+        }
+        if (phoneGuide is not null) return;
+        var waited = what is not null && conversation is not null ? Tafs.Core.SignIn.WaitedYes.In(session, what, conversation) : null;
+        phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: false);
+        var added = await phoneGuide.Ended;
+        phoneGuide = null;
+        if (added && waited is not null && waited.GoesOnIn(App.Sessions.Kept())) CoachMode.OpenOn(waited.Conversation);
     }
 
     /// <summary>Signing in: the signed-out window, the one place to, with its one tick. The sample is left for it.</summary>

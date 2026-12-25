@@ -677,7 +677,8 @@ public class ApprovalCardTests
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);
         // Coach lies over the pages, so it closes before the page that adds this PC opens.
-        var adds = window[window.IndexOf("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : () =>", StringComparison.Ordinal)..];
+        Assert.Contains("CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : (what, conversation) => _ = AddPhoneAsync(session, what, conversation);", window);
+        var adds = window[window.IndexOf("async Task AddPhoneAsync(", StringComparison.Ordinal)..];
         Assert.InRange(adds.IndexOf("CoachMode.Close();", StringComparison.Ordinal), 1, adds.IndexOf("OpenPairing();", StringComparison.Ordinal));
         Assert.Contains("CoachMode.AddPhone = null;", window);
         // A request not read yet is said to be read, before anything is said of who can approve it.

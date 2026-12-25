@@ -2,8 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Tafs.Core.SignIn;
 using Tafs.Core.Voice;
@@ -55,8 +53,7 @@ static class FirstPagesView
 
     /// <summary>
     /// The pages before a yes, over whatever is asking for it: the taf's <paramref name="own"/> Card when it's their first, then
-    /// the page about the yes when it isn't read. Not now and Escape go back. A layer of its own and no dialog, since the yes
-    /// is often asked from one, and Windows shows one at a time.
+    /// the page about the yes when it isn't read. Not now and Escape go back.
     /// </summary>
     /// <param name="why">Opened by "Why?": the page about the yes with Back alone, no button that approves, and nothing recorded.</param>
     public static Task<Left> BeforeAsync(XamlRoot root, ElementTheme theme, FirstPages.Signer signer, Func<UIElement>? own = null, bool yesRead = false,
@@ -67,7 +64,6 @@ static class FirstPagesView
         if (pages.Count == 0) return Task.FromResult(Left.Approve);
         var at = pages[0];
         var ended = new TaskCompletionSource<Left>();
-        var before = FocusManager.GetFocusedElement(root) as UIElement;
         var back = new HyperlinkButton { Content = w.Get("common.back") };
         AutomationProperties.SetAutomationId(back, "first_yes.back");
         var leave = new HyperlinkButton { HorizontalAlignment = HorizontalAlignment.Right };
@@ -85,12 +81,7 @@ static class FirstPagesView
         Grid.SetRow(scroll, 1);
         Grid.SetRow(foot, 2);
         foreach (var part in new FrameworkElement[] { top, scroll, foot }) column.Children.Add(part);
-        var layer = new Grid
-        {
-            RequestedTheme = theme, FlowDirection = App.Direction, TabFocusNavigation = KeyboardNavigationMode.Cycle, Padding = new Thickness(24),
-            Background = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0x99, 0, 0, 0)), Children = { Framed(theme, column) },
-        };
-        var popup = new Popup { XamlRoot = root, Child = layer };
+        OverWindow? over = null;
 
         void Show()
         {
@@ -108,27 +99,18 @@ static class FirstPagesView
             if (pages.FirstOrDefault(p => p.Id == to) is { } next) { at = next; Show(); }
             else End(to switch { FirstPages.Approve => Left.Approve, FirstPages.Coach => Left.Coach, _ => Left.Back });
         }
-        void Sized() => (layer.Width, layer.Height) = (root.Size.Width, root.Size.Height);
-        void OnRoot(XamlRoot sender, XamlRootChangedEventArgs args) => Sized();
         void End(Left left)
         {
-            if (!popup.IsOpen) return;
-            root.Changed -= OnRoot;
-            popup.IsOpen = false;
-            // The answer last: where it takes the keyboard, as to Coach's box, isn't undone here.
-            before?.Focus(FocusState.Programmatic);
-            ended.SetResult(left);
+            // The answer last: where it takes the keyboard, as to Coach's box, isn't undone by the page closing.
+            if (over?.Close() == true) ended.SetResult(left);
         }
         back.Click += (_, _) => { if (at.Back is { } to) Follow(to); };
         leave.Click += (_, _) => Follow(at.Leave.To);
         go.Click += (_, _) => Follow(at.Go.Leads(yesRead));
         other.Click += (_, _) => { if (at.Other is { } second) Follow(second.To); };
         (why ? (Control)leave : go).Loaded += (c, _) => ((Control)c).Focus(FocusState.Programmatic);
-        layer.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; End(Left.Back); } };
-        root.Changed += OnRoot;
         Show();
-        Sized();
-        popup.IsOpen = true;
+        over = new OverWindow(root, theme, column, () => End(Left.Back));
         return ended.Task;
     }
 
@@ -208,7 +190,7 @@ static class FirstPagesView
         return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = column };
     }
 
-    const double Wide = 440;
+    internal const double Wide = 440;
 
     static string Words(FirstPages.Button b) => b.Words is null ? "" : App.Words.Get(b.Words);
 
@@ -281,7 +263,7 @@ static class FirstPagesView
     }
 
     /// <summary>What gives the yes, on a white disc: a fingerprint, or a key.</summary>
-    static Border Fingerprint(FirstPages.Signer signer) => new()
+    internal static Border Fingerprint(FirstPages.Signer signer) => new()
     {
         Width = 150, Height = 150, CornerRadius = new CornerRadius(75), HorizontalAlignment = HorizontalAlignment.Center,
         Background = new SolidColorBrush(Microsoft.UI.Colors.White),
@@ -295,7 +277,7 @@ static class FirstPagesView
     static readonly Windows.UI.Color Blue = Microsoft.UI.ColorHelper.FromArgb(0xFF, 0x2A, 0x62, 0xF5), Amber = Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xB3, 0x55, 0x00);
 
     /// <summary>A picture's ground: solid in light as the picture was approved, a tint of the same colour over the dark window.</summary>
-    static Windows.UI.Color Ground(string picture, bool dark) => (picture, dark) switch
+    internal static Windows.UI.Color Ground(string picture, bool dark) => (picture, dark) switch
     {
         ("chat", false) => Microsoft.UI.ColorHelper.FromArgb(0xFF, 0xE2, 0xEA, 0xFD),
         ("chat", true) => Microsoft.UI.ColorHelper.FromArgb(0x2E, 0x2A, 0x62, 0xF5),

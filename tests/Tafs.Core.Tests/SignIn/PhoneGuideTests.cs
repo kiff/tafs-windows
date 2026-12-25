@@ -51,6 +51,35 @@ public class PhoneGuideTests
         Assert.DoesNotContain("guide.done_body", done.Lines(PhoneGuide.Device.Here));
     }
 
+    static string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>A PC with Windows Hello can approve by itself once it's added, so it isn't told that it can't: it gets the page that makes its passkey.</summary>
+    [Fact]
+    public void The_guide_opens_only_on_a_PC_without_Windows_Hello()
+    {
+        var adds = App("MainWindow.xaml.cs");
+        adds = adds[adds.IndexOf("async Task AddPhoneAsync(", StringComparison.Ordinal)..];
+        var hello = adds.IndexOf("if (Tafs.Core.Approvals.WindowsHello.IsAvailable() ||", StringComparison.Ordinal);
+        var page = adds.IndexOf("OpenPairing(); return; }", StringComparison.Ordinal);
+        Assert.InRange(hello, 1, page);
+        Assert.True(page < adds.IndexOf("PhoneGuideView.Open(", StringComparison.Ordinal));
+        // What waited opens for the same person alone, and only once a phone was added.
+        Assert.Contains("if (added && waited is not null && waited.GoesOnIn(App.Sessions.Kept())) CoachMode.OpenOn(waited.Conversation);", adds);
+    }
+
+    /// <summary>Attack: a code left open behind another step, or after the session it was made on ended, is still claimed. Leaving a step ends its pairing.</summary>
+    [Fact]
+    public void A_code_lives_no_longer_than_its_step_and_its_session()
+    {
+        var view = App("PhoneGuideView.cs");
+        var to = view[view.IndexOf("void To(PhoneGuide.Step step)", StringComparison.Ordinal)..];
+        Assert.InRange(to.IndexOf("run?.End(); run = null;", StringComparison.Ordinal), 1, to.IndexOf("run = new PairingRun(", StringComparison.Ordinal));
+        Assert.Contains("void End(bool added) { run?.End();", view);
+        // The phone just added ends the session before it, and doesn't close the guide.
+        Assert.Contains("public void SessionEnded() { if (run?.Landed != true) End(false); }", view);
+        Assert.Contains("public bool Landed => keyKept;", App("PairingRun.cs"));
+    }
+
     [Theory]
     [MemberData(nameof(Shipped))]
     public void Every_step_reads_in_every_shipped_language(string language)

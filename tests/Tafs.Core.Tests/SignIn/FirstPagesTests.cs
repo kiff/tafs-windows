@@ -176,7 +176,8 @@ public class FirstPagesTests
     public void The_page_gives_the_keyboard_back_before_it_answers()
     {
         var view = App().Single(f => f.Name == "FirstPagesView.cs").Code;
-        Assert.Matches(@"void End\(Left left\)\s*\{[^}]*popup\.IsOpen = false;[^}]*before\?\.Focus\([^}]*ended\.SetResult\(left\);\s*\}", view);
+        Assert.Matches(@"if \(over\?\.Close\(\) == true\) ended\.SetResult\(left\);", view);
+        Assert.Matches(@"public bool Close\(\)\s*\{[^}]*popup\.IsOpen = false;[^}]*before\?\.Focus\([^}]*return true;\s*\}", App().Single(f => f.Name == "OverWindow.cs").Code);
         Assert.DoesNotContain("ended.TrySetResult", view);
     }
 

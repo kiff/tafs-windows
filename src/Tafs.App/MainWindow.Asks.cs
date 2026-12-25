@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             var now = Now();
             said.Child = now.Line is null
                 ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
-                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(); } : null, null, frame.ActualTheme));
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme));
         }
         async Task GoAsync()
         {

@@ -24,7 +24,8 @@ public sealed partial class CoachPanel
     public string AskTenant { get; set; } = "";
 
     /// <summary>Adding this PC with a phone (<see cref="DoorAnswer.AddPhone"/>), where this session doesn't approve here; none otherwise.</summary>
-    public Action? AddPhone { get; set; }
+    /// <remarks>What waits, by its own name, and the conversation it stands in, so that it goes on once the phone is added.</remarks>
+    public Action<string?, string?>? AddPhone { get; set; }
 
     /// <summary>planque's list as last read, and the cards it speaks for.</summary>
     readonly GrantReads grantReads = new();
@@ -121,9 +122,10 @@ public sealed partial class CoachPanel
         var w = App.Words;
         var phoneAsk = grantAsks.Of(thread, c.Id);
         var asked = phoneAsk?.State;
+        Action? adds = AddPhone is { } add ? () => add(ApprovalCard.Named(w, c, grant), session) : null;
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(thread.CardRef(c.Id)) ? null : () => _ = send(),
-            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), AddPhone, decline, ActualTheme);
+            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme);
         // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands
         // (ReadLine), and the button waits.
         if (asked is null && ReadOf(c, grant) != CardRead.Read) return PhonePanel.Draw(AskShown.NotYet, Acts(null));

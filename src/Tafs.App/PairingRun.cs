@@ -37,6 +37,9 @@ sealed class PairingRun
     /// <summary>Its code, to scan.</summary>
     public BitmapImage? Qr { get; private set; }
 
+    /// <summary>KIFF handed this PC a session, which is kept: nothing ends this pairing any more.</summary>
+    public bool Landed => keyKept;
+
     /// <summary>Whether a code offers this PC's own passkey: until the person chose to pair without one.</summary>
     public bool WithPasskey { get; set; } = true;
 

@@ -109,7 +109,7 @@ public class DeviceSignInTests
         string Line(string file) => string.Join(' ', File.ReadAllText(Path.Combine(root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var window = Line("MainWindow.xaml.cs");
         var forgets = window[window.IndexOf("void ForgetSession() {", StringComparison.Ordinal)..];
-        Assert.Contains("(Pages.Content as PairingPage)?.StopClaim(); readyList = null;", forgets);
+        Assert.Contains("(Pages.Content as PairingPage)?.StopClaim(); phoneGuide?.SessionEnded(); readyList = null;", forgets);
         var page = Line("PairingRun.cs");
         Assert.Contains("|| (!kept && !PairingClaim.Stands(replaces, App.Sessions.Kept()?.AccessToken))", page);
         // The version is the one this pairing was opened with, never one a later tick set.
