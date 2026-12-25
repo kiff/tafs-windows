@@ -133,7 +133,7 @@ static class FirstPagesView
     }
 
     /// <summary>A page on its own ground, in the middle of what's behind it.</summary>
-    static Border Framed(ElementTheme theme, UIElement view) => new()
+    internal static Border Framed(ElementTheme theme, UIElement view) => new()
     {
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(24),
         CornerRadius = new CornerRadius(8), Background = ChatViews.ThemeBrush(theme, "TafsBackground"), RequestedTheme = theme, Child = view,

@@ -199,6 +199,8 @@ public sealed partial class MainWindow : Window
         Activated += OnReturned;
         // The approval window kept open while the person uses tafs, and closed when the screen locks.
         KeepWindowWhileUsed();
+        AskBeforeClosing();
+        AccountPage.MayStartAgain = () => MayLeaveAsync(Leaving.Language);
         // --theme for CI's screenshots, else the one chosen in Account last time, else the system's.
         Root.RequestedTheme = Element(ThemeChoices.AtLaunch(theme, screenshot is not null, () => ThemeChoices.Read(ThemeFile)));
         // What code draws takes its colours from the window's theme as it shows, kept as it changes. Set here too, not only once

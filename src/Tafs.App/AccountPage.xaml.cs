@@ -48,6 +48,9 @@ public sealed partial class AccountPage : Page
 
     void OnClose(object sender, RoutedEventArgs e) => CloseChosen?.Invoke();
     public static event Action? UsageChosen;
+
+    /// <summary>Asks before tafs starts again, while a message still waits for the internet (<c>MainWindow.MayLeaveAsync</c>).</summary>
+    public static Func<Task<bool>>? MayStartAgain { get; set; }
     public static event Action? BuyingChosen;
 
     AccountOpening opening = new(false, ElementTheme.Default);
@@ -882,6 +885,8 @@ public sealed partial class AccountPage : Page
         };
         await dialog.ShowAsync();
         if (!picked) return;
+        // Another language starts tafs again, and what waits is kept in the running app alone.
+        if (MayStartAgain is { } mayStartAgain && !await mayStartAgain()) return;
         if (App.ChooseLanguage(chosen) is { } why) await new ContentDialog { XamlRoot = XamlRoot, Content = why, CloseButtonText = w.Get("common.ok") }.ShowAsync();
     }
 
