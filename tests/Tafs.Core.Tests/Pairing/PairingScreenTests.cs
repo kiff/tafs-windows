@@ -123,7 +123,8 @@ public class PairingScreenTests
         var lines = PairingScreen.ViewOnly(En);
         Assert.Equal("View only", lines.Title);
         Assert.Equal("Add this Windows PC", lines.Add);
-        Assert.Contains("can't approve until you add it with your phone", lines.Lead);
+        // True of a PC its phone added and of one signed in through the browser: both ask the phone.
+        Assert.Equal("This Windows PC can't sign approvals itself. Approve on your phone.", lines.Lead);
     }
 
     [Theory]

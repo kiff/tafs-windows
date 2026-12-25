@@ -145,7 +145,7 @@ public class NeedsYouScreenTests
     public void Until_this_PC_approves_the_answers_are_words_and_the_way_to_add_it()
     {
         var gate = NeedsYouScreen.Gate(En);
-        Assert.Contains("can't approve", gate.Lead);
+        Assert.Contains("Approve on your phone", gate.Lead);
         Assert.Equal("Add this Windows PC", gate.Add);
     }
 
