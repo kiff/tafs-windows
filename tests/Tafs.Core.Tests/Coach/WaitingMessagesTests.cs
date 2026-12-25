@@ -379,6 +379,19 @@ public sealed class WaitingMessagesTests
         Assert.Contains("AccountPage.MayStartAgain = () => MayLeaveAsync(Leaving.Language);", Read("MainWindow.xaml.cs"));
         Assert.Contains(": (\"chat.offline.language_waiting\", \"chat.offline.keep_language\", \"chat.offline.change_anyway\");", closing);
         var account = Read("AccountPage.xaml.cs");
-        Assert.InRange(account.IndexOf("await mayStartAgain()", StringComparison.Ordinal), 1, account.IndexOf("App.ChooseLanguage(chosen)", StringComparison.Ordinal));
+        Assert.InRange(account.IndexOf("await mayStartAgain()", StringComparison.Ordinal), 1, account.IndexOf("App.ChooseLanguage(chosen.Code)", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A language is chosen by an act of its own. Heard as the selection moved, the sheet closed while the keyboard's focus was
+    /// moving, which Windows refuses, and tafs stopped; and the first arrow key chose the next language.
+    /// </summary>
+    [Fact]
+    public void A_language_is_chosen_by_a_press_and_never_by_passing_over_it()
+    {
+        var account = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AccountPage.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.DoesNotContain("SelectionChanged", account);
+        Assert.Contains("IsItemClickEnabled = true,\n            SingleSelectionFollowsFocus = false", account);
+        Assert.Contains("list.ItemClick += (_, e) =>\n        {\n            chosen = e.ClickedItem as LanguageRow;\n            dialog.Hide();\n", account);
     }
 }
