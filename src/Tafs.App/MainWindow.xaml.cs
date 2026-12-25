@@ -34,7 +34,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Why KIFF's holds couldn't be read the last time they were asked for, Home's own failed read included; none when they were.</summary>
     string? heldWhy;
     /// <summary>What Needs you may say of the held calls: "Nothing is waiting." only once they were read.</summary>
-    HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy);
+    HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy ?? unprovenWhy);
+    /// <summary>Why "Did this happen?" couldn't be read the last time: a payment that waits for its person's word is something waiting too.</summary>
+    string? unprovenWhy;
     /// <summary>Holds answered on this PC this session: their Record lines aren't "no longer waiting" while KIFF catches up.</summary>
     readonly List<HeldCall> answeredHere = [];
     /// <summary>tafs' own events in the Record as last read, kept when a read fails.</summary>
@@ -1029,9 +1031,12 @@ public sealed partial class MainWindow : Window
         meReadAt = DateTimeOffset.UtcNow;
         (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
         ShowHeld(held);
-        if (mayAnswerHolds && (await read(DidThisHappen.Path)).Answer is { } json && reading == sessions && DidThisHappen.Read(json) is { } calls)
-            unproven = calls;
-        if (reading == sessions && Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, mayAnswerHolds);
+        var said = mayAnswerHolds ? await read(DidThisHappen.Path) : null;
+        if (reading != sessions) return;
+        if (said?.Answer is { } json && DidThisHappen.Read(json) is { } calls) (unproven, unprovenWhy) = (calls, null);
+        else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get("error.ours");
+        ShowHeld(held);
+        if (Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, mayAnswerHolds);
         if (reading == sessions) ShowSteps();
         // Dismiss follows whether this person answers the account's holds, as KIFF says once read.
         if (reading == sessions) ShowCardUnits();
@@ -1733,7 +1738,7 @@ public sealed partial class MainWindow : Window
         recordEvents = [];
         (recordRead, recordWhy) = (false, null);
         heldRead = false;
-        heldWhy = null;
+        (heldWhy, unprovenWhy) = (null, null);
         heldUnread = 0;
         answeredHere.Clear();
         if (Pages.Content is RecordPage page)

@@ -261,6 +261,8 @@ public sealed partial class NeedsYouPage : Page
         var why = NeedsYouScreen.NotRead(w, list);
         NotReadWhy.Text = why ?? "";
         NotRead.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
+        Reading.Text = NeedsYouScreen.Reading(w, list) ?? "";
+        Reading.Visibility = HeldCallView.Seen(Reading.Text);
         Unread.Text = unread > 0 ? w.Count("needs_you.held_unread", unread) : "";
         Unread.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
         heldUnread = unread;

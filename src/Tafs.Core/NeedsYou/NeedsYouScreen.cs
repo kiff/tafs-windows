@@ -177,6 +177,9 @@ public static class NeedsYouScreen
     public static string? NotRead(WordBook w, HeldList list) =>
         list.Why is { } why ? w.Get("common.could_not_read_why", ("what", Title(w)), ("why", why)) : null;
 
+    /// <summary>"Loading…" until held calls were read once, or couldn't be: an empty page would say that nothing waits.</summary>
+    public static string? Reading(WordBook w, HeldList list) => list is { Read: false, Why: null } ? w.Get("common.loading") : null;
+
     /// <summary>With nothing waiting: the panel's two lines.</summary>
     public static (string Lead, string Hint) Empty(WordBook w) => (w.Get("needs_you.nothing_waiting"), w.Get("needs_you.empty_hint"));
 

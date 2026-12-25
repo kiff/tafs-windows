@@ -42,6 +42,24 @@ public class NeedsYouScreenTests
         Assert.Null(NeedsYouScreen.NotRead(En, new(false)));
     }
 
+    /// <summary>
+    /// Attack: "Did this happen?" can't be read, and "Nothing is waiting." stands over a payment that waits for its person's word; or
+    /// the page opens empty before anything was read, which says the same.
+    /// </summary>
+    [Fact]
+    public void Nothing_waits_is_not_said_over_a_payment_nobody_could_read_nor_by_an_empty_page()
+    {
+        Assert.Equal("Loading…", NeedsYouScreen.Reading(En, new(false)));
+        Assert.Null(NeedsYouScreen.Reading(En, new(false, "No answer.")));
+        Assert.Null(NeedsYouScreen.Reading(En, new(true)));
+        string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy ?? unprovenWhy);", window);
+        Assert.Contains("(unproven, unprovenWhy) = (calls, null); else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get(\"error.ours\"); ShowHeld(held);", window);
+        Assert.Contains("(heldWhy, unprovenWhy) = (null, null);", window);
+        Assert.Contains("Reading.Text = NeedsYouScreen.Reading(w, list) ?? \"\";", Source("NeedsYouPage.xaml.cs"));
+    }
+
     /// <summary>Both reads that can fail, Home's own and KIFF's, say so on the page, and Try again works before any read went.</summary>
     [Fact]
     public void Each_failed_read_reaches_the_page()

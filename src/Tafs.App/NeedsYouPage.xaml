@@ -19,6 +19,7 @@
         <TextBlock x:Name="Unread" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" Visibility="Collapsed" />
 
         <!-- KIFF's held calls couldn't be read: why, and Try again. Never "Nothing is waiting." -->
+        <TextBlock x:Name="Reading" FontSize="14" Foreground="{ThemeResource TafsDim}" Visibility="Collapsed" />
         <StackPanel x:Name="NotRead" Spacing="8" Visibility="Collapsed">
           <TextBlock x:Name="NotReadWhy" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}"
                      AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="needsYou.notRead" />
