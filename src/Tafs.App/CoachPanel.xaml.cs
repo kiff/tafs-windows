@@ -101,8 +101,11 @@ public sealed partial class CoachPanel : UserControl
 
     bool startGate;
 
-    /// <summary>The conversation was looked for since this session began: whether Coach has one, or that it couldn't be read, is known.</summary>
+    /// <summary>tafs cloud answered since this session began: whether there's a Coach is known.</summary>
     bool lookedFor;
+
+    /// <summary>The last read of whether there's a Coach didn't come through: it's read again when the internet is back, or on Try again.</summary>
+    bool unread;
 
     /// <summary>While Start runs, as the iPad's <c>startingSetup</c>: Start says "Starting…" and is off.</summary>
     bool starting;
@@ -146,8 +149,11 @@ public sealed partial class CoachPanel : UserControl
         // No internet, or Windows Hello not ready, for a session that could start: its line and buttons in Start's place.
         var notReady = !startGate && startCoach is not null ? ApprovalGate.Stops() : null;
         // Signed in, and it isn't known yet whether Coach has a conversation: nothing is said of Start, or of what this PC can't do.
-        var looking = (startGate || startCoach is not null) && !lookedFor;
-        StartHello.Content = looking ? new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center } : notReady;
+        // A read that failed says so above, with Try again here, and still offers no first start.
+        var looking = (startGate || startCoach is not null || unread) && !lookedFor;
+        StartHello.Content = !looking ? notReady : unread ? LookAgainButton()
+            : new ProgressRing { IsActive = true, HorizontalAlignment = HorizontalAlignment.Center };
+        Footnote.Visibility = looking || Footnote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         StartHello.Visibility = StartHello.Content is null ? Visibility.Collapsed : Visibility.Visible;
         Start.Visibility = looking || startGate || notReady is not null || mismatch ? Visibility.Collapsed : Visibility.Visible;
         StartGateLine.Visibility = !looking && (startGate || mismatch) ? Visibility.Visible : Visibility.Collapsed;
@@ -157,6 +163,32 @@ public sealed partial class CoachPanel : UserControl
         // The Card step's button is the whole sentence for this PC ("Approve with your passkey"); else Start in its words.
         Start.Content = starting ? App.Words.Get("common.starting")
             : shown is { CardStep: true } card ? card.Words!.Give : shown?.Words?.Start ?? App.Words.Get("coach.start");
+    }
+
+    /// <summary>Try again, where Start would be, while it isn't known whether there's a Coach.</summary>
+    Button LookAgainButton()
+    {
+        var again = new Button { Content = App.Words.Get("common.try_again"), HorizontalAlignment = HorizontalAlignment.Center,
+            Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
+        AutomationProperties.SetAutomationId(again, "coach.look-again");
+        again.Click += (_, _) => ReadAgain();
+        return again;
+    }
+
+    /// <summary>The internet is back: whether there's a Coach is read again, where the last read didn't come through.</summary>
+    internal void OnInternet()
+    {
+        if (IsOpen && unread) ReadAgain();
+    }
+
+    void ReadAgain()
+    {
+        unread = false;
+        // Why a chosen conversation wasn't there goes with the read it was about; what a send said stays.
+        if (thread is null) chatError = null;
+        IntroError.Visibility = Visibility.Collapsed;
+        ShowStart();
+        _ = LoadThreadAsync();
     }
 
     /// <summary>
@@ -174,7 +206,6 @@ public sealed partial class CoachPanel : UserControl
         LineText.Foreground = Brush(shown is null ? "TafsSoft" : "TafsInk");
         LineText.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
         Footnote.Text = shown is null ? intro.Footnote : shown.Words!.Does;
-        Footnote.Visibility = Footnote.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Given.Children.Clear();
         Given.Visibility = shown is null ? Visibility.Collapsed : Visibility.Visible;
         if (shown is { CardStep: true } step) ShowCardStep(step);
@@ -469,7 +500,7 @@ public sealed partial class CoachPanel : UserControl
         ShapeView.Visibility = Visibility.Collapsed;
         ShapeItems.Children.Clear();
         Intro.Visibility = Visibility.Visible;
-        (starting, lookedFor) = (false, false);
+        (starting, lookedFor, unread) = (false, false, false);
         ShowFirstStart(null);
         ForgetChats();
     }
@@ -546,7 +577,7 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// The conversation shown, read as the panel opens, as the iPad's <c>loadSetupThread</c>: the newest, as at launch, or the
     /// one chosen here; a new one has nothing to read yet. With messages, or once Coach was started here or a conversation
-    /// chosen, it shows in place of the intro; with no Coach yet, none, or a read that fails, the intro stays.
+    /// chosen, it shows in place of the intro; with no Coach yet, or none, the intro stays.
     /// </summary>
     async Task LoadThreadAsync()
     {
@@ -560,11 +591,25 @@ public sealed partial class CoachPanel : UserControl
             return r;
         }, conversation);
         if (gen != generation || mine != conversationGen) return;
+        unread = setup?.Answer is null;
+        if (setup?.Answer is not { } answer)
+        {
+            // Nothing new is known: a conversation shown stays as it is. With none, or one chosen that isn't there yet, it says why.
+            IntroError.Text = loaded.Error ?? "";
+            IntroError.Visibility = Visibility.Visible;
+            ShowStart();
+            if (thread is null && Intro.Visibility == Visibility.Collapsed)
+            {
+                chatError = loaded.Error;
+                ShowChatTools();
+            }
+            return;
+        }
         lookedFor = true;
-        var served = setup?.Answer is { } answer ? FirstStart.Read(answer) : null;
+        var served = FirstStart.Read(answer);
         ShowFirstStart(served);
         // Coach's tools still to give: its row over the box (P8).
-        ShowTools(setup?.Answer);
+        ShowTools(answer);
         coach = loaded.Coach;
         // Coach talks first (design/coach-talks-first-mockup, frame 2): no Coach yet, and tafs cloud's start is its agent
         // alone, which this PC sends with no Windows Hello: the box is there from the start, and Send starts Coach.

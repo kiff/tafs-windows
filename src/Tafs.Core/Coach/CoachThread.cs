@@ -427,8 +427,8 @@ public static class CoachChat
     /// <summary>
     /// The thread of Coach's newest conversation, as the iPad's <c>loadSetupThread</c> at launch: Coach's id from
     /// <c>GET /v1/setup</c>, its conversations from <c>…/chats</c>, the newest by when it was updated, then that one's
-    /// <c>…/conversation/{session}</c>, or the whole thread without a list. With no Coach, or <c>/v1/setup</c> unread, none
-    /// and no error, as the iPad's <c>try?</c>; a list it can't read, or an empty one, is no list. A conversation that can't be read, or that
+    /// <c>…/conversation/{session}</c>, or the whole thread without a list. With no Coach, none
+    /// and no error; a list it can't read, or an empty one, is no list. A <c>/v1/setup</c> or a conversation that can't be read, or that
     /// doesn't decode, says "The conversation couldn't be loaded:" and why, as the iPad's <c>setupError</c>. Coach's id, to answer its cards.
     /// </summary>
     /// <summary>
@@ -465,8 +465,10 @@ public static class CoachChat
     /// </summary>
     public static async Task<CoachLoad> LoadAsync(WordBook w, Func<string, Task<CloudRead>> read, CoachConversation shown)
     {
-        var setup = await read("/v1/setup");
-        if (setup.Answer is not { } s || Lenient.Text(Lenient.Field(s, "setup") ?? default, "id") is not { } coach) return new(null, null, null, null);
+        var setup = await read(CoachStart.SetupPath);
+        // Not read isn't "no Coach": it says why, so nobody is shown a first start in place of the Coach they have.
+        if (setup.Answer is null) return new(null, w.Get("coach.conversation_not_loaded", ("why", setup.Why ?? w.Get("error.offline"))), null, null);
+        if (CoachConversation.CoachIn(setup) is not { } coach) return new(null, null, null, null);
         if (shown.Fresh) return new(null, null, coach, null);
         var session = shown.Session;
         if (session is null)
