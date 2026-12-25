@@ -76,6 +76,13 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
     });
 
     /// <summary>
+    /// What stands where the halt would, while nobody has read it: that it loads, or that it couldn't be read and why. Never "Running",
+    /// which would say of a taf somebody halted that it works.
+    /// </summary>
+    public static string Unread(WordBook w, string name, string? why) =>
+        why is null ? w.Get("common.loading") : w.Get("common.could_not_read_why", ("what", name), ("why", why));
+
+    /// <summary>
     /// What halting does, or where it stands (the iPad's <c>HaltScreen.explanation</c>): since when it holds, in this PC's
     /// time, as every screen here shows it, with its day when that isn't today.
     /// </summary>

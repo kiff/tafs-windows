@@ -70,6 +70,10 @@ public sealed partial class HaltPage : Page
 {
     HaltOpening? opening;
     Halt halt = Halt.Running;
+
+    /// <summary>Whether <see cref="halt"/> is what tafs cloud said, and if not, why its last read didn't come.</summary>
+    bool known;
+    string? unread;
     bool busy;
 
     /// <summary>Each opening moves it on: a read for a screen left behind is dropped.</summary>
@@ -97,6 +101,7 @@ public sealed partial class HaltPage : Page
         TafName.TextReadingOrder = App.ReadingOrder(TafName.Text);
         HaltButton.Content = w.Get(opening.Taf is null ? "halt.all_now" : "halt.now");
         AgainButton.Content = w.Get("halt.again");
+        ReadAgainButton.Content = w.Get("common.try_again");
         WaitingText.Text = w.Get("taf.halt.halting_wait");
         ResumeElsewhere.Text = w.Get("approval.device_can_not_approve_approve");
         ResumeButton.Content = w.Get("taf.halt.resume_with", ("biometry", Tafs.Core.Coach.CoachScreen.Biometry));
@@ -112,14 +117,24 @@ public sealed partial class HaltPage : Page
         if (opening?.Phone is { } waiting) (waiting.Changed, waiting.Came) = (null, null);
     }
 
-    /// <summary>The halt as tafs cloud has it now (the iPad's <c>refreshHalt</c>); a read that fails leaves it as it was.</summary>
+    /// <summary>The halt as tafs cloud has it now (the iPad's <c>refreshHalt</c>); a read that fails leaves it as it was, and says so where none came before it.</summary>
     async Task RefreshAsync(int at)
     {
         if (opening is null) return;
         var read = await opening.Read(Halt.Path(opening.Taf));
-        if (at != shown || read.Answer is not { } answer || Halt.Read(answer) is not { } h) return;
-        halt = h;
+        if (at != shown) return;
+        if (read.Answer is { } answer && Halt.Read(answer) is { } h) (halt, known) = (h, true);
+        else unread = read.Why ?? App.Words.Get("error.ours");
         Show();
+    }
+
+    async void OnReadAgain(object sender, RoutedEventArgs e)
+    {
+        var at = shown;
+        unread = null;
+        Show();
+        await RefreshAsync(at);
+        await FollowAsync(at);
     }
 
     /// <summary>Read again every 2 seconds while it's halting, for up to 2 minutes.</summary>
@@ -148,7 +163,7 @@ public sealed partial class HaltPage : Page
         if (at != shown) return;
         if (sent.Answer is { } answer && Halt.Read(answer) is { } h)
         {
-            halt = h;
+            (halt, known) = (h, true);
             opening.Halted();
         }
         else
@@ -195,7 +210,7 @@ public sealed partial class HaltPage : Page
     /// <summary>What resuming came to: the halt as it reads now, or why it stays.</summary>
     void Settle(Halt? h, string? why)
     {
-        if (h is not null) halt = h;
+        if (h is not null) (halt, known) = (h, true);
         else if (why is not null)
         {
             Error.Text = why;
@@ -210,11 +225,14 @@ public sealed partial class HaltPage : Page
         var w = App.Words;
         var running = halt.State == HaltState.Running;
         TafName.Foreground = Brush(running ? "TafsDim" : "TafsNo");
-        Headline.Text = Halt.Headline(w, halt);
+        // Halting only takes authority away, so its button stands before the halt is known too.
+        Headline.Text = known ? Halt.Headline(w, halt) : "";
+        Headline.Visibility = known ? Visibility.Visible : Visibility.Collapsed;
+        ReadAgainButton.Visibility = !known && unread is not null ? Visibility.Visible : Visibility.Collapsed;
         var allHalted = opening.Taf is null && halt.State == HaltState.Halted;
         Art.Visibility = allHalted ? Visibility.Visible : Visibility.Collapsed;
         if (allHalted) Art.Child ??= Illustrations.AllHalted();
-        Explanation.Text = Halt.Explanation(w, halt, opening.Taf is null, TimeZoneInfo.Local);
+        Explanation.Text = known ? Halt.Explanation(w, halt, opening.Taf is null, TimeZoneInfo.Local) : Halt.Unread(w, TafName.Text, unread);
         // Halt all's ⓘ: what it does, what waits, when to use it; a taf's own halt has none.
         var sheet = opening.Taf is null ? halt.Sheet : null;
         if (sheet is null) SheetSlot.Content = null;
