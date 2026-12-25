@@ -144,7 +144,7 @@ public class CoachToolsTests
         stubs.Reads.Enqueue(Setup(change: MoreTools));
         var given = await CoachToolsGive.GiveAsync(En, stubs.Make(), Shown);
         Assert.False(given.Given);
-        Assert.Equal("Setup changed this request: see below", given.Why);
+        Assert.Equal("Coach changed this request: see below", given.Why);
         Assert.NotNull(given.Changed);
         Assert.False(Shown.SignsAsShown(given.Changed!));
         Assert.Equal(["read"], stubs.Calls);
