@@ -62,6 +62,22 @@ public class SidebarTests
         Assert.Equal(label, label.ToUpperInvariant());
     }
 
+    /// <summary>Somebody with tafs was told "No tafs yet" until their list came: only a list that was read may be empty.</summary>
+    [Fact]
+    public void A_list_that_isn_t_read_yet_never_reads_as_no_tafs()
+    {
+        Assert.Equal("Loading your tafs…", Sidebar.ListLine(En, TafsList.Reading));
+        Assert.Equal("Couldn't load your tafs.", Sidebar.ListLine(En, TafsList.NotRead));
+        Assert.Null(Sidebar.ListLine(En, TafsList.Read));
+        string Source(string name) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", name));
+        // No empty answer stands for one that never came, a first read that fails says so, and the Overview opens with where it stands.
+        Assert.DoesNotContain("new HomeAnswer([]", Source("MainWindow.xaml.cs"));
+        Assert.Contains("ShowHomeUnread(TafsList.Reading);", Source("MainWindow.xaml.cs"));
+        Assert.Contains("readyList, tafsList));", Source("MainWindow.xaml.cs"));
+        Assert.Contains("if (home is null) ShowHomeUnread(TafsList.NotRead);", Source("MainWindow.Foot.cs"));
+        Assert.Contains("Empty.Text = unread ??", Source("OverviewPage.xaml.cs"));
+    }
+
     [Fact]
     public void With_no_tafs_the_line_is_tafs_cloud_s_when_it_sends_one()
     {

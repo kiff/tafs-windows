@@ -77,14 +77,14 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
 
     /// <summary>
     /// What halting does, or where it stands (the iPad's <c>HaltScreen.explanation</c>): since when it holds, in this PC's
-    /// time, as every screen here shows it.
+    /// time, as every screen here shows it, with its day when that isn't today.
     /// </summary>
-    public static string Explanation(WordBook w, Halt h, bool all, TimeZoneInfo zone) => h.State switch
+    public static string Explanation(WordBook w, Halt h, bool all, TimeZoneInfo zone, DateTimeOffset? now = null) => h.State switch
     {
         HaltState.Running => w.Get("halt.halting_stops_no_run_starts", ("who", w.Get(all ? "halt.your_tafs_lower" : "record.on.it"))),
         HaltState.Halting => w.Get("halt.explain.halting"),
         _ => h.HaltedAt is { } at
-            ? w.Get("halt.explain.halted_since", ("time", TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture)))
+            ? Coach.ChatTime.Since(w, "halt.explain.halted_since", "halt.explain.halted_since_day", at, now ?? DateTimeOffset.Now, zone)
             : w.Get("halt.explain.halted"),
     };
 

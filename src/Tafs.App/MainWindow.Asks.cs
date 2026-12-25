@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         PhoneAsk? ask = null;
         var said = new Border { MinWidth = 420 };
         var window = new ContentDialog { XamlRoot = root, RequestedTheme = frame.ActualTheme, Title = act, Content = said, CloseButtonText = w.Get("common.close") };
-        AskShown Now() => HeldAskScreen.Shown(w, ask!.State, DateTimeOffset.UtcNow, place);
+        AskShown Now() => HeldAskScreen.Shown(w, ask!.State, DateTimeOffset.UtcNow, place, ChatViews.Zone);
         void Draw()
         {
             if (!open) return;

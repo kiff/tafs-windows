@@ -37,14 +37,8 @@ public static class ChatPhotos
     /// Under an opened photo, when it was sent: the time alone when it's today where the person is, else with its day, as a time
     /// to answer by does (<see cref="ChatTime.Deadline"/>), so another day's never reads as today's.
     /// </summary>
-    public static string SentLine(WordBook w, DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, bool twentyFour)
-    {
-        var (day, today) = (TimeZoneInfo.ConvertTime(at, zone).Date, TimeZoneInfo.ConvertTime(now, zone).Date);
-        var time = ChatTime.Time(at, zone, w, twentyFour);
-        if (day == today) return w.Get("attachment.sent_at", ("time", time));
-        var culture = Locale.Culture(w.Language);
-        return w.Get("attachment.sent_on", ("date", day.ToString(ChatTime.DayPattern(culture, withYear: day.Year != today.Year), culture)), ("time", time));
-    }
+    public static string SentLine(WordBook w, DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone, bool twentyFour) =>
+        ChatTime.Since(w, "attachment.sent_at", "attachment.sent_on", at, now, zone, ChatTime.Time(at, zone, w, twentyFour));
 }
 
 /// <summary>What was used last, up to a total weight: past it, what was used longest ago goes first.</summary>

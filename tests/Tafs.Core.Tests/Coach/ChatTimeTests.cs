@@ -24,6 +24,34 @@ public class ChatTimeTests
         Assert.False(ChatTime.Uses24Hour(CultureInfo.GetCultureInfo("en-US")));
     }
 
+    /// <summary>"Since 18:05" on a taf halted three days ago reads as today's: in every language the day is said, and today's isn't.</summary>
+    [Fact]
+    public void A_moment_that_may_be_days_old_says_its_day_in_every_language()
+    {
+        var at = new DateTimeOffset(2026, 11, 15, 17, 5, 0, TimeSpan.Zero);
+        foreach (var language in WordBook.Shipped(SharedFiles.Strings))
+        {
+            var w = WordBook.Load(SharedFiles.Strings, language);
+            foreach (var (today, otherDay) in new[] { ("halt.explain.halted_since", "halt.explain.halted_since_day"), ("people.last_ran", "people.last_ran_day") })
+            {
+                Assert.Equal(w.Get(today, ("time", "18:05")), ChatTime.Since(w, today, otherDay, at, at.AddHours(1), Paris));
+                var said = ChatTime.Since(w, today, otherDay, at, Now, Paris);
+                Assert.Contains("18:05", said);
+                Assert.Contains(ChatTime.Day(at, Now, Paris, w), said);
+            }
+        }
+        // Midnight is the zone's: 23:30 UTC on Sunday is Monday in Paris.
+        Assert.Equal("Last ran at 00:30", ChatTime.Since(En, "people.last_ran", "people.last_ran_day", new(2026, 11, 15, 23, 30, 0, TimeSpan.Zero), new(2026, 11, 16, 8, 0, 0, TimeSpan.Zero), Paris));
+    }
+
+    /// <summary>The app's own two lines for a next run, where the server sends no words: with its day too.</summary>
+    [Fact]
+    public void A_taf_s_page_says_the_day_of_its_next_run()
+    {
+        foreach (var page in new[] { "TafPage.Work.cs", "TafPage.Starts.cs" })
+            Assert.Contains("NextRunWords ??", string.Concat(File.ReadAllLines(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", page)).Where(l => l.Contains("ChatTime.Deadline(next, "))));
+    }
+
     [Fact]
     public void A_day_is_Today_Yesterday_then_its_date_with_the_year_only_when_it_isn_t_this_one()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Tafs.Core.SignIn;
@@ -39,6 +40,11 @@ public enum AskRefused
     /// again an hour after the first of them.
     /// </summary>
     StaleCapped,
+    /// <summary>
+    /// <c>429 asks_wait</c>: this PC is one no phone paired, and its person's phone said no, or nothing, a moment ago. It may ask again
+    /// at <see cref="Asks.RetryAtOf"/>, which KIFF says.
+    /// </summary>
+    TooSoon,
     /// <summary><c>503 ask_unavailable</c>: try again.</summary>
     Unavailable,
     /// <summary>Anything else.</summary>
@@ -200,11 +206,11 @@ public static class Asks
     public static bool IsBatch(string method, string path) => method == "POST" && path == "/v1/connections/batch";
 
     /// <summary>
-    /// Whether this session may ask its phone: a paired PC (its device id), with a tenant to sign the ask for, whatever its mode.
-    /// Who may ask is KIFF's: the phone that paired this PC (the pairing's <c>approved_by</c>), or <c>403 no_phone_to_ask</c>.
+    /// Whether this session may ask a phone: any with a tenant to sign the ask for, whatever its mode, paired or signed in through
+    /// the browser, since either gave KIFF this PC's device key. Who is asked is KIFF's: the phone that paired this PC, or for one
+    /// nobody paired its person's own phone, which says so and offers "This wasn't me"; with none, <c>403 no_phone_to_ask</c>.
     /// </summary>
-    public static bool MayAsk(KeptSession? kept) =>
-        kept is { } k && k.Tenant.Length > 0 && k.DeviceId is { Length: > 0 };
+    public static bool MayAsk(KeptSession? kept) => kept is { Tenant.Length: > 0 };
 
     /// <summary>
     /// A path as KIFF takes one in an ask: under <c>/v1/</c>, each part an id or a word a phone can read (<see cref="IsId"/>), so with
@@ -298,9 +304,19 @@ public static class Asks
             (403, "no_phone_to_ask") => named ? AskRefused.PhoneSignedOut : AskRefused.NoPhone,
             (400, "not_askable") => AskRefused.NotAskable,
             (429, "asks_stale") => AskRefused.StaleCapped,
+            (429, "asks_wait") => AskRefused.TooSoon,
             (503, _) => AskRefused.Unavailable,
             _ => AskRefused.Other,
         };
+    }
+
+    /// <summary>When a PC asked too soon may ask again (<c>retry_at</c>); none for any other refusal, or a time this app can't read.</summary>
+    public static DateTimeOffset? RetryAtOf(int status, byte[] body)
+    {
+        if (RefusedOf(status, body) != AskRefused.TooSoon) return null;
+        using var doc = JsonDocument.Parse(body);
+        return Lenient.Text(doc.RootElement, "retry_at") is { } at && IsTime(at) &&
+            DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
     }
 
     /// <summary>
@@ -467,7 +483,8 @@ public enum SentKind
 }
 
 /// <summary>What sending an ask came to, with KIFF's ask when it took it, and why when it didn't, with how it goes on from there.</summary>
-public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "", GoOn GoOn = GoOn.Unsaid);
+public sealed record Sent(SentKind Kind, Asked? Asked = null, AskRefused? Refused = null, string RefusedPhone = "", GoOn GoOn = GoOn.Unsaid,
+    DateTimeOffset? RetryAt = null);
 
 /// <summary>What reading an ask again came to.</summary>
 public enum CheckedKind
@@ -507,7 +524,8 @@ public static class AskFlow
             401 => new(SentKind.SignedOut),
             >= 200 and <= 299 => Asked.Read(answer.Body) is { ReadPath: not null } asked ? new(SentKind.Asked, asked) : new(SentKind.Failed),
             _ => new(SentKind.Refused, Refused: Asks.RefusedOf(answer.Status, answer.Body),
-                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body), GoOn: GoOns.Of(answer.Body)),
+                RefusedPhone: Asks.RefusedPhoneOf(answer.Status, answer.Body), GoOn: GoOns.Of(answer.Body),
+                RetryAt: Asks.RetryAtOf(answer.Status, answer.Body)),
         };
     }
 

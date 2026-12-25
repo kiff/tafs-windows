@@ -96,7 +96,10 @@ public class HaltTests
         Assert.Equal("Halting stops your tafs until you resume. A call already sent may still arrive.", Halt.Explanation(En, Halt.Running, true, TimeZoneInfo.Utc));
         Assert.Equal(("Halting…", "Nothing new starts. Halted shows once KIFF and the connection both confirm."),
             (Halt.Headline(En, halting), Halt.Explanation(En, halting, false, TimeZoneInfo.Utc)));
-        Assert.Equal(("Halted", "Since 18:05. Resuming starts only new work."), (Halt.Headline(En, since), Halt.Explanation(En, since, false, TimeZoneInfo.Utc)));
+        Assert.Equal(("Halted", "Since 18:05. Resuming starts only new work."), (Halt.Headline(En, since), Halt.Explanation(En, since, false, TimeZoneInfo.Utc, since.HaltedAt)));
+        // Another day's hour never reads as today's.
+        Assert.Equal("Since Sun, Nov 15 at 18:05. Resuming starts only new work.", Halt.Explanation(En, since, false, TimeZoneInfo.Utc, since.HaltedAt!.Value.AddDays(3)));
+        Assert.Equal("Since Sun, Nov 15, 2026 at 18:05. Resuming starts only new work.", Halt.Explanation(En, since, false, TimeZoneInfo.Utc, since.HaltedAt!.Value.AddDays(60)));
         Assert.Equal("Halted. Resuming starts only new work.", Halt.Explanation(En, since with { HaltedAt = null }, false, TimeZoneInfo.Utc));
         Assert.Equal(("Stop it until you resume", "Halted"), (Halt.RowLine(En, Halt.Running), Halt.RowLine(En, since)));
     }

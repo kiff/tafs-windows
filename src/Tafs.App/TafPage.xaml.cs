@@ -361,7 +361,7 @@ public sealed partial class TafPage : Page
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
         // A run no chat started that works or waits has its result card still to come: read again for it too.
-        if ((thread?.Working is not null || sent.Count > 0 || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
+        if ((thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
             && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;

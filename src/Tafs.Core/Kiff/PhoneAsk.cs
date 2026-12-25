@@ -81,7 +81,7 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         }
         Show(sent.Kind switch
         {
-            SentKind.Refused => new(Refused: sent.Refused, RefusedPhone: sent.RefusedPhone, GoOn: sent.GoOn),
+            SentKind.Refused => new(Refused: sent.Refused, RefusedPhone: sent.RefusedPhone, GoOn: sent.GoOn, RetryAt: sent.RetryAt),
             SentKind.SignedOut or SentKind.NotAsked => null,
             _ => new(Failed: true),
         });

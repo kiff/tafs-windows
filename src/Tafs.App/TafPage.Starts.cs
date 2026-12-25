@@ -172,7 +172,7 @@ public sealed partial class TafPage
             if (item.Size is { } size) schedule.Add(SizeStepper(k, size, manages));
         }
         if (opening?.Starts is { NextRun: { } next } starts && !paused)
-            schedule.Add(Words((starts.NextRunWords ?? w.Get("taf.now.next_run", ("time", next.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture))))
+            schedule.Add(Words((starts.NextRunWords ?? w.Get("taf.now.next_run", ("time", Tafs.Core.Coach.ChatTime.Deadline(next, DateTimeOffset.Now, TimeZoneInfo.Local, w))))
                 + " · " + (opening.TimeZone ?? "UTC"), 13, "TafsDimText"));
         if (schedules.Count > 0 && k.Busy is { } busy) schedule.Add(IfBusy(k, busy, manages));
         SetupPane.Children.Add(Panel([.. schedule]));

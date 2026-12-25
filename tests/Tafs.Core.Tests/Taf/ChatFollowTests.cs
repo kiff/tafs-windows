@@ -25,6 +25,29 @@ public class ChatFollowTests
         Assert.Null(follow.Next("a", Now.AddMinutes(30), 0.5));
     }
 
+    /// <summary>
+    /// A message that landed before its run said it's at work: read once at that moment, the chat stood still, and Coach's answer
+    /// showed only when the chat was opened again.
+    /// </summary>
+    [Fact]
+    public void A_message_with_no_answer_yet_is_followed_though_no_run_says_it_works()
+    {
+        var asked = Thread("Hello", "Three a day") with { Working = null };
+        asked = asked with { Messages = [asked.Messages[0], asked.Messages[1] with { From = ChatFrom.Owner }] };
+        var at = asked.Messages[1].At;
+        Assert.True(ChatFollow.Unanswered(asked, at.AddSeconds(1)));
+        Assert.True(ChatFollow.Follows(asked, at.AddSeconds(1)));
+        // A turn said in a call lands after it, the voice's or theirs, and it's still waited for.
+        foreach (var said in new[] { ChatFrom.Voice, ChatFrom.OwnerSpoken })
+            Assert.True(ChatFollow.Unanswered(asked with { Messages = [.. asked.Messages, asked.Messages[1] with { From = said, At = at.AddSeconds(1) }] }, at.AddSeconds(2)));
+        // Five minutes at most, and not once it's answered or its run failed.
+        Assert.False(ChatFollow.Unanswered(asked, at + ChatFollow.GoesOnFor));
+        Assert.False(ChatFollow.Unanswered(Thread("Hello") with { Working = null }, at));
+        Assert.False(ChatFollow.Unanswered(asked with { Failed = new RunFailed("r1", "", null, false, null) }, at.AddSeconds(1)));
+        Assert.False(ChatFollow.Unanswered(null, at));
+        Assert.Contains("ChatFollow.Unanswered(chat, ", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")));
+    }
+
     [Fact]
     public void AChangeStartsOverFast()
     {

@@ -22,7 +22,7 @@ public static class PairingAttempt
 
     /// <summary>
     /// The offer, and the passkey to keep for the next attempt. With no passkey (no Windows Hello, or the person
-    /// closed it), the offer carries no credential: the PC then approves through the phone or the account's passkeys.
+    /// closed it), the offer carries no credential: the PC then signs nothing itself, and its phone is asked.
     /// Its lifetime starts once Windows Hello is done (<paramref name="clock"/> read then): the time spent reading its prompt
     /// and typing a password never counts against the code, so a code is never shown already expired.
     /// </summary>

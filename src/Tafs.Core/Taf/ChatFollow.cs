@@ -78,10 +78,20 @@ public sealed class ChatFollow
     public static readonly TimeSpan GoesOnFor = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Whether a thread with no run at work is read again all the same: a card waits (<see cref="CardWaits"/>), or one was just
-    /// answered and nothing was written since. Coach goes on from the answer by itself, a moment later, and nobody writes to it.
+    /// Whether what the person typed is the last thing written in the thread, sent moments ago: its run may not say it's at work yet,
+    /// and a thread read just then has nothing else that moves. Read on until something follows it, or its run failed. What's said in
+    /// a call answers nobody who typed, so its turns are passed over.
     /// </summary>
-    public static bool Follows(CoachThread? thread, DateTimeOffset now) => CardWaits(thread)
+    public static bool Unanswered(CoachThread? thread, DateTimeOffset now) =>
+        thread is { Failed: null } && thread.Messages.LastOrDefault(m => !m.From.Spoken()) is { From: ChatFrom.Owner } last && now - last.At < GoesOnFor
+        && !thread.Shown.Any(s => s.FirstAt > last.At);
+
+    /// <summary>
+    /// Whether a thread with no run at work is read again all the same: a card waits (<see cref="CardWaits"/>), the person's message
+    /// has no answer yet (<see cref="Unanswered"/>), or a card was just answered and nothing was written since. Coach goes on from
+    /// the answer by itself, a moment later, and nobody writes to it.
+    /// </summary>
+    public static bool Follows(CoachThread? thread, DateTimeOffset now) => CardWaits(thread) || Unanswered(thread, now)
         || thread?.Shown.Any(s => s.Card.Kind is "approval" or "sign_in" && s.Answer?.At is { } at && now - at < GoesOnFor
             && !thread.Messages.Any(m => m.At > at)) == true;
 }

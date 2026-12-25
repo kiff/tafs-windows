@@ -91,9 +91,9 @@ public static class HomeList
     public const string Path = "/v1/home";
 
     /// <summary>The tafs in tafs cloud's order; one without an id or a name is left out.</summary>
-    public static HomeAnswer Read(WordBook w, JsonElement answer, TimeZoneInfo zone) => new(
+    public static HomeAnswer Read(WordBook w, JsonElement answer, TimeZoneInfo zone, DateTimeOffset? now = null) => new(
         Lenient.Array(answer, "tafs").Where(t => Lenient.Text(t, "id") is not null && Lenient.Text(t, "name") is not null)
-            .Select(t => Taf(w, t, zone)).ToList(),
+            .Select(t => Taf(w, t, zone, now ?? DateTimeOffset.Now)).ToList(),
         Lenient.Field(answer, "headline") is { } h && Lenient.Text(h, "words") is { Length: > 0 } words ? words : null,
         LabelChips.Read(answer),
         Lenient.Field(answer, "setting_up") is { ValueKind: JsonValueKind.Array } half ? SettingUps(half) : null,
@@ -125,11 +125,11 @@ public static class HomeList
     /// </summary>
     static bool Issued(JsonElement card) => Lenient.Field(card, "issued") is not { ValueKind: JsonValueKind.False };
 
-    static HomeTaf Taf(WordBook w, JsonElement t, TimeZoneInfo zone)
+    static HomeTaf Taf(WordBook w, JsonElement t, TimeZoneInfo zone, DateTimeOffset now)
     {
         var state = Lenient.Text(t, "state") ?? "";
         var health = Lenient.Field(t, "health") ?? default;
-        return new(Lenient.Text(t, "id")!, Lenient.Text(t, "name")!, Lenient.Int(t, "color") ?? 0, state, Now(w, t, state, zone),
+        return new(Lenient.Text(t, "id")!, Lenient.Text(t, "name")!, Lenient.Int(t, "color") ?? 0, state, Now(w, t, state, zone, now),
             Attention(t, Lenient.Text(health, "level") is not null and not "healthy" && Lenient.Array(health, "lines").Any()),
             // A taf that never had a Card (card.issued false) has none to draw, as the phone's.
             Lenient.Field(t, "card") is { } card && Issued(card) ? TafCards.Shown(w, card, Lenient.Text(t, "name")!) : [],
@@ -183,7 +183,7 @@ public static class HomeList
     static string? FaceState(HomeTaf t) => t.WorkAttention ? null : t.State;
 
     /// <summary>What it's doing, as the iPad says it: tafs cloud's "Next run Fri 16 Oct 12:30" while it works on a schedule.</summary>
-    static string Now(WordBook w, JsonElement t, string state, TimeZoneInfo zone) => state switch
+    static string Now(WordBook w, JsonElement t, string state, TimeZoneInfo zone, DateTimeOffset now) => state switch
     {
         "waiting" => w.Get("taf.now.waiting_on_you"),
         "paused" => w.Get("taf.state.paused"),
@@ -191,7 +191,7 @@ public static class HomeList
         "working" when Lenient.Bool(t, "unscheduled") => w.Get("taf.now.works_from_chat"),
         "working" => Lenient.Text(t, "next_run_words")
             ?? (Lenient.At(t, "next_run") is { } next
-                ? w.Get("taf.now.next_run", ("time", TimeZoneInfo.ConvertTime(next, zone).ToString("HH:mm", CultureInfo.InvariantCulture)))
+                ? w.Get("taf.now.next_run", ("time", Coach.ChatTime.Deadline(next, now, zone, w)))
                 : w.Get("taf.now.running")),
         "idle" => w.Get("taf.now.acting_under_kiff"),
         _ => w.Get("taf.now.card_not_active"),

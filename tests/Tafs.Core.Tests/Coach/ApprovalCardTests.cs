@@ -621,7 +621,7 @@ public class ApprovalCardTests
         Assert.True(Follows(answered, "2026-11-15T09:07:59Z"));
         Assert.False(Follows(answered, "2026-11-15T09:08:00Z"));
         // Coach wrote after it: the thread has gone on.
-        Assert.False(Follows(answered with { Messages = [answered.Messages[0] with { At = answered.Shown[0].Answer!.At!.Value.AddSeconds(4) }] }, "2026-11-15T09:03:10Z"));
+        Assert.False(Follows(answered with { Messages = [answered.Messages[0] with { From = ChatFrom.Taf, At = answered.Shown[0].Answer!.At!.Value.AddSeconds(4) }] }, "2026-11-15T09:03:10Z"));
         Assert.False(Follows(Thread(WaitingConnect(answer: Answered("Approved"))), "2026-11-15T09:03:02Z"));
         Assert.False(Follows(Thread(WaitingConnect(answer: At("2026-11-15T09:03:00Z")).Replace("\"type\": \"approval\"", "\"type\": \"questions\"")), "2026-11-15T09:03:02Z"));
         // One that waits is followed as before, and nothing read isn't.

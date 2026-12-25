@@ -161,15 +161,14 @@ public class AsksTests
     }
 
     [Fact]
-    public void Any_paired_session_with_a_tenant_may_ask_and_KIFF_says_whether_a_phone_paired_it()
+    public void Any_session_with_a_tenant_may_ask_paired_or_not_and_KIFF_says_which_phone()
     {
-        // Who may ask is the pairing's approved_by, whatever the mode: a key PC with no Windows Hello asks too, and KIFF
-        // answers 403 no_phone_to_ask when no phone paired it.
+        // Whatever the mode: a key PC with no Windows Hello asks too. A sign-in through the browser keeps no device id here, and KIFF
+        // knows this PC by the key it signed in with: it asks the person's own phone, or answers 403 no_phone_to_ask.
         foreach (var mode in new[] { ApprovalMode.Phone, ApprovalMode.Key, ApprovalMode.Passkey, ApprovalMode.View })
             Assert.True(Asks.MayAsk(Kept(mode)));
         Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, tenant: "")));
-        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Phone, device: null)));
-        Assert.False(Asks.MayAsk(Kept(ApprovalMode.Key, device: "")));
+        Assert.True(Asks.MayAsk(Kept(ApprovalMode.View, device: null)));
         Assert.False(Asks.MayAsk(null));
     }
 
@@ -543,17 +542,35 @@ public class AskFlowTests
     public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_a_path_that_isnt_plain()
     {
         using var key = new TestSigner();
-        foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.Key, tenant: ""), Kept(ApprovalMode.Phone, tenant: ""),
-                     Kept(ApprovalMode.Phone, device: null) })
+        foreach (var kept in new KeptSession?[] { null, Kept(ApprovalMode.Key, tenant: ""), Kept(ApprovalMode.Phone, tenant: "") })
         {
             var kiff = new Fake();
             Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(kept, AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, kiff)).Kind);
             Assert.Empty(kiff.Sent);
         }
+        // Signed in through the browser, and paired by no phone: asked all the same, by this PC's own key. KIFF says which phone.
+        var browser = new Fake(Answer(201, Open));
+        Assert.Equal(SentKind.Asked, (await AskFlow.AskAsync(Kept(ApprovalMode.View, device: null), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, browser)).Kind);
+        Assert.Single(browser.Sent);
         var none = new Fake();
         Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/../pairings", Act, key, At, none)).Kind);
         Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, "", none)).Kind);
         Assert.Empty(none.Sent);
+    }
+
+    /// <summary>KIFF's own time to ask again is kept, for that refusal alone, and one that isn't a time is none.</summary>
+    [Theory]
+    [InlineData(429, "{\"error\":\"asks_wait\",\"retry_at\":\"2026-12-15T01:10:00Z\"}", AskRefused.TooSoon, "2026-12-15T01:10:00Z")]
+    [InlineData(429, "{\"error\":\"asks_wait\",\"retry_at\":\"soon\"}", AskRefused.TooSoon, null)]
+    [InlineData(429, "{\"error\":\"asks_wait\"}", AskRefused.TooSoon, null)]
+    [InlineData(429, "{\"error\":\"asks_stale\",\"retry_at\":\"2026-12-15T01:10:00Z\"}", AskRefused.StaleCapped, null)]
+    public async Task A_PC_that_asked_too_soon_keeps_when_it_may_ask_again(int status, string body, AskRefused refused, string? at)
+    {
+        using var key = new TestSigner();
+        var sent = await AskFlow.AskAsync(Kept(ApprovalMode.View, device: null), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At,
+            new Fake(Answer(status, body)));
+        Assert.Equal((SentKind.Refused, refused), (sent.Kind, sent.Refused!.Value));
+        Assert.Equal(at is null ? null : DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture), sent.RetryAt);
     }
 
     [Theory]

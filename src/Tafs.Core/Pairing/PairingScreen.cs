@@ -178,9 +178,9 @@ public static class PairingScreen
             PairingStep.Offline => new PairingLines(title, null, null, null, w.Get("error.offline"), newCode, false),
             PairingStep.Refused => Refused(w, why, newCode),
             // With its own passkey, this PC approves itself through Windows Hello. With neither key nor passkey of its
-            // own, it approves through the phone or the account's passkeys.
+            // own, it signs nothing here, and its phone is asked.
             PairingStep.Added => new PairingLines(title, null, null, null,
-                w.Get(offer is null || offer.Kind == ApprovalKind.Hello || offer.Credential is not null ? "pair.added" : "pair.added_passkey", device),
+                w.Get(offer is null || offer.Kind == ApprovalKind.Hello || offer.Credential is not null ? "pair.added" : "pair.asks_phone_only", device),
                 null, false),
             _ => throw new ArgumentOutOfRangeException(nameof(step)),
         };
@@ -213,9 +213,13 @@ public static class PairingScreen
         return new byte[32 - bytes.Length].Concat(bytes).ToArray();
     }
 
+    /// <summary>
+    /// What stands on a PC that signs nothing itself. Its phone is asked whether the PC was added with it or signed in through the
+    /// browser, so the line says where the yes is given, and never that adding the PC comes first. Adding it stays their choice.
+    /// </summary>
     public static ViewOnlyLines ViewOnly(WordBook w)
     {
         var device = ("device", Device(w));
-        return new ViewOnlyLines(w.Get("pair.view_only.title"), w.Get("pair.view_only.lead", device), w.Get("pair.view_only.add", device));
+        return new ViewOnlyLines(w.Get("pair.view_only.title"), w.Get("pair.asks_phone_only", device), w.Get("pair.view_only.add", device));
     }
 }
