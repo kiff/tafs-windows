@@ -42,6 +42,8 @@ public class BriefTests
         Assert.Equal(["hold:ce_1", "step:h_9"], b.Decisions.Select(d => d.Id));
         var hold = b.Decisions[0];
         Assert.Equal(("Approve", true), (hold.Recommended!.Words, hold.OffersLater));
+        // By when, in tafs cloud's words for the account's zone and language: its "deadline" is the time itself, for no person to read.
+        Assert.Equal("by 12:00", hold.Deadline);
         Assert.Equal(new BriefRef("hold", "ce_1", "Rae"), hold.Ref);
         Assert.True(hold.Answers[1].Decline);
         // now_why is why it can't wait; urgent never offers Later, whatever was sent.
