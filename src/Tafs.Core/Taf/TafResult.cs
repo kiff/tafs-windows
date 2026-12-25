@@ -34,7 +34,7 @@ public sealed record RunResult(string Id, DateTimeOffset At, string Session, str
     bool WaitsOnApp, TafResult? Result, string? Answer, bool AnswerCut);
 
 /// <summary>
-/// A taf's result in its chat (tafs cloud's <c>docs/api.md</c>, "A run's result"; the owner-validated card, work#337): what a
+/// A taf's result in its chat (tafs cloud's <c>docs/api.md</c>, "A run's result"): what a
 /// run no person's chat, agent or door started (an app's event, its timetable, Run now) found, as a card in the taf's chat,
 /// never a notification. Every word may be a stranger's (an email's sender): it's drawn as plain text, with no link made
 /// clickable, no image or file it names loaded, no markup drawn, and nothing acts on it. It's checked again here as tafs
@@ -254,7 +254,7 @@ public static class TafResults
         results.Any(r => r.State is ResultState.Working or ResultState.Waiting);
 
     /// <summary>
-    /// What ▶ reads, in order, as the voice does (work#337): the short line; then a list's items one by one; never a table cell
+    /// What ▶ reads, in order, as the voice does: the short line; then a list's items one by one; never a table cell
     /// by cell; for a file, that it's in the chat as a file, never the file. "Want more?" then reads <see cref="TafResult.More"/>.
     /// Read as plain text and acted on by nothing.
     /// </summary>
@@ -267,7 +267,7 @@ public static class TafResults
     }
 
     /// <summary>
-    /// The card's lines (work#337's card), in the person's language. None for a done run with neither a result nor an answer:
+    /// The card's lines, in the person's language. None for a done run with neither a result nor an answer:
     /// nothing to show. <paramref name="time"/> is when the run started, as the chat writes a time.
     /// </summary>
     public static ResultLines? Lines(WordBook w, RunResult r, string time)

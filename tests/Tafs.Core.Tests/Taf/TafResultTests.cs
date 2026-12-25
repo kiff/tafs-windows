@@ -10,7 +10,7 @@ namespace Tafs.Core.Tests.Taf;
 
 /// <summary>
 /// A taf's result in its chat (tafs cloud's docs/api.md, "A run's result"): checked again here as tafs cloud checks it, against
-/// the pinned <c>vectors/taf-result.json</c>, and its card's lines, as work#337 draws it.
+/// the pinned <c>vectors/taf-result.json</c>, and its card's lines.
 /// </summary>
 [Part("record")]
 public class TafResultTests
