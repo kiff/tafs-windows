@@ -33,7 +33,7 @@ static class FirstPagesView
             new Border
             {
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(24),
-                Child = Pages(theme, null, _ => left()),
+                Child = Pages(theme, null, _ => left(), out _),
             },
         },
     };
@@ -43,7 +43,9 @@ static class FirstPagesView
     {
         var talks = false;
         var dialog = new ContentDialog { XamlRoot = root, RequestedTheme = theme };
-        dialog.Content = Pages(theme, start, talk => { talks = talk; dialog.Hide(); });
+        dialog.Content = Pages(theme, start, talk => { talks = talk; dialog.Hide(); }, out var go);
+        // A dialog gives the keyboard to its first button as it opens, which is Skip: Enter goes on, as in the window.
+        dialog.Opened += (_, _) => go.Focus(FocusState.Programmatic);
         await dialog.ShowAsync();
         if (talks) CoachChosen?.Invoke();
     }
@@ -142,7 +144,7 @@ static class FirstPagesView
     public static UIElement Preview(int number, ElementTheme theme)
     {
         var first = FirstPages.At(FirstPages.When.SignedIn);
-        var view = number <= first.Count ? Pages(theme, first[number - 1].Id, _ => { })
+        var view = number <= first.Count ? Pages(theme, first[number - 1].Id, _ => { }, out _)
             : Drawn(FirstPages.At(FirstPages.When.FirstYes)[0], FirstPages.Signer.Computer, theme);
         return new Grid
         {
@@ -152,7 +154,7 @@ static class FirstPagesView
     }
 
     /// <param name="leave">They're left: true by the last page's own button, false by Skip.</param>
-    static UIElement Pages(ElementTheme theme, string? start, Action<bool> leave)
+    static UIElement Pages(ElementTheme theme, string? start, Action<bool> leave, out Button on)
     {
         var w = App.Words;
         var pages = FirstPages.At(FirstPages.When.SignedIn);
@@ -167,6 +169,7 @@ static class FirstPagesView
         AutomationProperties.SetAccessibilityView(dots, AccessibilityView.Raw);
         var go = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Style = Look("TafsPrimary") };
         AutomationProperties.SetAutomationId(go, "onboarding.next");
+        on = go;
 
         void Show()
         {
