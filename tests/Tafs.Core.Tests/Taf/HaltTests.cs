@@ -102,6 +102,10 @@ public class HaltTests
         Assert.Equal("Since Sun, Nov 15, 2026 at 18:05. Resuming starts only new work.", Halt.Explanation(En, since, false, TimeZoneInfo.Utc, since.HaltedAt!.Value.AddDays(60)));
         Assert.Equal("Halted. Resuming starts only new work.", Halt.Explanation(En, since with { HaltedAt = null }, false, TimeZoneInfo.Utc));
         Assert.Equal(("Stop it until you resume", "Halted"), (Halt.RowLine(En, Halt.Running), Halt.RowLine(En, since)));
+        // One nobody could read says neither, and no caller puts "running" in its place.
+        Assert.Equal("", Halt.RowLine(En, null));
+        foreach (var app in Directory.GetFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "*.cs"))
+            Assert.DoesNotContain(": Halt.Running", File.ReadAllText(app));
     }
 
     /// <summary>
@@ -145,4 +149,25 @@ public class HaltTests
     [InlineData("paused", true)]
     public void A_revoked_taf_has_no_halt_row(string state, bool row) =>
         Assert.Equal(row, Halt.HasRow(new Tafs.Core.Home.HomeTaf("t", "Refunds", 0, state, "", null, [], 0, null, null, Agent: "ag")));
+
+    /// <summary>
+    /// Attack: somebody halted a taf, its halt can't be read, and the screen says "Running" with no way to resume. Halting stands all the
+    /// same: it only takes authority away.
+    /// </summary>
+    [Fact]
+    public void A_halt_that_wasnt_read_is_never_said_to_be_running()
+    {
+        var w = Tafs.Core.Words.WordBook.Load(Strings.SharedFiles.Strings, "en");
+        Assert.Equal("Loading…", Halt.Unread(w, "Refunds", null));
+        Assert.Equal("Refunds couldn't be read: No answer.", Halt.Unread(w, "Refunds", "No answer."));
+        var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "HaltPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("if (read.Answer is { } answer && Halt.Read(answer) is { } h) (halt, known) = (h, true); else unread = read.Why ?? App.Words.Get(\"error.ours\");", page);
+        // Each opening begins on "not known", another taf's halt with it.
+        Assert.Contains("(known, unread) = (false, null);", page);
+        Assert.Contains("Headline.Text = known ? Halt.Headline(w, halt) : \"\";", page);
+        Assert.Contains("opening.Taf is null, TimeZoneInfo.Local) : Halt.Unread(w, TafName.Text, unread);", page);
+        Assert.Contains("HaltButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;", page);
+        // A halt or a resume that was taken says how it stands, whatever was read before.
+        Assert.Equal(3, page.Split("(halt, known) = (h, true);").Length - 1);
+    }
 }

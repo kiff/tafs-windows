@@ -62,6 +62,17 @@ public static class CalendarWork
         read is not null && (read.From, read.To) == Range(selected) ? read : null;
 
     /// <summary>
+    /// Whether the selected date's range is to be read as the page is drawn: not one that's read, or being read, or whose last read
+    /// failed (<paramref name="missed"/>). That one waits for Try again, F5 or the internet: drawing why it failed asked again at
+    /// once, without end, and nobody saw the reason.
+    /// </summary>
+    public static bool Reads(CalendarRead? read, DateOnly selected, (DateOnly, DateOnly)? reading, (DateOnly, DateOnly)? missed)
+    {
+        var range = Range(selected);
+        return Current(read, selected) is null && reading != range && missed != range;
+    }
+
+    /// <summary>
     /// Whether an answer still applies when it lands: the range asked is still the one being read, by the same session.
     /// Another range asked since, or another account signed in meanwhile, drops it: one account's work is never drawn for another.
     /// </summary>

@@ -39,6 +39,52 @@ public class SignInCardTests
         Assert.Equal(ApprovalState.Declined, SignInCard.State(notNow, Card(notNow), null).State);
     }
 
+    /// <summary>
+    /// Attack: a card's request ran out, or it ended in a way this app doesn't know, and it reads as the person's own yes or no: "Not now"
+    /// on a sign-in, "Declined" on an app, a green check on a question. It says tafs cloud's words, on every kind of card.
+    /// </summary>
+    [Theory]
+    [InlineData("approval", "ran out", true)]
+    [InlineData("sign_in", "ran out", true)]
+    [InlineData("drive", "ran out", true)]
+    [InlineData("app_event", "ran out", true)]
+    [InlineData("confirm", "ran out", true)]
+    [InlineData("questions", "ran out", true)]
+    [InlineData("sign_in", "something new", true)]
+    [InlineData("drive", "something new", true)]
+    [InlineData("app_event", "something new", true)]
+    [InlineData("confirm", "test", false)]
+    [InlineData("sign_in", "not now", false)]
+    [InlineData("drive", "approved", false)]
+    [InlineData("drive", "approved: the drive is on", false)]
+    public void A_card_nobody_answered_is_nobody_s_yes_or_no(string kind, string answer, bool noted)
+    {
+        var card = Card(Thread()) with { Kind = kind };
+        var reply = CardReply.Of(new CardAnswer("answered", "Délai dépassé à 21:04", null, Answer: answer), card)!;
+        Assert.Equal(noted, reply.Text == CardReply.Noted);
+        if (noted) Assert.Equal("Délai dépassé à 21:04", reply.NotedLine(En));
+        Assert.Equal(En.Get("coach.setup_changed_request_see_below"), (reply with { Words = " " }).NotedLine(En));
+    }
+
+    [Fact]
+    public void A_sign_in_that_ran_out_is_neither_signed_in_nor_refused()
+    {
+        var gone = Thread(answer: """, "answer": {"state": "answered", "words": "Ran out 21:04", "answer": "ran out"}""");
+        Assert.Equal((ApprovalState.Noted, (string?)null), SignInCard.State(gone, Card(gone), Grant("approved")));
+        string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var panel = Source("CoachPanel.xaml.cs");
+        Assert.Contains("if (state == ApprovalState.Noted) return QuestionsCardView.Outcome(thread.AnswerTo(c.Id)!.NotedLine(w), Brush, \"\\uE74B\", \"TafsDim\");", panel);
+        Assert.Contains("reply.Text == CardReply.Noted ? QuestionsCardView.Outcome(asked + reply.NotedLine(w), Brush, \"\\uE74B\", \"TafsDim\")", panel);
+        Assert.Contains("a.Text == CardReply.Noted ? Outcome(a.NotedLine(w), brush, \"\\uE74B\", \"TafsDim\")", Source("QuestionsCardView.cs"));
+    }
+
+    /// <summary>An answer an app sent as a message, in a word this one doesn't know, is shown as it came: never "Approve" or "Signed in".</summary>
+    [Theory]
+    [InlineData("[approval a1] something new", "something new")]
+    [InlineData("[sign_in s1] something new", "something new")]
+    [InlineData("[drive d1] something new", "something new")]
+    public void A_sent_answer_in_an_unknown_word_is_no_yes(string sent, string shown) => Assert.Equal(shown, CoachChat.OwnerWords(En, sent));
+
     /// <summary>The app by name: the card's service, else planque's; "the vendor" only with neither. Where it goes is never Coach's words.</summary>
     [Fact]
     public void It_names_the_app_and_where_it_goes()

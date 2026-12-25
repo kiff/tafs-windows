@@ -32,6 +32,14 @@ public sealed class ChatFollow
     /// <summary>How far each wait is moved, either way, as a share of it.</summary>
     public const double Jitter = 0.2;
 
+    /// <summary>
+    /// The wait before a thread is read again after <paramref name="missed"/> reads in a row that didn't come: 2, 4, 8, then 16 s, and
+    /// none after the fifth, whose reason stays said. None with no internet either: it's read once that's back. Without it, a chat
+    /// whose first read failed had nothing to be followed by, and stayed so until somebody opened it again.
+    /// </summary>
+    public static TimeSpan? AfterMissed(int missed, bool internet) =>
+        internet && missed is > 0 and < 5 ? TimeSpan.FromSeconds(1 << missed) : null;
+
     DateTimeOffset? since;
     string? last;
 

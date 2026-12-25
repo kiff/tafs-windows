@@ -11,6 +11,13 @@ public sealed partial class MainWindow
     {
         if (!Internet.Here) return;
         CoachMode.OnInternet();
+        // Home stops trying after a few minutes: it begins again now. Then the page on screen, where it reads for itself.
+        if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } again)
+        {
+            retries = 0;
+            _ = ReadHomeAsync(again);
+        }
+        (Pages.Content as IReadsAgain)?.InternetBack();
         await App.Boxes.RetryFilesAsync();
         if (cloudSend is not { } send || cloudRead is not { } read) return;
         var w = App.Words;

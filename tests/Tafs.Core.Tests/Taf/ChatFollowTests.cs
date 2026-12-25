@@ -96,4 +96,21 @@ public class ChatFollowTests
         Assert.NotEqual(one, withCard);
         Assert.NotEqual(withCard, ChatFollow.Signature(Thread("Hel") with { ResultList = [working with { State = Tafs.Core.Taf.ResultState.Done, Answer = "Done." }] }, 0));
     }
+
+    /// <summary>
+    /// Attack: one read doesn't come, and the chat says "couldn't be loaded" until somebody opens it again, with the internet back or the
+    /// taf still at work.
+    /// </summary>
+    [Fact]
+    public void AReadThatDidntComeIsTriedAgainFiveTimesAtMostAndOnceTheInternetIsBack()
+    {
+        Assert.Equal([2, 4, 8, 16], Enumerable.Range(1, 4).Select(n => ChatFollow.AfterMissed(n, internet: true)!.Value.TotalSeconds));
+        Assert.Null(ChatFollow.AfterMissed(0, internet: true));
+        Assert.Null(ChatFollow.AfterMissed(5, internet: true));
+        Assert.Null(ChatFollow.AfterMissed(1, internet: false));
+        var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("chatMissed = thread is null ? chatMissed + 1 : 0;", page);
+        Assert.Contains("if (ChatFollow.AfterMissed(chatMissed, Internet.Here) is { } soon) { chatClock.Interval = soon; chatClock.Start(); } else if (", page);
+        Assert.Contains("if (!missed.Again(Internet.Here)) return; chatMissed = 0;", page);
+    }
 }

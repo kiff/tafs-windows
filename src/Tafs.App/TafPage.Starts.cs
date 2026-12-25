@@ -62,12 +62,17 @@ public sealed partial class TafPage
     {
         (setupScreen, knobSaid) = (screen, null);
         ShowSetup();
-        if (screen is not (SetupScreen.Main or SetupScreen.Memory)) _ = LoadKnobAsync();
-        // Its doors, on Starts when, for whoever manages the taf.
-        if (screen is SetupScreen.StartsWhen or SetupScreen.Door) _ = LoadDoorsAsync();
-        // Every note, on What it remembers' See all.
-        if (screen == SetupScreen.Memory) _ = LoadMemoryAsync();
+        _ = ReadSetupScreenAsync(screen);
     }
+
+    /// <summary>What a Setup screen reads beside Setup itself: the dial, with its doors for whoever manages the taf; or every note, on What it remembers' See all.</summary>
+    Task ReadSetupScreenAsync(SetupScreen screen) => screen switch
+    {
+        SetupScreen.StartsWhen or SetupScreen.Door => Task.WhenAll(LoadKnobAsync(), LoadDoorsAsync()),
+        SetupScreen.Memory => LoadMemoryAsync(),
+        SetupScreen.Main => Task.CompletedTask,
+        _ => LoadKnobAsync(),
+    };
 
     /// <summary>The dial, read again on each screen and after each change, as the iPad's <c>loadKnob</c>; a failed read keeps the last.</summary>
     async Task LoadKnobAsync()

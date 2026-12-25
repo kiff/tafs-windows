@@ -4,6 +4,13 @@ using Windows.Networking.Connectivity;
 
 namespace Tafs.App;
 
+/// <summary>A page that reads for itself, so the window can have it read again what it couldn't, once the internet is back.</summary>
+interface IReadsAgain
+{
+    /// <summary>The internet is back: only what this page says it couldn't read is read again.</summary>
+    void InternetBack();
+}
+
 /// <summary>
 /// Whether tafs cloud can be reached, for the chats' one line and what waits for it. Windows alone isn't believed when it says
 /// there's no internet, since some offices' networks look so to it and work: tafs cloud is tried too, and again until it answers.
@@ -11,7 +18,7 @@ namespace Tafs.App;
 /// </summary>
 static class Internet
 {
-    static readonly HttpClient Probe = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false })) { Timeout = TimeSpan.FromSeconds(6) };
+    static readonly HttpClient Probe = new(Tafs.Core.Account.AppBuild.Handler(new HttpClientHandler { AllowAutoRedirect = false }, tells: false)) { Timeout = TimeSpan.FromSeconds(6) };
     static readonly TimeSpan Again = TimeSpan.FromSeconds(10);
     static DispatcherQueue? queue;
     static int looking;
@@ -87,7 +94,6 @@ static class Internet
     /// <summary>A call didn't get through, on any thread: asked once at a time, however many fail together.</summary>
     static async Task DoubtAsync()
     {
-        // Our own asking fails the same way: it raises no doubt of its own.
         if (Interlocked.Exchange(ref asking, 1) == 1) return;
         var done = new TaskCompletionSource();
         if (queue?.TryEnqueue(async () => { try { await SureAsync(); } finally { done.SetResult(); } }) != true) done.SetResult();

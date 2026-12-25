@@ -217,7 +217,7 @@ public class PhoneGuideTests
     {
         var window = App("MainWindow.xaml.cs");
         Assert.Contains("NeedsYouPage.AddThisDeviceChosen += OpenPairing; NeedsYouPage.AddPhoneChosen += AddPhoneForYes;", window);
-        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);", window);
+        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), session.Mode.AsksPhone(), OpenPairing);", window);
         Assert.Equal(2, App("NeedsYouPage.xaml.cs").Split("() => AddPhoneChosen?.Invoke()").Length - 1);
         Assert.Contains("Current, resumed, AddPhoneForYes);", window);
         Assert.Contains("is { } session) _ = AddPhoneAsync(session, null, null); else OpenPairing();", window);

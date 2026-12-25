@@ -85,9 +85,31 @@ public class RecordScreenTests
     {
         var entries = new[] { Entry(EntryKind.Done, taf: "Refunds"), Entry(EntryKind.Done, taf: "Access") };
         Assert.Single(RecordScreen.Days(En, entries, RecordFilter.All, "Access", Now, TimeZoneInfo.Utc).Single().Entries);
-        Assert.Equal("Nothing yet.", RecordScreen.Empty(En, RecordFilter.All, null));
-        Assert.Equal("Nothing here.", RecordScreen.Empty(En, RecordFilter.Waiting, null));
-        Assert.Equal("Nothing here.", RecordScreen.Empty(En, RecordFilter.All, "Access"));
+        Assert.Equal("Nothing yet.", RecordScreen.Empty(En, RecordFilter.All, null, read: true, why: null));
+        Assert.Equal("Nothing here.", RecordScreen.Empty(En, RecordFilter.Waiting, null, read: true, why: null));
+        Assert.Equal("Nothing here.", RecordScreen.Empty(En, RecordFilter.All, "Access", read: true, why: null));
+    }
+
+    /// <summary>
+    /// Attack: KIFF doesn't answer, and the Record of somebody whose tafs worked all day says "Nothing yet.". Nor before it's read.
+    /// </summary>
+    [Fact]
+    public void A_Record_that_wasnt_read_never_says_that_theres_nothing()
+    {
+        foreach (var (filter, taf) in new[] { (RecordFilter.All, (string?)null), (RecordFilter.Waiting, null), (RecordFilter.All, "Access") })
+        {
+            Assert.Equal("Loading…", RecordScreen.Empty(En, filter, taf, read: false, why: null));
+            Assert.Equal("Record couldn't be read: No answer.", RecordScreen.Empty(En, filter, taf, read: false, why: "No answer."));
+        }
+        string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var window = App("MainWindow.xaml.cs");
+        // KIFF's own answer, and Home's, with no list to read the Record by.
+        Assert.Contains("RecordNotRead(answer.Why ?? w.Get(\"error.ours\")); return; } (recordRead, recordWhy) = (true, null);", window);
+        Assert.Contains("HeldNotRead(homeRead); RecordNotRead(homeRead.Why ?? w.Get(\"error.ours\")); return;", window);
+        // The next account's Record isn't read yet.
+        Assert.Contains("RecordPage.WasRead = null; record = []; recordEvents = []; (recordRead, recordWhy) = (false, null);", window);
+        Assert.Contains("RecordPage.WasRead = () => (recordRead, recordWhy);", window);
+        Assert.Contains("var (read, why) = WasRead?.Invoke() ?? (true, null); Empty.Text = RecordScreen.Empty(w, filter, taf, read, why);", App("RecordPage.xaml.cs"));
     }
 
     [Fact]
@@ -123,7 +145,7 @@ public class RecordScreenTests
         var all = days.Select(d => d.Title)
             .Concat(days.SelectMany(d => d.Entries).SelectMany(e => new[] { e.Title, e.Detail }))
             .Concat(RecordScreen.Filters(w).Select(f => f.Title))
-            .Concat([RecordScreen.Heading(w).Title, RecordScreen.Heading(w).Lead, RecordScreen.AllTafs(w), RecordScreen.Empty(w, RecordFilter.Stopped, null)]);
+            .Concat([RecordScreen.Heading(w).Title, RecordScreen.Heading(w).Lead, RecordScreen.AllTafs(w), RecordScreen.Empty(w, RecordFilter.Stopped, null, read: true, why: null)]);
         Assert.All(all, line => { Assert.False(string.IsNullOrWhiteSpace(line)); Assert.DoesNotContain("{", line); });
     }
 }

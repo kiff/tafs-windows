@@ -42,6 +42,41 @@ public class NeedsYouScreenTests
         Assert.Null(NeedsYouScreen.NotRead(En, new(false)));
     }
 
+    /// <summary>
+    /// Attack: what somebody may do can't be read for once, and they're shown the answers and the alerts of someone who may do it all,
+    /// for as long as that read counts.
+    /// </summary>
+    [Fact]
+    public void Rights_that_werent_read_stay_as_they_were_and_are_read_again()
+    {
+        var window = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("me is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said)) return; meReadAt = DateTimeOffset.UtcNow; capabilitiesRead = Tafs.Core.Coach.CoachAccess.Capabilities(said);", window);
+        // One place reads them, for the held calls and for "Did this happen?".
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(window, @"meReadAt = DateTimeOffset\.UtcNow"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(window, @"await ReadRightsAsync\(read, reading\); if \(reading != sessions\) return;").Count);
+        Assert.Contains("HoldToast.Notifies(capabilitiesRead)", window);
+    }
+
+    /// <summary>
+    /// Attack: "Did this happen?" can't be read, and "Nothing is waiting." stands over a payment that waits for its person's word; or
+    /// the page opens empty before anything was read, which says the same.
+    /// </summary>
+    [Fact]
+    public void Nothing_waits_is_not_said_over_a_payment_nobody_could_read_nor_by_an_empty_page()
+    {
+        Assert.Equal("Loading…", NeedsYouScreen.Reading(En, new(false)));
+        Assert.Null(NeedsYouScreen.Reading(En, new(false, "No answer.")));
+        Assert.Null(NeedsYouScreen.Reading(En, new(true)));
+        string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy ?? unprovenWhy);", window);
+        Assert.Contains("(unproven, unprovenWhy) = (calls, null); else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get(\"error.ours\"); ShowHeld(held);", window);
+        Assert.Contains("(heldWhy, unprovenWhy) = (null, null);", window);
+        // The line goes by itself once KIFF answers again.
+        Assert.Contains("ShowHeld(calls); // KIFF answers again: \"Did this happen?\" is read too, where it couldn't be, and nobody has to press Try again. if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);", window);
+        Assert.Contains("Reading.Text = NeedsYouScreen.Reading(w, list) ?? \"\";", Source("NeedsYouPage.xaml.cs"));
+    }
+
     /// <summary>Both reads that can fail, Home's own and KIFF's, say so on the page, and Try again works before any read went.</summary>
     [Fact]
     public void Each_failed_read_reaches_the_page()
@@ -144,7 +179,7 @@ public class NeedsYouScreenTests
     [Fact]
     public void Until_this_PC_approves_the_answers_are_words_and_the_way_to_add_it()
     {
-        var gate = NeedsYouScreen.Gate(En);
+        var gate = NeedsYouScreen.Gate(En, added: false);
         Assert.Contains("Approve on your phone", gate.Lead);
         Assert.Equal("Add this Windows PC", gate.Add);
     }
@@ -202,7 +237,7 @@ public class NeedsYouScreenTests
         var empty = NeedsYouScreen.Empty(w);
         var all = cards.SelectMany(l => new[] { l.Holder, l.Left, l.Summary, l.Reason, l.Footer, l.Amount ?? "x", l.Context ?? "x" })
             .Concat(calls.SelectMany(c => c.NextSteps))
-            .Concat([NeedsYouScreen.Title(w), empty.Lead, empty.Hint, NeedsYouScreen.Gate(w).Lead])
+            .Concat([NeedsYouScreen.Title(w), empty.Lead, empty.Hint, NeedsYouScreen.Gate(w, false).Lead, NeedsYouScreen.Gate(w, true).Lead])
             .Concat(calls.SelectMany(c => new[] { NeedsYouScreen.SidebarRow(w, c, TimeZoneInfo.Utc).Line, NeedsYouScreen.OverviewRow(w, c, TimeZoneInfo.Utc).AnswerBy }));
         Assert.All(all, line => { Assert.False(string.IsNullOrWhiteSpace(line)); Assert.DoesNotContain("{", line); });
     }

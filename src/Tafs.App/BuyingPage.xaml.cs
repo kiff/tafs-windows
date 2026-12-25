@@ -16,7 +16,7 @@ namespace Tafs.App;
 /// app's words. A change drafted on an older version is refused (409 <c>stale</c>): the form is read again as it stands, and
 /// says so.
 /// </summary>
-public sealed partial class BuyingPage : Page
+public sealed partial class BuyingPage : Page, IReadsAgain
 {
     /// <summary>tafs cloud's read, as the session.</summary>
     public static Func<string, Task<CloudRead>>? Read { get; set; }
@@ -24,8 +24,8 @@ public sealed partial class BuyingPage : Page
     /// <summary>tafs cloud's <c>PUT</c>, as the session.</summary>
     public static Func<string, byte[], Task<CloudRead>>? Put { get; set; }
 
-    /// <summary>Whether this person manages billing, as KIFF says.</summary>
-    public static Func<Task<bool>>? ManagesBilling { get; set; }
+    /// <summary>What KIFF says this person may do, read as the page opens; one that isn't answered is never "may not".</summary>
+    public static Func<Task<CloudRead>>? Me { get; set; }
 
     KeptBuying? kept;
     BuyingPlaces? places;
@@ -93,13 +93,17 @@ public sealed partial class BuyingPage : Page
     {
         var w = App.Words;
         var mine = ++reading;
-        if (Read is not { } read || ManagesBilling is not { } manages) return;
-        bool billing;
-        try { billing = await manages(); }
-        catch (Exception) { billing = false; }
+        if (Read is not { } read || Me is not { } me) return;
+        var who = await me();
         if (mine != reading) return;
         Clear(Form);
-        if (!billing)
+        unread = false;
+        if (who.Answer is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said))
+        {
+            NotRead(w, who);
+            return;
+        }
+        if (Tafs.Core.Coach.CoachAccess.Capabilities(said)?.Contains("billing.manage") != true)
         {
             Show(null);
             return;
@@ -114,7 +118,7 @@ public sealed partial class BuyingPage : Page
         places = placesRead.Result.Answer is { } pj ? BuyingPlaces.Of(pj) : null;
         if (kept is null || places is null)
         {
-            Show(w.Get("common.could_not_read_why", ("what", w.Get("buying.title")), ("why", answer.Why ?? w.Get("error.ours"))), no: true);
+            NotRead(w, answer);
             return;
         }
         // Kept by a newer tafs, in part unread here: said, and no form, since a Save would erase what this app can't read.
@@ -125,6 +129,20 @@ public sealed partial class BuyingPage : Page
         }
         DrawForm(w, kept.Profile);
         Show(say, no: say is not null && say != w.Get("buying.saved"));
+    }
+
+    /// <summary>Why nothing is drawn, and that it's read again once the internet is back.</summary>
+    void NotRead(WordBook w, CloudRead read)
+    {
+        unread = true;
+        Show(w.Get("common.could_not_read_why", ("what", w.Get("buying.title")), ("why", read.Why ?? w.Get("error.ours"))), no: true);
+    }
+
+    bool unread;
+
+    void IReadsAgain.InternetBack()
+    {
+        if (unread) _ = LoadAsync(null);
     }
 
     void Show(string? line, bool no = false)

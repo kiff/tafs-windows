@@ -190,8 +190,8 @@ public class ApprovalCardTests
         var thread = Thread(Approval("a1", answer: Answered("Approved")), Approval("a2", at: "2026-11-15T09:01:00Z"));
 
         Assert.Equal((true, false), (ApprovalCard.Replaced(thread, "a1"), ApprovalCard.Replaced(thread, "a2")));
-        Assert.Equal("Approved · Setup asked for more below", ApprovalCard.ReplacedLine(En, thread, "a1"));
-        Assert.Equal("Setup changed this request: see below", ApprovalCard.ReplacedLine(En, Thread(Approval("a1"), Approval("a2", at: "2026-11-15T09:01:00Z")), "a1"));
+        Assert.Equal("Approved · Coach asked for more below", ApprovalCard.ReplacedLine(En, thread, "a1"));
+        Assert.Equal("Coach changed this request: see below", ApprovalCard.ReplacedLine(En, Thread(Approval("a1"), Approval("a2", at: "2026-11-15T09:01:00Z")), "a1"));
     }
 
     /// <summary>As the iPad's outcome: a signed Card first, Coach's title, the draft's Card, else the vendor.</summary>

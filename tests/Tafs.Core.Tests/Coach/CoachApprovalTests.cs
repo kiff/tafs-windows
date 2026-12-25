@@ -421,7 +421,7 @@ public class CoachApprovalTests
 
     /// <summary>
     /// Windows Hello closed sends nothing and says nothing; a refusal or a TPM error says why; tafs cloud not reached says the
-    /// answer didn't reach Setup, and a sign-in it doesn't confirm yet says tafs cloud's own line.
+    /// answer didn't reach Coach, and a sign-in it doesn't confirm yet says tafs cloud's own line.
     /// </summary>
     [Fact]
     public async Task A_failure_says_why_and_sends_nothing_more()
@@ -445,7 +445,7 @@ public class CoachApprovalTests
 
     /// <summary>
     /// The device key failing over the report after the confirm went through: the report isn't sent, the card says the answer
-    /// didn't reach Setup, and the thread is read again (tafs cloud learns of the confirm from KIFF).
+    /// didn't reach Coach, and the thread is read again (tafs cloud learns of the confirm from KIFF).
     /// </summary>
     [Fact]
     public async Task A_report_that_can_t_be_signed_says_so_and_reads_again()

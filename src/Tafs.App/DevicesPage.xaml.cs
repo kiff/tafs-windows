@@ -27,7 +27,7 @@ public sealed record DevicesSigning(Func<string, Task<(string Header, string Val
 /// Android's line that says to use a device that can. A phone adds a computer and a passkey here; on Windows, this PC is the
 /// computer, so neither is here.
 /// </summary>
-public sealed partial class DevicesPage : Page
+public sealed partial class DevicesPage : Page, IReadsAgain
 {
     public DevicesPage()
     {
@@ -81,6 +81,11 @@ public sealed partial class DevicesPage : Page
         reading = true;
         try { await LoadAsync(); }
         finally { reading = false; }
+    }
+
+    void IReadsAgain.InternetBack()
+    {
+        if (Error.Visibility == Visibility.Visible || PasskeysError.Visibility == Visibility.Visible) _ = ReadAgainAsync();
     }
 
     bool reading;

@@ -41,8 +41,8 @@ public class PairingTests
         using var device = new TestSigner();
         var offer = PairingOffer.Create(device.PublicKeyDer, null, "tafs", Now, Nonce);
         Assert.True(offer.Expires - Now <= TimeSpan.FromMinutes(5));
-        Assert.False(offer.IsExpired(Now.AddMinutes(4)));
-        Assert.True(offer.IsExpired(Now.AddMinutes(5)));
+        Assert.False(offer.IsOver(Now.AddMinutes(4)));
+        Assert.True(offer.IsOver(Now.AddMinutes(5)));
     }
 
     [Fact]
@@ -264,8 +264,30 @@ public class PairingTests
         Assert.Equal(new[] { TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6) }, delays);
     }
 
+    /// <summary>
+    /// Attack: the phone's yes reaches KIFF in the code's last second, after this PC's last ask; the PC says the code ran out, and the phone
+    /// that it's added. It asks a little longer, and then no more: KIFF answers "pending" for ever to a code nobody scanned.
+    /// </summary>
+    [Theory]
+    [InlineData(true, ClaimStatus.Paired, 2)]
+    [InlineData(false, ClaimStatus.Expired, 4)]
+    public async Task A_yes_in_the_code_s_last_second_is_still_asked_for(bool yes, ClaimStatus end, int asks)
+    {
+        using var device = new TestSigner();
+        var offer = PairingOffer.Create(device.PublicKeyDer, null, "tafs", Now, Nonce);
+        var at = offer.Expires.AddSeconds(-2);
+        var calls = 0;
+        var result = await PairingClaim.PollAsync(offer, device,
+            _ => { calls++; return Task.FromResult(yes && at >= offer.Expires
+                ? (200, """{"access_token":"x","expires_in":60,"tenant":"t","subject":"s","device_id":"d"}""") : (400, """{"error":"authorization_pending"}""")); },
+            () => at, (d, _) => { at += d; return Task.CompletedTask; });
+        Assert.Equal((end, asks), (result.Status, calls));
+        // The page says that it ran out at the same moment, and no sooner.
+        Assert.Contains("Offer.IsOver(DateTimeOffset.UtcNow)", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PairingRun.cs")));
+    }
+
     [Fact]
-    public async Task Polling_stops_at_the_offer_s_expiry_without_asking_again()
+    public async Task Polling_stops_once_the_offer_is_over_without_asking_again()
     {
         using var device = new TestSigner();
         var offer = PairingOffer.Create(device.PublicKeyDer, null, "tafs", Now, Nonce);
@@ -337,12 +359,27 @@ public class PairingClaimTermsTests
 [Part("pairing")]
 public class GateOnPhoneTests
 {
+    /// <summary>
+    /// Attack: a PC that a phone added is told to add itself again, or offered "Approve on your phone instead", which only took the
+    /// words away. And one with no phone, signed in through the browser, is told that it's done on a phone it hasn't.
+    /// </summary>
     [Fact]
-    public void The_gate_offers_the_phone_instead_in_the_shared_words()
+    public void An_answer_this_PC_cant_sign_says_the_way_on_that_is_true_of_it()
     {
         var w = Tafs.Core.Words.WordBook.Load(Tafs.Core.Tests.Strings.SharedFiles.Strings, "en");
-        var gate = Tafs.Core.NeedsYou.NeedsYouScreen.Gate(w);
-        Assert.Equal(w.Get("approval.security_key.on_phone"), gate.OnPhone);
-        Assert.Equal(PairingScreen.ViewOnly(w).Add, gate.Add);
+        var added = Tafs.Core.NeedsYou.NeedsYouScreen.Gate(w, added: true);
+        Assert.Equal(("This is done on your phone, in Needs you.", null), (added.Lead, added.Add));
+        var not = Tafs.Core.NeedsYou.NeedsYouScreen.Gate(w, added: false);
+        Assert.Equal((PairingScreen.ViewOnly(w).Lead, PairingScreen.ViewOnly(w).Add), (not.Lead, not.Add));
+
+        string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var page = Source("NeedsYouPage.xaml.cs");
+        Assert.Contains("return Gate(NeedsYouScreen.Gate(w, Answering.Added));", page);
+        Assert.Contains("NeedsYouScreen.Gate(w, session?.Mode.AsksPhone() == true);", page);
+        Assert.DoesNotContain("approval.on-phone", page);
+        Assert.Contains("NeedsYouScreen.Gate(w, calls.Added);", Source("AllowDialog.cs"));
+        var window = Source("MainWindow.xaml.cs");
+        Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), session.Mode.AsksPhone(), OpenPairing);", window);
+        Assert.Contains(": null, session.Mode.AsksPhone());", window);
     }
 }

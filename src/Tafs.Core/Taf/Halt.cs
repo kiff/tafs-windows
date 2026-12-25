@@ -76,6 +76,13 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
     });
 
     /// <summary>
+    /// What stands where the halt would, while nobody has read it: that it loads, or that it couldn't be read and why. Never "Running",
+    /// which would say of a taf somebody halted that it works.
+    /// </summary>
+    public static string Unread(WordBook w, string name, string? why) =>
+        why is null ? w.Get("common.loading") : w.Get("common.could_not_read_why", ("what", name), ("why", why));
+
+    /// <summary>
     /// What halting does, or where it stands (the iPad's <c>HaltScreen.explanation</c>): since when it holds, in this PC's
     /// time, as every screen here shows it, with its day when that isn't today.
     /// </summary>
@@ -88,8 +95,8 @@ public sealed record Halt(HaltState State, DateTimeOffset? HaltedAt, bool Runtim
             : w.Get("halt.explain.halted"),
     };
 
-    /// <summary>A halt row's second line (the iPad's <c>HaltRow</c>): "Stop it until you resume" while running, else the headline.</summary>
-    public static string RowLine(WordBook w, Halt h) => h.State == HaltState.Running ? w.Get("halt.row_running") : Headline(w, h);
+    /// <summary>A halt row's second line (the iPad's <c>HaltRow</c>): "Stop it until you resume" while running, else the headline. None for a halt nobody could read (null).</summary>
+    public static string RowLine(WordBook w, Halt? h) => h is null ? "" : h.State == HaltState.Running ? w.Get("halt.row_running") : Headline(w, h);
 
     /// <summary>
     /// Whether Home offers every taf's halt (the iPad's <c>showsAccountHalt</c>): to someone who manages Cards, while a taf

@@ -29,7 +29,7 @@ public sealed record DataExportCalls(Func<Task<CloudRead>> Read, Func<Task<Cloud
 /// Account. Its rows follow where this PC stands (the sample, signed in with KIFF, or signed out). The KIFF account's name,
 /// Signed in as and the plan come with KIFF's and tafs cloud's reads.
 /// </summary>
-public sealed partial class AccountPage : Page
+public sealed partial class AccountPage : Page, IReadsAgain
 {
     public static event Action? SignInChosen;
     public static event Action? SignedOut;
@@ -90,11 +90,22 @@ public sealed partial class AccountPage : Page
         if (!DataExport.SameCalls(opening.Data, was.Data)) dataBusy = false;
         chromesOffered = false;
         Show();
+        (dataOff, data, dataWhy) = (true, null, null);
+        ReadAll();
+    }
+
+    void ReadAll()
+    {
         _ = ReadSettingsAsync();
         _ = ReadChromesAsync();
         _ = ReadSignInAsync();
-        (dataOff, data, dataWhy) = (true, null, null);
         _ = ReadDataAsync();
+    }
+
+    // A row that couldn't be read isn't drawn, and only the consent is there for everybody: without it, all are read again.
+    void IReadsAgain.InternetBack()
+    {
+        if (consent is null || codeSignInWhy is not null) ReadAll();
     }
 
     /// <summary>Where the download stands, as tafs cloud says it; read every 5 s while it's preparing, while Account shows.</summary>

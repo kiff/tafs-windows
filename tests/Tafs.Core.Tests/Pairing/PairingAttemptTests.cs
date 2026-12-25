@@ -44,7 +44,7 @@ public class PairingAttemptTests
             return await hello.Make(challenge, c);
         }
         var (offer, _) = await PairingAttempt.OfferAsync(device.PublicKeyDer, "tafs", Slow, null, () => now, false, default);
-        Assert.False(offer.IsExpired(Now.AddMinutes(5)));
+        Assert.False(offer.IsOver(Now.AddMinutes(5)));
         Assert.Equal(Now.AddMinutes(5) + PairingOffer.Lifetime, offer.Expires);
     }
 

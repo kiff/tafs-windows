@@ -55,7 +55,7 @@ sealed class QuestionsCardView : StackPanel
         refresh.Clear();
         if (answer is { } a)
         {
-            Children.Add(Outcome(w.Get("coach.questions.your_answers") + (a.Words ?? QuestionAnswers.Words(w, a.Text, Questions) ?? a.Text), brush));
+            Children.Add(a.Text == CardReply.Noted ? Outcome(a.NotedLine(w), brush, "\uE74B", "TafsDim") : Outcome(w.Get("coach.questions.your_answers") + (a.Words ?? QuestionAnswers.Words(w, a.Text, Questions) ?? a.Text), brush));
             return;
         }
         if (state.Chatting)

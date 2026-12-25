@@ -25,7 +25,7 @@ public sealed record FilesOpening(string? Taf, Func<string, Task<CloudRead>> Rea
 /// Download and Share (the file itself, never a link), where it came from, who sees it and when it goes; Delete now apart, at
 /// the end, behind a confirm. Its bytes are kept on this PC only while its file is open.
 /// </summary>
-public sealed partial class FilesPage : Page
+public sealed partial class FilesPage : Page, IReadsAgain
 {
     enum Grouping { All, ByTaf, ByRun }
 
@@ -96,6 +96,11 @@ public sealed partial class FilesPage : Page
         ShowList();
         if (!narrow && Shown().FirstOrDefault() is { } first && selected is null) Open(first);
         else Layout();
+    }
+
+    void IReadsAgain.InternetBack()
+    {
+        if (why is not null) _ = LoadAsync();
     }
 
     IReadOnlyList<DeliveredFile> Shown() => files is null ? [] : DeliveredFiles.Of(files, taf: opening?.Taf ?? chip);

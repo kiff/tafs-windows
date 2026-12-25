@@ -197,7 +197,7 @@ public static class ApprovalCard
     public static string Outcome(WordBook w, CoachThread thread, CoachCard c, ApprovalState state, PlanqueGrant? grant, AgentDraft? draft)
     {
         if (state == ApprovalState.Noted)
-            return thread.AnswerTo(c.Id)?.Words?.Trim() is { Length: > 0 } note ? note : w.Get("coach.setup_changed_request_see_below");
+            return thread.AnswerTo(c.Id)!.NotedLine(w);
         var signed = state == ApprovalState.Done && draft is { Signed: true, NoTools: not true } ? draft.CardTitle(w) : null;
         var title = c.Title?.Trim() is { Length: > 0 } t ? t : null;
         var vendor = VendorOrThe(w, grant?.Vendor ?? c.Service);

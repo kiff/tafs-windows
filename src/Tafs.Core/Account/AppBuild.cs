@@ -22,7 +22,7 @@ public static class AppBuild
             || string.Equals(url.Host, KeptSessions.TafsCloudStream.Host, StringComparison.OrdinalIgnoreCase))
             ? (Header, Value(running)) : null;
 
-    /// <summary>A request to tafs cloud didn't reach it: said on whatever thread it was sent from, and the caller still gets its failure.</summary>
+    /// <summary>A request to tafs cloud or to KIFF didn't reach it: said on whatever thread it was sent from, and the caller still gets its failure.</summary>
     public static event Action? NotReached;
 
     /// <summary>
@@ -31,7 +31,8 @@ public static class AppBuild
     /// <c>traceparent</c> on one to our own hosts (<see cref="TraceParent"/>), unless <paramref name="inner"/> follows redirects
     /// by itself. Every other request goes as it was.
     /// </summary>
-    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running, TraceParent.Fill fill) : DelegatingHandler(inner)
+    /// <param name="tells">Whether a request that gets no answer raises <see cref="NotReached"/>: not one that only asks who answers, which would ask itself again.</param>
+    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running, TraceParent.Fill fill, bool tells = true) : DelegatingHandler(inner)
     {
         readonly bool traces = TraceParent.MayCarryOver(inner);
 
@@ -45,13 +46,17 @@ public static class AppBuild
             }
             TraceParent.Put(request, traces, fill);
             try { return await base.SendAsync(request, cancel); }
-            catch (HttpRequestException) when (ours is not null)
+            catch (HttpRequestException) when (tells && (ours is not null || IsKiff(request.RequestUri)))
             {
                 NotReached?.Invoke();
                 throw;
             }
         }
     }
+
+    /// <summary>KIFF's own host: a page that asks it alone learns from it too that the line is dead. The header never goes there.</summary>
+    static bool IsKiff(Uri? url) => url is { IsAbsoluteUri: true } && url.Scheme == Uri.UriSchemeHttps
+        && string.Equals(url.Host, Tafs.Core.SignIn.DeviceSignIn.Api.Host, StringComparison.OrdinalIgnoreCase);
 
     /// <summary><paramref name="inner"/> with the header carried to tafs cloud, for this build's version.</summary>
     public static HttpMessageHandler Handler(HttpMessageHandler inner, Version? running) =>
@@ -62,7 +67,8 @@ public static class AppBuild
         new Carrier(inner, () => running, fill);
 
     /// <summary><paramref name="inner"/> with the header carried to tafs cloud, for the running app's own version.</summary>
-    public static HttpMessageHandler Handler(HttpMessageHandler inner) =>
+    /// <param name="tells">False for the client that asks whether anybody answers (<see cref="Carrier"/>).</param>
+    public static HttpMessageHandler Handler(HttpMessageHandler inner, bool tells = true) =>
         new Carrier(inner, () => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version,
-            System.Security.Cryptography.RandomNumberGenerator.Fill);
+            System.Security.Cryptography.RandomNumberGenerator.Fill, tells);
 }

@@ -45,8 +45,8 @@ public class HeldAskScreenTests
     [InlineData(GoOn.AddPhone)]
     [InlineData(GoOn.Unsaid)]
     public void A_phone_that_is_signed_out_is_named_and_never_added(GoOn goOn) =>
-        Assert.Equal(new AskShown("You're signed out of tafs on Pixel 9. Sign in there again, then ask again.", null, Asks: false, Busy: false, Cancel: false, AskAgain: true),
-            Shown(new HeldAsk(Refused: AskRefused.PhoneSignedOut, RefusedPhone: "Pixel 9", GoOn: goOn)));
+        Assert.Equal(new AskShown("Your phone “tafs on Pixel 9” is signed out. Sign in there again, then ask again.", null, Asks: false, Busy: false, Cancel: false, AskAgain: true),
+            Shown(new HeldAsk(Refused: AskRefused.PhoneSignedOut, RefusedPhone: "tafs on Pixel 9", GoOn: goOn)));
 
     /// <summary>One button for every card a PC hands to the phone, whatever the card is: no screen has its own words for it.</summary>
     [Fact]

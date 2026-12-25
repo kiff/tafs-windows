@@ -41,9 +41,13 @@ public class ReachTests
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway));
     }
 
-    /// <summary>Only a call to tafs cloud that got no answer raises the doubt; its caller still gets the failure.</summary>
+    /// <summary>
+    /// Only a call to tafs cloud or KIFF that got no answer raises the doubt; its caller still gets the failure. A page that asks
+    /// KIFF alone said that it couldn't be read, and nobody noticed the line gone, nor back. The client that asks who answers raises
+    /// none: with KIFF alone away it would ask itself without end.
+    /// </summary>
     [Fact]
-    public async Task A_call_to_tafs_cloud_that_gets_no_answer_raises_the_doubt()
+    public async Task A_call_to_our_servers_that_gets_no_answer_raises_the_doubt()
     {
         var said = 0;
         void Heard() => said++;
@@ -55,9 +59,15 @@ public class ReachTests
             Assert.Equal(0, said);
             await Assert.ThrowsAsync<HttpRequestException>(() => dead.GetAsync(Tafs.Core.Home.HomeList.Api));
             Assert.Equal(1, said);
+            await Assert.ThrowsAsync<HttpRequestException>(() => dead.GetAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, "/v1/me")));
+            Assert.Equal(2, said);
+            using var asks = new HttpClient(AppBuild.Handler(new Dead(), tells: false));
+            await Assert.ThrowsAsync<HttpRequestException>(() => asks.GetAsync(Tafs.Core.SignIn.DeviceSignIn.Api));
+            Assert.Equal(2, said);
+            Assert.Contains("AllowAutoRedirect = false }, tells: false)", File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", "Internet.cs")));
             using var refuses = new HttpClient(AppBuild.Handler(new Refuses(), new Version(1, 2, 39)));
             using var answer = await refuses.GetAsync(Tafs.Core.Home.HomeList.Api);
-            Assert.Equal((HttpStatusCode.BadGateway, 1), (answer.StatusCode, said));
+            Assert.Equal((HttpStatusCode.BadGateway, 2), (answer.StatusCode, said));
         }
         finally { AppBuild.NotReached -= Heard; }
     }

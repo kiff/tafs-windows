@@ -81,4 +81,24 @@ public class CalendarReadTests
         Assert.Equal(30, CalendarWork.Shown(new CalendarState(CalendarMode.Month, Mon)).Count);
         Assert.Equal([Mon], CalendarWork.Shown(new CalendarState(CalendarMode.Day, Mon)));
     }
+
+    /// <summary>
+    /// A range is read once as it's drawn. One whose read failed waits for its person or the internet: the page drew why, drawing read
+    /// it again, and the app asked tafs cloud some fifteen times a second for as long as the page stood.
+    /// </summary>
+    [Fact]
+    public void A_range_that_couldn_t_be_read_isn_t_asked_again_by_being_drawn()
+    {
+        var (range, next) = (CalendarWork.Range(Mon), CalendarWork.Range(Mon.AddMonths(1)));
+        Assert.True(CalendarWork.Reads(null, Mon, null, null));
+        Assert.False(CalendarWork.Reads(Read(), Mon, null, null));
+        Assert.False(CalendarWork.Reads(null, Mon, range, null));
+        Assert.False(CalendarWork.Reads(null, Mon, null, range));
+        // Another month's failure keeps nobody from reading this one.
+        Assert.True(CalendarWork.Reads(null, Mon, null, next));
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CalendarPage.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("if (!CalendarWork.Reads(read, state.Selected, reading, missed?.Range)) return;", page);
+        Assert.Contains("if (missed is not null) _ = LoadAsync(again: true);", page);
+        Assert.Contains("void Show()\n    {\n        var w = App.Words;\n        _ = LoadAsync();", page);
+    }
 }

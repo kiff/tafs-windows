@@ -34,11 +34,17 @@ public sealed partial class MainWindow : Window
     /// <summary>Why KIFF's holds couldn't be read the last time they were asked for, Home's own failed read included; none when they were.</summary>
     string? heldWhy;
     /// <summary>What Needs you may say of the held calls: "Nothing is waiting." only once they were read.</summary>
-    HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy);
+    HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy ?? unprovenWhy);
+    /// <summary>Why "Did this happen?" couldn't be read the last time: a payment that waits for its person's word is something waiting too.</summary>
+    string? unprovenWhy;
     /// <summary>Holds answered on this PC this session: their Record lines aren't "no longer waiting" while KIFF catches up.</summary>
     readonly List<HeldCall> answeredHere = [];
     /// <summary>tafs' own events in the Record as last read, kept when a read fails.</summary>
     IReadOnlyList<RecordEntry> recordEvents = [];
+
+    /// <summary>The Record was read in this session; and why its last read didn't come, said on its page until one does.</summary>
+    bool recordRead;
+    string? recordWhy;
 
     /// <summary>"Did this happen?": KIFF's money calls it can't prove, read when Needs you opens, and whether the person answers held calls.</summary>
     IReadOnlyList<Unproven> unproven = [];
@@ -801,6 +807,7 @@ public sealed partial class MainWindow : Window
             // Said quietly at the sidebar's foot, and read again a moment later (the iPad's refreshFailed).
             HomeReadFailed(read, homeRead);
             HeldNotRead(homeRead);
+            RecordNotRead(homeRead.Why ?? w.Get("error.ours"));
             return;
         }
         HomeReadWent();
@@ -846,17 +853,31 @@ public sealed partial class MainWindow : Window
         _ = ReadUsedByAsync(listed, reading);
     }
 
+    /// <summary>The Record's read didn't come: with none read in this session, its page says why, never that there's nothing yet.</summary>
+    void RecordNotRead(string why)
+    {
+        recordWhy = why;
+        if (!recordRead && Pages.Content is RecordPage page) page.ShowEntries(record);
+    }
+
     /// <summary>
     /// The Record from KIFF's activity, with each refresh of Home's list, as the iPad's <c>refresh</c>: the calls of the tafs
     /// on <paramref name="listed"/>, by each taf's agent in KIFF. A read that fails, or that KIFF answers in a way it can't
-    /// read, leaves the Record as it was, as the iPad's does; one that lands after another session began is dropped.
+    /// read, leaves the Record as it was, as the iPad's does, and with none read yet its page says why; one that lands after
+    /// another session began is dropped.
     /// </summary>
     async Task ReadRecordAsync(HomeAnswer listed, int reading)
     {
         if (kiffRead is not { } read) return;
-        var answer = (await read(KiffActivity.Path)).Answer;
-        if (reading != sessions || answer is not { } json || KiffActivity.Read(json) is not { } calls) return;
+        var answer = await read(KiffActivity.Path);
+        if (reading != sessions) return;
         var w = App.Words;
+        if (answer.Answer is not { } json || KiffActivity.Read(json) is not { } calls)
+        {
+            RecordNotRead(answer.Why ?? w.Get("error.ours"));
+            return;
+        }
+        (recordRead, recordWhy) = (true, null);
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
         var lines = KiffActivity.Lines(w, calls, agent => tafs.TryGetValue(agent, out var taf) ? taf : null);
         // Drawn first, as the iPad's: what each line acted on and tafs' own events come after, and it's drawn again.
@@ -898,14 +919,8 @@ public sealed partial class MainWindow : Window
         if (kiffRead is not { } read || sampleHeld) return;
         // Who answers, and who manages Cards, as the iPad's mayAnswerHolds and canManageCards: KIFF's capabilities on /v1/me.
         // The minute's own read uses those already read, and reads them again only every 15 minutes (HeldWatch.ReadsMe).
-        var capabilities = capabilitiesRead;
-        if (HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow))
-        {
-            capabilities = Tafs.Core.Coach.CoachAccess.Capabilities((await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer);
-            if (reading != sessions) return;
-            meReadAt = DateTimeOffset.UtcNow;
-            (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
-        }
+        if (HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow)) await ReadRightsAsync(read, reading);
+        if (reading != sessions) return;
         var asked = await read(KiffHeld.Path);
         if (reading != sessions) return;
         // Each hold on its own: one this app can't read is left out and counted, never the list.
@@ -933,6 +948,8 @@ public sealed partial class MainWindow : Window
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
         ShowHeld(calls);
+        // KIFF answers again: "Did this happen?" is read too, where it couldn't be, and nobody has to press Try again.
+        if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);
         // A taf with a call waiting comes first.
         ShowYourTafs();
         // A hold KIFF has held since the last read gets its notification, as the iPad's hold alert, only for someone who
@@ -940,10 +957,23 @@ public sealed partial class MainWindow : Window
         // loses its notification (removeAlerts(forHold:)).
         Toasts.Remove(HoldToast.Gone(notified, calls));
         var alerts = Alerts.Prefs;
-        if (HoldToast.Notifies(capabilities) && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))
+        if (HoldToast.Notifies(capabilitiesRead) && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))
             foreach (var fresh in HoldToast.New(notified, calls, DateTimeOffset.UtcNow))
                 if (HoldToast.Lines(App.Words, fresh, TimeZoneInfo.Local, Toasts.Locked()) is { } lines) Toasts.Show(lines, alerts.Sound);
         notified = calls.Where(c => c.KiffId is not null).Select(c => c.KiffId!).ToHashSet();
+    }
+
+    /// <summary>
+    /// What this person may do on the account, from <c>GET /v1/me</c>. A read that fails keeps what was read before, and the next look
+    /// reads again: an account that lists no rights has them all, and one that wasn't read doesn't say that.
+    /// </summary>
+    async Task ReadRightsAsync(Func<string, Task<CloudRead>> read, int reading)
+    {
+        var me = (await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer;
+        if (reading != sessions || me is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said)) return;
+        meReadAt = DateTimeOffset.UtcNow;
+        capabilitiesRead = Tafs.Core.Coach.CoachAccess.Capabilities(said);
+        (mayAnswerHolds, managesCards) = (DidThisHappen.MayAnswerHolds(capabilitiesRead), capabilitiesRead?.Contains("cards.manage") ?? true);
     }
 
     /// <summary>The held calls weren't read: those read before stay, and Needs you says so.</summary>
@@ -1005,14 +1035,15 @@ public sealed partial class MainWindow : Window
     {
         if (kiffRead is not { } read || sampleHeld) return;
         // Read into locals first: an answer from an earlier session never replaces this one's, as the iPad's accountGeneration.
-        var capabilities = Tafs.Core.Coach.CoachAccess.Capabilities((await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer);
+        await ReadRightsAsync(read, reading);
         if (reading != sessions) return;
-        meReadAt = DateTimeOffset.UtcNow;
-        (mayAnswerHolds, managesCards, capabilitiesRead) = (DidThisHappen.MayAnswerHolds(capabilities), capabilities?.Contains("cards.manage") ?? true, capabilities);
         ShowHeld(held);
-        if (mayAnswerHolds && (await read(DidThisHappen.Path)).Answer is { } json && reading == sessions && DidThisHappen.Read(json) is { } calls)
-            unproven = calls;
-        if (reading == sessions && Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, mayAnswerHolds);
+        var said = mayAnswerHolds ? await read(DidThisHappen.Path) : null;
+        if (reading != sessions) return;
+        if (said?.Answer is { } json && DidThisHappen.Read(json) is { } calls) (unproven, unprovenWhy) = (calls, null);
+        else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get("error.ours");
+        ShowHeld(held);
+        if (Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, mayAnswerHolds);
         if (reading == sessions) ShowSteps();
         // Dismiss follows whether this person answers the account's holds, as KIFF says once read.
         if (reading == sessions) ShowCardUnits();
@@ -1031,7 +1062,7 @@ public sealed partial class MainWindow : Window
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
                 ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask.State : null)
-                : null);
+                : null, session.Mode.AsksPhone());
     }
 
     /// <summary>The held call's taf on Home, by its agent; none for one no taf has.</summary>
@@ -1096,7 +1127,7 @@ public sealed partial class MainWindow : Window
                 if (confirmed.Done && HoldAllow.SendsHeld(body)) callWent = true;
                 return confirmed;
             },
-            HeldAnswers.Approves(session.Mode, session.PasskeyId), OpenPairing);
+            HeldAnswers.Approves(session.Mode, session.PasskeyId), session.Mode.AsksPhone(), OpenPairing);
         await AllowDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, call, calls);
         // The call went with the Card: the run that paused on it goes on now, and from Needs you back to the chat that asked,
         // as after Approve once. Once the sheet has closed, so nothing moves under it.
@@ -1558,8 +1589,7 @@ public sealed partial class MainWindow : Window
         // a company's), and from KIFF whether this person manages billing, which tafs cloud checks again.
         BuyingPage.Read = path => CloudReadAsync(bearer, path);
         BuyingPage.Put = (path, body) => CloudChangeAsync(bearer, HttpMethod.Put, path, body);
-        BuyingPage.ManagesBilling = async () =>
-            Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer)?.Contains("billing.manage") == true;
+        BuyingPage.Me = () => KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath);
         // Export receipts: tafs cloud's answer as it came, so KIFF's receipts are exactly as issued.
         RecordPage.ReadBytes = path => CloudBytesAsync(bearer, path);
         TafPage.ThumbBytes = path => CloudBytesAsync(bearer, path);
@@ -1567,6 +1597,7 @@ public sealed partial class MainWindow : Window
         TafPage.PreviewFetch = FetchPictureAsync;
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
+        RecordPage.WasRead = () => (recordRead, recordWhy);
         // The Record's taf chips: every taf of the account's, as the iPad's.
         RecordPage.AccountTafs = () => home?.Tafs.Select(t => (t.Name, t.Colour)).ToList();
         // Given before Coach's read, which reads them as it draws its approvals.
@@ -1708,10 +1739,12 @@ public sealed partial class MainWindow : Window
         TafPage.PreviewBytes = null;
         RecordPage.Held = null;
         RecordPage.AccountTafs = null;
+        RecordPage.WasRead = null;
         record = [];
         recordEvents = [];
+        (recordRead, recordWhy) = (false, null);
         heldRead = false;
-        heldWhy = null;
+        (heldWhy, unprovenWhy) = (null, null);
         heldUnread = 0;
         answeredHere.Clear();
         if (Pages.Content is RecordPage page)
@@ -3096,7 +3129,7 @@ public sealed partial class MainWindow : Window
     TafHalt? HaltFor(HomeTaf taf)
     {
         if (!Halt.HasRow(taf) || taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is not { } read || haltSend is null) return null;
-        return new(async () => (await read(Halt.Path(taf.Id))).Answer is { } a && Halt.Read(a) is { } h ? h : Halt.Running,
+        return new(async () => (await read(Halt.Path(taf.Id))).Answer is { } a && Halt.Read(a) is { } h ? h : null,
             () => OpenHalt(taf.Id, taf.Name));
     }
 

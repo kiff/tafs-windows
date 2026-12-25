@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Words;
 
@@ -22,12 +23,8 @@ public sealed class HeldCallView : INotifyPropertyChanged
         lines = NeedsYouScreen.Card(words, call, now);
         var rgb = TafColors.Of(call.TafColor);
         Avatar = new SolidColorBrush(ColorHelper.FromArgb(0xFF, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-        var gate = NeedsYouScreen.Gate(words);
-        (GateLead, GateAdd) = (gate.Lead, gate.Add);
-        // The gate only while this PC can't approve: a view-only session, as the iPad's ApprovalGate.
-        var answers = NeedsYouScreen.Answers(words, call, mayAnswerHolds, managesCards,
-            App.Sessions.Kept() is { } kept && HeldAnswers.Approves(kept.Mode, kept.PasskeyId));
-        (AnswerLine, GateShown) = (answers.Line, answers.Gate ? Visibility.Visible : Visibility.Collapsed);
+        AnswerLine = NeedsYouScreen.Answers(words, call, mayAnswerHolds, managesCards,
+            App.Sessions.Kept() is { } kept && HeldAnswers.Approves(kept.Mode, kept.PasskeyId)).Line;
         AvatarShown = call.Avatar ? Visibility.Visible : Visibility.Collapsed;
         DetailsHeading = words.Get("common.details");
         DetailsText = string.Join(Environment.NewLine, call.Details);
@@ -43,12 +40,9 @@ public sealed class HeldCallView : INotifyPropertyChanged
 
     public HeldCall Call { get; }
     public Brush Avatar { get; }
-    public string GateLead { get; }
-    public string GateAdd { get; }
 
-    /// <summary>Where the answers go, as the iPad's: who answers, or the line over a Card total; the gate only where ApprovalGate would be.</summary>
+    /// <summary>Where the answers go, as the iPad's: who answers, or the line over a Card total.</summary>
     public string? AnswerLine { get; }
-    public Visibility GateShown { get; }
 
     /// <summary>
     /// A held browser step's place on the card, as the iPad's <c>BrowserStepBlock</c> (docs/chrome.md, "The approval card"): the
@@ -267,6 +261,8 @@ public sealed partial class NeedsYouPage : Page
         var why = NeedsYouScreen.NotRead(w, list);
         NotReadWhy.Text = why ?? "";
         NotRead.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
+        Reading.Text = NeedsYouScreen.Reading(w, list) ?? "";
+        Reading.Visibility = HeldCallView.Seen(Reading.Text);
         Unread.Text = unread > 0 ? w.Count("needs_you.held_unread", unread) : "";
         Unread.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
         heldUnread = unread;
@@ -280,7 +276,6 @@ public sealed partial class NeedsYouPage : Page
 
     void OnReadAgain(object sender, RoutedEventArgs e) => RefreshChosen?.Invoke();
 
-    void OnAddThisDevice(object sender, RoutedEventArgs e) => AddThisDeviceChosen?.Invoke();
 
     /// <summary>
     /// A held call as its card draws it (<c>HeldCallCard</c>), with its answers: on Needs you, and at the top of its taf's side
@@ -387,25 +382,29 @@ public sealed partial class NeedsYouPage : Page
         return panel;
     }
 
+    /// <summary>Why this PC can't sign an answer, and the way on: Add this Windows PC, or nothing to press where the phone does it.</summary>
+    static StackPanel Gate(GateLines gate)
+    {
+        var panel = new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText") } };
+        if (gate.Add is null) return panel;
+        var add = Button(gate.Add, "TafsOutlineButton", sending: false);
+        add.Click += (_, _) => AddThisDeviceChosen?.Invoke();
+        panel.Children.Add(add);
+        return panel;
+    }
+
     /// <summary>Approve once or Extra room "with Windows Hello" when this PC approves; else the gate, as the iPad's ApprovalGate.</summary>
     static UIElement Approve(WordBook w, HeldCall call, HeldAnswer answer, string key, bool sending)
     {
         if (!Answering.Approves)
         {
-            var gate = NeedsYouScreen.Gate(w);
-            var add = Button(gate.Add, "TafsOutlineButton", sending: false);
-            add.Click += (_, _) => AddThisDeviceChosen?.Invoke();
             // Approve once of a call KIFF lets a phone answer: the one button, which hands it to the phone, or, with no phone yet, adds one.
             // The phone reads the call itself and signs its own answer.
             if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.CanAnswer(call))
                 return Answering.AskOf is { } askOf ? AskPanel(w, call, askOf(call))
                     : PhonePanel.Draw(Tafs.Core.Kiff.AskShown.NoPhoneYet, new(() => Tafs.Core.Kiff.AskShown.NoPhoneYet, null, null, () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme));
-            // Any other: the gate goes, and it's answered on the phone.
-            var onPhone = Button(gate.OnPhone, "TafsOutlineButton", sending: false);
-            AutomationProperties.SetAutomationId(onPhone, "approval.on-phone");
-            var panel = new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText"), add, onPhone } };
-            onPhone.Click += (_, _) => panel.Visibility = Visibility.Collapsed;
-            return panel;
+            // Any other is answered on the phone itself: KIFF lets no computer ask for it.
+            return Gate(NeedsYouScreen.Gate(w, Answering.Added));
         }
         // Coach's held install is installing it (the iPad's install()): "Install with Windows Hello", never Approve once.
         var installs = answer is HeldAnswer.ApproveOnce && call.Install is not null;
@@ -879,7 +878,8 @@ public sealed partial class NeedsYouPage : Page
         var w = App.Words;
         unproven = calls;
         UnprovenCalls.Children.Clear();
-        var gate = NeedsYouScreen.Gate(w);
+        var session = App.Sessions.Kept();
+        var gate = NeedsYouScreen.Gate(w, session?.Mode.AsksPhone() == true);
         foreach (var call in calls)
         {
             var (title, said, amount, why) = DidThisHappen.Card(w, call);
@@ -888,12 +888,8 @@ public sealed partial class NeedsYouPage : Page
             lines.Children.Add(Line(said, 15, "TafsInkText", semibold: true));
             if (amount is not null) lines.Children.Add(Line(amount, 15, "TafsInkText"));
             if (why is not null) lines.Children.Add(Line(why, 13, "TafsSoftText"));
-            if (DidThisHappen.Gate(mayAnswerHolds, App.Sessions.Kept()?.Mode ?? Tafs.Core.Kiff.ApprovalMode.View))
-            {
-                var add = new Button { Content = gate.Add, Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
-                add.Click += OnAddThisDevice;
-                lines.Children.Add(new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText"), add } });
-            }
+            if (DidThisHappen.Gate(mayAnswerHolds, session?.Mode ?? Tafs.Core.Kiff.ApprovalMode.View))
+                lines.Children.Add(Gate(gate));
             var card = new Border
             {
                 Background = ThemeBrush("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),

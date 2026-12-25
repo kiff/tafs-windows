@@ -111,7 +111,7 @@ public delegate Task<(int Status, string Body, System.Net.Http.HttpResponseMessa
 public sealed record TafHoldInstall(int N, Func<Task> AfterLive);
 
 /// <summary>A taf's halt row, for whoever manages the taf: how its halt is read, and what opens its screen.</summary>
-public sealed record TafHalt(Func<Task<Halt>> Read, Action Open);
+public sealed record TafHalt(Func<Task<Halt?>> Read, Action Open);
 
 /// <summary>The sample's Setup, as taf-setup.png: its job and the notes it keeps.</summary>
 public sealed record SetupOpening(string Job, IReadOnlyList<MemoryNote> Notes);
@@ -179,6 +179,9 @@ public sealed partial class TafPage : Page
     /// <summary>Its thread, as tafs cloud last answered it, and why the last read didn't come (the iPad's chatErrors).</summary>
     Tafs.Core.Coach.CoachThread? chat;
     string? chatError;
+
+    /// <summary>How many reads in a row of this taf's thread didn't come (<see cref="ChatFollow.AfterMissed"/>).</summary>
+    int chatMissed;
     TafTab tab;
     List<MemoryNote> notes = [];
     bool paused;
@@ -271,6 +274,10 @@ public sealed partial class TafPage : Page
         (handlingOpen, handling, handlingWhy, handlingReading) = (false, null, null, false);
         if (opening is null) return;
         OpenBox(opening);
+        // A read that isn't answered is noted, so what it's for comes back by itself with the internet (ReadAgain).
+        (missed, sessionRead) = (new MissedReads(), opening.Read);
+        if (opening.Read is { } read)
+            opening = opening with { Read = missed.Noting(read), ReadWithProof = opening.ReadWithProof is { } proven ? missed.Noting(proven) : null };
         var head = opening.Head;
         var colour = RecordLineView.Colour(head.Colour);
         Avatar.Background = colour;
@@ -353,6 +360,7 @@ public sealed partial class TafPage : Page
             sent = TafChatSend.Merge(thread.Messages, sent, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
+        chatMissed = thread is null ? chatMissed + 1 : 0;
         // Read afresh each time: no answer, no Talk.
         voice = answered is { } conversation ? TafVoice.Read(conversation) : null;
         _ = LoadVoiceAsync();
@@ -361,7 +369,12 @@ public sealed partial class TafPage : Page
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
         // A run no chat started that works or waits has its result card still to come: read again for it too.
-        if ((thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
+        if (ChatFollow.AfterMissed(chatMissed, Internet.Here) is { } soon)
+        {
+            chatClock.Interval = soon;
+            chatClock.Start();
+        }
+        else if ((thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
             && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;
@@ -527,7 +540,43 @@ public sealed partial class TafPage : Page
         ChatViews.ShowNoInternet(NoInternet, NoInternetText, Box);
         ShowSend();
         ShowChat();
+        ReadAgain();
     }
+
+    /// <summary>
+    /// The internet is back: when something here couldn't be read, all of it is read again, the tabs not on screen too, and nobody has
+    /// to open the taf again. What somebody is typing on the page is never drawn over: it's read once they leave that box.
+    /// </summary>
+    void ReadAgain()
+    {
+        if (opening is not { } mine || !boxShown) return;
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox typing && typing != Draft && OnThisPage(typing))
+        {
+            typing.LostFocus -= OnTyped;
+            typing.LostFocus += OnTyped;
+            return;
+        }
+        if (!missed.Again(Internet.Here)) return;
+        chatMissed = 0;
+        foreach (var each in mine.InTrial is null ? Enum.GetValues<TafTab>() : [TafTab.Chat]) _ = ReadTabAsync(each);
+    }
+
+    /// <summary>Whether it's a box of this page, and not Coach's or a dialog's beside it.</summary>
+    bool OnThisPage(DependencyObject? box)
+    {
+        while (box is not null && box != this) box = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(box);
+        return box is not null;
+    }
+
+    void OnTyped(object sender, RoutedEventArgs e)
+    {
+        ((TextBox)sender).LostFocus -= OnTyped;
+        ReadAgain();
+    }
+
+    /// <summary>What the page's reads missed, and the session's own read, which its Setup is kept under (<see cref="setups"/>).</summary>
+    MissedReads missed = new();
+    Func<string, Task<CloudRead>>? sessionRead;
 
     /// <summary>What waited here went: the taf's answer is read as after any message.</summary>
     async void OnWaitingWent(Tafs.Core.Coach.ChatBox box)
@@ -1439,7 +1488,7 @@ public sealed partial class TafPage : Page
     async Task LoadSetupAsync()
     {
         if (opening is not { CloudId: { } id, Read: { } read }) return;
-        var kept = setups.Get(read, id, () => new SetupRead());
+        var kept = setups.Get(sessionRead!, id, () => new SetupRead());
         setupRead = kept;
         if (tab == TafTab.Setup && kept.Page is not null) ShowSetup();
         // Drawn as soon as the quick read lands; the connections when planque's signed read does.
@@ -1504,7 +1553,7 @@ public sealed partial class TafPage : Page
 
     /// <summary>
     /// The tab shown, read again, as the iPad's <c>.refreshable</c>: Activity's newest page and the taf's work and runs
-    /// (<c>loadActivityPage</c>, <c>loadRunPage</c>); the chat's thread; Setup. The Card tab draws what Home and the dial hold.
+    /// (<c>loadActivityPage</c>, <c>loadRunPage</c>); the chat's thread; Setup and its screen shown; the Card's versions or usage.
     /// A held key repeats: a refresh while the last one still reads is ignored, so it stays one read of the tab per press.
     /// </summary>
     async void Refresh()
@@ -1513,13 +1562,7 @@ public sealed partial class TafPage : Page
         refreshing = true;
         try
         {
-            await (tab switch
-            {
-                TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync(), LoadSectionsAsync()),
-                TafTab.Chat => handlingOpen ? LoadHandlingAsync(null) : LoadChatAsync(),
-                TafTab.Setup => LoadSetupAsync(),
-                _ => Task.CompletedTask,
-            });
+            await ReadTabAsync(tab);
         }
         // An async void handler: a read that fails unexpectedly leaves the page as it was, never the dispatcher. Each load
         // already says why it couldn't read on the page itself.
@@ -1527,6 +1570,16 @@ public sealed partial class TafPage : Page
             or System.Text.Json.JsonException) { }
         finally { refreshing = false; }
     }
+
+    /// <summary>All that a tab reads, with the screen opened in it.</summary>
+    Task ReadTabAsync(TafTab which) => which switch
+    {
+        TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync(), LoadSectionsAsync()),
+        TafTab.Chat => handlingOpen ? LoadHandlingAsync(null) : LoadChatAsync(),
+        TafTab.Setup => Task.WhenAll(LoadSetupAsync(), ReadSetupScreenAsync(setupScreen)),
+        TafTab.Card => cardScreen == CardScreen.Usage ? LoadCreditsAsync(more: false) : opening?.Manages == true ? LoadVersionsAsync() : Task.CompletedTask,
+        _ => Task.CompletedTask,
+    };
 
     /// <summary>A refresh is reading: another press waits for it (<see cref="Refresh"/>).</summary>
     bool refreshing;
@@ -2144,7 +2197,9 @@ public sealed partial class TafPage : Page
     Button HaltRow(TafHalt halt)
     {
         var w = App.Words;
-        var line = Words(Tafs.Core.Taf.Halt.RowLine(w, Tafs.Core.Taf.Halt.Running), 13, "TafsDimText");
+        // Its state only once it's read: until then, and where it can't be, the row says what it opens and nothing more.
+        var line = Words("", 13, "TafsDimText");
+        line.Visibility = Visibility.Collapsed;
         var title = new TextBlock { Text = w.Get("taf.halt.title"), FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
         var words = new StackPanel { Spacing = 2, Children = { title, line } };
         var row = new Grid { ColumnSpacing = 12 };
@@ -2161,14 +2216,15 @@ public sealed partial class TafPage : Page
         row.Children.Add(caret);
         var button = new Button { Style = Look("TafsBox"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Padding = new Thickness(16), Content = row };
-        AutomationProperties.SetName(button, $"{title.Text}. {line.Text}");
+        AutomationProperties.SetName(button, title.Text);
         button.Click += (_, _) => halt.Open();
         _ = ShowHaltAsync();
         return button;
 
         async Task ShowHaltAsync()
         {
-            var h = await halt.Read();
+            if (await halt.Read() is not { } h) return;
+            line.Visibility = Visibility.Visible;
             line.Text = Tafs.Core.Taf.Halt.RowLine(w, h);
             if (h.State != Tafs.Core.Taf.HaltState.Running) line.Style = Look("TafsNoText");
             AutomationProperties.SetName(button, $"{title.Text}. {line.Text}");

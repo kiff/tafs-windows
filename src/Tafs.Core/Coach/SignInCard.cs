@@ -25,6 +25,7 @@ public static class SignInCard
     {
         var answer = thread.AnswerTo(c.Id);
         if (answer?.Text is "declined" or "not now") return (ApprovalState.Declined, null);
+        if (answer?.Text == CardReply.Noted) return (ApprovalState.Noted, null);
         if (answer is { Failed: true } f) return (ApprovalState.Failed, f.Text.StartsWith("failed: ", StringComparison.Ordinal) ? f.Text["failed: ".Length..] : null);
         if (answer is not null || grant is { Connected: true } or { Listed: true }) return (ApprovalState.Done, null);
         if (grant is { Status: "failed" or "disconnected" }) return (ApprovalState.Failed, grant.Reason);

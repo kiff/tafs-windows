@@ -155,9 +155,15 @@ public static class RecordScreen
         return title.ToUpper(culture);
     }
 
-    /// <summary>With nothing to show: "Nothing yet." for the whole Record, "Nothing here." once narrowed.</summary>
-    public static string Empty(WordBook w, RecordFilter filter, string? taf) =>
-        w.Get(filter == RecordFilter.All && taf is null ? "common.nothing_yet" : "record.nothing_here");
+    /// <summary>
+    /// With nothing to show: "Nothing yet." for the whole Record, "Nothing here." once narrowed. Said only of a Record that was read:
+    /// before it, that it loads; and where its read didn't come, that it couldn't be read and why.
+    /// </summary>
+    /// <param name="read">Whether KIFF's activity has been read in this session.</param>
+    /// <param name="why">Why its last read didn't come, if none has yet.</param>
+    public static string Empty(WordBook w, RecordFilter filter, string? taf, bool read, string? why) =>
+        !read ? why is null ? w.Get("common.loading") : w.Get("common.could_not_read_why", ("what", Heading(w).Title), ("why", why))
+        : w.Get(filter == RecordFilter.All && taf is null ? "common.nothing_yet" : "record.nothing_here");
 
     /// <summary>A line's title, "Chargebacks · Accept dispute on #3342", and its time, "00:17", 24-hour as the iPad shows it.</summary>
     public static (string Title, string Time) Line(RecordEntry e, TimeZoneInfo zone) =>

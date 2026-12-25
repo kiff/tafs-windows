@@ -59,7 +59,7 @@ public sealed record RecordLineView(string Title, string Time, string Detail, Br
 }
 
 /// <summary>The Record: KIFF's activity for the session's tafs, or the iPad's sample; redrawn as each read lands.</summary>
-public sealed partial class RecordPage : Page
+public sealed partial class RecordPage : Page, IReadsAgain
 {
     IReadOnlyList<RecordEntry> entries = [];
 
@@ -305,6 +305,12 @@ public sealed partial class RecordPage : Page
         ShowSearch();
     }
 
+    // The Record itself comes with Home; a search is the page's own read.
+    void IReadsAgain.InternetBack()
+    {
+        if (searchError is not null && searched is { } asked) _ = SearchAsync(asked, more: pages.Count > 0);
+    }
+
     /// <summary>
     /// While there's a search, its results in place of the Record, as the iPad's <c>RecordResults</c>: tafs cloud's groups, each
     /// call under its taf's name; nothing found in tafs cloud's words; More for the next page, else the end's words.
@@ -450,6 +456,9 @@ public sealed partial class RecordPage : Page
     /// <summary>KIFF's holds once read, for a held line's words; none before (a held line then still waits).</summary>
     public static Func<IReadOnlyList<Tafs.Core.NeedsYou.HeldCall>?>? Held { get; set; }
 
+    /// <summary>Whether KIFF's activity was read in this session, and if not, why its last read didn't come. None in the sample and in a picture, whose Record is given.</summary>
+    public static Func<(bool Read, string? Why)>? WasRead { get; set; }
+
     /// <summary>Draws the chips, the chosen ones inverted, and the days the filter and the taf leave.</summary>
     void Show()
     {
@@ -473,7 +482,8 @@ public sealed partial class RecordPage : Page
                 open ? reads.Select(x => RecordLineView.Of(x, TimeZoneInfo.Local)).ToList() : [],
                 reads.Count > 0 ? RecordScreen.ReadsLine(w, reads.Count, open) : "", reads.Count > 0 ? Visibility.Visible : Visibility.Collapsed, d.Day);
         }).ToList();
-        Empty.Text = RecordScreen.Empty(w, filter, taf);
+        var (read, why) = WasRead?.Invoke() ?? (true, null);
+        Empty.Text = RecordScreen.Empty(w, filter, taf, read, why);
         Empty.Visibility = days.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
