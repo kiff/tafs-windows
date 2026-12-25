@@ -948,6 +948,8 @@ public sealed partial class MainWindow : Window
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
         ShowHeld(calls);
+        // KIFF answers again: "Did this happen?" is read too, where it couldn't be, and nobody has to press Try again.
+        if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);
         // A taf with a call waiting comes first.
         ShowYourTafs();
         // A hold KIFF has held since the last read gets its notification, as the iPad's hold alert, only for someone who

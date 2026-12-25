@@ -72,6 +72,8 @@ public class NeedsYouScreenTests
         Assert.Contains("HeldList HeldAsRead => new(heldRead || sampleHeld, heldWhy ?? unprovenWhy);", window);
         Assert.Contains("(unproven, unprovenWhy) = (calls, null); else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get(\"error.ours\"); ShowHeld(held);", window);
         Assert.Contains("(heldWhy, unprovenWhy) = (null, null);", window);
+        // The line goes by itself once KIFF answers again.
+        Assert.Contains("ShowHeld(calls); // KIFF answers again: \"Did this happen?\" is read too, where it couldn't be, and nobody has to press Try again. if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);", window);
         Assert.Contains("Reading.Text = NeedsYouScreen.Reading(w, list) ?? \"\";", Source("NeedsYouPage.xaml.cs"));
     }
 
