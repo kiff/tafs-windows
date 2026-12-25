@@ -158,6 +158,8 @@ public class HaltTests
         Assert.Equal("Refunds couldn't be read: No answer.", Halt.Unread(w, "Refunds", "No answer."));
         var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "HaltPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         Assert.Contains("if (read.Answer is { } answer && Halt.Read(answer) is { } h) (halt, known) = (h, true); else unread = read.Why ?? App.Words.Get(\"error.ours\");", page);
+        // Each opening begins on "not known", another taf's halt with it.
+        Assert.Contains("(known, unread) = (false, null);", page);
         Assert.Contains("Headline.Text = known ? Halt.Headline(w, halt) : \"\";", page);
         Assert.Contains("opening.Taf is null, TimeZoneInfo.Local) : Halt.Unread(w, TafName.Text, unread);", page);
         Assert.Contains("HaltButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;", page);

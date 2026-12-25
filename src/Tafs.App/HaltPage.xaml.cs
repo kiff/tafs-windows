@@ -93,6 +93,7 @@ public sealed partial class HaltPage : Page
     {
         opening = e.Parameter as HaltOpening;
         if (opening is null) return;
+        (known, unread) = (false, null);
         // One still waiting since an earlier look at this screen is drawn as it stands now.
         if (opening.Phone is { } waiting) (waiting.Changed, waiting.Came) = (Show, Settle);
         var w = App.Words;

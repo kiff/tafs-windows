@@ -1586,8 +1586,8 @@ public sealed partial class MainWindow : Window
         TafPage.PreviewFetch = FetchPictureAsync;
         // A held line's words in the Record: "no longer waiting · nothing sent" once KIFF's holds say it isn't held any more.
         RecordPage.Held = () => heldRead ? [.. held, .. answeredHere] : null;
-        // The Record's taf chips: every taf of the account's, as the iPad's.
         RecordPage.WasRead = () => (recordRead, recordWhy);
+        // The Record's taf chips: every taf of the account's, as the iPad's.
         RecordPage.AccountTafs = () => home?.Tafs.Select(t => (t.Name, t.Colour)).ToList();
         // Given before Coach's read, which reads them as it draws its approvals.
         CoachMode.Grants = () => GrantsAsync(session);
