@@ -197,6 +197,8 @@ public sealed partial class TafPage
                         go.Click += async (_, _) => await ApproveEventAsync(item, at, approve);
                         panel.Add(go);
                     }
+                    else if (opening?.ApproveEvent is null && Tafs.Core.Coach.AppEventCard.OnPhone(w, manages, "taf.section.setup") is { } onPhone)
+                        panel.Add(Words(onPhone, 13, "TafsSoftText"));
                 }
                 else if (item.Approval?.State == "approved" || (item.On && item.Approval?.State != "needed"))
                 {

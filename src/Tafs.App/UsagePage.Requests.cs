@@ -216,12 +216,12 @@ public sealed partial class UsagePage
 
     /// <summary>
     /// Raise the limit where it can be raised from this PC: the button that opens its sheet. Without the signer (a session that
-    /// can't), the shared line saying to approve on another device; without the limit it's raised from, or its currency, the line
+    /// can't), where on the phone it's raised, since KIFF never lets a computer ask for it; without the limit it's raised from, or its currency, the line
     /// saying it can't be raised from here.
     /// </summary>
     UIElement RaiseButton(Tafs.Core.Words.WordBook w, RaiseOffer offer, bool primary)
     {
-        if (Calls?.Sign is null) return Line(w.Get("approval.device_can_not_approve_approve"), primary ? 14 : 13, soft: true);
+        if (Calls?.Sign is null) return Line(w.Get("approval.go_on_on_phone", ("place", w.Get("usage.title"))), primary ? 14 : 13, soft: true);
         if (offer.Lines(w) is null) return Line(w.Get("card.limit_can_not_raised_right"), primary ? 14 : 13, soft: true);
         var raise = new Button { Content = w.Get("usage.raise_limit_button"), Style = Look(primary ? "TafsPrimary" : "TafsOutlineButton"), IsEnabled = !busy,
             HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(18, 8, 18, 8) };

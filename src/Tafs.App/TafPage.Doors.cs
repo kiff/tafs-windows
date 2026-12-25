@@ -348,9 +348,9 @@ public sealed partial class TafPage
             row.Children.Add(on);
             top.Add(row);
         }
-        // Turning one on is never asked from here, so a PC that doesn't approve says it, whether or not it asks the phone for the rest.
+        // Turning one on is never asked from here, so a PC that doesn't approve says where on the phone, whether or not it asks for the rest.
         if (settings.Any(s => !s.On) && opening?.DoorSigning is null or { OnPhone: true })
-            top.Add(Words(w.Get("approval.device_can_not_approve_approve"), 12, "TafsDimText"));
+            top.Add(Words(w.Get("approval.go_on_on_phone", ("place", w.Get("taf.section.setup"))), 12, "TafsDimText"));
     }
 
     /// <summary>An ⓘ that opens a sheet, named by the sheet's title for a screen reader.</summary>

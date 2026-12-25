@@ -21,6 +21,9 @@ public sealed partial class CoachPanel
     /// </summary>
     public Func<string, Func<int, KnobItem, Task<KnobEventResult>>?>? EventApprover { get; set; }
 
+    /// <summary>Whether this person manages the taf (tafs cloud's id), whatever this PC can approve.</summary>
+    public Func<string, bool>? ManagesTaf { get; set; }
+
     /// <summary>The app-event card whose filters sheet is open, so no second sheet opens over it.</summary>
     string? approvingEvent;
 
@@ -72,7 +75,7 @@ public sealed partial class CoachPanel
                 var shown = thread.CardFor(c.Id);
                 var busy = approvingEvent is not null || (shown is not null && answered.Contains(shown.Ref));
                 var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                // Only for whoever manages the taf, on a PC that signs; anyone else reads why there's no Approve.
+                // Only for whoever manages the taf, on a PC that signs; where it doesn't, they read where it's done on the phone.
                 if (EventApprover?.Invoke(tafId) is { } approve && knob!.Version is not null)
                 {
                     var on = !busy && answer is not null;
@@ -86,7 +89,8 @@ public sealed partial class CoachPanel
                     go.Click += (_, _) => _ = ApproveEventAsync(thread, c, tafId, approve);
                     buttons.Children.Add(go);
                 }
-                else lines.Children.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsSoftText"));
+                else if (AppEventCard.OnPhone(w, ManagesTaf?.Invoke(tafId) == true, global::Tafs.Core.Kiff.HeldAskScreen.InCoach) is { } onPhone)
+                    lines.Children.Add(Words(onPhone, 13, "TafsSoftText"));
                 var notNow = new Button
                 {
                     Content = w.Get("common.not_now"), Style = (Style)Application.Current.Resources["TafsOutlineButton"],

@@ -31,4 +31,12 @@ public static class AppEventCard
         Declined => w.Get("coach.answer.declined_short"),
         var other => other,
     };
+
+    /// <summary>
+    /// What stands where Approve would, on a PC that can't approve an event: that it's done on the phone, and in which place there
+    /// (<paramref name="place"/>, a word key). Only for whoever manages the taf: a phone gives nobody else its Approve either, so
+    /// they're told nothing.
+    /// </summary>
+    public static string? OnPhone(WordBook w, bool manages, string place) =>
+        manages ? w.Get("approval.go_on_on_phone", ("place", w.Get(place))) : null;
 }
