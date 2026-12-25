@@ -410,6 +410,7 @@ public sealed partial class MainWindow : Window
         // Paired with a key in the TPM: this PC approves, with its own passkey or the account's.
         PairingRun.Paired += session =>
         {
+            PhoneHere.Added();
             ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Celebrate(App.Sessions.Kept());
         };
@@ -3473,10 +3474,9 @@ public sealed partial class MainWindow : Window
         }
         if (phoneGuide is not null) return;
         // The page about the yes comes first, once for each person, and its button opens the guide, which then doesn't say it again.
-        var (left, justRead) = await BeforeYesAsync(Tafs.Core.SignIn.FirstPages.Signer.Phone, null);
-        if (left != FirstPagesView.Left.Approve || phoneGuide is not null || App.Sessions.Kept()?.AccessToken != session.AccessToken) return;
+        if (await BeforeYesAsync(Tafs.Core.SignIn.FirstPages.Signer.Phone, null) != FirstPagesView.Left.Approve || phoneGuide is not null || App.Sessions.Kept()?.AccessToken != session.AccessToken) return;
         var waited = conversation is null ? null : Tafs.Core.SignIn.WaitedYes.In(session, card, conversation);
-        var guide = phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, justRead);
+        var guide = phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: yesShownIn == sessions);
         guide.PhoneAdded += () =>
         {
             if (waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return;

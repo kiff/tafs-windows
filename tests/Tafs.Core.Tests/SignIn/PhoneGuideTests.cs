@@ -89,8 +89,12 @@ public class PhoneGuideTests
     {
         var adds = App("MainWindow.xaml.cs");
         adds = adds[adds.IndexOf("async Task AddPhoneAsync(", StringComparison.Ordinal)..];
-        Assert.InRange(adds.IndexOf("await BeforeYesAsync(", StringComparison.Ordinal), 1, adds.IndexOf("PhoneGuideView.Open(root, frame.ActualTheme, justRead)", StringComparison.Ordinal));
-        Assert.Contains("return (left, !yesRead);", App("MainWindow.FirstYes.cs"));
+        Assert.InRange(adds.IndexOf("await BeforeYesAsync(", StringComparison.Ordinal), 1, adds.IndexOf("PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: yesShownIn == sessions)", StringComparison.Ordinal));
+        // Read here a moment ago, or before a refusal that brought them here: the guide doesn't say it again.
+        Assert.Contains("yesReadIn = yesShownIn = reading;", App("MainWindow.FirstYes.cs"));
+        // Approve with no phone to ask opens it by itself, in the conversation it was pressed in alone.
+        Assert.Contains("if (Here() && mine == conversationGen && !HelloHere.IsAvailable()", App("CoachPanel.GrantAsk.cs"));
+        Assert.Contains("cardInChat: true).AddPhone) AddPhone?.Invoke(from.CardRef(card), session);", App("CoachPanel.GrantAsk.cs"));
         Assert.Contains("on.Card == thread.CardRef(c.Id) && now.Cancel) { wentOn = null;", App("CoachPanel.GrantAsk.cs"));
         Assert.Contains("if (step.Waited is { } on && wentOn is not null)", App("PhoneGuideView.cs"));
     }
@@ -127,6 +131,9 @@ public class PhoneGuideTests
     public void One_place_says_whether_this_pc_can_approve_by_itself()
     {
         Assert.Contains("IsAvailable() => !without && WindowsHello.IsAvailable();", App("HelloHere.cs"));
+        // The option for a person with no phone sends nothing, and ends with the phone that's added.
+        Assert.Contains("if (PhoneHere.Refused is { } none) return none; using var key = TpmKey.Open(session.KeyName); var sent = await AskFlow.AskAsync(", App("MainWindow.Asks.cs"));
+        Assert.Contains("PairingRun.Paired += session => { PhoneHere.Added();", App("MainWindow.xaml.cs"));
         foreach (var file in (string[])["MainWindow.xaml.cs", "PairingPage.xaml.cs", "PairingRun.cs"])
         {
             Assert.Contains("HelloHere.IsAvailable()", App(file));
