@@ -134,7 +134,7 @@ public sealed partial class CoachPanel
         dialog.PrimaryButtonClick += async (_, args) =>
         {
             args.Cancel = true;
-            if (adds) { dialog.Hide(); AddPhone?.Invoke(w.Get("coach.tools.title"), session); return; }
+            if (adds) { dialog.Hide(); AddPhone?.Invoke(null, session); return; }
             if (await ask.AskAsync() is global::Tafs.Core.Kiff.PhoneAskEnd.Approved or global::Tafs.Core.Kiff.PhoneAskEnd.SignedOut) dialog.Hide();
         };
         // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way. One still being sent is

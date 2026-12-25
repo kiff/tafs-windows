@@ -64,7 +64,17 @@ public class PhoneGuideTests
         Assert.InRange(hello, 1, page);
         Assert.True(page < adds.IndexOf("PhoneGuideView.Open(", StringComparison.Ordinal));
         // What waited opens for the same person alone, and only once a phone was added.
-        Assert.Contains("if (added && waited is not null && waited.GoesOnIn(App.Sessions.Kept())) CoachMode.OpenOn(waited.Conversation);", adds);
+        Assert.Contains("if (!added || waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return; if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn);", adds);
+        // Asked once, only as the card's own button would: read whole, askable, and not asked already.
+        var ask = App("CoachPanel.GrantAsk.cs");
+        var goes = ask.IndexOf("if (goesOn is { } waited && send is not null && asked is null && waited == thread.CardRef(c.Id)) {", StringComparison.Ordinal);
+        Assert.InRange(ask.IndexOf("ReadOf(c, grant) != CardRead.Read) return", StringComparison.Ordinal), 1, goes);
+        Assert.InRange(ask.IndexOf("goesOn = null; var asks = send;", goes, StringComparison.Ordinal), goes, ask.Length);
+        // Attack: they went to another conversation meanwhile, or signed out, and coming back to this one asks their phone out of nowhere.
+        Assert.Contains("OpenOn(conversation); goesOn = card;", ask);
+        var chats = App("CoachPanel.Chats.cs");
+        Assert.Contains("goesOn = null;", chats[chats.IndexOf("void ShowOther(", StringComparison.Ordinal)..chats.IndexOf("void ForgetChats()", StringComparison.Ordinal)]);
+        Assert.Contains("grantAsks.Clear(); goesOn = null;", App("CoachPanel.xaml.cs"));
     }
 
     /// <summary>Attack: a code left open behind another step, or after the session it was made on ended, is still claimed. Leaving a step ends its pairing.</summary>

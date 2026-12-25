@@ -121,6 +121,8 @@ public sealed partial class CoachPanel
         pinner?.Clear();
         conversationGen++;
         (conversation, session, thread, chatError, coachSending, drawnOrder) = (to, to.Session, null, null, false, null);
+        // Left, a card that was to go on is asked by its own button.
+        goesOn = null;
         // A card's id is its own chat's: what wasn't read in the last one says nothing of this one's.
         ReadAnew();
         coachSent.Clear();

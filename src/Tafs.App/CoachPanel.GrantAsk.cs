@@ -24,7 +24,7 @@ public sealed partial class CoachPanel
     public string AskTenant { get; set; } = "";
 
     /// <summary>Adding this PC with a phone (<see cref="DoorAnswer.AddPhone"/>), where this session doesn't approve here; none otherwise.</summary>
-    /// <remarks>What waits, by its own name, and the conversation it stands in, so that it goes on once the phone is added.</remarks>
+    /// <remarks>The card that waits, where one does, and its conversation: it goes on once the phone is added (<see cref="GoOnWith"/>).</remarks>
     public Action<string?, string?>? AddPhone { get; set; }
 
     /// <summary>planque's list as last read, and the cards it speaks for.</summary>
@@ -122,7 +122,7 @@ public sealed partial class CoachPanel
         var w = App.Words;
         var phoneAsk = grantAsks.Of(thread, c.Id);
         var asked = phoneAsk?.State;
-        Action? adds = AddPhone is { } add ? () => add(ApprovalCard.Named(w, c, grant), session) : null;
+        Action? adds = AddPhone is { } add ? () => add(thread.CardRef(c.Id), session) : null;
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(thread.CardRef(c.Id)) ? null : () => _ = send(),
             phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme);
@@ -137,11 +137,31 @@ public sealed partial class CoachPanel
             // Not added with a phone yet, so there's none to ask: the same button adds one. Not under a request no phone approves either.
             return AddPhone is null || !ApprovalCard.ApprovedHere(c, grant) ? null : PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null));
         }
+        if (goesOn is { } waited && send is not null && asked is null && waited == thread.CardRef(c.Id))
+        {
+            // Once, and after this card is drawn: what's sent draws it again.
+            goesOn = null;
+            var asks = send;
+            DispatcherQueue.TryEnqueue(() => _ = asks());
+        }
         var now = Now();
         // Check again reads the ask that was sent, so it stands even on a card that no longer asks for anything new; the other
         // buttons only while the card is still askable: a grant approved, replaced or changed since asks nothing.
         if (now.CheckAgain) send ??= () => ReadAskAgainAsync(thread, c.Id);
         return PhonePanel.Draw(now, Acts(send));
+    }
+
+    /// <summary>The card to ask the phone for by itself, by its <see cref="ShownCard.Ref"/>, once it's read whole and can be asked; none otherwise, and none once its conversation is left.</summary>
+    string? goesOn;
+
+    /// <summary>
+    /// A phone was added for <paramref name="card"/>, which waited for one: its conversation opens, and the phone is asked for it as if its
+    /// button were pressed, once. A card that turns out answered, changed or not askable is asked for nothing.
+    /// </summary>
+    public void GoOnWith(string conversation, string card)
+    {
+        OpenOn(conversation);
+        goesOn = card;
     }
 
     /// <summary>

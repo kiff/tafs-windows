@@ -1614,7 +1614,7 @@ public sealed partial class MainWindow : Window
         CoachMode.AskPhone = mayAsk ? (service, path, body) => AskCalls(session, service, "POST", path, body) : null;
         CoachMode.AskTenant = mayAsk ? session.Tenant : "";
         // Where this PC doesn't approve and has no phone to ask, Approve offers to add it with one.
-        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : (what, conversation) => _ = AddPhoneAsync(session, what, conversation);
+        CoachMode.AddPhone = HeldAnswers.Approves(session.Mode, session.PasskeyId) ? null : (card, conversation) => _ = AddPhoneAsync(session, card, conversation);
         // Signed in but can't approve: the iPad's gate line where Start would be.
         CoachMode.StartGate = !Tafs.Core.Coach.CoachStart.MayStart(session);
         // Reporting one of Coach's answers, as the iPad's reportAnswer: one answered after another session began is none.
@@ -3449,11 +3449,11 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Something waits for a yes that this PC can't give, and it has no phone to ask. With no Windows Hello here, the guide opens over it,
-    /// and what waited opens again once the phone is added (<see cref="Tafs.Core.SignIn.WaitedYes"/>). A PC with Windows Hello can approve
+    /// and what waited goes on once the phone is added (<see cref="Tafs.Core.SignIn.WaitedYes"/>). A PC with Windows Hello can approve
     /// by itself once it's added, so it goes to the page that adds it, which makes its passkey.
     /// </summary>
-    /// <param name="what">What waits, by its own name; none for what stands in no conversation.</param>
-    async Task AddPhoneAsync(KeptSession session, string? what, string? conversation)
+    /// <param name="card">The card that waits; none for what is no card, whose conversation opens alone.</param>
+    async Task AddPhoneAsync(KeptSession session, string? card, string? conversation)
     {
         if (Tafs.Core.Approvals.WindowsHello.IsAvailable() || Content is not FrameworkElement { XamlRoot: { } root } frame)
         {
@@ -3462,11 +3462,13 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (phoneGuide is not null) return;
-        var waited = what is not null && conversation is not null ? Tafs.Core.SignIn.WaitedYes.In(session, what, conversation) : null;
+        var waited = conversation is null ? null : Tafs.Core.SignIn.WaitedYes.In(session, card, conversation);
         phoneGuide = PhoneGuideView.Open(root, frame.ActualTheme, yesReadJustNow: false);
         var added = await phoneGuide.Ended;
         phoneGuide = null;
-        if (added && waited is not null && waited.GoesOnIn(App.Sessions.Kept())) CoachMode.OpenOn(waited.Conversation);
+        if (!added || waited is null || !waited.GoesOnIn(App.Sessions.Kept())) return;
+        if (waited.Card is { } goesOn) CoachMode.GoOnWith(waited.Conversation, goesOn);
+        else CoachMode.OpenOn(waited.Conversation);
     }
 
     /// <summary>Signing in: the signed-out window, the one place to, with its one tick. The sample is left for it.</summary>

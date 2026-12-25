@@ -11,7 +11,7 @@ public class WaitedYesTests
     static KeptSession Session(string token, string tenant, string subject) =>
         new("https://kiff.example", token, tenant, subject, "dev_1", default(ApprovalMode), DateTimeOffset.UnixEpoch, "key-" + token);
 
-    static readonly WaitedYes Waited = WaitedYes.In(Session("before", "tenant-a", "person-a"), "Office paper", "conversation-1");
+    static readonly WaitedYes Waited = WaitedYes.In(Session("before", "tenant-a", "person-a"), "card-1", "conversation-1");
 
     [Fact]
     public void It_goes_on_in_the_new_session_of_the_same_person() =>
