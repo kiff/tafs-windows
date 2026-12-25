@@ -102,7 +102,7 @@ public sealed partial class TafPage
         // Read again: the panel goes once tafs cloud no longer asks, and after a fresh sign-in it names where it went.
         if (opening is { CloudId: { } id, Read: { } read })
         {
-            var kept = setups.Get(read, id, () => new SetupRead());
+            var kept = setups.Get(sessionRead!, id, () => new SetupRead());
             setupRead = kept;
             await kept.LoadAsync(id, opening.ReadWithProof ?? ((path, _) => read(path)), opening.SetupProof,
                 connectedAgain: again.Fresh ? again.Grant : null);

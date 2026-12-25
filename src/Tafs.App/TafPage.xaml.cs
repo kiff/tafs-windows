@@ -274,6 +274,10 @@ public sealed partial class TafPage : Page
         (handlingOpen, handling, handlingWhy, handlingReading) = (false, null, null, false);
         if (opening is null) return;
         OpenBox(opening);
+        // A read that isn't answered is noted, so what it's for comes back by itself with the internet (ReadAgain).
+        (missed, sessionRead) = (new MissedReads(), opening.Read);
+        if (opening.Read is { } read)
+            opening = opening with { Read = missed.Noting(read), ReadWithProof = opening.ReadWithProof is { } proven ? missed.Noting(proven) : null };
         var head = opening.Head;
         var colour = RecordLineView.Colour(head.Colour);
         Avatar.Background = colour;
@@ -536,11 +540,36 @@ public sealed partial class TafPage : Page
         ChatViews.ShowNoInternet(NoInternet, NoInternetText, Box);
         ShowSend();
         ShowChat();
-        // The internet is back: a thread that couldn't be read is read, and nobody has to open the taf again.
-        if (!Internet.Here || chatMissed == 0 || tab != TafTab.Chat) return;
-        chatMissed = 0;
-        _ = LoadChatAsync();
+        ReadAgain();
     }
+
+    /// <summary>
+    /// The internet is back: when something here couldn't be read, all of it is read again, the tabs not on screen too, and nobody has
+    /// to open the taf again. What somebody is typing on the page is never drawn over: it's read once they leave that box.
+    /// </summary>
+    void ReadAgain()
+    {
+        if (opening is not { } mine || !boxShown) return;
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox typing && typing != Draft)
+        {
+            typing.LostFocus -= OnTyped;
+            typing.LostFocus += OnTyped;
+            return;
+        }
+        if (!missed.Again(Internet.Here)) return;
+        chatMissed = 0;
+        foreach (var each in mine.InTrial is null ? Enum.GetValues<TafTab>() : [TafTab.Chat]) _ = ReadTabAsync(each);
+    }
+
+    void OnTyped(object sender, RoutedEventArgs e)
+    {
+        ((TextBox)sender).LostFocus -= OnTyped;
+        ReadAgain();
+    }
+
+    /// <summary>What the page's reads missed, and the session's own read, which its Setup is kept under (<see cref="setups"/>).</summary>
+    MissedReads missed = new();
+    Func<string, Task<CloudRead>>? sessionRead;
 
     /// <summary>What waited here went: the taf's answer is read as after any message.</summary>
     async void OnWaitingWent(Tafs.Core.Coach.ChatBox box)
@@ -1452,7 +1481,7 @@ public sealed partial class TafPage : Page
     async Task LoadSetupAsync()
     {
         if (opening is not { CloudId: { } id, Read: { } read }) return;
-        var kept = setups.Get(read, id, () => new SetupRead());
+        var kept = setups.Get(sessionRead!, id, () => new SetupRead());
         setupRead = kept;
         if (tab == TafTab.Setup && kept.Page is not null) ShowSetup();
         // Drawn as soon as the quick read lands; the connections when planque's signed read does.
@@ -1517,7 +1546,7 @@ public sealed partial class TafPage : Page
 
     /// <summary>
     /// The tab shown, read again, as the iPad's <c>.refreshable</c>: Activity's newest page and the taf's work and runs
-    /// (<c>loadActivityPage</c>, <c>loadRunPage</c>); the chat's thread; Setup. The Card tab draws what Home and the dial hold.
+    /// (<c>loadActivityPage</c>, <c>loadRunPage</c>); the chat's thread; Setup and its screen shown; the Card's versions or usage.
     /// A held key repeats: a refresh while the last one still reads is ignored, so it stays one read of the tab per press.
     /// </summary>
     async void Refresh()
@@ -1526,13 +1555,7 @@ public sealed partial class TafPage : Page
         refreshing = true;
         try
         {
-            await (tab switch
-            {
-                TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync(), LoadSectionsAsync()),
-                TafTab.Chat => handlingOpen ? LoadHandlingAsync(null) : LoadChatAsync(),
-                TafTab.Setup => LoadSetupAsync(),
-                _ => Task.CompletedTask,
-            });
+            await ReadTabAsync(tab);
         }
         // An async void handler: a read that fails unexpectedly leaves the page as it was, never the dispatcher. Each load
         // already says why it couldn't read on the page itself.
@@ -1540,6 +1563,16 @@ public sealed partial class TafPage : Page
             or System.Text.Json.JsonException) { }
         finally { refreshing = false; }
     }
+
+    /// <summary>All that a tab reads, with the screen opened in it.</summary>
+    Task ReadTabAsync(TafTab which) => which switch
+    {
+        TafTab.Activity => Task.WhenAll(LoadActivityAsync(), LoadWorkAsync(), LoadDoorsAsync(), LoadSectionsAsync()),
+        TafTab.Chat => handlingOpen ? LoadHandlingAsync(null) : LoadChatAsync(),
+        TafTab.Setup => Task.WhenAll(LoadSetupAsync(), ReadSetupScreenAsync(setupScreen)),
+        TafTab.Card => cardScreen == CardScreen.Usage ? LoadCreditsAsync(more: false) : opening?.Manages == true ? LoadVersionsAsync() : Task.CompletedTask,
+        _ => Task.CompletedTask,
+    };
 
     /// <summary>A refresh is reading: another press waits for it (<see cref="Refresh"/>).</summary>
     bool refreshing;

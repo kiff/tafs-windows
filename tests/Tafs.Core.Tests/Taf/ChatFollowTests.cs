@@ -111,6 +111,6 @@ public class ChatFollowTests
         var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         Assert.Contains("chatMissed = thread is null ? chatMissed + 1 : 0;", page);
         Assert.Contains("if (ChatFollow.AfterMissed(chatMissed, Internet.Here) is { } soon) { chatClock.Interval = soon; chatClock.Start(); } else if (", page);
-        Assert.Contains("if (!Internet.Here || chatMissed == 0 || tab != TafTab.Chat) return; chatMissed = 0; _ = LoadChatAsync();", page);
+        Assert.Contains("if (!missed.Again(Internet.Here)) return; chatMissed = 0;", page);
     }
 }
