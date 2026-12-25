@@ -36,6 +36,19 @@ public class PhoneAskTests
         Assert.False(ask.Waits);
     }
 
+    /// <summary>Not now on the page about the yes: nothing was sent, nothing is said of it, and the next tap asks.</summary>
+    [Fact]
+    public async Task Not_now_before_it_was_sent_leaves_the_card_as_it_was()
+    {
+        var ask = Of(new Sent(SentKind.NotNow));
+        Assert.Equal(PhoneAskEnd.Dropped, await ask.AskAsync());
+        Assert.Null(ask.State);
+        Assert.False(ask.Waits);
+        Assert.Empty(cancelled);
+        await ask.AskAsync();
+        Assert.Equal(2, sends);
+    }
+
     /// <summary>
     /// A read that says the same draws nothing, answered or not: once as it's sent, once as it waits, and once as it ends. The
     /// card isn't built anew under somebody who reads its Details, and nothing is read out again.

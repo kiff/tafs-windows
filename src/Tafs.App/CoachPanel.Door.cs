@@ -26,12 +26,12 @@ public sealed partial class CoachPanel
         public bool Used, Busy, Approved, Reading;
     }
 
-    readonly Dictionary<string, DoorCardState> doorCards = [];
+    readonly KeptByCard<DoorCardState> doorCards = new();
 
     Border DoorCard(CoachCard c)
     {
         var w = App.Words;
-        var state = doorCards.TryGetValue(c.Id, out var known) ? known : doorCards[c.Id] = new DoorCardState();
+        if (doorCards.Of(thread, c.Id) is not { } state) doorCards.Keep(thread, c.Id, state = new DoorCardState());
         var lines = new StackPanel { Spacing = 10 };
         lines.Children.Add(new TextBlock { Text = w.Get("door.api.draft_kind"), Style = (Style)Application.Current.Resources["TafsEyebrow"] });
         var tafName = c.TafId is { } tid ? Tafs?.Invoke().FirstOrDefault(t => t.Id == tid)?.Name ?? "" : "";

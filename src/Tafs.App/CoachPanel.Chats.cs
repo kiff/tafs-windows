@@ -159,6 +159,12 @@ public sealed partial class CoachPanel
         var locked = coach is not null && answer is not null && tools is { LocksBox: true };
         // Coach talking first: the box is there before Coach is, and its Send starts Coach.
         CoachComposer.Visibility = (coach is not null || talksFirst) && answer is not null && !locked ? Visibility.Visible : Visibility.Collapsed;
+        if (boxNext && CoachComposer.Visibility == Visibility.Visible)
+        {
+            boxNext = false;
+            // Only from Back, where the panel put it: a person who has gone elsewhere since stays there.
+            DispatcherQueue.TryEnqueue(() => { if (Back.FocusState != FocusState.Unfocused) CoachDraft.Focus(FocusState.Programmatic); });
+        }
         ToolsLocked.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
         ToolsLockedText.Text = tools is { LocksBox: true } t ? t.LockedLine(w) : "";
         AutomationProperties.SetName(ToolsLocked, ToolsLockedText.Text);
@@ -557,6 +563,7 @@ public sealed partial class CoachPanel
         var mid = improves is null ? messageId ?? TafChatSend.NewMessageId() : null;
         var (into, refused) = improves is { } taf ? await CoachSend.ImproveAsync(w, taf.Id, text, send, files)
             : await CoachSend.SendAsync(w, id, text, conversation, send, files, mid);
+        var gone = refused is { Status: 0 } && !await Internet.SureAsync();
         // Signed out: its box is gone.
         if (gen != generation) return null;
         ChangeBoxes(() =>
@@ -567,7 +574,7 @@ public sealed partial class CoachPanel
                 return;
             }
             // The internet went while it was on its way: it waits for it, under the id it went under, since it may have landed.
-            if (refused.Status == 0 && !Internet.Here && mid is not null)
+            if (gone && mid is not null)
             {
                 boxes.NotSent(from);
                 from.Now.WaitAgain(text, mid, going);

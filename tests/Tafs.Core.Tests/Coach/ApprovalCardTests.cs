@@ -657,9 +657,9 @@ public class ApprovalCardTests
         Assert.Contains("CoachMode.AskPhone = null;", window);
         var forget = page[page.IndexOf("public void Forget()", StringComparison.Ordinal)..];
         Assert.Contains("grantAsks.Clear();", forget[..forget.IndexOf("\n    }", StringComparison.Ordinal)]);
-        Assert.Contains("bool Here() => gen == generation && grantAsks.GetValueOrDefault(card) == ask;", ask);
+        Assert.Contains("bool Here() => gen == generation && grantAsks.Of(from, card) == ask;", ask);
         // Done, or a yes whose act nobody can speak for yet, reads the thread again: the card's answer is the thread's, never the ask's word alone.
-        var sent = ask.IndexOf("if (await AskOnCardAsync(card, AskService.Planque, path, body) is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;", StringComparison.Ordinal);
+        var sent = ask.IndexOf("if (await AskOnCardAsync(from, card, AskService.Planque, path, body) is not (PhoneAskEnd.Approved or PhoneAskEnd.Unclear)) return;", StringComparison.Ordinal);
         Assert.True(sent > 0 && ask.IndexOf("await LoadThreadAsync();", sent, StringComparison.Ordinal) > sent);
         // No phone to ask: the same place offers to add this PC with one, and a session that approves here never sees it.
         Assert.Contains("PhonePanel.Draw(AskShown.NoPhoneYet, Acts(null))", ask);
@@ -677,7 +677,7 @@ public class ApprovalCardTests
         // for: one that turns out done has no act to ask, so its panel has no button.
         var area = ask[ask.IndexOf("FrameworkElement? GrantAskArea(", StringComparison.Ordinal)..];
         Assert.Contains("new(Now, send is null || approving.Holds(c.Id) ? null : () => _ = send(),", area);
-        Assert.Contains("if (now.CheckAgain) send ??= () => ReadAskAgainAsync(c.Id);\n        return PhonePanel.Draw(now, Acts(send));", area.ReplaceLineEndings("\n"));
+        Assert.Contains("if (now.CheckAgain) send ??= () => ReadAskAgainAsync(thread, c.Id);\n        return PhonePanel.Draw(now, Acts(send));", area.ReplaceLineEndings("\n"));
         Assert.Contains("var link = act is null ? null : Link(", Read("PhonePanel.cs"));
         // Said once, where Approve will be.
         Assert.Contains("if (read != CardRead.Read) box.Children.Add(ReadLine(read, DraftWhy(c)));", panel);

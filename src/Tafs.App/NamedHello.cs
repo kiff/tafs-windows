@@ -40,8 +40,19 @@ sealed class NamedHello : IPasskeyAuthenticator
     /// <summary>The line to show while Windows Hello is up; null when it closes. The window draws it.</summary>
     public static event Action<string?>? Saying;
 
+    /// <summary>The page about the yes, before a person's first one: whether to go on. The window's; none before it's up.</summary>
+    public static Func<Task<bool>>? First { get; set; }
+
+    /// <summary>How long the page may be read for this same yes: what's signed carries its time, and KIFF takes five minutes of it.</summary>
+    static readonly TimeSpan Reading = TimeSpan.FromMinutes(2);
+
     public async Task<PasskeyAssertion> GetAssertionAsync(string rpId, byte[] credentialId, byte[] clientDataJson, CancellationToken cancel)
     {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        // Not now is Windows Hello closed: every approval already ends quietly on that.
+        if (First is { } first && !await first()) throw new OperationCanceledException();
+        // Read for longer than its time allows: approved again, and the page is read.
+        if (waited.Elapsed > Reading) throw new PasskeyRefusedException(App.Words.Get(Tafs.Core.Kiff.ApprovalWindow.TooLateKey));
         var act = HelloAct.Current;
         if (act is not null) Saying?.Invoke(App.Words.Get("approval.hello.before", ("act", act)));
         try { return await inner.GetAssertionAsync(rpId, credentialId, clientDataJson, cancel); }

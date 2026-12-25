@@ -7,6 +7,7 @@ namespace Tafs.App;
 /// <summary>
 /// Whether tafs cloud can be reached, for the chats' one line and what waits for it. Windows alone isn't believed when it says
 /// there's no internet, since some offices' networks look so to it and work: tafs cloud is tried too, and again until it answers.
+/// Nor when it says there is, once a call of ours didn't get through (<see cref="Tafs.Core.Account.Reach"/>).
 /// </summary>
 static class Internet
 {
@@ -14,6 +15,13 @@ static class Internet
     static readonly TimeSpan Again = TimeSpan.FromSeconds(10);
     static DispatcherQueue? queue;
     static int looking;
+    static int asking;
+
+    /// <summary>Set once the app looks at the network by itself: a picture or a try with no internet asks nobody.</summary>
+    static bool looks;
+
+    /// <summary>A call of ours didn't get through, and nobody has answered since: Windows' word isn't enough.</summary>
+    static volatile bool doubted;
 
     public static bool Here { get; private set; } = true;
 
@@ -30,7 +38,9 @@ static class Internet
             _ = Task.Delay(off).ContinueWith(_ => Start(on, null), TaskScheduler.Default);
             return;
         }
+        looks = true;
         NetworkInformation.NetworkStatusChanged += _ => _ = LookAsync();
+        Tafs.Core.Account.AppBuild.NotReached += () => _ = DoubtAsync();
         _ = LookAsync();
     }
 
@@ -44,7 +54,11 @@ static class Internet
         {
             while (true)
             {
-                var here = WindowsSaysSo() || await AnswersAsync();
+                var doubt = doubted;
+                var here = await HereAsync(doubt);
+                // Doubted while it looked: what Windows said a moment ago isn't the answer.
+                if (here && doubted && !doubt) continue;
+                if (here) doubted = false;
                 queue?.TryEnqueue(() => Say(here));
                 if (here) return;
                 await Task.Delay(Again);
@@ -56,12 +70,40 @@ static class Internet
         }
     }
 
+    /// <summary>
+    /// Whether there's internet, once a call didn't get through: asked of tafs cloud and KIFF themselves, and none is said, and
+    /// looked for again, before the answer comes back. On the window's thread.
+    /// </summary>
+    public static async Task<bool> SureAsync()
+    {
+        if (!Here || !looks) return Here;
+        if (await HereAsync(doubt: true)) return true;
+        doubted = true;
+        Say(false);
+        _ = LookAsync();
+        return false;
+    }
+
+    /// <summary>A call didn't get through, on any thread: asked once at a time, however many fail together.</summary>
+    static async Task DoubtAsync()
+    {
+        // Our own asking fails the same way: it raises no doubt of its own.
+        if (Interlocked.Exchange(ref asking, 1) == 1) return;
+        var done = new TaskCompletionSource();
+        if (queue?.TryEnqueue(async () => { try { await SureAsync(); } finally { done.SetResult(); } }) != true) done.SetResult();
+        await done.Task;
+        Interlocked.Exchange(ref asking, 0);
+    }
+
+    static Task<bool> HereAsync(bool doubt) => Tafs.Core.Account.Reach.HereAsync(WindowsSaysSo(), doubt,
+        () => AnswersAsync(HomeList.Api), () => AnswersAsync(Tafs.Core.SignIn.DeviceSignIn.Api));
+
     /// <summary>Any answer is one, a refusal too. No session goes with it.</summary>
-    static async Task<bool> AnswersAsync()
+    static async Task<bool> AnswersAsync(Uri host)
     {
         try
         {
-            using var answer = await Probe.GetAsync(HomeList.Api, HttpCompletionOption.ResponseHeadersRead);
+            using var answer = await Probe.GetAsync(host, HttpCompletionOption.ResponseHeadersRead);
             return true;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }

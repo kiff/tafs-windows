@@ -669,7 +669,7 @@ public sealed partial class TafPage : Page
             : mine.Stream is { } stream ? await StreamAsync(w, id, text, stream, send, mine, files, mid)
             : await TafChatSend.SendAsync(w, id, text, send, files, messageId: mid);
         // The internet went while it was on its way: it waits for it, under the id it went under, since it may have landed.
-        var again = refused is { Status: 0 } && !Internet.Here && mine.InTrial is null;
+        var again = refused is { Status: 0 } && mine.InTrial is null && !await Internet.SureAsync();
         if (again) from.Now.WaitAgain(text, mid, going);
         else if (refused is not null) from.Files.PutBack(going);
         if (!again && refused is { Consent: false }) from.Now.Unsent.Add(UnsentMessage.After(text, refused, DateTimeOffset.UtcNow, mine.InTrial is null ? mid : null, files));

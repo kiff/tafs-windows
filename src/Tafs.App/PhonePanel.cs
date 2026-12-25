@@ -44,7 +44,8 @@ static class PhonePanel
     /// The buttons' row, for a card this PC approves itself and one it asks the phone for alike. Where both don't fit beside each
     /// other, the second goes under the first with its words whole: "Decline" is never past the panel's edge.
     /// </summary>
-    public static FrameworkElement Buttons(Button? approve, Button? decline)
+    /// <param name="hello">Windows Hello confirms it here, so "Why?" stands under it.</param>
+    public static FrameworkElement Buttons(Button? approve, Button? decline, bool hello = false)
     {
         var row = new WrapRow { Spacing = 12, MinHeight = Height };
         FrameworkElement Row(FrameworkElement? first)
@@ -55,7 +56,7 @@ static class PhonePanel
         }
         if (approve is null) return Row(null);
         approve.MinWidth = 132;
-        return ApprovalGate.Wrap(Sized(approve), hello: false, Row);
+        return ApprovalGate.Wrap(Sized(approve), hello: false, Row, why: hello);
     }
 
     static Button Sized(Button b)

@@ -522,7 +522,7 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
 ## With no internet (`Internet`, `ChatBoxes.GoAsync`, `MainWindow.Waiting.cs`)
 
 - **Whether there's any:** Windows' word, or, when it says there's none, any answer of tafs cloud's to a try with no session,
-  since some offices' networks look cut off to Windows and work. Asked again every ten seconds until it's back.
+  since some offices' networks look cut off to Windows and work. Asked again every ten seconds until it's back. Nor is Windows believed when it says there is, once a call didn't reach tafs cloud: tafs cloud and KIFF are asked, and there's no internet when neither answers (`Reach`). A message cut off so waits, and isn't called failed.
 - **One quiet line over the box,** in Coach's chat and a taf's: "No internet. You can keep writing.", and once something waits,
   "Your messages go by themselves when it's back."
 - **What's sent then waits in its own chat** (`WaitingMessage`), with its photos, dashed, "Waiting to send", and Don't send, which

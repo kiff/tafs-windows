@@ -114,6 +114,7 @@ public sealed partial class MainWindow
         return new(
             async () =>
             {
+                if (!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow);
                 using var key = TpmKey.Open(session.KeyName);
                 var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
                 if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();

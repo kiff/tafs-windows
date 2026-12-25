@@ -6,15 +6,12 @@ namespace Tafs.Core.SignIn;
 /// <summary>
 /// The first run (kiff/tafs <c>docs/onboarding.md</c>, the iPad's <c>Onboarding</c>, tafs-linux's <c>onboarding</c>): the
 /// welcome with one tick for both Terms, the privacy links and the age line; KIFF's sign-in in the browser; and the
-/// three cards on how tafs works, once per person (<see cref="Welcome"/>).
+/// first pages, once per person (<see cref="Welcome"/>, <see cref="FirstPages"/>).
 /// </summary>
 public static class Onboarding
 {
     /// <summary>The age every country reads (<c>MinimumAge.standard</c>).</summary>
     public const int StandardAge = 16;
-
-    /// <summary>The three cards: what a taf is, a Card, and staying in control.</summary>
-    public enum Card { Tafs, Card, Control }
 
     /// <summary>
     /// The welcome's age line for the person's country: its own age where the law asks more than 16, else the line every
@@ -35,39 +32,6 @@ public static class Onboarding
 
     /// <summary>The first Home shows for someone who may use Coach (the iPad's <c>Onboarding.showsFirstHome</c>).</summary>
     public static bool ShowsFirstHome(bool mayUseCoach) => mayUseCoach;
-
-    /// <summary>A card's title.</summary>
-    public static string Title(WordBook w, Card card) => w.Get(card switch
-    {
-        Card.Tafs => "onboarding.tafs_title",
-        Card.Card => "onboarding.card_title",
-        _ => "onboarding.control_title",
-    });
-
-    /// <summary>A card's lead; the last names how this PC approves (<see cref="ControlLead"/>).</summary>
-    public static string Lead(WordBook w, Card card) => card switch
-    {
-        Card.Tafs => w.Get("onboarding.tafs_lead"),
-        Card.Card => w.Get("onboarding.card_lead"),
-        _ => ControlLead(w),
-    };
-
-    /// <summary>The card after this one; none after the last.</summary>
-    public static Card? Next(Card card) => card == Card.Control ? null : card + 1;
-
-    /// <summary>The button under a card: Next, or Get started on the last.</summary>
-    public static string Button(WordBook w, Card card) => w.Get(Next(card) is null ? "onboarding.get_started" : "common.next");
-
-    /// <summary>
-    /// The first card's picture, Home's taf rows: the sample's three tafs that never move money (Support replies, Late
-    /// parcels, Lead follow-up), each with its name, job and colour.
-    /// </summary>
-    public static IReadOnlyList<(string Name, string Job, int Colour)> SampleTafRows(WordBook w)
-    {
-        var colours = Tafs.Core.Taf.SampleTafs.All(w).ToDictionary(t => t.Key, t => t.Colour);
-        return new[] { "support", "parcels", "leads" }
-            .Select(k => (w.Get($"sample.{k}.name"), w.Get($"sample.{k}.job"), colours.TryGetValue(k, out var c) ? c : 0)).ToList();
-    }
 
     /// <summary>How tafs works (Account): the four legal pages as rows, each titled as its page is (<c>onboarding.row_*</c>).</summary>
     public static IReadOnlyList<(string Title, Uri Link)> LegalRows(WordBook w) =>
@@ -94,12 +58,6 @@ public static class Onboarding
     public static IReadOnlyList<(string Text, Uri? Link)> PrivacyLinks(WordBook w) =>
         Linked(w.Get("onboarding.privacy_links", ("kiff_privacy", "\u0001"), ("tafs_privacy", "\u0002")),
             (w.Get("onboarding.kiff_privacy"), KiffPage(w.Language, "privacy")), (w.Get("onboarding.tafs_privacy"), SignInScreen.Privacy(w.Language)));
-
-    /// <summary>
-    /// The last card's lead, naming how this PC approves: on the phone, or on this PC when it was signed in with a
-    /// passkey (Windows Hello) or security key (<c>onboarding.control_lead_desktop</c>, every desktop's).
-    /// </summary>
-    public static string ControlLead(WordBook w) => w.Get("onboarding.control_lead_desktop");
 
     /// <summary>
     /// KIFF's own Terms or Privacy (<c>Legal.kiffPage</c>): in the app's language where kiff.dev has it, under KIFF's code,

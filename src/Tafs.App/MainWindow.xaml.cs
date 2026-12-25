@@ -388,9 +388,12 @@ public sealed partial class MainWindow : Window
         OverviewPage.NeedsYouChosen += () => Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.NeedsYou);
         // A held call on the Overview opens its taf, as the sidebar's does.
         OverviewPage.HeldChosen += OpenHeld;
-        // The first Home: Ask Coach starts a new taf (the iPad's startNewTaf), How tafs works opens the three cards.
+        // The first Home: Ask Coach starts a new taf (the iPad's startNewTaf), How tafs works opens the first pages again.
         OverviewPage.AskCoachChosen += () => OnNewTaf(this, new RoutedEventArgs());
-        OverviewPage.HowItWorksChosen += () => _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme);
+        OverviewPage.HowItWorksChosen += () => _ = FirstPagesView.AgainAsync(Root.XamlRoot, Root.ActualTheme);
+        FirstPagesView.CoachChosen += () => CoachMode.Open(toBox: true);
+        CoachMode.FirstCard = FirstCardAsync;
+        NamedHello.First = () => YesFirstAsync(Tafs.Core.SignIn.FirstPages.Signer.Computer);
         // Plan & usage's Choose a plan: the wide view of what kiff.dev sells.
         UsagePage.PlansChosen += () => OpenBeside(typeof(PlansPage));
         // Get tafs ready's steps, and the checklist read again as Home shows.
@@ -406,17 +409,6 @@ public sealed partial class MainWindow : Window
         {
             ViewOnly.IsOpen = session.Mode.IsViewOnly();
             Celebrate(App.Sessions.Kept());
-        };
-        // Let's go: the app, on its Overview. tafs cloud records that this person saw the welcome, so no later sign-in, here or
-        // on another device, shows it again; a POST that fails only means it may show once more.
-        ConnectedPage.Done += () =>
-        {
-            HideGate();
-            Nav.SelectedItem = BrandItem;
-            if (screenshot is not null) return;
-            if (App.Sessions.Kept() is { } kept) _ = CloudSendAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path, Tafs.Core.SignIn.Welcome.SeenBody);
-            // Then the three cards on how tafs works, the rest of the same welcome (the iPad's `celebrated()`).
-            _ = OnboardingCards.ShowAsync(Root.XamlRoot, Root.ActualTheme);
         };
         this.screenshot = screenshot;
 
@@ -492,10 +484,10 @@ public sealed partial class MainWindow : Window
             standInSeesEveryTaf = true;
         }
 
-        // The three cards on how tafs works, over the app, for a screenshot.
+        // The first screens over the app, for a screenshot: the two after a sign-in, then the one about the yes.
         if (page is "cards-1" or "cards-2" or "cards-3")
         {
-            var preview = OnboardingCards.Preview((Tafs.Core.SignIn.Onboarding.Card)(page[^1] - '1'), Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
+            var preview = FirstPagesView.Preview(page[^1] - '0', Root.RequestedTheme == ElementTheme.Default ? Root.ActualTheme : Root.RequestedTheme);
             Grid.SetRowSpan((FrameworkElement)preview, 99);
             Grid.SetColumnSpan((FrameworkElement)preview, 99);
             Root.Children.Add(preview);
@@ -692,15 +684,12 @@ public sealed partial class MainWindow : Window
             Root.Loaded += (_, _) => UseSession(session);
         }
         // No session, and not the sample: the whole window signs in (the owner's approved mockup), not the app with nothing in
-        // it. A screenshot of it with --page signed-out, and of the celebration with --page connected.
-        switch (Tafs.Core.SignIn.SignedOut.AtLaunch(page, screenshot is not null, sample, App.Sessions.Kept() is not null))
-        {
-            case Tafs.Core.SignIn.Opening.SignedOut: ShowGate(typeof(SignedOutPage)); break;
-            case Tafs.Core.SignIn.Opening.Connected: ShowGate(typeof(ConnectedPage)); break;
-        }
+        // it. A screenshot of it with --page signed-out.
+        if (Tafs.Core.SignIn.SignedOut.AtLaunch(page, screenshot is not null, sample, App.Sessions.Kept() is not null) == Tafs.Core.SignIn.Opening.SignedOut)
+            ShowGate(typeof(SignedOutPage));
     }
 
-    /// <summary>The whole window, over the app: signed out, or the celebration.</summary>
+    /// <summary>The whole window, over the app: signed out, or the first pages.</summary>
     void ShowGate(Type page)
     {
         CoachMode.Close();
@@ -716,9 +705,9 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Either way of signing in: the session taken, then the celebration, as the iPad's <c>justConnected</c>, only when tafs
-    /// cloud says this person hasn't seen the welcome (<see cref="Tafs.Core.SignIn.Welcome"/>); never over the sample. Its read is sent first,
-    /// before the session's other reads, so the welcome never waits behind them. Without it, the app, on its Overview.
+    /// Either way of signing in: the session taken, then the first pages, only when tafs cloud says this person hasn't seen
+    /// them (<see cref="Tafs.Core.SignIn.Welcome"/>); never over the sample. Its read is sent first, before the session's other
+    /// reads, so the pages never wait behind them. Without them, the app, on its Overview.
     /// </summary>
     async void Celebrate(KeptSession? kept)
     {
@@ -728,11 +717,16 @@ public sealed partial class MainWindow : Window
             HideGate();
             return;
         }
-        var asked = Tafs.Core.SignIn.SignedOut.AfterSignIn(sample) == Tafs.Core.SignIn.Opening.Connected
-            ? CloudReadAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path)
-            : null;
+        var asked = sample ? null : CloudReadAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path);
+        // Held from before the session's own reads, so nothing of theirs is asked over the pages.
+        var pages = new TaskCompletionSource();
+        firstPagesLeft = pages.Task;
         UseSession(kept);
-        if (asked is null) return;
+        if (asked is null)
+        {
+            pages.SetResult();
+            return;
+        }
         var taken = sessions;
         // At most Welcome.Wait on the sign-in screen; a read that timed out or came later draws none.
         CloudRead? read = null;
@@ -740,10 +734,30 @@ public sealed partial class MainWindow : Window
         catch (TaskCanceledException) { }
         switch (Tafs.Core.SignIn.Welcome.Decide(read, sameSession: taken == sessions))
         {
-            case Tafs.Core.SignIn.Welcome.Next.Celebrate: ShowGate(typeof(ConnectedPage)); break;
-            case Tafs.Core.SignIn.Welcome.Next.App: HideGate(); break;
+            case Tafs.Core.SignIn.Welcome.Next.Celebrate:
+                CoachMode.Close();
+                Gate.Visibility = Visibility.Visible;
+                Gate.Content = FirstPagesView.Whole(Root.ActualTheme, () =>
+                {
+                    // Left, by either button: tafs cloud records it, so no later sign-in, here or on another device, shows
+                    // them again; a POST that fails only means they may show once more. Then Coach's box.
+                    HideGate();
+                    Nav.SelectedItem = BrandItem;
+                    _ = CloudSendAsync(kept.AccessToken, Tafs.Core.SignIn.Welcome.Path, Tafs.Core.SignIn.Welcome.SeenBody);
+                    CoachMode.Open(toBox: true);
+                    pages.TrySetResult();
+                });
+                break;
+            case Tafs.Core.SignIn.Welcome.Next.App:
+                HideGate();
+                pages.SetResult();
+                break;
+            default: pages.SetResult(); break;
         }
     }
+
+    /// <summary>Done unless the first pages are up, or still being decided: what a sign-in asks waits for it.</summary>
+    Task firstPagesLeft = Task.CompletedTask;
 
     /// <summary>
     /// Home's list, once the window is up: the Overview's lines and Your tafs, then each taf's Last result from its runs.
@@ -1388,6 +1402,7 @@ public sealed partial class MainWindow : Window
 
     static async Task<StepConfirmed> ConfirmStepAsync(string prompt)
     {
+        if (NamedHello.First is { } first && !await first()) return StepConfirmed.Cancelled;
         try
         {
             var result = await Windows.Security.Credentials.UI.UserConsentVerifierInterop.RequestVerificationForWindowAsync(App.WindowHandle, prompt);
