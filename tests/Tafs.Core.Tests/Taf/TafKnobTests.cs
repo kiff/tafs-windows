@@ -180,5 +180,27 @@ public class TafKnobTests
         Assert.False(knob.IsLive(null));
         // Version 2 was turned down, and 3 went live after it: 2's card never says that it's live.
         Assert.False(knob.IsLive(2));
+        // A second change, made after this reading, isn't "replaced": the dial is read again for it.
+        Assert.True(knob.Knows(2) && knob.Knows(4));
+        Assert.False(knob.Knows(5));
     }
+
+    /// <summary>Attack: the taf changed under an open card, and its yes went to a change nobody had read.</summary>
+    [Fact]
+    public void A_yes_is_asked_for_only_while_the_change_is_the_one_drawn()
+    {
+        var drawn = new TafKnob(true, 3, null, [], [], ["A change to Rae", "New · Every Monday at 9"], null, null, DraftVersion: 4);
+        Assert.True((drawn with { DraftWords = [.. drawn.DraftWords] }).StillShows(drawn, 4));
+        Assert.False((drawn with { Version = 2 }).StillShows(drawn, 4));
+        Assert.False((drawn with { DraftVersion = 5 }).StillShows(drawn, 4));
+        Assert.False((drawn with { DraftWords = ["A change to Rae", "New · Every Monday at 10"] }).StillShows(drawn, 4));
+        Assert.False((drawn with { Unchecked = true }).StillShows(drawn, 4));
+    }
+
+    [Theory]
+    [InlineData("""{"wakes":[],"results":[],"version":3,"draft":{"version":4,"words":[],"against":3,"unchecked":true}}""", true)]
+    [InlineData("""{"wakes":[],"results":[],"version":3,"draft":{"version":4,"words":[],"against":3}}""", false)]
+    [InlineData("""{"wakes":[],"results":[],"version":3,"draft":null}""", false)]
+    public void A_change_that_couldnt_be_compared_says_so(string dial, bool unread) =>
+        Assert.Equal(unread, TafKnob.Read(System.Text.Json.JsonDocument.Parse(dial).RootElement)!.Unchecked);
 }

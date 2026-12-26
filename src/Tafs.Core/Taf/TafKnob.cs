@@ -56,7 +56,7 @@ public sealed record KnobChange(int Version, IReadOnlyList<string> Words)
 /// </summary>
 public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, IReadOnlyList<KnobItem> Wakes, IReadOnlyList<KnobItem> Results,
     IReadOnlyList<string> DraftWords, string? Busy, IReadOnlyList<string>? SettingPlaces, JsonElement? Setting = null, int? Shown = null,
-    int? DraftVersion = null, DoorSettingSheet? PauseSheet = null)
+    int? DraftVersion = null, DoorSettingSheet? PauseSheet = null, bool Unchecked = false)
 {
     /// <summary>
     /// Whether a choice may be made now, as the iPad's <c>acceptsChoices(waitingFor:)</c>: only from the newest draft this PC
@@ -105,6 +105,16 @@ public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, 
     /// the dial's draft or its next version. A card that names none shows no draft.
     /// </summary>
     public bool ShowsDraft(int? version) => version is { } v && (DraftVersion == v || Pending?.Version == v);
+
+    /// <summary>Whether this reading can speak of the version: one made after it is newer than anything it holds, so it's read again.</summary>
+    public bool Knows(int version) => version <= Math.Max(Version ?? 0, Math.Max(DraftVersion ?? 0, Pending?.Version ?? 0));
+
+    /// <summary>
+    /// Whether the change to <paramref name="version"/> is still the one drawn, line for line, over the same live version: read again just
+    /// before its yes is asked for. tafs cloud holds a yes to the change it last gave this person, which is then the one on the screen.
+    /// </summary>
+    public bool StillShows(TafKnob drawn, int version) =>
+        ShowsDraft(version) && !Unchecked && Version == drawn.Version && DraftWords.SequenceEqual(drawn.DraftWords);
 
     /// <summary>
     /// The card's version is the one that's live. A newer one that's live says nothing of it: the card's may have been turned down and
@@ -156,7 +166,8 @@ public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, 
             return new(Lenient.Field(a, "can_pause") is not { ValueKind: JsonValueKind.False }, Lenient.Int(a, "version"), pending, wakes, results,
                 draft, busy, places, Lenient.Field(a, "setting") is { ValueKind: JsonValueKind.Object } setting ? setting.Clone() : null,
                 Lenient.Int(a, "shown"), Lenient.Field(a, "draft") is { ValueKind: JsonValueKind.Object } dv ? Lenient.Int(dv, "version") : null,
-                Lenient.Field(a, "pause_sheet") is { } pauseSheet ? TafDoors.WholeSheet(pauseSheet) : null);
+                Lenient.Field(a, "pause_sheet") is { } pauseSheet ? TafDoors.WholeSheet(pauseSheet) : null,
+                Lenient.Field(a, "draft") is { ValueKind: JsonValueKind.Object } change && Lenient.Field(change, "unchecked") is { ValueKind: JsonValueKind.True });
         }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or FormatException) { return null; }
     }

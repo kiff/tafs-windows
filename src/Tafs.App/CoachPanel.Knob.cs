@@ -27,6 +27,7 @@ public sealed partial class CoachPanel
     /// <summary>The change whose yes is on its way: one at a time, and its buttons rest.</summary>
     (string Taf, int N)? changing;
     readonly Dictionary<(string Taf, int N), string> changeWhy = [];
+    readonly HashSet<(string Taf, int N)> knobAsked = [];
     readonly HashSet<string> knobReading = [];
     readonly Dictionary<string, string> knobFailed = [];
 
@@ -36,8 +37,10 @@ public sealed partial class CoachPanel
         var lines = new StackPanel { Spacing = 10 };
         var taf = c.TafId is { } id ? Tafs?.Invoke().FirstOrDefault(t => t.Id == id) : null;
         if (taf is not null) lines.Children.Add(new TextBlock { Text = taf.Name + w.Get("coach.will_work_like"), Style = (Style)Application.Current.Resources["TafsEyebrow"] });
-        if (c.TafId is { } tafId && !knobCards.ContainsKey(tafId) && knobReading.Add(tafId)) _ = ReadKnobCardAsync(tafId);
-        var knob = c.TafId is { } k && knobCards.TryGetValue(k, out var read) ? read : null;
+        // Read once for each version a card names: a change made after the last reading isn't in it, and isn't "replaced" for that.
+        if (c.TafId is { } tafId && (!knobCards.TryGetValue(tafId, out var had) || had is not null && c.Version is { } v && !had.Knows(v) && knobAsked.Add((tafId, v))) && knobReading.Add(tafId))
+            _ = ReadKnobCardAsync(tafId);
+        var knob = c.TafId is { } k && !knobReading.Contains(k) && knobCards.TryGetValue(k, out var read) ? read : null;
         if (knob is null && c.TafId is { } failedTaf && knobFailed.TryGetValue(failedTaf, out var why))
             lines.Children.Add(Words(w.Get("common.could_not_read_why", ("what", w.Get("setup.starts_when")), ("why", why)), 13, "TafsNoText"));
         else if (knob is null)
@@ -48,7 +51,17 @@ public sealed partial class CoachPanel
         {
             foreach (var line in knob.DraftWords) lines.Children.Add(Words(line, 15, "TafsInkText"));
             // Only for whoever manages the taf, on a PC that installs a version: anyone else gets no button.
-            if (taf is not null && c.TafId is { } open && Installing?.Invoke(open) is { } install && c.Version is { } named)
+            // What it changes couldn't be compared with what runs: it says so, and has no yes.
+            if (knob.Unchecked && c.TafId is { } unread)
+            {
+                var say = w.Get("knob.change_unchecked");
+                if (!knob.DraftWords.Contains(say)) lines.Children.Add(Words(say, 13, "TafsNoText"));
+                var again = new Button { Content = w.Get("common.try_again"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
+                AutomationProperties.SetAutomationId(again, "knob.read-again");
+                again.Click += (_, _) => { knobCards.Remove(unread); Redraw(); };
+                lines.Children.Add(again);
+            }
+            else if (taf is not null && c.TafId is { } open && Installing?.Invoke(open) is { } install && c.Version is { } named)
             {
                 var busy = changing == (open, named);
                 Button Act(string text, string style, string id)
@@ -99,13 +112,30 @@ public sealed partial class CoachPanel
         changeWhy.Remove((taf, n));
         Redraw();
         ChangeInstalled came;
-        try { came = await ChangeOnCard.InstallAsync(n, install.AskPhone, install.Begin, install.Install, async v => await FreshKnobAsync(taf) is { } fresh && fresh.IsLive(v)); }
-        finally { changing = null; }
+        try
+        {
+            // Read again just before: a change that moved since it was drawn is drawn anew, and nobody is asked for it.
+            var drawn = knobCards.GetValueOrDefault(taf);
+            var now = await FreshKnobAsync(taf);
+            if (gen != generation) return;
+            if (drawn is null || now is null || !now.StillShows(drawn, n))
+            {
+                if (now is null) changeWhy[(taf, n)] = App.Words.Get("knob.change_unchecked");
+                else knobCards[taf] = now;
+                return;
+            }
+            came = await ChangeOnCard.InstallAsync(n, install.AskPhone, install.Begin, install.Install, async v => await FreshKnobAsync(taf) is { } fresh && fresh.IsLive(v));
+        }
+        finally
+        {
+            changing = null;
+            if (gen == generation) Redraw();
+        }
         if (came.Live) ChangeLive?.Invoke(taf, n);
         if (gen != generation) return;
         if (came.Why is { } why) changeWhy[(taf, n)] = why;
         if (came.ReadItsCard) SeeVersions(taf);
-        else if (await FreshKnobAsync(taf) is { } now) knobCards[taf] = now;
+        else if (await FreshKnobAsync(taf) is { } since) knobCards[taf] = since;
         Redraw();
     }
 
