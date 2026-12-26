@@ -77,6 +77,14 @@ public class MayDoTests
             Assert.Contains(unclear, m.Groups.SelectMany(g => g.Lines).Select(l => l.Words));
             Assert.DoesNotContain(unclear, m.Details);
         }
+        // KIFF's own answer, as its test writes it: each of its lines is there once, and the one it folds is the first under Details.
+        var served = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("kiff-agent-draft-from-hold.json"))).RootElement.GetProperty("answer");
+        var draft = KiffDrafts.Read(served)!;
+        var folded = draft.MayDoLines.Where(l => l.Folded).Select(l => l.Words).ToList();
+        Assert.Equal([unclear], folded);
+        m = MayDo.Drawn(En, draft, new KindPicks(), next: false)!;
+        Assert.Equal(folded, m.Details.Take(1));
+        Assert.Equal(draft.MayDoLines.Select(l => l.Words).Order(), m.Groups.SelectMany(g => g.Lines).Select(l => l.Words).Concat(folded).Order());
         // Every line that was served is drawn once, above or under Details; and never a card with nothing in sight.
         m = MayDo.Drawn(En, Draft($$"""[{"group":"cant","category":"unclear","words":"{{unclear}}","folded":true}]"""), new KindPicks(), next: false)!;
         Assert.Equal(unclear, m.Groups.Single().Lines.Single().Words);
