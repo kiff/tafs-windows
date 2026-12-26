@@ -333,8 +333,9 @@ public sealed partial class MainWindow : Window
         CoachMode.TafOnScreen = () => Pages.Content is TafPage tafShown ? tafShown.OnScreen : null;
         // Coach's drafted door card approves for a taf this person manages, on a PC whose passkey signs, as its Doors do.
         CoachMode.DoorSigning = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } doorTaf ? DoorSigningFor(doorTaf) : null;
-        // Coach's dial card offers Versions only to whoever installs there: manages the taf, on a PC that approves.
-        CoachMode.CanInstall = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } knobTaf && InstallingFor(knobTaf) is not null;
+        // A change's card carries its yes only for whoever installs a version: manages the taf, on a PC that approves or asks a phone.
+        CoachMode.Installing = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } knobTaf ? InstallingFor(knobTaf) : null;
+        CoachMode.ChangeLive += (taf, n) => _ = AnswerHeldInstallAsync(taf, n);
         // Coach's app-event card approves for a taf this person manages, on a PC that signs, as its Setup does.
         CoachMode.ManagesTaf = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } its && Manages(its);
         CoachMode.EventApprover = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } eventTaf ? EventFor(eventTaf) : null;
@@ -2744,6 +2745,8 @@ public sealed partial class MainWindow : Window
         // Coach's result cards name and open the tafs on this list, and its empty chat draws board 7 with none or one.
         CoachMode.TafCount = read.Tafs.Count;
         CoachMode.Redraw();
+        // A change that waits on a card there may have had its yes on a phone since.
+        _ = CoachMode.ReadWaitingChangesAsync();
     }
 
     /// <summary>

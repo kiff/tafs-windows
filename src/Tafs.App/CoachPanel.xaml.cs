@@ -498,6 +498,10 @@ public sealed partial class CoachPanel : UserControl
         wentOn = null;
         signed.Clear();
         approving.Clear();
+        knobCards.Clear();
+        knobReading.Clear();
+        knobFailed.Clear();
+        changeWhy.Clear();
         ThreadItems.Children.Clear();
         IntroError.Visibility = Visibility.Collapsed;
         ThreadView.Visibility = Visibility.Collapsed;
