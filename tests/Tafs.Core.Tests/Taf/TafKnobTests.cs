@@ -183,6 +183,9 @@ public class TafKnobTests
         // A second change, made after this reading, isn't "replaced": the dial is read again for it.
         Assert.True(knob.Knows(2) && knob.Knows(4));
         Assert.False(knob.Knows(5));
+        // Both may read otherwise next time; the live one and the one turned down have said their last.
+        Assert.True(knob.Waits(4) && knob.Waits(5));
+        Assert.False(knob.Waits(3) || knob.Waits(2) || knob.Waits(null));
     }
 
     /// <summary>Attack: the taf changed under an open card, and its yes went to a change nobody had read.</summary>

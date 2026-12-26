@@ -50,7 +50,6 @@ public sealed partial class CoachPanel
         else if (knob.ShowsDraft(c.Version))
         {
             foreach (var line in knob.DraftWords) lines.Children.Add(Words(line, 15, "TafsInkText"));
-            // Only for whoever manages the taf, on a PC that installs a version: anyone else gets no button.
             // What it changes couldn't be compared with what runs: it says so, and has no yes.
             if (knob.Unchecked && c.TafId is { } unread)
             {
@@ -61,6 +60,7 @@ public sealed partial class CoachPanel
                 again.Click += (_, _) => { knobCards.Remove(unread); Redraw(); };
                 lines.Children.Add(again);
             }
+            // Only for whoever manages the taf, on a PC that installs a version: anyone else gets no button.
             else if (taf is not null && c.TafId is { } open && Installing?.Invoke(open) is { } install && c.Version is { } named)
             {
                 var busy = changing == (open, named);
@@ -150,22 +150,29 @@ public sealed partial class CoachPanel
     {
         var gen = generation;
         if (changing is not null || thread is not { } shown) return;
-        var waiting = shown.Shown.Select(s => s.Card).Where(c => c.Kind == "knob" && c.TafId is { } id && knobCards.GetValueOrDefault(id)?.ShowsDraft(c.Version) == true)
+        var waiting = shown.Shown.Select(s => s.Card).Where(c => c.Kind == "knob" && c.TafId is { } id && knobCards.GetValueOrDefault(id)?.Waits(c.Version) == true)
             .Select(c => c.TafId!).Distinct().ToList();
         var moved = false;
         foreach (var taf in waiting)
         {
-            if (await FreshKnobAsync(taf) is not { } fresh || gen != generation) continue;
-            moved |= fresh.Version != knobCards.GetValueOrDefault(taf)?.Version || fresh.DraftVersion != knobCards.GetValueOrDefault(taf)?.DraftVersion;
+            var fresh = await FreshKnobAsync(taf);
+            if (gen != generation) return;
+            // What's kept is what's drawn: a yes is held against it. So one that reads otherwise is kept and drawn, or neither.
+            if (fresh is null || changing is not null || knobCards.GetValueOrDefault(taf) is { } had && had.DraftVersion is { } n && fresh.StillShows(had, n)) continue;
             knobCards[taf] = fresh;
+            moved = true;
         }
-        if (moved && gen == generation) Redraw();
+        if (moved) Redraw();
     }
 
     async Task ReadKnobCardAsync(string taf)
     {
         if (Read is not { } read) return;
+        var gen = generation;
+        knobFailed.Remove(taf);
         var answer = await read(TafKnob.Path(taf));
+        // Signed out meanwhile: another account's cards aren't given this one's.
+        if (gen != generation) return;
         knobReading.Remove(taf);
         knobCards[taf] = answer.Answer is { } a ? TafKnob.Read(a) : null;
         if (knobCards[taf] is null) knobFailed[taf] = answer.Why ?? App.Words.Get("error.ours");

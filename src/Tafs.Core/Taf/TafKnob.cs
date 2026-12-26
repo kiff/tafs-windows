@@ -110,6 +110,12 @@ public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, 
     public bool Knows(int version) => version <= Math.Max(Version ?? 0, Math.Max(DraftVersion ?? 0, Pending?.Version ?? 0));
 
     /// <summary>
+    /// Whether a card for <paramref name="version"/> may read otherwise with the next reading: its change waits here, or was made after
+    /// this one. A card that's live or replaced has said its last.
+    /// </summary>
+    public bool Waits(int? version) => version is { } v && (ShowsDraft(v) || !Knows(v));
+
+    /// <summary>
     /// Whether the change to <paramref name="version"/> is still the one drawn, line for line, over the same live version: read again just
     /// before its yes is asked for. tafs cloud holds a yes to the change it last gave this person, which is then the one on the screen.
     /// </summary>
