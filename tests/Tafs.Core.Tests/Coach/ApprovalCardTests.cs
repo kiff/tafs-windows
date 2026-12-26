@@ -579,7 +579,7 @@ public class ApprovalCardTests
         Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done).Replace("\"waits\": \"owner\"", "\"waits\": \"service\"")), [waiting]));
         Assert.False(ApprovalCard.GrantsBehind(null, [waiting]));
         // The panel reads them again in the look it takes while only a card waits.
-        Assert.Contains("grantReads.Behind(same)) await ReadApprovalsAsync(same, gen);",
+        Assert.Contains("(grantReads.Behind(same) || ApprovalCard.DraftsBehind(same, drafts))) await ReadApprovalsAsync(same, gen);",
             File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs")));
     }
 
@@ -723,6 +723,67 @@ public class ApprovalCardTests
         Assert.Equal(CardRead.Reading, Of(card, null, grantsFailed: true));
         Assert.Equal(CardRead.NotRead, Of(card, null, draftFailed: true));
         Assert.Equal(CardRead.Read, Of(card with { Grant = null, Signs = new CardSigns(false, null, null) }, null));
+    }
+
+    /// <summary>
+    /// Attack: a draft is completed seconds after its card came, with a new version that holds the person's figures. The lines of the
+    /// first one stood above Approve, with neither figure among them.
+    /// </summary>
+    [Fact]
+    public void No_approve_while_the_lines_read_are_of_another_version_than_the_card_names()
+    {
+        var thread = Thread(Approval(more: """, "waits": "owner", "draft_version": "v2", "signs": {"card": true}"""));
+        var card = thread.Shown[0].Card;
+        var first = Draft(more: """, "cards": []""") with { Version = "v1" };
+        CardRead Of(CoachCard c, AgentDraft draft) => ApprovalCard.Reading(c, Grant(), draft, false, false, TimeSpan.Zero);
+
+        Assert.Equal("v2", card.DraftVersion);
+        Assert.Equal(CardRead.Reading, Of(card, first));
+        Assert.Equal(CardRead.Read, Of(card, first with { Version = "v2" }));
+        Assert.Equal(CardRead.Read, Of(card with { DraftVersion = null }, first));
+        // It's read again by itself, and once it's there it isn't asked for any more. None read at all is the first reading's.
+        Assert.True(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft> { [card.Draft!] = first }));
+        Assert.False(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft> { [card.Draft!] = first with { Version = "v2" } }));
+        Assert.False(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft>()));
+        // Answered, it's read no more, whatever its draft came to.
+        var answered = Thread(Approval(more: """, "waits": "owner", "draft_version": "v2", "signs": {"card": true}""", answer: Answered("approved")));
+        Assert.False(ApprovalCard.DraftsBehind(answered, new Dictionary<string, AgentDraft> { [card.Draft!] = first }));
+        // The card's own new version is news: the chat that's open is drawn with it.
+        Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(thread, 0), Tafs.Core.Taf.ChatFollow.Signature(
+            thread with { Cards = [.. thread.Shown.Select(s => s with { Card = s.Card with { DraftVersion = "v3" } })] }, 0));
+    }
+
+    /// <summary>
+    /// Attack: a draft was completed as the person pressed, and the press landed on lines that nobody had read. Approve rests while new
+    /// lines are new, and only then: the same lines under a new version, or a first reading, hold nothing.
+    /// </summary>
+    [Fact]
+    public void Approve_rests_a_moment_when_the_lines_on_the_card_changed()
+    {
+        var at = DateTimeOffset.UnixEpoch;
+        var changes = new DraftChanges(() => at);
+        AgentDraft With(string version, params string[] lines) => Draft() with { Version = version, Cards = [new DraftCard(null, null, KiffLines: lines)] };
+        var first = With("v1", "It takes payments");
+        var whole = With("v2", "It takes payments", "Past 135 euros in a day it asks you");
+
+        Assert.False(changes.Took(null, first));
+        Assert.False(changes.Took(first, With("v2", "It takes payments")));
+        Assert.False(changes.Took(whole, whole with { Status = "confirmed" }));
+        Assert.False(changes.Holds(first.Id));
+
+        Assert.True(changes.Took(first, whole));
+        Assert.True(changes.Holds(first.Id));
+        Assert.False(changes.Holds("d_other") || changes.Holds(null));
+        at += DraftChanges.HeldFor;
+        Assert.False(changes.Holds(first.Id));
+        changes.Took(whole, first);
+        changes.Forget();
+        Assert.False(changes.Holds(first.Id));
+
+        // Both ways to a yes rest with it: this PC's own button and the phone's.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("ready && rulesShown && !busy && !moved;", panel);
+        Assert.Contains("signCard = signs && rulesShown && !moved && answer is not null", panel);
     }
 
     /// <summary>A card's id repeats from one chat to the next: another chat's cards are counted from when they're drawn, never from the last one's.</summary>

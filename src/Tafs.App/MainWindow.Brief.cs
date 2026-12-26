@@ -71,8 +71,8 @@ public sealed partial class MainWindow
         var w = App.Words;
         // What Needs you holds that the brief doesn't show, matched item by item: its held calls and steps by their refs,
         // and every unproven call, which the brief can't carry.
-        var items = held.Where(h => h.KiffId is not null).Select(h => $"hold:{h.KiffId}").Concat(listedSteps.Select(s => $"step:{s.Handoff}"));
-        var beyond = Brief.NeedsYouBeyond(items, unproven.Count, b.Decisions);
+        var items = held.Where(h => h.KiffId is not null).Select(h => $"hold:{h.KiffId}").Concat(listedSteps.Select(s => $"step:{s.Handoff}")).ToList();
+        var beyond = Brief.NeedsYouBeyond(items, unproven.Count, b.Decisions, NeedsYouShown());
         return new BriefOpening(b, briefLabel, beyond > 0 ? w.Count("needs_you.count", beyond) : null,
             Filter: async label =>
             {

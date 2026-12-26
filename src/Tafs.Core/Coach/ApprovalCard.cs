@@ -86,11 +86,22 @@ public static class ApprovalCard
         if (c.Waits is { } on && on != "owner" || c.UnsignableNoApp) return CardRead.Read;
         var carries = c is { Kind: "approval", Draft: not null };
         var noGrant = c.Grant is not null && grant is null;
-        var noDraft = carries && (draft?.Id != c.Draft || draft?.Cards is null);
+        var noDraft = carries && (draft?.Id != c.Draft || draft?.Cards is null || OtherVersion(c, draft));
         if (!noGrant && !noDraft && !(carries && c.Signs is null))
             return c.NoAppWords is { Text: not null } && draft?.Cards is { Count: > 0 } ? CardRead.NotRead : CardRead.Read;
         return noGrant && grantsFailed || noDraft && draftFailed || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
     }
+
+    /// <summary>
+    /// Whether the draft read is another version than the one the card names (<c>draft_version</c>): its lines aren't the ones this card
+    /// asks a yes for. A card that names none is asked for with the version read, as before.
+    /// </summary>
+    static bool OtherVersion(CoachCard c, AgentDraft? draft) => c.DraftVersion is { Length: > 0 } named && draft is not null && draft.Version != named;
+
+    /// <summary>Whether a card that waits names a version of its draft that wasn't read yet, so that KIFF is asked for it again. One answered or drawn again needs no more reading.</summary>
+    public static bool DraftsBehind(CoachThread thread, IReadOnlyDictionary<string, AgentDraft> drafts) =>
+        thread.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval", Draft: { } id } && thread.AnswerTo(s.Card.Id) is null or { Failed: true }
+            && !Replaced(thread, s.Card.Id) && OtherVersion(s.Card, drafts.GetValueOrDefault(id)));
 
     /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
@@ -174,10 +185,27 @@ public static class ApprovalCard
 
     /// <summary>
     /// Whether a no can still be said to a card, by the thread as just read: it's there, nobody has answered it since, and no newer one
-    /// took its place. One that didn't go through can be declined. A yes given on the phone is shown, and no late no is sent over it.
+    /// took its place. One that didn't go through can be declined. A yes given on the phone is shown, and no late no is sent over it:
+    /// KIFF's draft (<paramref name="draft"/>, just read too) says that it's signed, or being confirmed, some seconds before the thread does. With no thread
+    /// (<paramref name="now"/>), since it couldn't be read, the draft alone says it. Once the thread has an answer it's the one that
+    /// counts: KIFF can have taken the signature of a yes whose taf then couldn't be set up, and that one can be declined.
     /// </summary>
-    public static bool CanDecline(CoachThread now, string reference) =>
-        now.Shown.LastOrDefault(s => s.Ref == reference) is { Card.Id: var id } && now.AnswerTo(id) is null or { Failed: true } && !Replaced(now, id);
+    /// <param name="connectedSince">For a card that only connects its app, which has no draft: that the app wasn't connected as the
+    /// no was pressed, and is now (<see cref="ConnectedSince"/>). It's the yes, before the thread says so.</param>
+    public static bool CanDecline(CoachThread? now, string reference, AgentDraft? draft, bool connectedSince = false)
+    {
+        var open = !connectedSince && draft is not ({ Signed: true } or { Confirming: true });
+        if (now is null) return open;
+        return now.Shown.LastOrDefault(s => s.Ref == reference) is { Card.Id: var id } && !Replaced(now, id)
+            && (now.AnswerTo(id) is { } answer ? answer.Failed : open);
+    }
+
+    /// <summary>
+    /// Whether a connection was made between two readings. Unconnected has to have been read before: one that wasn't read then can have
+    /// been connected all along, and its card asks for something else.
+    /// </summary>
+    public static bool ConnectedSince(PlanqueGrant? before, IReadOnlyList<PlanqueGrant>? now) =>
+        before is { Connected: false } && now?.FirstOrDefault(g => g.Id == before.Id) is { Connected: true };
 
     /// <summary>Whether an approval's answer says its draft is signed, and not only its app connected.</summary>
     static bool Signed(CoachThread thread, ShownCard shown) =>

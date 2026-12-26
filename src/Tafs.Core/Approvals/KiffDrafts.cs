@@ -147,6 +147,9 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// <summary>KIFF took the signature for it: confirmed, or confirmed and its key claimed since.</summary>
     public bool Signed => Status is "confirmed" or "claimed";
 
+    /// <summary>Whether its yes was given and KIFF is issuing its Cards: nothing discards it now, and it isn't signed yet, since that can fail.</summary>
+    public bool Confirming => Status == "confirming";
+
     /// <summary>
     /// A Card with terms (an action or a total) that comes without KIFF's own lines: a new Card's terms, the terms in force it
     /// revises, or a Card it retires, one that came with no terms at all among them: what goes is said before it's signed. This PC words no Card's terms itself, so <see cref="KiffDrafts.Read(WordBook, CloudRead)"/>

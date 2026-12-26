@@ -432,12 +432,13 @@ public static class CoachChat
     /// doesn't decode, says "The conversation couldn't be loaded:" and why, as the iPad's <c>setupError</c>. Coach's id, to answer its cards.
     /// </summary>
     /// <summary>
-    /// Coach's conversation, the newest or one by its session: <c>GET /v1/tafs/{coach}/conversation[/{session}]?can=no_app_cards</c>.
+    /// Coach's conversation, the newest or one by its session: <c>GET /v1/tafs/{coach}/conversation[/{session}]?can=no_app_cards,change_card</c>.
     /// <c>can</c> tells tafs cloud that this PC draws KIFF's lines for the Card a taf with no app holds, and approves nothing without
     /// them (<see cref="CoachCard.NoAppRefusal"/>). An app that doesn't say so gets that card with nothing to sign.
+    /// And that a change of any kind has its yes on its card here (<c>change_card</c>): an app that doesn't say so gets a way to Versions.
     /// </summary>
     public static string ConversationPath(string coach, string? session) =>
-        $"/v1/tafs/{CloudRead.PathPart(coach)}/conversation" + (session is null ? "" : "/" + CloudRead.PathPart(session)) + "?can=no_app_cards";
+        $"/v1/tafs/{CloudRead.PathPart(coach)}/conversation" + (session is null ? "" : "/" + CloudRead.PathPart(session)) + "?can=no_app_cards,change_card";
 
     /// <summary>
     /// Whether a read is Coach's conversation, which carries this PC's planque proof, as the iPad's thread read and the Mac's:

@@ -135,12 +135,14 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
     /// <summary>
     /// How much of Needs you the brief doesn't show, matched item by item, never by number, as the iPad's
     /// <c>needsYouBeyondBrief</c>: a held call or step the brief shows is matched by its ref (<c>hold:&lt;id&gt;</c>,
-    /// <c>step:&lt;handoff&gt;</c>), and everything the brief can't carry (<paramref name="others"/>) counts.
+    /// <c>step:&lt;handoff&gt;</c>), and everything the brief can't carry (<paramref name="others"/>) counts. So does what
+    /// <paramref name="total"/>, the count at Needs you's row, holds beyond these: a kind of need this list was never told of is counted
+    /// there, and the two numbers on one screen agree.
     /// </summary>
-    public static int NeedsYouBeyond(IEnumerable<string> items, int others, IEnumerable<BriefDecision> shown)
+    public static int NeedsYouBeyond(IReadOnlyCollection<string> items, int others, IEnumerable<BriefDecision> shown, int total)
     {
         var keys = shown.Select(d => d.Ref.Key).ToHashSet();
-        return items.Count(i => !keys.Contains(i)) + others;
+        return items.Count(i => !keys.Contains(i)) + others + Math.Max(0, total - items.Count - others);
     }
 
     static BriefDecision Decision(JsonElement d) => new(

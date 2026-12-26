@@ -31,12 +31,13 @@ public static class Sidebar
 
     /// <summary>
     /// Needs you's count at its row's end, as the iPad's sidebar list draws a row's badge: a plain number, none at
-    /// zero. The row is then named with it, as the iPad's tab is: "Needs you, 2".
+    /// zero. The row is then named with it, as the iPad's tab is: "Needs you, 2". A row that shows another title, "Your brief", is named by
+    /// the title it shows, with what the number counts: "Your brief. 2 need you".
     /// </summary>
-    public static (string? Count, string Name) NeedsYouCount(WordBook w, int waiting) =>
+    public static (string? Count, string Name) NeedsYouCount(WordBook w, int waiting, string title) =>
         waiting > 0
-            ? (waiting.ToString(Tafs.Core.Words.Locale.Culture(w.Language)), w.Get("needs_you.tab_label", ("n", waiting.ToString(Tafs.Core.Words.Locale.Culture(w.Language)))))
-            : (null, w.Get("needs_you.title"));
+            ? (waiting.ToString(Tafs.Core.Words.Locale.Culture(w.Language)), title != w.Get("needs_you.title") ? $"{title}. {w.Count("needs_you.count", waiting)}" : w.Get("needs_you.tab_label", ("n", waiting.ToString(Tafs.Core.Words.Locale.Culture(w.Language)))))
+            : (null, title);
 
     /// <summary>A section's label, as the iPad's Eyebrow: in capitals, by the language's own rules.</summary>
     public static string Eyebrow(WordBook w, string key) => w.Get(key).ToUpper(Tafs.Core.Words.Locale.Culture(w.Language));

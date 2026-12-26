@@ -141,8 +141,34 @@ public class CoachShapeTests
     {
         static string Card(string id, string? answer, string at) => $$"""{"at": "2026-12-26T04:5{{at}}:00Z", "component": {"type": "approval", "id": "{{id}}", "grant": "grt_1", "waits": "owner"}, "session": "s1", "run": "r{{at}}"{{(answer is null ? "" : $$""", "answer": {"state": "answered", "words": "x", "answer": "{{answer}}"}""")}}}""";
         var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("a1", answer, "6")}}{{(drawnAgain ? ", " + Card("a2", null, "8") : "")}}]}""").RootElement)!;
-        Assert.Equal(can, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref));
-        Assert.False(ApprovalCard.CanDecline(thread, "another card"));
+        AgentDraft Draft(string status) => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "d1", "agent_id": "a", "status": "{{status}}", "version": "v1", "label": "First", "cards": [{"lines": ["Read"], "grants": [{"action": "read"}]}]}""").RootElement)!;
+        foreach (var draft in new[] { null, Draft("draft") }) Assert.Equal(can, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, draft));
+        Assert.False(ApprovalCard.CanDecline(thread, "another card", null));
+        // KIFF says that it's signed, or being confirmed, before the thread does, and also where the thread couldn't be read.
+        foreach (var signed in new[] { "confirming", "confirmed", "claimed" })
+        {
+            Assert.False(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft(signed)));
+            // Signed, and its taf couldn't be set up: the thread's answer counts, and a no still means something.
+            Assert.Equal(answer?.StartsWith("failed", StringComparison.Ordinal) == true, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, Draft(signed)));
+        }
+        // One whose confirming failed has nothing issued, so it can be declined again.
+        foreach (var open in new[] { "draft", "failed" }) Assert.True(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft(open)));
+        Assert.False(Draft("confirming").Signed);
+        // A card that only connects its app: connected since the press is the yes, unless the thread has an answer of its own.
+        Assert.False(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, null, connectedSince: true));
+        Assert.Equal(answer?.StartsWith("failed", StringComparison.Ordinal) == true, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, null, connectedSince: true));
+    }
+
+    /// <summary>Only a connection read as not made, and then as made, was made in between: one that wasn't read before says nothing.</summary>
+    [Theory]
+    [InlineData("pending", "connected", true)]
+    [InlineData("pending", "pending", false)]
+    [InlineData("connected", "connected", false)]
+    [InlineData(null, "connected", false)]
+    [InlineData("pending", null, false)]
+    public void A_connection_made_since_is_told_from_one_that_wasnt_read(string? before, string? now, bool since)
+    {
+        Assert.Equal(since, ApprovalCard.ConnectedSince(before is null ? null : Grant("grt_1", before), now is null ? null : [Grant("grt_0", "connected"), Grant("grt_1", now)]));
     }
 
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>

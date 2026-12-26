@@ -470,6 +470,7 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>The grants and drafts the thread's approvals name, as last read (the iPad's <c>grants</c> and <c>setupDrafts</c>).</summary>
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant>? grants => grantReads.All;
     readonly Dictionary<string, Tafs.Core.Approvals.AgentDraft> drafts = [];
+    readonly DraftChanges draftChanges = new();
 
     /// <summary>Why a draft wasn't read, by its id, as the iPad's <c>setupDraftErrors</c>: said on its card, with Try again.</summary>
     readonly Dictionary<string, string> draftErrors = [];
@@ -498,6 +499,12 @@ public sealed partial class CoachPanel : UserControl
         wentOn = null;
         signed.Clear();
         approving.Clear();
+        draftChanges.Forget();
+        knobCards.Clear();
+        knobReading.Clear();
+        knobFailed.Clear();
+        changeWhy.Clear();
+        knobAsked.Clear();
         ThreadItems.Children.Clear();
         IntroError.Visibility = Visibility.Collapsed;
         ThreadView.Visibility = Visibility.Collapsed;
@@ -709,11 +716,19 @@ public sealed partial class CoachPanel : UserControl
         if (gen != generation) return;
         if (draft is not null)
         {
+            if (draftChanges.Took(drafts.GetValueOrDefault(id), draft)) _ = LetGoAsync(gen);
             drafts[id] = draft;
             kindPicks.TookDraft(draft);
             draftErrors.Remove(id);
         }
         else if (why is not null) draftErrors[id] = why;
+    }
+
+    /// <summary>A card whose lines just changed has its Approve again once they stood a moment (<see cref="DraftChanges"/>).</summary>
+    async Task LetGoAsync(int gen)
+    {
+        await Task.Delay(DraftChanges.HeldFor + TimeSpan.FromMilliseconds(100));
+        if (gen == generation) Redraw();
     }
 
     /// <summary>A re-ask's preview KIFF wouldn't give: its reason, as a draft read's, and Try again, which reads it again.</summary>
@@ -1594,6 +1609,9 @@ public sealed partial class CoachPanel : UserControl
         // A sign-in wider than the job, in tafs cloud's words, above the buttons: read before anyone approves.
         if (c.Wider is { } wider) box.Children.Add(Wider(wider));
         if (read != CardRead.Read) box.Children.Add(ReadLine(read, DraftWhy(c)));
+        // Its lines changed while it was shown: its yes rests a moment, on this PC and for the phone, and the card says why.
+        var moved = read == CardRead.Read && state == ApprovalState.NeedsYou && draftChanges.Holds(c.Draft);
+        if (moved) box.Children.Add(Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
         if (failed) box.Children.Add(Words(why is null ? w.Get("coach.did_not_go_through_nothing") : w.Get("coach.answer.failed_why", ("value", why)), 14, "TafsNoText"));
         // A request planque refused, sent again unchanged, would fail the same way: Coach mode has to change it first, in
         // place of the buttons, as the iPad's requestRefused (the refused digests it keeps aren't on this PC yet).
@@ -1643,7 +1661,7 @@ public sealed partial class CoachPanel : UserControl
             // A no-app card is ready only as its own check says (NoAppTapped); any other, with its grant as before.
             var ready = read == CardRead.Read && (noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && !(connected && draft is null)
                 && !(!connected && grant.Profile is not null && shownWords is null));
-            var on = Approve is not null && answer is not null && ready && rulesShown && !busy;
+            var on = Approve is not null && answer is not null && ready && rulesShown && !busy && !moved;
             var approve = new Button
             {
                 Content = w.Get(approving.Its(thread.CardRef(c.Id)) ? "approval.approving" : failed ? "common.try_again" : "coach.answer.approve"),
@@ -1661,7 +1679,7 @@ public sealed partial class CoachPanel : UserControl
             // Its own Card, read and drawn above, is asked too, once its app is connected or when it has none.
             var signs = ApproveOnPhone is not null && ApprovalCard.PhoneCardAsk(thread, c, grant, draft);
             if (signs && !rulesShown) RulesNotShown(box, "coach.approval");
-            Func<Task>? signCard = signs && rulesShown && answer is not null && !(shown is not null && answered.Contains(shown.Ref) && !failed)
+            Func<Task>? signCard = signs && rulesShown && !moved && answer is not null && !(shown is not null && answered.Contains(shown.Ref) && !failed)
                 ? () => ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, null, noAppDraft) : null;
             if (GrantAskArea(thread, c, grant, decline, signCard, signs) is { } onPhone) buttons = onPhone;
             else
@@ -1722,7 +1740,7 @@ public sealed partial class CoachPanel : UserControl
     /// again (the iPad then follows the run's stream, which comes with writing to Coach); a card that doesn't wait any more
     /// (409) is read again; refused for want of the AI-data consent, the card stays as chosen. Not taken, the card says why
     /// (<see cref="CoachChat.NotTaken"/>). A no to an approval reads the thread first: one that was answered on the phone meanwhile, or
-    /// drawn again, is shown as it is, and nothing is sent (<see cref="ApprovalCard.CanDecline"/>).
+    /// drawn again, is shown as it is, and nothing is sent (<see cref="ApprovalCard.CanDecline"/>). KIFF's draft is read with it.
     /// </summary>
     async Task AnswerAsync(CoachThread thread, string id, string text, string? rowsDigest = null)
     {
@@ -1734,15 +1752,25 @@ public sealed partial class CoachPanel : UserControl
         answered.Add(shown.Ref);
         notes.Forget(thread, id);
         Redraw();
-        if (text == "declined" && shown.Card.Kind == "approval" && read is { } reader
-            && (await CoachChat.LoadAsync(App.Words, reader, conversation)).Thread is { } now && !ApprovalCard.CanDecline(now, shown.Ref))
+        if (text == "declined" && shown.Card.Kind == "approval" && read is { } reader)
         {
+            var before = grants?.FirstOrDefault(g => g.Id == shown.Card.Grant);
+            var now = (await CoachChat.LoadAsync(App.Words, reader, conversation)).Thread;
+            if (gen == generation && shown.Card.Draft is { } own) await ReadDraftAsync(own, gen);
             if (gen != generation) return;
-            answered.Remove(shown.Ref);
-            await LoadThreadAsync();
-            return;
+            var draft = shown.Card.Draft is { } its ? drafts.GetValueOrDefault(its) : null;
+            var connected = shown.Card.Draft is null && before is not null && Grants is { } readGrants && ApprovalCard.ConnectedSince(before, await readGrants());
+            if (gen != generation) return;
+            if (!ApprovalCard.CanDecline(now, shown.Ref, draft, connected))
+            {
+                answered.Remove(shown.Ref);
+                // Signed, and the thread doesn't say so yet: the card does.
+                if ((draft is { Signed: true } || connected) && now?.AnswerTo(id) is null) notes.Keep(thread, id, App.Words.Get("coach.already_approved"));
+                coachFollow.Reset();
+                await LoadThreadAsync();
+                return;
+            }
         }
-        if (gen != generation) return;
         // An Agree over KIFF's rows goes with a fresh planque read proof (AgreeSigned), from which tafs cloud builds the rows
         // again; without one, tafs cloud answers 409 rows_none and the thread is read again.
         var withRows = rowsDigest is not null && AgreeSigned is { } signed ? signed : post;
