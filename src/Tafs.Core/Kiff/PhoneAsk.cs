@@ -44,6 +44,22 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     /// </summary>
     public bool Unread => State is { Asked: { } asked } state && HeldAskScreen.Unread(state, asked, now());
 
+    /// <summary>
+    /// Whether this yes is the card's last: the taf's own Card. One that only connects its app isn't, since the Card is asked for next.
+    /// </summary>
+    public bool Last { get; init; }
+
+    /// <summary>
+    /// How long the last yes stays said while the chat doesn't have it yet: tafs cloud writes it there some seconds later, and until then
+    /// the card would stand with "Decline" alone. Past it the card can be answered again, in case tafs cloud never heard.
+    /// </summary>
+    public static readonly TimeSpan StaysSaid = TimeSpan.FromSeconds(75);
+
+    DateTimeOffset? approvedAt;
+
+    /// <summary>How long its yes still stays said: none for one that isn't the last, wasn't given, or stood long enough.</summary>
+    public TimeSpan? StandsFor => Last && approvedAt is { } at && StaysSaid - (now() - at) is { Ticks: > 0 } left ? left : null;
+
     /// <summary>The act that was asked, its path and its exact body: set where a card can come to ask for another one.</summary>
     public string Act { get; init; } = "";
 
@@ -158,6 +174,7 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
         }
         // KIFF names the phone when it's asked; a later read may not.
         var asked = fresh with { PhoneName = fresh.PhoneName.Length > 0 ? fresh.PhoneName : State!.Asked!.PhoneName };
+        if (asked.Status == AskStatus.Done) approvedAt = now();
         if (asked.Status.IsOver()) ended = (id, asked.Status switch
         {
             AskStatus.Done => PhoneAskEnd.Approved,

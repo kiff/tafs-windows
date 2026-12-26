@@ -234,9 +234,10 @@ public class SignInCardTests
     {
         var page = Source("CoachPanel.xaml.cs");
         var from = page[page.IndexOf("    async Task AnswerAsync(", StringComparison.Ordinal)..];
-        var (reads, sends) = (from.IndexOf("!ApprovalCard.CanDecline(now, shown.Ref))", StringComparison.Ordinal), from.IndexOf("await withRows(request.Path, request.Body)", StringComparison.Ordinal));
+        var (reads, sends) = (from.IndexOf("!ApprovalCard.CanDecline(now, shown.Ref, draft))", StringComparison.Ordinal), from.IndexOf("await withRows(request.Path, request.Body)", StringComparison.Ordinal));
         Assert.InRange(reads, 0, sends);
-        Assert.Contains("await LoadThreadAsync();\n            return;", from[reads..sends]);
+        Assert.Contains("await LoadThreadAsync();\n                return;", from[reads..sends]);
+        Assert.Contains("await ReadDraftAsync(own, gen);", from[..reads]);
         var chats = Source("CoachPanel.Chats.cs");
         Assert.Contains("if (IsOpen && !coachSending && !AtWork && ChatFollow.CardWaits(thread)) { _ = LookAgainAsync(); return; }", chats);
         Assert.Contains("Random.Shared.NextDouble(), ChatFollow.CardWaits(thread)) is { } wait)", chats);

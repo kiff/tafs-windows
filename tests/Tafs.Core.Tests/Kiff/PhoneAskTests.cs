@@ -16,11 +16,11 @@ public class PhoneAskTests
     static Asked An(AskStatus status, string phone = "") => new("ask_1", status, "2026-12-22T20:05:00Z", phone);
     static Checked Now(AskStatus status) => new(CheckedKind.Now, An(status));
 
-    PhoneAsk Of(Sent sent, Checked? cancel = null, Action? duringSend = null, string act = "", Action? changed = null) => new(
+    PhoneAsk Of(Sent sent, Checked? cancel = null, Action? duringSend = null, string act = "", Action? changed = null, bool last = false) => new(
         new(() => { sends++; duringSend?.Invoke(); return Task.FromResult(sent); },
             _ => Task.FromResult(reads.Count > 0 ? reads.Dequeue() : new(CheckedKind.Failed)),
             a => { cancelled.Add(a.Id); return Task.FromResult(cancel ?? Now(AskStatus.Cancelled)); }),
-        () => here, changed ?? (() => { }), () => now, t => { now += t; return Task.CompletedTask; }) { Act = act };
+        () => here, changed ?? (() => { }), () => now, t => { now += t; return Task.CompletedTask; }) { Act = act, Last = last };
 
     static Sent Asked => new(SentKind.Asked, An(AskStatus.Open, "Pixel"));
 
@@ -34,6 +34,40 @@ public class PhoneAskTests
         Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
         Assert.Equal((AskStatus.Done, "Pixel"), (ask.State!.Asked!.Status, ask.State.Asked.PhoneName));
         Assert.False(ask.Waits);
+    }
+
+    /// <summary>
+    /// The yes to the taf's own Card stays said while the chat doesn't have it yet, 75 seconds at most; one that only connects the app
+    /// makes room at once for the Card that's asked for next, and a no is no yes.
+    /// </summary>
+    [Theory]
+    [InlineData(true, AskStatus.Done, true)]
+    [InlineData(false, AskStatus.Done, false)]
+    [InlineData(true, AskStatus.Declined, false)]
+    public async Task The_last_yes_stays_said_until_the_chat_has_it(bool last, AskStatus came, bool stands)
+    {
+        reads.Enqueue(Now(AskStatus.Open));
+        reads.Enqueue(Now(came));
+        var ask = Of(Asked, last: last);
+        Assert.Null(ask.StandsFor);
+        await ask.AskAsync();
+        Assert.Equal(stands ? PhoneAsk.StaysSaid : null, ask.StandsFor);
+        now += TimeSpan.FromSeconds(74);
+        Assert.Equal(stands ? TimeSpan.FromSeconds(1) : null, ask.StandsFor);
+        now += TimeSpan.FromSeconds(1);
+        Assert.Null(ask.StandsFor);
+    }
+
+    /// <summary>The page keeps the line for as long as it stands, reads the chat at the quick pace meanwhile, and lets it go after.</summary>
+    [Fact]
+    public void The_page_keeps_the_last_yes_as_long_as_it_stands()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.GrantAsk.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("{ Act = act, Last = service == AskService.Kiff };", page);
+        var settle = page[page.IndexOf("    void SettleAsk(string card)", StringComparison.Ordinal)..];
+        var (stands, goes) = (settle.IndexOf("StandsFor is { } left)", StringComparison.Ordinal), settle.IndexOf("grantAsks.Forget(now, card);", StringComparison.Ordinal));
+        Assert.InRange(stands, 0, goes);
+        Assert.Contains("coachFollow.Reset();\n            Follow();\n            _ = SettleLaterAsync(card, left);\n            return;", settle[stands..goes]);
     }
 
     /// <summary>Not now on the page about the yes: nothing was sent, nothing is said of it, and the next tap asks.</summary>

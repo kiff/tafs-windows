@@ -1722,7 +1722,7 @@ public sealed partial class CoachPanel : UserControl
     /// again (the iPad then follows the run's stream, which comes with writing to Coach); a card that doesn't wait any more
     /// (409) is read again; refused for want of the AI-data consent, the card stays as chosen. Not taken, the card says why
     /// (<see cref="CoachChat.NotTaken"/>). A no to an approval reads the thread first: one that was answered on the phone meanwhile, or
-    /// drawn again, is shown as it is, and nothing is sent (<see cref="ApprovalCard.CanDecline"/>).
+    /// drawn again, is shown as it is, and nothing is sent (<see cref="ApprovalCard.CanDecline"/>). KIFF's draft is read with it.
     /// </summary>
     async Task AnswerAsync(CoachThread thread, string id, string text, string? rowsDigest = null)
     {
@@ -1734,15 +1734,22 @@ public sealed partial class CoachPanel : UserControl
         answered.Add(shown.Ref);
         notes.Forget(thread, id);
         Redraw();
-        if (text == "declined" && shown.Card.Kind == "approval" && read is { } reader
-            && (await CoachChat.LoadAsync(App.Words, reader, conversation)).Thread is { } now && !ApprovalCard.CanDecline(now, shown.Ref))
+        if (text == "declined" && shown.Card.Kind == "approval" && read is { } reader)
         {
+            var now = (await CoachChat.LoadAsync(App.Words, reader, conversation)).Thread;
+            if (gen == generation && shown.Card.Draft is { } own) await ReadDraftAsync(own, gen);
             if (gen != generation) return;
-            answered.Remove(shown.Ref);
-            await LoadThreadAsync();
-            return;
+            var draft = shown.Card.Draft is { } its ? drafts.GetValueOrDefault(its) : null;
+            if (!ApprovalCard.CanDecline(now, shown.Ref, draft))
+            {
+                answered.Remove(shown.Ref);
+                // Signed, and the thread doesn't say so yet: the card does.
+                if (draft is { Signed: true }) notes.Keep(thread, id, App.Words.Get("coach.already_approved"));
+                coachFollow.Reset();
+                await LoadThreadAsync();
+                return;
+            }
         }
-        if (gen != generation) return;
         // An Agree over KIFF's rows goes with a fresh planque read proof (AgreeSigned), from which tafs cloud builds the rows
         // again; without one, tafs cloud answers 409 rows_none and the thread is read again.
         var withRows = rowsDigest is not null && AgreeSigned is { } signed ? signed : post;

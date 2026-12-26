@@ -141,8 +141,13 @@ public class CoachShapeTests
     {
         static string Card(string id, string? answer, string at) => $$"""{"at": "2026-12-26T04:5{{at}}:00Z", "component": {"type": "approval", "id": "{{id}}", "grant": "grt_1", "waits": "owner"}, "session": "s1", "run": "r{{at}}"{{(answer is null ? "" : $$""", "answer": {"state": "answered", "words": "x", "answer": "{{answer}}"}""")}}}""";
         var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("a1", answer, "6")}}{{(drawnAgain ? ", " + Card("a2", null, "8") : "")}}]}""").RootElement)!;
-        Assert.Equal(can, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref));
-        Assert.False(ApprovalCard.CanDecline(thread, "another card"));
+        AgentDraft Draft(string status) => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "d1", "agent_id": "a", "status": "{{status}}", "version": "v1", "label": "First", "cards": [{"lines": ["Read"], "grants": [{"action": "read"}]}]}""").RootElement)!;
+        foreach (var draft in new[] { null, Draft("draft") }) Assert.Equal(can, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, draft));
+        Assert.False(ApprovalCard.CanDecline(thread, "another card", null));
+        // KIFF says that it's signed before the thread does, and also where the thread couldn't be read.
+        foreach (var signed in new[] { "confirmed", "claimed" })
+            foreach (var now in new[] { thread, null }) Assert.False(ApprovalCard.CanDecline(now, thread.Shown[0].Ref, Draft(signed)));
+        Assert.True(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft("draft")));
     }
 
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>

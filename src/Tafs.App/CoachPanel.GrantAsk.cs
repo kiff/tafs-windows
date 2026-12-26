@@ -225,7 +225,7 @@ public sealed partial class CoachPanel
         var (gen, mine) = (generation, conversationGen);
         PhoneAsk? ask = null;
         bool Here() => gen == generation && grantAsks.Of(from, card) == ask;
-        ask = new PhoneAsk(calls(service, path, body), Here, () => { if (Here()) Redraw(); }) { Act = act };
+        ask = new PhoneAsk(calls(service, path, body), Here, () => { if (Here()) Redraw(); }) { Act = act, Last = service == AskService.Kiff };
         grantAsks.Keep(from, card, ask);
         var end = await ask.AskAsync();
         // No phone to ask, on a PC that can't sign either: the guide that adds one opens at once, over the card that waits.
@@ -235,12 +235,29 @@ public sealed partial class CoachPanel
         return end;
     }
 
-    /// <summary>An approved ask's line goes from a card that still waits on the person, so its next step can be asked.</summary>
+    /// <summary>
+    /// An approved ask's line goes from a card that still waits on the person, so its next step can be asked. The last yes has none: it
+    /// stays said until the chat has it, read at the quick pace meanwhile, or for <see cref="PhoneAsk.StaysSaid"/>.
+    /// </summary>
     void SettleAsk(string card)
     {
         if (grantAsks.Of(thread, card)?.State?.Asked is not { Status: AskStatus.Done }
             || thread is not { } now || now.CardFor(card) is not { Card.Waits: "owner" } || now.AnswerTo(card) is not null) return;
+        if (grantAsks.Of(now, card)!.StandsFor is { } left)
+        {
+            coachFollow.Reset();
+            Follow();
+            _ = SettleLaterAsync(card, left);
+            return;
+        }
         grantAsks.Forget(now, card);
         Redraw();
+    }
+
+    async Task SettleLaterAsync(string card, TimeSpan left)
+    {
+        var (gen, mine) = (generation, conversationGen);
+        await Task.Delay(left);
+        if (gen == generation && mine == conversationGen) SettleAsk(card);
     }
 }
