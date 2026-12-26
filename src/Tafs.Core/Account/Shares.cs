@@ -55,32 +55,32 @@ public static class Shares
     /// <summary>
     /// Who uses it, under the taf's name, as the iPad's <c>ShareLine.sharedWith</c>: "Shared with Support and ana@acme.com";
     /// "Shared with everyone" for KIFF's default group alone; "Not shared" when no one else does (the person reading it is
-    /// never named); "Sharing…" while it's read. None when it's shared with a group KIFF doesn't list and nobody else: it is shared, and
-    /// with whom isn't known.
+    /// never named); "Sharing…" while it's read. None when it's shared with a group KIFF doesn't list, whoever
+    /// else has it: with whom isn't known, and the others alone would read as everybody.
     /// </summary>
     /// <param name="you">Whether a subject is the person reading the line.</param>
     public static string? SharedWith(WordBook w, IReadOnlyList<TafShare>? shares, IReadOnlyList<PeopleGroup> groups, Func<string, bool> you,
         Func<string, string> label)
     {
         if (shares is null) return w.Get("people.sharing");
+        if (shares.Any(s => s.Group is { Length: > 0 } g && groups.All(x => x.Id != g))) return null;
         if (shares is [{ Group: { Length: > 0 } only }] && groups.FirstOrDefault(g => g.Id == only)?.Everyone == true)
             return w.Get("people.shared_with_everyone");
         var names = shares.Select(s => s.Group is { Length: > 0 } g ? groups.FirstOrDefault(x => x.Id == g) is { } found ? People.ShownName(w, found) : null
                 : s.Subject is { } subject && !you(subject) ? label(subject) : null)
             .OfType<string>().ToList();
-        if (names.Count == 0 && shares.Any(s => s.Group is { Length: > 0 })) return null;
         return names.Count == 0 ? w.Get("people.not_shared") : w.Get("people.shared_with_prefix") + Lists.And(w.Language, names);
     }
 
     /// <summary>
-    /// The line from KIFF's three reads, or none unless all three answered: without the groups a group share would drop out
-    /// ("Not shared", untrue), and without the people the reader could be named by their id. The reader is KIFF's <c>you</c>,
+    /// The line from KIFF's three reads, or that they couldn't be read and why unless all three answered: without the groups a group
+    /// share would drop out ("Not shared", untrue), and without the people the reader could be named by their id. The reader is KIFF's <c>you</c>,
     /// else whoever's email, or subject, is the account's email, as the iPad's.
     /// </summary>
     public static string? SharedWithLine(WordBook w, IReadOnlyList<TafShare>? shares, IReadOnlyList<PeopleGroup>? groups,
-        IReadOnlyList<Person>? people, string? email)
+        IReadOnlyList<Person>? people, string? email, string? why = null)
     {
-        if (shares is null || groups is null || people is null) return null;
+        if (shares is null || groups is null || people is null) return w.Get("people.not_read", ("why", why ?? w.Get("error.ours")));
         Person? Find(string subject) => people.FirstOrDefault(p => p.Subject == subject);
         bool Same(string? a) => email is { Length: > 0 } && string.Equals(a, email, StringComparison.OrdinalIgnoreCase);
         bool You(string subject) => Find(subject) is { } p && (p.You == true || Same(p.Email)) || Same(subject);

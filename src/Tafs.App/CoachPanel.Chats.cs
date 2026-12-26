@@ -40,9 +40,13 @@ public sealed partial class CoachPanel
     DispatcherTimer coachClock = null!;
     readonly ChatFollow coachFollow = new();
 
-    /// <summary>The window came back: Coach's thread, open, whose following stopped while Coach still works or a card waits, is read once.</summary>
+    /// <summary>
+    /// The window came back: Coach's thread, open, whose following stopped while Coach still works, is read once. One where a card
+    /// waits is read at once, however soon its next read is: the person may just have said yes on their phone.
+    /// </summary>
     internal void CameBack()
     {
+        if (IsOpen && !coachSending && !AtWork && ChatFollow.CardWaits(thread)) { _ = LookAgainAsync(); return; }
         if (IsOpen && !coachSending && !coachClock.IsEnabled && (Moving || ChatFollow.Follows(thread, DateTimeOffset.UtcNow))) _ = LoadThreadAsync();
     }
 
@@ -310,7 +314,7 @@ public sealed partial class CoachPanel
     void Follow()
     {
         if ((Moving || ChatFollow.Follows(thread, DateTimeOffset.UtcNow))
-            && coachFollow.Next(ChatFollow.Signature(thread, coachSent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
+            && coachFollow.Next(ChatFollow.Signature(thread, coachSent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble(), ChatFollow.CardWaits(thread)) is { } wait)
         {
             coachClock.Interval = wait;
             coachClock.Start();

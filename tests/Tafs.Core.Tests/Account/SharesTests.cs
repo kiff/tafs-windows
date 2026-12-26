@@ -180,14 +180,19 @@ public class SharesTests
     }
 
     [Fact]
-    public void No_line_unless_every_read_answered_and_the_reader_is_known_by_email_too()
+    public void A_read_that_failed_is_said_with_why_and_the_reader_is_known_by_email_too()
     {
+        const string Unread = "People and groups couldn't be read. KIFF didn't answer.";
         IReadOnlyList<TafShare> toSupport = [new("grp_1", null)];
         // Groups unread: not "Not shared".
-        Assert.Null(Shares.SharedWithLine(En, toSupport, null, [Ana, Bo], null));
+        Assert.Equal(Unread, Shares.SharedWithLine(En, toSupport, null, [Ana, Bo], null, "KIFF didn't answer."));
         // People unread: never the reader by id.
-        Assert.Null(Shares.SharedWithLine(En, [new(null, "sub_ana")], [Support], null, null));
-        Assert.Null(Shares.SharedWithLine(En, null, [Support], [Ana, Bo], null));
+        Assert.Equal(Unread, Shares.SharedWithLine(En, [new(null, "sub_ana")], [Support], null, null, "KIFF didn't answer."));
+        Assert.Equal(Unread, Shares.SharedWithLine(En, null, [Support], [Ana, Bo], null, "KIFF didn't answer."));
+        // An answer that can't be used gives no reason of its own.
+        Assert.Equal($"People and groups couldn't be read. {En.Get("error.ours")}", Shares.SharedWithLine(En, null, [Support], [Ana, Bo], null));
+        // Read, with a group KIFF doesn't list: with whom isn't known, and no read failed.
+        Assert.Null(Shares.SharedWithLine(En, [new("grp_gone", null)], [Support], [Ana, Bo], null));
         Assert.Equal("Shared with Support", Shares.SharedWithLine(En, toSupport, [Support, Everyone], [Ana, Bo], null));
         // The reader by their email, found or not: as the iPad's.
         Assert.Equal("Not shared", Shares.SharedWithLine(En, [new(null, "sub_ana")], [Support], [Ana with { You = null }, Bo], "ANA@x.test"));
@@ -195,12 +200,14 @@ public class SharesTests
         Assert.Equal("Shared with bo@x.test", Shares.SharedWithLine(En, [new(null, "sub_bo")], [Support], [Ana with { You = null }, Bo], "ana@x.test"));
     }
 
-    /// <summary>Attack: somebody who shared a taf with a team reads "Not shared", since KIFF's list, though read, hasn't that group.</summary>
+    /// <summary>Attack: somebody who shared a taf with a team and with Bo reads "Not shared", or that Bo alone has it, since KIFF's list, though read, hasn't that group.</summary>
     [Fact]
     public void A_group_that_isnt_listed_is_never_read_as_not_shared()
     {
         Assert.Null(Shares.SharedWith(En, [new("grp_gone", null)], [Support], _ => false, s => s));
         Assert.Null(Shares.SharedWith(En, [new("grp_gone", null), new(null, "sub_me")], [Support], s => s == "sub_me", s => s));
+        Assert.Null(Shares.SharedWith(En, [new("grp_gone", null), new(null, "sub_bo")], [Support], _ => false, s => s));
+        Assert.Null(Shares.SharedWith(En, [new("grp_1", null), new("grp_gone", null)], [Support], _ => false, s => s));
         Assert.Equal("Not shared", Shares.SharedWith(En, [new(null, "sub_me")], [Support], s => s == "sub_me", s => s));
         Assert.Equal("Not shared", Shares.SharedWith(En, [], [Support], _ => false, s => s));
     }

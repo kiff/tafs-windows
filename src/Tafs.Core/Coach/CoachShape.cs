@@ -29,9 +29,9 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
     /// <summary>The cards that ask the person something, in the order they came: what the plan is when Coach shows none.</summary>
     static readonly string[] Asks = ["approval", "sign_in", "questions", "confirm"];
 
-    /// <summary>The card waiting for the person: the latest that waits on them, not answered, of a kind that asks something.</summary>
+    /// <summary>The card waiting for the person: the latest that waits on them, not answered nor drawn again since, of a kind that asks something.</summary>
     public static ShownCard? Waiting(CoachThread thread) =>
-        thread.Shown.LastOrDefault(c => c.Card.Waits == "owner" && c.Answer is null && Asks.Contains(c.Card.Kind));
+        thread.Shown.LastOrDefault(c => c.Card.Waits == "owner" && c.Answer is null && Asks.Contains(c.Card.Kind) && !ApprovalCard.Replaced(thread, c.Card.Id));
 
     /// <summary>
     /// The pinned bar's words for that card, as the iPad's <c>NeedsYouBar</c>: approve at its vendor, sign in at it, let Coach
@@ -80,8 +80,10 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
         }
         else
         {
-            // No plan shown: what Coach asked of the person, and where each stands.
-            steps = shown.Where(c => Asks.Contains(c.Card.Kind)).Select(ask =>
+            // No plan shown: what Coach asked of the person, and where each stands. A card Coach drew again is the step, and the one
+            // before it is history, unless it had its yes: then it was a step of its own.
+            steps = shown.Where(c => Asks.Contains(c.Card.Kind)
+                && (!ApprovalCard.Replaced(thread, c.Card.Id) || thread.AnswerTo(c.Card.Id) is { Failed: false, Text: not ("declined" or "not now") })).Select(ask =>
             {
                 var c = ask.Card;
                 var grant = grants.FirstOrDefault(g => g.Id == c.Grant);
