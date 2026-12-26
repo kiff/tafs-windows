@@ -100,7 +100,7 @@ public static class SlackDoor
         {
             var (status, body, _) = await ConnectFlow.TapAsync(planque, window, KnobEvent.TriggersPath(tenant, grant.Id), SubscribeBody(account, channel.Id));
             if (!planque.Current()) return none;
-            if (status is < 200 or > 299) return new(false, w.Get("door.slack_did_not_subscribe", ("where_", channel.Place), ("why", Said(w, status, body))));
+            if (status is < 200 or > 299) return new(false, w.Get("door.slack_did_not_subscribe", ("where_", channel.Place), ("why", KiffErrors.Words(w, status, body))));
             if (KnobEvent.Subscription(body) is not { } made) return new(false, w.Get("setup.knob.no_subscription"));
             trigger = made;
         }
@@ -133,18 +133,7 @@ public static class SlackDoor
         catch (Exception) { return w.Get("door.slack_subscription_not_stopped_door", ("why", w.Get("error.offline"))); }
         // Gone already is stopped: planque has nothing listening there.
         if (status is >= 200 and <= 299 or 404) return null;
-        return w.Get("door.slack_subscription_not_stopped_door", ("why", status == 0 ? w.Get("error.offline") : Said(w, status, body)));
+        return w.Get("door.slack_subscription_not_stopped_door", ("why", KiffErrors.Words(w, status, body)));
     }
 
-    /// <summary>planque's own words for a refusal, else the status.</summary>
-    static string Said(WordBook w, int status, string body)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if ((Lenient.Text(doc.RootElement, "message") ?? Lenient.Text(doc.RootElement, "error")) is { Length: > 0 } said) return said;
-        }
-        catch (JsonException) { }
-        return w.Get("error.kiff_answered", ("status", status.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-    }
 }

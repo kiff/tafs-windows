@@ -127,7 +127,7 @@ public class CoachToolsTests
 
         var refused = new Stubs { Batch = (403, """{"error": "passkey_required"}""") };
         refused.Reads.Enqueue(Setup());
-        Assert.Equal("Coach's tools weren't given. passkey_required", (await CoachToolsGive.GiveAsync(En, refused.Make(), Shown)).Why);
+        Assert.Equal("Coach's tools weren't given. Your role on this account doesn't allow this.", (await CoachToolsGive.GiveAsync(En, refused.Make(), Shown)).Why);
         Assert.DoesNotContain(refused.Calls, c => c.StartsWith("draft", StringComparison.Ordinal));
     }
 

@@ -341,7 +341,7 @@ public class TafTrialsTests
         Assert.Null(await TafTrials.GoBackAsync(En, "depl_1", open, already.Make()));
 
         var refused = new Calls { Ended = (403, """{"error":"Not your draft."}""") };
-        Assert.Equal("The trial didn't end. Not your draft.", await TafTrials.GoBackAsync(En, "depl_1", open, refused.Make()));
+        Assert.Equal("The trial didn't end. Your role on this account doesn't allow this.", await TafTrials.GoBackAsync(En, "depl_1", open, refused.Make()));
         Assert.DoesNotContain(refused.Said, s => s.StartsWith("DELETE /v1/tafs", StringComparison.Ordinal));
     }
 }

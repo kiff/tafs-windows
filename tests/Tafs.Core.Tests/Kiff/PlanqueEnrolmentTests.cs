@@ -73,13 +73,13 @@ public class PlanqueEnrolmentTests
         Assert.Equal(EnrolOutcome.Enrolled, (await new Stubs((409, needsKey), (201, "{}")).Run()).Outcome);
     }
 
-    /// <summary>KIFF's refusal of the mint is read as KIFF's: its error, else "KIFF answered 500", and a 401 as signed out.</summary>
+    /// <summary>KIFF's refusal of the mint: its words, else the app's line for the status, and a 401 as signed out. Never its error.</summary>
     [Fact]
     public async Task KIFF_s_refusal_of_the_mint_is_read_as_KIFF_s()
     {
         const string needsKey = """{"error": "needs_key", "code": "needs_key"}""";
-        Assert.Contains("no keys today", (await new Stubs((409, needsKey)) { Mint = (500, """{"error": "no keys today", "words": "not KIFF's"}""") }.Run()).Why);
-        Assert.Contains(En.Get("error.kiff_answered", ("status", "500")), (await new Stubs((409, needsKey)) { Mint = (500, "") }.Run()).Why);
+        Assert.EndsWith("Heute keine Schlüssel.", (await new Stubs((409, needsKey)) { Mint = (500, """{"error": "no keys today", "words": "Heute keine Schlüssel."}""") }.Run()).Why);
+        Assert.Contains(En.Get("error.down"), (await new Stubs((409, needsKey)) { Mint = (500, "") }.Run()).Why);
         Assert.Contains(En.Get("error.signed_out"), (await new Stubs((409, needsKey)) { Mint = (401, "") }.Run()).Why);
     }
 
@@ -114,14 +114,15 @@ public class PlanqueEnrolmentTests
     /// reached, a 5xx, a replayed signature, a changed enrolment, a 2xx that didn't keep its key.
     /// </summary>
     [Theory]
-    [InlineData(0, "", "It didn't reach")]
-    [InlineData(503, """{"error": "planque is down"}""", "planque is down")]
-    [InlineData(401, """{"error": "signature replayed", "code": "signature_replayed"}""", "signature replayed")]
-    [InlineData(409, """{"error": "the enrolment changed", "code": "enrolment_changed"}""", "the enrolment changed")]
-    [InlineData(400, """{"error": "KIFF did not accept the connector key"}""", "KIFF did not accept the connector key")]
-    [InlineData(409, """{"error": "conflict"}""", "conflict")]
-    [InlineData(201, """{"tenant": "t_01", "device": "ab12"}""", "201")]
-    public async Task Anything_else_stops_and_mints_nothing(int status, string answer, string why)
+    [InlineData(0, "", "error.offline")]
+    [InlineData(503, """{"error": "planque is down"}""", "error.down")]
+    [InlineData(401, """{"error": "signature replayed", "code": "signature_replayed"}""", "error.signed_out")]
+    [InlineData(409, """{"error": "the enrolment changed", "code": "enrolment_changed"}""", "error.changed")]
+    [InlineData(400, """{"error": "KIFF did not accept the connector key"}""", "error.ours")]
+    [InlineData(409, """{"error": "conflict"}""", "error.changed")]
+    [InlineData(201, """{"tenant": "t_01", "device": "ab12"}""", "error.ours")]
+    [InlineData(409, """{"error": "the enrolment changed", "words": "Diese Verbindung wurde geändert."}""", null)]
+    public async Task Anything_else_stops_and_mints_nothing(int status, string answer, string? line)
     {
         var stubs = status == 0 ? new Stubs() { PlanqueUnreached = true } : new Stubs((status, answer));
 
@@ -129,7 +130,8 @@ public class PlanqueEnrolmentTests
 
         Assert.Equal(EnrolOutcome.NotSetUp, result.Outcome);
         Assert.StartsWith("Connecting apps isn't set up.", result.Why);
-        Assert.Contains(why, result.Why);
+        // planque's own words where it sends them, else the app's line; its reason, English and for a log, never.
+        Assert.EndsWith(line is null ? "Diese Verbindung wurde geändert." : En.Get(line), result.Why);
         Assert.Equal(0, stubs.Mints);
         Assert.Single(stubs.Enrolments);
     }
@@ -144,11 +146,11 @@ public class PlanqueEnrolmentTests
         Assert.Equal(new EnrolResult(EnrolOutcome.OtherDevice, "Another device connects this account's apps for now. Connect them from that one."),
             (await new Stubs(needsKey, (409, """{"error": "enrolled"}""")).Run()));
         // A 409 with a code is that code's, never "another device".
-        Assert.Equal(new EnrolResult(EnrolOutcome.NotSetUp, "Connecting apps isn't set up. signature replayed"),
+        Assert.Equal(new EnrolResult(EnrolOutcome.NotSetUp, "Connecting apps isn't set up. It changed in the meantime. What's shown now is how it is."),
             (await new Stubs(needsKey, (409, """{"error": "signature replayed", "code": "signature_replayed"}""")).Run()));
-        Assert.Equal(new EnrolResult(EnrolOutcome.NotSetUp, "Connecting apps isn't set up. planque is down"),
+        Assert.Equal(new EnrolResult(EnrolOutcome.NotSetUp, "Connecting apps isn't set up. It isn't working on our side right now. Try again later."),
             (await new Stubs(needsKey, (503, """{"error": "planque is down"}""")).Run()));
-        Assert.Equal(new EnrolResult(EnrolOutcome.NotSetUp, "Connecting apps isn't set up. no keys today"),
+        Assert.Equal(new EnrolResult(EnrolOutcome.NotSetUp, "Connecting apps isn't set up. It isn't working on our side right now. Try again later."),
             (await new Stubs(needsKey) { Mint = (500, """{"error": "no keys today"}""") }.Run()));
         Assert.Equal(EnrolOutcome.NotSetUp, (await new Stubs(needsKey) { Mint = (201, """{"id": "key_c"}""") }.Run()).Outcome);
         var offline = (await new Stubs(needsKey) { KiffUnreached = true }.Run());

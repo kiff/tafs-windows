@@ -452,6 +452,6 @@ public static class ConnectFlow
         catch (JsonException) { return null; }
     }
 
-    /// <summary>planque's refusal: its words or error, else "planque answered 409".</summary>
-    static string Refusal(WordBook w, int status, string body) => CloudRead.Refused(w, status, body).Why ?? "";
+    /// <summary>planque's refusal for the person: its words, else a plain line (<see cref="KiffErrors"/>).</summary>
+    static string Refusal(WordBook w, int status, string body) => KiffErrors.Words(w, status, body);
 }

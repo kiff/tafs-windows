@@ -149,7 +149,7 @@ public static class KnobEvent
                 var (status, body, _) = await ConnectFlow.TapAsync(planque, window, TriggersPath(tenant, approval.Grant),
                     SubscribeBody(account, approval.Event, config));
                 if (!planque.Current()) return none;
-                if (status is < 200 or > 299) return new(false, Refused(w, status, body), live, kept);
+                if (status is < 200 or > 299) return new(false, KiffErrors.Words(w, status, body), live, kept);
                 if (Subscription(body) is not { } made) return new(false, w.Get("setup.knob.no_subscription"), live, kept);
                 receipt = new(version, approval, made);
             }
@@ -169,15 +169,4 @@ public static class KnobEvent
         }
     }
 
-    /// <summary>planque's refusal in its words (<c>message</c>, else <c>error</c>), else its status.</summary>
-    static string Refused(WordBook w, int status, string body)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if ((Lenient.Text(doc.RootElement, "message") ?? Lenient.Text(doc.RootElement, "error")) is { Length: > 0 } said) return said;
-        }
-        catch (JsonException) { }
-        return w.Get("error.kiff_answered", ("status", status.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-    }
 }

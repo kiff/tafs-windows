@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Tafs.Core.Approvals;
 using Tafs.Core.Taf;
+using Tafs.Core.Kiff;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Coach;
@@ -194,10 +195,10 @@ public static class CoachToolsGive
                 if (!calls.Current()) return none;
                 var (status, body) = await calls.SendBatch(connect.Body, (header, batch));
                 if (!calls.Current()) return none;
-                if (status is < 200 or > 299) return new(false, Failed(CoachStart.KiffRefused(w, status, body)));
+                if (status is < 200 or > 299) return new(false, Failed(KiffErrors.Words(w, status, body)));
                 (status, body) = await calls.SubmitDraft(draft.Body, (header, cards));
                 if (!calls.Current()) return none;
-                if (status is < 200 or > 299) return new(false, Failed(CoachStart.KiffRefused(w, status, body)));
+                if (status is < 200 or > 299) return new(false, Failed(KiffErrors.Words(w, status, body)));
             }
             else if (tools.Connect is null && tools.Card is { Cards.Count: > 0 } card)
             {
@@ -206,7 +207,7 @@ public static class CoachToolsGive
                 if (!calls.Current()) return none;
                 var (status, body) = await calls.SubmitDraft(card.Body, signature);
                 if (!calls.Current()) return none;
-                if (status is < 200 or > 299) return new(false, Failed(CoachStart.KiffRefused(w, status, body)));
+                if (status is < 200 or > 299) return new(false, Failed(KiffErrors.Words(w, status, body)));
             }
             // A batch without its pair can't go under the one approval this PC signs: said, nothing sent.
             else return new(false, w.Get("coach.tools_unknown"));

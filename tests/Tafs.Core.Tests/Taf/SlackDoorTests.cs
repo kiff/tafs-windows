@@ -135,7 +135,7 @@ public class SlackDoorTests
     [Fact]
     public async Task A_subscription_planque_refuses_makes_no_door()
     {
-        var calls = new Calls { Tap = (403, """{"message": "That channel is private."}""") };
+        var calls = new Calls { Tap = (403, """{"message": "channel_not_found", "words": "That channel is private."}""") };
         var result = await SlackDoor.AddAsync(En, "t1", "help-k3", "slack", "grt_s", Support, calls.Make());
         Assert.Equal(new SlackDoorResult(false, "Slack didn't subscribe #support: That channel is private."), result);
         Assert.DoesNotContain(calls.Said, s => s.StartsWith("door"));
@@ -170,7 +170,7 @@ public class SlackDoorTests
         // Gone at planque already is stopped.
         Assert.Null(await SlackDoor.StopAsync(En, "t1", SlackDoorOf("grt_s", "trg_9"), p => Answer((404, ""), p)));
 
-        Assert.Equal("Slack's subscription wasn't stopped, so the door stays: It's still in use.",
+        Assert.Equal("Slack's subscription wasn't stopped, so the door stays: It changed in the meantime. What's shown now is how it is.",
             await SlackDoor.StopAsync(En, "t1", SlackDoorOf("grt_s", "trg_9"), p => Answer((409, """{"error": "It's still in use."}"""), p)));
         Assert.StartsWith("Slack's subscription wasn't stopped, so the door stays: ",
             await SlackDoor.StopAsync(En, "t1", SlackDoorOf("grt_s", "trg_9"), p => Answer((0, ""), p)));

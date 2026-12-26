@@ -366,7 +366,13 @@ public class CoachApprovalTests
     {
         var refused = new Fakes { Confirmed = (409, """{"error": "version_changed"}""") };
         await refused.Approve();
-        Assert.Equal("""{"result":"failed","why":"version_changed","session":"s1"}""", refused.ReportSent);
+        // As the iPad reports it: the line the person reads, never KIFF's own reason.
+        using (var sent = System.Text.Json.JsonDocument.Parse(refused.ReportSent!))
+        {
+            Assert.Equal("failed", sent.RootElement.GetProperty("result").GetString());
+            Assert.Equal(En.Get("error.changed"), sent.RootElement.GetProperty("why").GetString());
+            Assert.Equal("s1", sent.RootElement.GetProperty("session").GetString());
+        }
         var unreached = new Fakes { ConfirmUnreached = true };
         await unreached.Approve();
         Assert.Contains("\"result\":\"failed\"", unreached.ReportSent);

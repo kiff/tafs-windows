@@ -138,22 +138,6 @@ public static class CoachStart
     public static bool MayStart(KeptSession session) => session.Mode == ApprovalMode.Passkey && session.PasskeyId is not null;
 
     /// <summary>
-    /// KIFF's refusal as the iPad's <c>KIFFClient.send</c> reads it: a 401 is signed out of KIFF; otherwise KIFF's <c>error</c>,
-    /// else "KIFF answered {status}". Never tafs cloud's reading.
-    /// </summary>
-    public static string KiffRefused(WordBook w, int status, string body)
-    {
-        if (status == 401) return w.Get("error.signed_out");
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (Lenient.Text(doc.RootElement, "error") is { Length: > 0 } error) return error;
-        }
-        catch (JsonException) { }
-        return w.Get("error.kiff_answered", ("status", status.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-    }
-
-    /// <summary>
     /// Starts Coach, in the iPad's order: planque first unless it's ready, then, with no Coach yet, Setup's draft and tafs
     /// cloud's claim of its key. The one confirmation comes before anything is sent: for a passkey session, Windows Hello
     /// asserting Setup's draft itself, built in full first (as the iPad's prepared requests), or, with Coach already there,
@@ -274,13 +258,13 @@ public static class CoachStart
             try { (status, body) = await calls.SendBatch(first!.Connect!.Body, (pair.Header, pair.Batch)); }
             catch (HttpRequestException) { return Failed(w, CloudRead.Unreached(w).Why); }
             if (!calls.Current()) return new(StartOutcome.Cancelled);
-            if (status is < 200 or > 299) return Failed(w, KiffRefused(w, status, body));
+            if (status is < 200 or > 299) return Failed(w, KiffErrors.Words(w, status, body));
             signature = (pair.Header, pair.Draft);
         }
         try { (status, body) = await calls.SubmitDraft(draft!, signature); }
         catch (HttpRequestException) { return Failed(w, CloudRead.Unreached(w).Why); }
         if (!calls.Current()) return new(StartOutcome.Cancelled);
-        if (status is < 200 or > 299) return Failed(w, KiffRefused(w, status, body));
+        if (status is < 200 or > 299) return Failed(w, KiffErrors.Words(w, status, body));
         // No claim secret: tafs cloud's first start wraps it in "Couldn't start.", as the iPad's catch; Setup's own draft says it bare.
         if (Drafted(body) is not { Secret: { } secret } made)
             return first is null ? new(StartOutcome.Failed, w.Get("kiff.kiff_did_not_answer_expected")) : Failed(w, w.Get("kiff.kiff_did_not_answer_expected"));
@@ -315,7 +299,7 @@ public static class CoachStart
         try { (status, body) = await calls.SubmitDraft(draft, signature); }
         catch (HttpRequestException) { return Failed(w, CloudRead.Unreached(w).Why); }
         if (!calls.Current()) return new(StartOutcome.Cancelled);
-        if (status is < 200 or > 299) return Failed(w, KiffRefused(w, status, body));
+        if (status is < 200 or > 299) return Failed(w, KiffErrors.Words(w, status, body));
         if (Drafted(body) is not { } made) return Failed(w, w.Get("kiff.kiff_did_not_answer_expected"));
         // KIFF answers a session that approves with the claim secret, and one that approves nothing with the claim sealed to
         // tafs cloud: exactly one of them goes on, as it came.

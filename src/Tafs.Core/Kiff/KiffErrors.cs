@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using Tafs.Core.Taf;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Kiff;
@@ -24,6 +26,22 @@ public static class KiffErrors
         >= 500 and <= 599 => "error.down",
         _ => "error.ours",
     });
+
+    /// <summary>
+    /// A refusal of KIFF's or planque's: its <c>words</c>, which it writes for the person in their language, else the line for the
+    /// status. Its <c>error</c> and <c>message</c> are English, for a log, and never shown. tafs cloud writes its <c>error</c> for
+    /// the person: its refusals are <see cref="CloudRead.Refused"/>'s.
+    /// </summary>
+    public static string Words(WordBook w, int status, string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (Lenient.Text(doc.RootElement, "words") is { } words && ServedWords.Shows(words)) return words.Trim();
+        }
+        catch (JsonException) { }
+        return Words(w, status);
+    }
 
     /// <summary>The status as KIFF answered it, for the log: never shown.</summary>
     public static string Code(int status) => status.ToString(CultureInfo.InvariantCulture);

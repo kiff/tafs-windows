@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Tafs.Core.Account;
+using Tafs.Core.Kiff;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Taf;
@@ -62,6 +63,13 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
             return Of(json.RootElement.Clone()) with { Status = status };
         }
         catch (JsonException) { return Refused(w, status, ""); }
+    }
+
+    /// <summary>KIFF's or planque's answer as a read: as <see cref="Answered"/>, and a refusal says why as <see cref="KiffErrors"/> does.</summary>
+    public static CloudRead KiffAnswered(WordBook w, int status, string body)
+    {
+        var read = Answered(w, status, body);
+        return read.Answer is null ? read with { Why = KiffErrors.Words(w, status, body) } : read;
     }
 
     /// <summary>

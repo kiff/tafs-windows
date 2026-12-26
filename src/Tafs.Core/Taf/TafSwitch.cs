@@ -254,7 +254,7 @@ public static class TafSwitch
                 if (!calls.Current()) return none;
                 if (status == 409 && Code(answer) == "card_revised") return new(false, Stale: true, Why: w.Get("version.card_out_of_date", ("n", N(n))));
                 if (status is < 200 or > 299)
-                    return new(false, Why: w.Get("version.install_unconfirmed", ("n", N(n)), ("why", CoachStart.KiffRefused(w, status, answer))));
+                    return new(false, Why: w.Get("version.install_unconfirmed", ("n", N(n)), ("why", KiffErrors.Words(w, status, answer))));
             }
         }
         CloudRead live;

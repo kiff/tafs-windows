@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
+using Tafs.Core.Kiff;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Taf;
@@ -238,7 +239,7 @@ public static class TafTrials
         try { (status, answer) = await calls.KiffPost(path, body, signature); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? Failed(w.Get("error.offline")) : none; }
         if (!calls.Current()) return none;
-        if (status is < 200 or > 299) return Failed(CoachStart.KiffRefused(w, status, answer));
+        if (status is < 200 or > 299) return Failed(KiffErrors.Words(w, status, answer));
         // Only a KIFF that runs trials answers "trying"; anything else is never taken for a trial.
         var confirmed = Status(answer);
         if (confirmed != "trying")
@@ -303,7 +304,7 @@ public static class TafTrials
             {
                 var (status, answer) = await calls.KiffPost(path, body, signature);
                 if (!calls.Current()) return none;
-                if (status is < 200 or > 299) return Unfinished(CoachStart.KiffRefused(w, status, answer));
+                if (status is < 200 or > 299) return Unfinished(KiffErrors.Words(w, status, answer));
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? Unfinished(w.Get("error.offline")) : none; }
         }
@@ -350,7 +351,7 @@ public static class TafTrials
         {
             var (status, answer) = await calls.KiffEnd(EndPath(id));
             if (!calls.Current()) return "";
-            if (status is (< 200 or > 299) and not (404 or 409)) return NotEnded(CoachStart.KiffRefused(w, status, answer));
+            if (status is (< 200 or > 299) and not (404 or 409)) return NotEnded(KiffErrors.Words(w, status, answer));
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? NotEnded(w.Get("error.offline")) : ""; }
         catch (Exception e) when (e is InvalidDataException or System.Runtime.InteropServices.COMException
