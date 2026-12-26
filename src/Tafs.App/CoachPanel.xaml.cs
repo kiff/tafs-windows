@@ -1282,7 +1282,7 @@ public sealed partial class CoachPanel : UserControl
     /// only with a line, its dot and title in its tone; each line in KIFF's words on the panel, and under Details those KIFF folds
     /// (design/card-before-the-yes). In a panel too narrow for two, one column in the same order. Every word is KIFF's or the shared words.
     /// </summary>
-    UIElement MayDoSection(MayDoShown m, bool next)
+    UIElement MayDoSection(MayDoShown m, bool next, UIElement? kinds = null)
     {
         var section = new StackPanel { Spacing = 6 };
         AutomationProperties.SetAutomationId(section, "approval.may-do");
@@ -1342,10 +1342,11 @@ public sealed partial class CoachPanel : UserControl
         Lay(0);
         grid.SizeChanged += (_, e) => Lay(e.NewSize.Width);
         section.Children.Add(grid);
-        if (m.Details.Count > 0)
+        if (m.Details.Count > 0 || kinds is not null)
         {
             var lines = new StackPanel { Spacing = 6 };
             foreach (var line in m.Details) lines.Children.Add(Words(line, 13, "TafsSoftText"));
+            if (kinds is not null) lines.Children.Add(kinds);
             var details = new Expander { Header = App.Words.Get("common.details"), Content = lines, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
             AutomationProperties.SetAutomationId(details, "may-do.details");
@@ -1558,11 +1559,13 @@ public sealed partial class CoachPanel : UserControl
             // KIFF's lines by category when the draft as shown carries them (with picks, the preview's own once read; never the unpicked
             // draft's in their place), else its Cards' lines.
             var mayDo = MayDo.Drawn(w, draft, kindPicks, next);
-            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next));
-            else foreach (var line in shownDraft.CardLines.SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             // What the Card being approved may do, by kind, as tafs cloud classed each tool, with "It only reads" where KIFF allows it.
-            if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)
-                card.Children.Add(KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id));
+            var byKind = next ? null : ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds
+                ? kinds with { Refused = kindPicks.WhyFor(draft) } : null;
+            var kindsFold = mayDo is not null && byKind is { Folds: true };
+            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next, kindsFold ? KindsSection(byKind!, draft.Id) : null));
+            else foreach (var line in shownDraft.CardLines.SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
+            if (byKind is not null && !kindsFold) card.Children.Add(KindsSection(byKind, draft.Id));
             // Right above Approve: the one approval is the agreement.
             if (mayDo?.OneApproval is { } agreement)
             {
