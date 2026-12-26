@@ -79,8 +79,7 @@ public static class ConnectFlow
         if (!Approvable(grant) && !(again && grant.Connected))
         {
             var status = grant.Status.Replace('_', ' ');
-            return new(false, Why: grant.Reason is { } reason ? w.Get("connect.connection_is_because", ("status", status), ("reason", reason))
-                : w.Get("connect.connection_is", ("status", status)), NotApprovable: true);
+            return new(false, Why: grant.Said ?? w.Get("connect.connection_is", ("status", status)), NotApprovable: true);
         }
         if (!grant.DigestMatches) return new(false, Why: w.Get("error.request_mismatch"));
         // What the person read is what's approved: changed since, it's shown again.

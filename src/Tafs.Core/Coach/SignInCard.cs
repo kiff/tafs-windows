@@ -19,7 +19,7 @@ public static class SignInCard
     /// <summary>
     /// Where it stands, as the iPad's <c>setupCardState</c> for a sign-in: done once answered (signed in), or once planque's
     /// grant is connected or holds the sign-in (<c>listed</c>); declined with Not now; failed, with why; a grant planque
-    /// failed or disconnected, with planque's reason; else it needs the person.
+    /// failed or disconnected, with planque's words for that; else it needs the person.
     /// </summary>
     public static (ApprovalState State, string? Why) State(CoachThread thread, CoachCard c, PlanqueGrant? grant)
     {
@@ -28,7 +28,7 @@ public static class SignInCard
         if (answer?.Text == CardReply.Noted) return (ApprovalState.Noted, null);
         if (answer is { Failed: true } f) return (ApprovalState.Failed, f.Text.StartsWith("failed: ", StringComparison.Ordinal) ? f.Text["failed: ".Length..] : null);
         if (answer is not null || grant is { Connected: true } or { Listed: true }) return (ApprovalState.Done, null);
-        if (grant is { Status: "failed" or "disconnected" }) return (ApprovalState.Failed, grant.Reason);
+        if (grant is { Status: "failed" or "disconnected" }) return (ApprovalState.Failed, grant.Said);
         return (ApprovalState.NeedsYou, null);
     }
 

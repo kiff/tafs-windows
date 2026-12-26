@@ -312,10 +312,11 @@ public class ConnectFlowTests
             (await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, withProfile.Make())).Why);
         Assert.Empty(withProfile.Said);
 
-        var failed = new Calls { Now = [Grant("failed") with { Reason = "the vendor refused" }] };
+        var failed = new Calls { Now = [Grant("failed") with { StatusWords = "Nicht verbunden" }] };
         var no = await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, failed.Make());
         Assert.True(no.NotApprovable);
-        Assert.Equal("This connection is failed: the vendor refused", no.Why);
+        Assert.Equal("Nicht verbunden", no.Why);
+        Assert.Equal("This connection is failed.", (await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, new Calls { Now = [Grant("failed") with { StatusWords = " " }] }.Make())).Why);
     }
 
     [Fact]

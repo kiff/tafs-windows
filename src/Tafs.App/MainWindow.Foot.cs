@@ -91,7 +91,7 @@ public sealed partial class MainWindow
         if (reading != sessions || grants is null) return;
         var w = App.Words;
         signedOut = grants.Where(g => g.NeedsReconnect && g.Request.Agent.Length > 0).GroupBy(g => g.Request.Agent)
-            .ToDictionary(g => g.Key, g => g.First().StatusWords?.Trim() is { Length: > 0 } said ? said : w.Get("connect.status.signed_out_plain"));
+            .ToDictionary(g => g.Key, g => g.First().Said ?? w.Get("connect.status.signed_out_plain"));
         ShowYourTafs();
     }
 

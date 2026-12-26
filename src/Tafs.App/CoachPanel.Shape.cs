@@ -108,7 +108,7 @@ public sealed partial class CoachPanel
         return plan;
     }
 
-    /// <summary>Each vendor on a card, where it stands in its colour, its tools once connected and why it failed; then that no taf sees the sign-ins.</summary>
+    /// <summary>Each vendor on a card, where it stands in its colour, and its tools once connected; then that no taf sees the sign-ins.</summary>
     StackPanel ShapeTools(IReadOnlyList<ShapeTool> tools)
     {
         var w = App.Words;
@@ -121,7 +121,7 @@ public sealed partial class CoachPanel
                 ShapeToolState.Connected => (w.Get("connect.status.connected"), "TafsOk"),
                 ShapeToolState.SignedIn => (w.Get("coach.answer.signed_in"), "TafsAmberText"),
                 ShapeToolState.Waiting => (w.Get("chat.waiting_for_you"), "TafsAmberText"),
-                _ => (w.Get("coach.shape.not_connected"), "TafsNo"),
+                _ => (tool.Said ?? w.Get("coach.shape.not_connected"), "TafsNo"),
             };
             var box = new StackPanel { Spacing = 3 };
             var top = new Grid { ColumnSpacing = 8 };
@@ -137,7 +137,6 @@ public sealed partial class CoachPanel
             if (tool.Actions.Count > 0)
                 box.Children.Add(new TextBlock { Text = string.Join(", ", tool.Actions), FontSize = 12, TextWrapping = TextWrapping.Wrap,
                     FontFamily = Monospace.Face, Foreground = Brush("TafsSoft") });
-            if (tool.Why is { } why) box.Children.Add(Words(why, 12, "TafsSoftText"));
             var card = new Border { Child = box, Padding = new Thickness(12), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1),
                 Background = Brush("TafsPanel"), BorderBrush = Brush("TafsLine") };
             AutomationProperties.SetName(card, tool.Vendor + ", " + status);

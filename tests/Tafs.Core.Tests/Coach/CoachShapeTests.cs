@@ -18,7 +18,7 @@ public class CoachShapeTests
     static CoachThread Contract() => CoachThread.Read(ContractFile.Answer(SharedFiles.Contract("coach-conversation.json")))!;
 
     static PlanqueGrant Grant(string id, string status, string tools = "") =>
-        PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "{{id}}", "status": "{{status}}", "text": "t", "digest": "d", "reason": "Its sign-in expired", "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": [{{tools}}]}, "vendor": "Stripe", "events": []}]}"""))![0];
+        PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "{{id}}", "status": "{{status}}", "text": "t", "digest": "d", "status_words": "Nicht verbunden", "reason": "declined: the owner said no to this request", "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": [{{tools}}]}, "vendor": "Stripe", "events": []}]}"""))![0];
 
     /// <summary>No plan shown: what Coach asked, and where each stands; the taf's name from its result; the grant the approval names.</summary>
     [Fact]
@@ -43,7 +43,8 @@ public class CoachShapeTests
     {
         var tool = Assert.Single(CoachShape.Of(En, Contract(), [Grant("grt_1", status)], new Dictionary<string, AgentDraft>()).Tools);
         Assert.Equal(state, tool.State);
-        Assert.Equal(state == ShapeToolState.Failed ? "Its sign-in expired" : null, tool.Why);
+        // As planque sends a connection its person said no to: its words in their language, beside a reason in English for its log.
+        Assert.Equal(state == ShapeToolState.Failed ? "Nicht verbunden" : null, tool.Said);
         Assert.Empty(tool.Actions);
     }
 
