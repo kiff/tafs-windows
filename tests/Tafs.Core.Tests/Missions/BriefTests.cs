@@ -105,10 +105,14 @@ public class BriefTests
     public void Needs_you_beyond_the_brief_is_matched_by_item_never_by_number()
     {
         var shown = Read(Sent).Decisions;
-        Assert.Equal(0, Brief.NeedsYouBeyond(["hold:ce_1", "step:h_9"], 0, shown));
-        Assert.Equal(1, Brief.NeedsYouBeyond(["hold:ce_1", "hold:ce_2"], 0, shown));
+        Assert.Equal(0, Brief.NeedsYouBeyond(["hold:ce_1", "step:h_9"], 0, shown, 2));
+        Assert.Equal(1, Brief.NeedsYouBeyond(["hold:ce_1", "hold:ce_2"], 0, shown, 2));
         // What the brief can't carry always counts; the same id of another kind isn't shown.
-        Assert.Equal(2, Brief.NeedsYouBeyond(["hold:h_9"], 1, shown));
+        Assert.Equal(2, Brief.NeedsYouBeyond(["hold:h_9"], 1, shown, 2));
+        // Sign-ins, replies and what tafs cloud adds later are in Needs you's own count alone: 25 there, one of them in the brief.
+        Assert.Equal(24, Brief.NeedsYouBeyond(["hold:ce_1", "hold:ce_2"], 3, shown, 25));
+        // A count behind this PC's own list takes nothing away from it.
+        Assert.Equal(1, Brief.NeedsYouBeyond(["hold:ce_1", "hold:ce_2"], 0, shown, 0));
     }
 
     /// <summary>The routes: the label as a query, Later's id as one segment keeping its colon, the log's mission and before.</summary>
