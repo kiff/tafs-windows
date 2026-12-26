@@ -547,7 +547,7 @@ public sealed partial class TafPage : Page
     /// The internet is back: when something here couldn't be read, all of it is read again, the tabs not on screen too, and nobody has
     /// to open the taf again. What somebody is typing on the page is never drawn over: it's read once they leave that box.
     /// </summary>
-    void ReadAgain()
+    internal void ReadAgain()
     {
         if (opening is not { } mine || !boxShown) return;
         if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox typing && typing != Draft && OnThisPage(typing))

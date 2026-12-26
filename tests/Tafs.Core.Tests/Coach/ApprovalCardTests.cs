@@ -315,7 +315,8 @@ public class ApprovalCardTests
     public void Coach_that_couldn_t_be_read_is_read_again_when_the_internet_is_back()
     {
         string Source(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
-        Assert.Contains("if (!Internet.Here) return;\n        CoachMode.OnInternet();\n", Source("MainWindow.Waiting.cs"));
+        Assert.Contains("void ReadWhatWasnt()\n    {\n        CoachMode.OnInternet();\n", Source("MainWindow.Waiting.cs"));
+        Assert.Contains("if (!Internet.Here) return;\n        ReadWhatWasnt();\n", Source("MainWindow.Waiting.cs"));
         Assert.Contains("if (IsOpen && unread) ReadAgain();", Source("CoachPanel.xaml.cs"));
     }
 

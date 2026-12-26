@@ -274,6 +274,7 @@ public sealed partial class MainWindow : Window
         // Your step draws again with each answer from Windows, as every approval's gate does.
         // What was picked or written with no internet goes by itself once it's back.
         Internet.Changed += OnInternet;
+        Tafs.Core.Account.Busy.Ours.Over += () => DispatcherQueue.TryEnqueue(ReadWhatWasnt);
         var asked = Environment.GetCommandLineArgs();
         var off = Array.IndexOf(asked, "--no-internet");
         Internet.Start(DispatcherQueue, off < 0 ? null
