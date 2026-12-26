@@ -45,6 +45,8 @@ public static class HoldAllow
         if (string.IsNullOrEmpty(agent) || draft.AgentId != agent) return false;
         if (draft.FromHold is { } from && from != hold) return false;
         if (draft.Retires is { Count: > 0 }) return false;
+        // This sheet says what a limit becomes, and not what the taf is for: a draft that would sign that too isn't signed here.
+        if (draft.Job is not null) return false;
         var named = offer.Changes.Select(c => c.MandateId).ToHashSet();
         if (named.Count == 0 || draft.Cards is not { } cards) return false;
         var changed = new HashSet<string>();

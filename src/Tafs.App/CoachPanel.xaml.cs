@@ -530,6 +530,7 @@ public sealed partial class CoachPanel : UserControl
     public CoachPanel()
     {
         InitializeComponent();
+        ThreadScroll.ViewChanged += (_, _) => chatEnd.Moved(ThreadScroll.VerticalOffset, ThreadScroll.ScrollableHeight, ours: Pinner.Holding);
         // Start asks Windows Hello: while it can't confirm here, why and what to do in Start's place (beside it, in its cell:
         // a button the page's markup names stays where the markup put it).
         ApprovalGate.Changed += () => DispatcherQueue.TryEnqueue(ShowStart);
@@ -586,6 +587,8 @@ public sealed partial class CoachPanel : UserControl
         if (animate) Animate(0, 1, 1);
         DispatcherQueue.TryEnqueue(() => Back.Focus(FocusState.Programmatic));
         boxNext = toBox;
+        // Opened, a chat is read from its end.
+        chatEnd.Again();
         _ = LoadThreadAsync();
     }
 
@@ -654,7 +657,7 @@ public sealed partial class CoachPanel : UserControl
         if (loaded.Error is { } why) chatError = why;
         if (loaded.Thread is { } t) thread = t;
         if (ChatsView.Visibility == Visibility.Visible) return;
-        ShowConversation();
+        ShowConversation(toEnd: chatEnd.Follows);
         if (loaded.Thread is { } l) await ReadApprovalsAsync(l, gen);
     }
 
@@ -1564,7 +1567,7 @@ public sealed partial class CoachPanel : UserControl
         {
             var card = new StackPanel { Spacing = 6 };
             if (next) card.Children.Add(Words(c.Signs!.Words!, 13, "TafsSoftText"));
-            else card.Children.Add(Words(draft.CardTitle(w).ToUpper(upper), 11, "TafsEyebrow"));
+            else card.Children.Add(CardHeading(draft));
             // With the person's kinds, KIFF's draft read with them written in: its lines, with "You said…", are what's drawn and
             // signed. None read yet for these picks: the Card as drafted, and Approve reads it again instead of signing.
             var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;
@@ -1827,7 +1830,7 @@ public sealed partial class CoachPanel : UserControl
         return () =>
         {
             var card = new StackPanel { Spacing = 6 };
-            card.Children.Add(Words(draft.CardTitle(App.Words).ToUpper(global::Tafs.Core.Words.Locale.Culture(App.Words.Language)), 11, "TafsEyebrow"));
+            card.Children.Add(CardHeading(draft));
             if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next: false, draft.Id));
             else foreach (var line in lines) card.Children.Add(Mono(line, 12, "TafsInk"));
             // The same yes gives Coach's own tools: what it gives is all on the page it's said from.
@@ -1966,8 +1969,7 @@ public sealed partial class CoachPanel : UserControl
     public void Redraw()
     {
         // Somebody at the chat's end stays there when a card grows: a button drawn under it isn't left below the edge.
-        var atEnd = ThreadScroll.VerticalOffset >= ThreadScroll.ScrollableHeight - 1;
-        if (ThreadView.Visibility == Visibility.Visible && coach is not null) ShowConversation(toEnd: atEnd);
+        if (ThreadView.Visibility == Visibility.Visible && coach is not null) ShowConversation(toEnd: chatEnd.Follows);
         else if (thread is not null) ShowThread(thread);
     }
 
@@ -1989,6 +1991,16 @@ public sealed partial class CoachPanel : UserControl
                 && brush is Microsoft.UI.Xaml.Media.Brush b)
                 return b;
         return (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[key];
+    }
+
+    /// <summary>What stands over a draft's lines where it's signed: its job as KIFF quotes it, in sight and never in capitals; else its name.</summary>
+    static TextBlock CardHeading(Tafs.Core.Approvals.AgentDraft draft)
+    {
+        var (text, quoted) = draft.Heading(App.Words);
+        var heading = quoted ? Words(text, 14, "TafsInkText")
+            : Words(text.ToUpper(global::Tafs.Core.Words.Locale.Culture(App.Words.Language)), 11, "TafsEyebrow");
+        AutomationProperties.SetAutomationId(heading, "approval.card-heading");
+        return heading;
     }
 
     internal static TextBlock Words(string text, double size, string style, HorizontalAlignment align = HorizontalAlignment.Left) =>

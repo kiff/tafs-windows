@@ -15,6 +15,8 @@ public sealed partial class TafPage
     static StackPanel DraftCards(AgentDraft draft, WordBook w)
     {
         var all = new StackPanel { Spacing = 14 };
+        // What the taf is for is signed with its Cards, so it's read above them.
+        if (draft.Heading(w) is { Quoted: true } said) all.Children.Add(Words(said.Text, 14, "TafsInkText"));
         foreach (var shown in draft.Shown())
         {
             var inside = new List<Microsoft.UI.Xaml.UIElement>();

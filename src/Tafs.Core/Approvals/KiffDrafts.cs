@@ -168,6 +168,8 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
         get
         {
             static bool Bare(DraftCard? c) => c is { HasTerms: true } && !(c.KiffLines ?? []).Any(ServedWords.Shows);
+            // A job is signed with the draft: one that can't be shown is a Card with words missing.
+            if (Job is not null && !JobShown) return true;
             return (Cards ?? []).Any(c => Bare(c) || Bare(c.Current)) || (Retires ?? []).Any(r => r.Current is null || Bare(r.Current));
         }
     }
@@ -219,6 +221,18 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// <summary>"Refunds assistant's Card": the name it was submitted with, never its agent id; else "The taf's Card".</summary>
     public string CardTitle(WordBook w) =>
         Label?.Trim() is { Length: > 0 } name ? w.Get("coach.card_of", ("owner", name)) : w.Get("card.the_tafs_card");
+
+    /// <summary>What the taf is for (<c>job</c>), which the draft's version holds, so whoever signs it signs these words too. None on most drafts.</summary>
+    public string? Job { get; init; }
+    /// <summary>KIFF's own title for the draft (<c>card_title</c>), with the job quoted after the name where it has one.</summary>
+    public string? ServedTitle { get; init; }
+
+    /// <summary>What stands over its lines where they're signed: a job in KIFF's title, as KIFF quotes it and never in capitals; else the name.</summary>
+    public (string Text, bool Quoted) Heading(WordBook w) => Job is not null && JobShown ? (ServedTitle!, true) : (CardTitle(w), false);
+
+    /// <summary>Whether a job is on the screen whole when KIFF's title is: a title without it, or one that turns the direction or breaks the line, shows something else than what's signed.</summary>
+    bool JobShown => Job is { } job && ServedTitle is { } title && ServedWords.Shows(job) && title.Contains(job, StringComparison.Ordinal)
+        && Tafs.Core.NeedsYou.KiffHeld.Visible(title) == title;
 }
 
 /// <summary>What a shown group of a draft's Cards is: its new Cards together, a Card it changes, or one it re-issues as it is.</summary>
@@ -315,7 +329,7 @@ public static class KiffDrafts
     public static AgentDraft? Read(JsonElement d)
     {
         string[] required = ["id", "agent_id", "status", "version"];
-        string[] optional = ["claim_secret", "reason", "label", "from_hold"];
+        string[] optional = ["claim_secret", "reason", "label", "from_hold", "job", "card_title"];
         if (!required.All(n => Shape.Required(d, n, Shape.Text)) || !optional.All(n => Shape.Optional(d, n, Shape.Text))
             || !Shape.Optional(d, "card_ids", v => Shape.List(v, Shape.Text)) || !Shape.Optional(d, "no_tools", Shape.Bool)
             || !Shape.Optional(d, "cards", v => Shape.List(v, c => IsTerms(c, card: true)))
@@ -336,6 +350,7 @@ public static class KiffDrafts
             RawCards = Lenient.Field(d, "cards") is { ValueKind: JsonValueKind.Array } raw ? raw.EnumerateArray().Select(c => c.Clone()).ToList() : null,
             MayDoLines = MayDo.Read(d),
             Coach = CoachWithJob.Read(d),
+            Job = T("job") is { Length: > 0 } job ? job : null, ServedTitle = T("card_title"),
             Connections = Lenient.Field(d, "connections") is { ValueKind: JsonValueKind.Array } named
                 ? named.EnumerateArray().Select(c => new DraftConnection(Lenient.Text(c, "grant")!, Lenient.Text(c, "digest")!)).ToList() : [],
         };
