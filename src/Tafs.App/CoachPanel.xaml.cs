@@ -530,6 +530,7 @@ public sealed partial class CoachPanel : UserControl
     public CoachPanel()
     {
         InitializeComponent();
+        ThreadScroll.ViewChanged += (_, _) => chatEnd.Moved(ThreadScroll.VerticalOffset, ThreadScroll.ScrollableHeight, ours: Pinner.Holding);
         // Start asks Windows Hello: while it can't confirm here, why and what to do in Start's place (beside it, in its cell:
         // a button the page's markup names stays where the markup put it).
         ApprovalGate.Changed += () => DispatcherQueue.TryEnqueue(ShowStart);
@@ -586,6 +587,8 @@ public sealed partial class CoachPanel : UserControl
         if (animate) Animate(0, 1, 1);
         DispatcherQueue.TryEnqueue(() => Back.Focus(FocusState.Programmatic));
         boxNext = toBox;
+        // Opened, a chat is read from its end.
+        chatEnd.Again();
         _ = LoadThreadAsync();
     }
 
@@ -654,7 +657,7 @@ public sealed partial class CoachPanel : UserControl
         if (loaded.Error is { } why) chatError = why;
         if (loaded.Thread is { } t) thread = t;
         if (ChatsView.Visibility == Visibility.Visible) return;
-        ShowConversation();
+        ShowConversation(toEnd: chatEnd.Follows);
         if (loaded.Thread is { } l) await ReadApprovalsAsync(l, gen);
     }
 
@@ -1966,8 +1969,7 @@ public sealed partial class CoachPanel : UserControl
     public void Redraw()
     {
         // Somebody at the chat's end stays there when a card grows: a button drawn under it isn't left below the edge.
-        var atEnd = ThreadScroll.VerticalOffset >= ThreadScroll.ScrollableHeight - 1;
-        if (ThreadView.Visibility == Visibility.Visible && coach is not null) ShowConversation(toEnd: atEnd);
+        if (ThreadView.Visibility == Visibility.Visible && coach is not null) ShowConversation(toEnd: chatEnd.Follows);
         else if (thread is not null) ShowThread(thread);
     }
 

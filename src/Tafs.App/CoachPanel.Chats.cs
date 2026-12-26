@@ -131,6 +131,7 @@ public sealed partial class CoachPanel
         // A card's id is its own chat's: what wasn't read in the last one says nothing of this one's.
         ReadAnew();
         folds.Clear();
+        chatEnd.Again();
         coachSent.Clear();
         OpenBox(to.Session is { } chat ? ChatPlace.Chat(chat) : ChatPlace.New);
     }
@@ -207,6 +208,7 @@ public sealed partial class CoachPanel
     /// </summary>
     void ShowConversation(bool toEnd = true)
     {
+        if (toEnd) chatEnd.Again();
         var now = DateTimeOffset.UtcNow;
         coachSent = TafChatSend.Merge(thread?.Messages ?? [], coachSent, thread?.Steering, now).Waiting.ToList();
         if (thread is { } t && t.Drawn(Kinds).Count > 0) ShowThread(t);
@@ -346,6 +348,9 @@ public sealed partial class CoachPanel
             if (gen == generation && mine == conversationGen && IsOpen) Follow();
         }
     }
+
+    /// <summary>Whether a read of the chat goes to its end, or leaves its person where they read.</summary>
+    readonly Tafs.Core.Coach.ChatEnd chatEnd = new();
 
     ChatPinner? pinner;
 

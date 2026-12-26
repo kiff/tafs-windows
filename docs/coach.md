@@ -434,6 +434,8 @@ work, where the iPad's decoder fails the thread.
 - **What somebody unfolded stays open** (`OpenFolds`, `ChatViews.Fold`): a chat is drawn whole again with each read of it, so every
   fold in it (Details on a card, a connection's terms, Coach's own tools, "Worked for 6 s") is made by the one way that remembers.
   Another conversation, or signing out, closes them. A taf's page keeps its own.
+- **Its reader's place** (`ChatEnd`): opened, the chat goes to its end and follows it as it grows. Once somebody moves up to read, each
+  read leaves them there; back at the end, after a message of theirs, or in another chat, it follows again.
 
 ## Taking shape (`CoachShape`, `CoachPanel.Shape.cs`)
 
