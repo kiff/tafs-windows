@@ -1690,7 +1690,9 @@ public sealed partial class CoachPanel : UserControl
                 buttons = PhonePanel.Buttons(null, decline);
             }
         }
-        else buttons = PhonePanel.Buttons(null, decline);
+        // Said yes to on another device, before the thread says so: no Decline stands over that yes. One whose taf couldn't be set up has it.
+        else if (failed) buttons = PhonePanel.Buttons(null, decline);
+        else buttons = Words(w.Get("coach.already_approved"), 13, "TafsSoftText");
         box.Children.Add(buttons);
         if (notes.Of(thread, c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
         return Framed(box, failed);

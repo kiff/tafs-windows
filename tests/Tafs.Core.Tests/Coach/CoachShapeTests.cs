@@ -159,6 +159,18 @@ public class CoachShapeTests
         Assert.Equal(answer?.StartsWith("failed", StringComparison.Ordinal) == true, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, null, connectedSince: true));
     }
 
+    /// <summary>
+    /// Attack: a job's card said yes to in the phone's own chat stands here with Decline alone, until the thread says so. It says that
+    /// it's approved, and Decline is there only where its taf then couldn't be set up.
+    /// </summary>
+    [Fact]
+    public void A_job_said_yes_to_elsewhere_has_no_Decline_unless_it_failed()
+    {
+        var panel = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("else if (!(job && draft!.Signed) || grantAsks.Has(thread, c.Id))", panel);
+        Assert.Contains("else if (failed) buttons = PhonePanel.Buttons(null, decline); else buttons = Words(w.Get(\"coach.already_approved\"), 13, \"TafsSoftText\");", panel);
+    }
+
     /// <summary>Only a connection read as not made, and then as made, was made in between: one that wasn't read before says nothing.</summary>
     [Theory]
     [InlineData("pending", "connected", true)]
