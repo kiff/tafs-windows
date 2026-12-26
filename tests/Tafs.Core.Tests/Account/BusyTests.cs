@@ -25,17 +25,71 @@ public class BusyTests
     static HttpResponseMessage TooMany(string body = "") => new(HttpStatusCode.TooManyRequests) { Content = new StringContent(body) };
     static readonly Uri Kiff = Tafs.Core.SignIn.DeviceSignIn.Api;
 
+    /// <summary>What every app does, from the shared cases: each busy answer's wait, said and never the page it came with.</summary>
     [Fact]
-    public void Each_wait_is_twice_the_last_up_to_two_minutes_with_some_chance_or_as_the_server_said()
+    public async Task Each_wait_is_the_one_every_app_waits()
     {
-        Assert.Equal([10, 20, 40, 80, 120, 120], Enumerable.Range(1, 6).Select(n => (int)Busy.Wait(n, null, 0).TotalSeconds));
+        var shared = Shared();
+        var en = WordBook.Load(SharedFiles.Strings, "en");
+        Assert.Equal(shared.GetProperty("wait_first").GetDouble(), Busy.First.TotalSeconds);
+        Assert.Equal(shared.GetProperty("wait_at_most").GetDouble(), Busy.Longest.TotalSeconds);
+        Assert.Equal(Busy.More, shared.GetProperty("chance_up_to").GetDouble());
+        Assert.NotEmpty(shared.GetProperty("reads").EnumerateArray());
+        foreach (var one in shared.GetProperty("reads").EnumerateArray())
+        {
+            var clock = DateTimeOffset.Parse("2026-12-26T00:00:00Z");
+            var waits = new List<TimeSpan>();
+            var busy = new Busy(() => clock, () => 0, t => { waits.Add(t); return new TaskCompletionSource().Task; });
+            var server = new Server();
+            using var app = new HttpClient(new AppBuild.Carrier(server, () => new Version(1, 2, 43), System.Security.Cryptography.RandomNumberGenerator.Fill, busy: busy));
+            foreach (var answer in one.GetProperty("answers").EnumerateArray())
+            {
+                var (status, body) = (answer.GetProperty("status").GetInt32(), answer.TryGetProperty("body", out var b) ? b.GetString()! : "");
+                server.Says = () =>
+                {
+                    var said = new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body) };
+                    if (answer.TryGetProperty("retry_after", out var after)) said.Headers.RetryAfter = new(TimeSpan.FromSeconds(after.GetInt32()));
+                    return said;
+                };
+                var (asked, told) = (server.Asked.Count, waits.Count);
+                using (await app.GetAsync(new Uri(Kiff, "/v1/me"))) { }
+                Assert.Equal(asked + 1, server.Asked.Count);
+                if (!answer.TryGetProperty("wait", out var wait)) { Assert.Equal(told, waits.Count); continue; }
+                Assert.Equal((one.GetProperty("name").GetString(), wait.GetDouble()), (one.GetProperty("name").GetString(), waits[^1].TotalSeconds));
+                Assert.Equal(en.Get(shared.GetProperty("says").GetString()!), CloudRead.Refused(en, status, body).Why);
+                clock += waits[^1];
+            }
+        }
+        // The chance is added on top, and nothing the server says makes a wait shorter, or endless.
         Assert.Equal(15, Busy.Wait(1, null, 1).TotalSeconds);
         Assert.Equal(120, Busy.Wait(500, null, 0).TotalSeconds);
-        // The server's own wait wins where it's longer, and only there.
-        Assert.Equal(300, Busy.Wait(1, TimeSpan.FromSeconds(300), 0).TotalSeconds);
-        Assert.Equal(20, Busy.Wait(2, TimeSpan.FromSeconds(1), 0).TotalSeconds);
         Assert.Equal(10, Busy.Wait(1, TimeSpan.FromSeconds(-5), 0).TotalSeconds);
     }
+
+    /// <summary>What a person does goes once, and is never sent again by the app; a refusal of one thing isn't a busy server.</summary>
+    [Fact]
+    public async Task An_act_is_sent_once_and_a_refusal_with_its_own_reason_isnt_busy()
+    {
+        var shared = Shared();
+        foreach (var act in shared.GetProperty("acts").EnumerateArray())
+        {
+            Assert.False(act.GetProperty("sent_again").GetBoolean());
+            var ends = new List<TaskCompletionSource>();
+            var busy = new Busy(() => DateTimeOffset.UnixEpoch, () => 0, _ => { ends.Add(new()); return ends[^1].Task; });
+            var server = new Server { Says = () => TooMany() };
+            using var app = new HttpClient(new AppBuild.Carrier(server, () => new Version(1, 2, 43), System.Security.Cryptography.RandomNumberGenerator.Fill, busy: busy));
+            using var sent = new HttpRequestMessage(new(act.GetProperty("method").GetString()!), new Uri(Kiff, act.GetProperty("path").GetString()!.Replace("{", "").Replace("}", "")));
+            using (await app.SendAsync(sent)) { }
+            ends.ForEach(e => e.SetResult());
+            Assert.Single(server.Asked);
+        }
+        Assert.NotEmpty(shared.GetProperty("not_this").EnumerateArray());
+        foreach (var not in shared.GetProperty("not_this").EnumerateArray())
+            Assert.False(Busy.IsFrontDoors(not.GetProperty("status").GetInt32(), not.GetProperty("body").GetRawText()), not.GetProperty("name").GetString());
+    }
+
+    static System.Text.Json.JsonElement Shared() =>
+        System.Text.Json.JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract(Path.Combine("flows", "busy.json")))).RootElement;
 
     /// <summary>
     /// Attack: a page asks again as it draws its own failure, some fifteen times a second, and a busy server is kept busy by it. While it
