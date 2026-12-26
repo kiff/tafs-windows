@@ -310,9 +310,9 @@ public sealed partial class FilesPage : Page, IReadsAgain
                 Detail.Children.Add(Text(W.Get("common.could_not_read_why", ("what", W.Get("files.title")), ("why", W.Get("error.offline"))), 14, "TafsNoText"));
                 break;
         }
-        var download = new Button { Content = W.Get("files.download"), Style = Look("TafsPrimary"), Padding = new Thickness(18, 8, 18, 8) };
+        var download = new Button { Content = W.Get("files.download"), Style = Look("TafsPrimary") };
         download.Click += async (_, _) => await DownloadAsync(file);
-        var share = new Button { Content = W.Get("files.share"), Style = Look("TafsOutlineButton"), Padding = new Thickness(18, 8, 18, 8) };
+        var share = new Button { Content = W.Get("files.share"), Style = Look("TafsOutlineButton") };
         share.Click += async (_, _) =>
         {
             if (await CopyAsync(file) is { } path) ShareFiles.Show([path], file.Name);

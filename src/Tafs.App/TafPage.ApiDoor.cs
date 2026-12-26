@@ -250,7 +250,7 @@ static class ApiDoorDialogs
             TextWrapping = TextWrapping.Wrap, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Style = Look("TafsInkText") };
         AutomationProperties.SetAutomationId(shown, "door.api.key");
         body.Children.Add(new Border { Child = shown, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = ChatViews.ThemeBrush(theme, "TafsRaised") });
-        var copy = new Button { Content = w.Get("door.api.copy_key"), Style = Look("TafsPrimary"), Padding = new Thickness(18, 8, 18, 8) };
+        var copy = new Button { Content = w.Get("door.api.copy_key"), Style = Look("TafsPrimary") };
         AutomationProperties.SetAutomationId(copy, "door.api.copy_key");
         copy.Click += (_, _) =>
         {

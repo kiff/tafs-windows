@@ -21,7 +21,6 @@ public sealed partial class TafPage
     RunDetail? runDetail;
     string? runWhy;
     bool runSending;
-    readonly List<FrameworkElement> hiddenForRun = [];
 
     /// <summary>The first page (3, or 20 when seeing them all), or the next one; a page for another taf or view is dropped.</summary>
     async Task LoadRunsAsync(bool all, bool more)
@@ -113,14 +112,14 @@ public sealed partial class TafPage
         back.Content = label;
         AutomationProperties.SetName(back, w.Get("common.back"));
         back.Click += (_, _) => { runOpen = null; ShowWork(); };
-        WorkHost.Children.Add(back);
+        ActivityOne.Children.Add(back);
         var title = Words(w.Get("knob.request_title"), 22, "TafsInkText");
         title.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
-        WorkHost.Children.Add(title);
+        ActivityOne.Children.Add(title);
         if (runDetail is { } d)
         {
             var from = new TextBlock { Text = d.From.ToUpper(new System.Globalization.CultureInfo(w.Language)), Style = Look("TafsEyebrow") };
-            WorkHost.Children.Add(Panel(from, Words(d.Line, 15, "TafsInkText")));
+            ActivityOne.Children.Add(Panel(from, Words(d.Line, 15, "TafsInkText")));
             var steps = new StackPanel { Spacing = 12 };
             foreach (var step in d.Steps)
             {
@@ -139,7 +138,7 @@ public sealed partial class TafPage
                 row.Children.Add(words);
                 steps.Children.Add(row);
             }
-            WorkHost.Children.Add(Panel(steps));
+            ActivityOne.Children.Add(Panel(steps));
             foreach (var delivery in d.Deliveries.Where(x => x.SendAgain))
             {
                 if (opening?.Manages != true || opening.Change is not { } change || opening.CloudId is not { } id) break;
@@ -154,23 +153,23 @@ public sealed partial class TafPage
                     if (sent.Answer is null) runWhy = w.Get("work.not_sent_again", ("why", sent.Why ?? ""));
                     await LoadRunAsync(run);
                 };
-                WorkHost.Children.Add(again);
+                ActivityOne.Children.Add(again);
             }
             // Ask Coach about this run, as the iPad's askCoachAbout: only for whoever manages the taf and may use Coach.
             if (opening?.Manages == true && opening.Improve is { } ask)
             {
                 var coach = new Button { Content = w.Get("coach.ask"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Left };
                 coach.Click += (_, _) => ask();
-                WorkHost.Children.Add(coach);
+                ActivityOne.Children.Add(coach);
             }
         }
-        else if (runWhy is null) WorkHost.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left });
+        else if (runWhy is null) ActivityOne.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Left });
         if (runWhy is { } why)
         {
-            WorkHost.Children.Add(Words(why, 13, "TafsNoText"));
+            ActivityOne.Children.Add(Words(why, 13, "TafsNoText"));
             var again = new Button { Content = w.Get("common.try_again"), Style = Look("TafsOutlineButton") };
             again.Click += (_, _) => _ = LoadRunAsync(run);
-            WorkHost.Children.Add(again);
+            ActivityOne.Children.Add(again);
         }
     }
 }

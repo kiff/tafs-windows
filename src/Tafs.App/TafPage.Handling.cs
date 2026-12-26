@@ -188,7 +188,7 @@ public sealed partial class TafPage
                 }
                 else if (item.Open.Run is { } run)
                 {
-                    (caseOpen, caseWhy, caseEditing) = (null, null, null);
+                    (caseAsked, caseOpen, caseWhy, caseEditing) = (null, null, null, null);
                     OpenRun(run);
                 }
             };

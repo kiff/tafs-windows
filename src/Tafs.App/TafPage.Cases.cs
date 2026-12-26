@@ -21,6 +21,8 @@ public sealed partial class TafPage
     /// <summary>Whether the cases were asked for yet, read or not: until then a knock a case covers waits (<see cref="TafDoors.Beside"/>).</summary>
     bool casesAsked;
     CaseView? caseOpen;
+    /// <summary>The case pressed, from the press on: its page says that it's being read, or why it couldn't be, until it's open.</summary>
+    string? caseAsked;
     string? caseWhy;
     /// <summary>The owner's edit of the draft while Edit is open, else none.</summary>
     string? caseEditing;
@@ -67,8 +69,7 @@ public sealed partial class TafPage
             caseOpen = c;
             if (fresh) caseWhy = null;
         }
-        else if (answer.Status == 404) (caseOpen, caseEditing) = (null, null);
-        else if (fresh && caseOpen is null) casesWhy = App.Words.Get("door.not_read");
+        else if (answer.Status == 404) (caseAsked, caseOpen, caseEditing) = (null, null, null);
         else caseWhy ??= App.Words.Get("door.not_read");
         ShowWork();
     }
@@ -77,6 +78,8 @@ public sealed partial class TafPage
     {
         if (caseBusy) return;
         caseBusy = true;
+        if (caseOpen?.Id != caseId) caseOpen = null;
+        (caseAsked, caseWhy) = (caseId, null);
         ShowWork();
         try { await ReadCaseAsync(caseId, fresh: true); }
         finally { caseBusy = false; }
@@ -120,7 +123,7 @@ public sealed partial class TafPage
 
     void CloseCase()
     {
-        (caseOpen, caseWhy, caseEditing, caseEarlierReading) = (null, null, null, false);
+        (caseAsked, caseOpen, caseWhy, caseEditing, caseEarlierReading) = (null, null, null, null, false);
         ShowWork();
     }
 
@@ -163,15 +166,10 @@ public sealed partial class TafPage
         await LoadDoorsAsync();
     }
 
-    /// <summary>The rows, or the open thread in their place, then why the cases couldn't be read or changed.</summary>
+    /// <summary>The rows, then why the cases couldn't be read or changed.</summary>
     void CasePanels(Tafs.Core.Words.WordBook w)
     {
-        if (caseOpen is { } open)
-        {
-            WorkHost.Children.Add(CaseThread(w, open));
-            return;
-        }
-        // Listed in Activity's record sections instead: a thread opened from a row draws above.
+        // Listed in Activity's record sections instead.
         if (RecordServed) return;
         if (cases.Count > 0)
         {
@@ -181,6 +179,23 @@ public sealed partial class TafPage
             WorkHost.Children.Add(panel);
         }
         if (casesWhy is { } why) WorkHost.Children.Add(Words(why, 13, "TafsNoText"));
+    }
+
+    /// <summary>A case that isn't open yet: Back, and that it's being read, or why it couldn't be, with Try again.</summary>
+    void CaseComing(Tafs.Core.Words.WordBook w, string caseId)
+    {
+        var back = new Button { Content = w.Get("common.back"), Style = Look("TafsQuietButton") };
+        back.Click += (_, _) => CloseCase();
+        ActivityOne.Children.Add(back);
+        if (caseWhy is not { } why)
+        {
+            ActivityOne.Children.Add(Words(w.Get("common.loading"), 14, "TafsDimText"));
+            return;
+        }
+        ActivityOne.Children.Add(Words(why, 13, "TafsNoText"));
+        var again = new Button { Content = w.Get("common.try_again"), Style = Look("TafsOutlineButton"), IsEnabled = !caseBusy };
+        again.Click += (_, _) => _ = OpenCaseAsync(caseId);
+        ActivityOne.Children.Add(again);
     }
 
     /// <summary>One thread's row: who wrote and the subject, as tafs cloud sends them; amber while it waits on the owner.</summary>
