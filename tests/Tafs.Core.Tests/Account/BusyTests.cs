@@ -31,7 +31,9 @@ public class BusyTests
         Assert.Equal([10, 20, 40, 80, 120, 120], Enumerable.Range(1, 6).Select(n => (int)Busy.Wait(n, null, 0).TotalSeconds));
         Assert.Equal(15, Busy.Wait(1, null, 1).TotalSeconds);
         Assert.Equal(120, Busy.Wait(500, null, 0).TotalSeconds);
-        Assert.Equal(45, Busy.Wait(3, TimeSpan.FromSeconds(30), 1).TotalSeconds);
+        // The server's own wait wins where it's longer, and only there.
+        Assert.Equal(300, Busy.Wait(1, TimeSpan.FromSeconds(300), 0).TotalSeconds);
+        Assert.Equal(20, Busy.Wait(2, TimeSpan.FromSeconds(1), 0).TotalSeconds);
         Assert.Equal(10, Busy.Wait(1, TimeSpan.FromSeconds(-5), 0).TotalSeconds);
     }
 

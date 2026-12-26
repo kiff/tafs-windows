@@ -27,13 +27,12 @@ public sealed class Busy(Func<DateTimeOffset> now, Func<double> chance, Func<Tim
 
     readonly Dictionary<string, (int Told, DateTimeOffset Until)> hosts = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>How long to wait the <paramref name="told"/>th time in a row, from 1: as the server said, or as above.</summary>
+    /// <summary>How long to wait the <paramref name="told"/>th time in a row, from 1: as above, or as long as the server said where that's longer.</summary>
     /// <param name="unit">A random number in [0, 1).</param>
     public static TimeSpan Wait(int told, TimeSpan? retryAfter, double unit)
     {
-        var least = retryAfter is { } said && said > TimeSpan.Zero ? said
-            : TimeSpan.FromSeconds(Math.Min(Longest.TotalSeconds, First.TotalSeconds * Math.Pow(2, Math.Clamp(told, 1, 10) - 1)));
-        return least * (1 + More * Math.Clamp(unit, 0, 1));
+        var ours = TimeSpan.FromSeconds(Math.Min(Longest.TotalSeconds, First.TotalSeconds * Math.Pow(2, Math.Clamp(told, 1, 10) - 1)));
+        return (retryAfter is { } said && said > ours ? said : ours) * (1 + More * Math.Clamp(unit, 0, 1));
     }
 
     /// <summary>Whether a look at <paramref name="host"/> waits.</summary>
