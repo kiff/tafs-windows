@@ -631,7 +631,7 @@ public sealed partial class NeedsYouPage : Page
         {
             var said = Tafs.Core.NeedsYou.RanOuts.Lines(w, r, DateTimeOffset.UtcNow, ChatViews.Zone);
             var lines = new StackPanel { Spacing = 10 };
-            lines.Children.Add(new TextBlock { Text = said.Label, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["TafsEyebrow"] });
+            lines.Children.Add(Words(said.Label.ToUpper(Tafs.Core.Words.Locale.Culture(w.Language)), 12, "TafsAmberText", semibold: true));
             lines.Children.Add(Words(said.Title, 15, "TafsInk", semibold: true));
             lines.Children.Add(Words(said.TafName, 13, "TafsSoft", semibold: true));
             if (said.About is { } about)
@@ -649,7 +649,7 @@ public sealed partial class NeedsYouPage : Page
             Button Act(string text, string style, Tafs.Core.NeedsYou.RanOutPress press, string id)
             {
                 var b = Button(text, style, sending: sending.Contains(r.Id));
-                b.HorizontalAlignment = HorizontalAlignment.Left;
+                (b.HorizontalAlignment, b.VerticalAlignment, b.Padding) = (HorizontalAlignment.Left, VerticalAlignment.Stretch, new Thickness(18, 8, 18, 8));
                 b.Click += (_, _) => RanOutChosen?.Invoke(r, press);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(b, id);
                 return b;

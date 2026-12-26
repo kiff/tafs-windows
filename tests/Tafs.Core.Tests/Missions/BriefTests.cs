@@ -119,8 +119,8 @@ public class BriefTests
     [Fact]
     public void The_routes_escape_what_a_path_can_t_hold()
     {
-        Assert.Equal("/v1/brief", Brief.Path(null));
-        Assert.Equal("/v1/brief?label=l%20money%2F1", Brief.Path("l money/1"));
+        Assert.Equal("/v1/brief?can=ran_out", Brief.Path(null));
+        Assert.Equal("/v1/brief?can=ran_out&label=l%20money%2F1", Brief.Path("l money/1"));
         Assert.Equal("/v1/brief/decisions/hold:ce_1/later", Brief.LaterPath("hold:ce_1"));
         Assert.Equal("/v1/brief/decisions/step:a%2Fb/later", Brief.LaterPath("step:a/b"));
         Assert.Equal("/v1/missions/m_1/log", MissionLog.Path("m_1"));
