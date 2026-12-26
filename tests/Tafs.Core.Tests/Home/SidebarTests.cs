@@ -47,8 +47,11 @@ public class SidebarTests
     [Fact]
     public void Needs_you_s_count_is_a_plain_number_and_names_the_row()
     {
-        Assert.Equal(("2", "Needs you, 2"), Sidebar.NeedsYouCount(En, 2));
-        Assert.Equal((null, "Needs you"), Sidebar.NeedsYouCount(En, 0));
+        Assert.Equal(("2", "Needs you, 2"), Sidebar.NeedsYouCount(En, 2, "Needs you"));
+        Assert.Equal((null, "Needs you"), Sidebar.NeedsYouCount(En, 0, "Needs you"));
+        // The brief's row is called what it shows: somebody who hears it finds the same row as somebody who sees it.
+        Assert.Equal(("25", "Your brief. 25 need you."), Sidebar.NeedsYouCount(En, 25, "Your brief"));
+        Assert.Equal((null, "Your brief"), Sidebar.NeedsYouCount(En, 0, "Your brief"));
     }
 
     [Theory]

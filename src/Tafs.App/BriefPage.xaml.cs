@@ -109,7 +109,7 @@ public sealed partial class BriefPage : Page
                 Content = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } },
                     Children = { lines, Arrow() } } };
             AutomationProperties.SetAutomationId(row, "brief.rest");
-            AutomationProperties.SetName(row, string.Join(". ", lines.Children.OfType<TextBlock>().Select(t => t.Text)));
+            AutomationProperties.SetName(row, string.Join(" ", lines.Children.OfType<TextBlock>().Select(t => t.Text)));
             row.Click += (_, _) => o.OpenNeedsYou();
             Side.Children.Add(row);
         }

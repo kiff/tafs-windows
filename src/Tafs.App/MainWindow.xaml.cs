@@ -2755,7 +2755,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     void ShowCount(NavigationViewItem row, Tafs.Core.Words.WordBook w, string title)
     {
-        var (count, name) = Sidebar.NeedsYouCount(w, NeedsYouShown());
+        var (count, name) = Sidebar.NeedsYouCount(w, NeedsYouShown(), title);
         AutomationProperties.SetName(row, name);
         // The Overview's line for the rest follows the same count.
         if (Pages.Content is OverviewPage overview) overview.ShowHeld(held, NeedsYouRest());
