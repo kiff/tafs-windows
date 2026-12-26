@@ -45,9 +45,10 @@ public sealed partial class TafPage
         var peopleRead = await sharing.Read(People.PeoplePath);
         var sharesRead = await sharing.Read(Shares.Path(sharing.Agent));
         if (!ReferenceEquals(opening, shown)) return;
-        // Any read that failed says nothing rather than something untrue.
+        // Any read that failed says so and why, and never who has it.
         var line = Shares.SharedWithLine(w, sharesRead.Answer is { } s ? Shares.Read(s) : null,
-            groupsRead.Answer is { } g ? People.Groups(g) : null, peopleRead.Answer is { } p ? People.Members(p) : null, sharing.Email);
+            groupsRead.Answer is { } g ? People.Groups(g) : null, peopleRead.Answer is { } p ? People.Members(p) : null, sharing.Email,
+            groupsRead.Why ?? peopleRead.Why ?? sharesRead.Why);
         SharedWithText.Text = line ?? "";
         SharedWithText.Visibility = line is null ? Visibility.Collapsed : Visibility.Visible;
     }
