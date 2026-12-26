@@ -431,6 +431,10 @@ work, where the iPad's decoder fails the thread.
   answered, it's left out, and an answer sent as a message keeps its bubble. A card whose `type` is empty, or with no id,
   doesn't read. It never drives the needs-you bar or Taking shape: only the kinds that ask do.
 
+- **What somebody unfolded stays open** (`OpenFolds`, `ChatViews.Fold`): a chat is drawn whole again with each read of it, so every
+  fold in it (Details on a card, a connection's terms, Coach's own tools, "Worked for 6 s") is made by the one way that remembers.
+  Another conversation, or signing out, closes them. A taf's page keeps its own.
+
 ## Taking shape (`CoachShape`, `CoachPanel.Shape.cs`)
 
 As the iPad's `SetupShapePanel`: beside the conversation, once the panel is 780 across or more

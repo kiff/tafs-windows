@@ -268,6 +268,13 @@ or host that isn't one, no taf, or without the words its kind is drawn with) is 
   planque's view. A row leaves once Home no longer lists its hand.
 - Signed out, no hand, problem or ask is kept.
 
+## A reply that waits to be sent (`HeldReply`, `MainWindow.HeldReplies.cs`)
+
+A taf's newest reply that its person has to send is a row, from that door's light on Home: tafs cloud's line, which opens the taf at
+that case, and Set aside in tafs cloud's words, which sends nothing and isn't signed. **Set aside takes the row and its number away at
+the press,** since the taf's next reply can read word for word the same; that one shows once Home is read again. Refused, the row is
+back and says why.
+
 ## A taf's question (`RepliesWaiting`, `MainWindow.RepliesWaiting.cs`, `TafQuestion`)
 
 A taf that can't go on without a word or a choice from the person its run acts for asks with kiff/agents' `ask_owner`
