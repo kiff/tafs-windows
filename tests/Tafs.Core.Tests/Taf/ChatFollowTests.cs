@@ -80,6 +80,26 @@ public class ChatFollowTests
         Assert.Equal(TimeSpan.FromSeconds(72), follow.Next("a", Now.AddMinutes(15), 5));
     }
 
+    /// <summary>
+    /// Attack: a message goes to a run that waits, the thread says so, and nothing is read again: "reads this when it carries on" stays
+    /// there after it carried on.
+    /// </summary>
+    [Fact]
+    public void A_message_that_waits_with_its_run_is_followed_until_it_was_read()
+    {
+        var still = Thread("Hello") with { Working = null, WorkingRun = null };
+        var late = still.Messages[^1].At.AddHours(1);
+        Steering Of(string status, params SteerMessage[] unread) => new("r1", status, unread, null, []);
+        var one = new SteerMessage("Make it 9:30", late);
+        Assert.False(ChatFollow.Follows(still, late));
+        Assert.True(ChatFollow.Follows(still with { Steering = Of("PAUSED", one) }, late));
+        Assert.True(ChatFollow.Follows(still with { Steering = Of("RUNNING") with { Held = one } }, late));
+        // Its run is over: nobody reads it any more.
+        Assert.False(ChatFollow.Follows(still with { Steering = Of("CANCELLED", one) }, late));
+        Assert.Equal(4, new[] { still, still with { Steering = Of("PAUSED", one) }, still with { Steering = Of("PAUSED", one, one) }, still with { Steering = Of("CANCELLED", one) } }
+            .Select(t => ChatFollow.Signature(t, 0)).Distinct().Count());
+    }
+
     [Fact]
     public void TheSignatureMovesWithNewWordsARunOrAWaitingMessage()
     {

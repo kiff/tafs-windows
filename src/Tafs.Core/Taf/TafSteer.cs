@@ -22,6 +22,9 @@ public sealed record Steering(string Run, string Status, IReadOnlyList<SteerMess
     /// <summary>The run ended: nothing reads what it hadn't.</summary>
     public bool Over => Stopped || Status.ToUpperInvariant() is "COMPLETED" or "ERROR";
 
+    /// <summary>A message still waits here, for the run to read it or to be done.</summary>
+    public bool Waits => Held is not null || Untaken.Count > 0 && !Over;
+
     /// <summary>Every message the thread holds beside its messages, whatever became of it.</summary>
     public IEnumerable<SteerMessage> All =>
         [.. Untaken, .. Held is { } held ? [held] : Array.Empty<SteerMessage>(), .. NotSent.Select(m => new SteerMessage(m.Text, m.At))];

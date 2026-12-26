@@ -499,7 +499,7 @@ public sealed partial class TafPage : Page
     /// </summary>
     internal void CameBack()
     {
-        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || (opening?.InTrial is null && TafResults.ToCome(chat?.Results ?? []))))
+        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || chat?.Steering?.Waits == true || (opening?.InTrial is null && TafResults.ToCome(chat?.Results ?? []))))
             _ = LoadChatAsync();
     }
 
