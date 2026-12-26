@@ -222,4 +222,23 @@ public class MayDoTests
         var unseen = MayDo.Read(JsonDocument.Parse("{\"id\":\"d\",\"category_lines\":[{\"group\":\"goes_ahead\",\"category\":\"read\",\"words\":\"\\u200B\"}]}").RootElement);
         Assert.Empty(unseen);
     }
+
+    /// <summary>
+    /// Attack: a figure its person said is on the Card and not on the screen, since its line is of a kind the app doesn't draw. On KIFF's own
+    /// answer: each line of a limit stands in sight, word for word, above the yes, and none under Details.
+    /// </summary>
+    [Fact]
+    public void Every_figure_of_KIFFs_own_answer_stands_above_the_yes()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "shared", "contracts", "kiff-agent-draft-from-hold.json")));
+        var draft = KiffDrafts.Read(file.RootElement.GetProperty("answer").Clone())!;
+        var figures = file.RootElement.GetProperty("answer").GetProperty("category_lines").EnumerateArray()
+            .Where(l => l.GetProperty("category").GetString() == "limit").Select(l => l.GetProperty("words").GetString()!).ToList();
+        Assert.Equal(2, figures.Count(f => f.Contains('€')));
+
+        var m = MayDo.Drawn(En, draft, new KindPicks(), next: false)!;
+        var sight = m.Groups.SelectMany(g => g.Lines).SelectMany(l => l.Parts).ToList();
+        Assert.All(figures, f => Assert.Contains(f, sight));
+        Assert.Empty(figures.Intersect(m.Details));
+    }
 }
