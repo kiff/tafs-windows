@@ -73,7 +73,7 @@ public sealed partial class CoachPanel
                 var approve = new Button
                 {
                     Content = w.Get(state.Busy ? "common.confirming" : "approval.approve"), IsEnabled = !state.Busy,
-                    Style = (Style)Application.Current.Resources[state.Busy ? "TafsPrimaryOff" : "TafsPrimary"], Padding = new Thickness(18, 8, 18, 8),
+                    Style = (Style)Application.Current.Resources[state.Busy ? "TafsPrimaryOff" : "TafsPrimary"],
                 };
                 AutomationProperties.SetAutomationId(approve, "door.draft.approve");
                 approve.Click += (_, _) => _ = ApproveDoorAsync(c, taf, d, tafName, state, signing);

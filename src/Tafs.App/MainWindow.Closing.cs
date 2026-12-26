@@ -61,9 +61,9 @@ public sealed partial class MainWindow
         {
             Text = w.Get(words.Question), FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.ThemeBrush(theme, "TafsInk"),
         };
-        var keep = new Button { Content = w.Get(words.Stay), Style = (Style)Application.Current.Resources["TafsPrimary"], Padding = new Thickness(18, 8, 18, 8) };
+        var keep = new Button { Content = w.Get(words.Stay), Style = (Style)Application.Current.Resources["TafsPrimary"] };
         AutomationProperties.SetAutomationId(keep, "closing.keep");
-        var close = new Button { Content = w.Get(words.Go), Style = (Style)Application.Current.Resources["TafsOutlineButton"], Padding = new Thickness(18, 8, 18, 8) };
+        var close = new Button { Content = w.Get(words.Go), Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
         AutomationProperties.SetAutomationId(close, "closing.close");
         var panel = new StackPanel
         {
