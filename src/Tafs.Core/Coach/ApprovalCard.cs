@@ -98,9 +98,10 @@ public static class ApprovalCard
     /// </summary>
     static bool OtherVersion(CoachCard c, AgentDraft? draft) => c.DraftVersion is { Length: > 0 } named && draft is not null && draft.Version != named;
 
-    /// <summary>Whether a card that waits names a version of its draft that wasn't read yet, so that KIFF is asked for it again.</summary>
+    /// <summary>Whether a card that waits names a version of its draft that wasn't read yet, so that KIFF is asked for it again. One answered or drawn again needs no more reading.</summary>
     public static bool DraftsBehind(CoachThread thread, IReadOnlyDictionary<string, AgentDraft> drafts) =>
-        thread.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval", Draft: { } id } && OtherVersion(s.Card, drafts.GetValueOrDefault(id)));
+        thread.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval", Draft: { } id } && thread.AnswerTo(s.Card.Id) is null or { Failed: true }
+            && !Replaced(thread, s.Card.Id) && OtherVersion(s.Card, drafts.GetValueOrDefault(id)));
 
     /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads

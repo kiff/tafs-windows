@@ -745,6 +745,9 @@ public class ApprovalCardTests
         Assert.True(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft> { [card.Draft!] = first }));
         Assert.False(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft> { [card.Draft!] = first with { Version = "v2" } }));
         Assert.False(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft>()));
+        // Answered, it's read no more, whatever its draft came to.
+        var answered = Thread(Approval(more: """, "waits": "owner", "draft_version": "v2", "signs": {"card": true}""", answer: Answered("approved")));
+        Assert.False(ApprovalCard.DraftsBehind(answered, new Dictionary<string, AgentDraft> { [card.Draft!] = first }));
         // The card's own new version is news: the chat that's open is drawn with it.
         Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(thread, 0), Tafs.Core.Taf.ChatFollow.Signature(
             thread with { Cards = [.. thread.Shown.Select(s => s with { Card = s.Card with { DraftVersion = "v3" } })] }, 0));
