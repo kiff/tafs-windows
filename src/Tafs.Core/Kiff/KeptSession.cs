@@ -83,6 +83,12 @@ public enum SessionEnd
 public static class KeptSessions
 {
     /// <summary>
+    /// Whether tafs was started on made-up data (<c>--sample</c>, <c>--home</c>): nobody is signed in then, whoever this PC keeps,
+    /// so nothing pressed there is sent as them.
+    /// </summary>
+    public static bool MadeUp(IEnumerable<string> options) => options.Any(o => o is "--sample" or "--home");
+
+    /// <summary>
     /// Whether the session's TPM key goes with it. This PC's device key (<see cref="TpmKey.DeviceKeyName"/>) stays when
     /// the person signs out and when KIFF refuses the session, as the phones and the Mac keep theirs: KIFF finds a signing-in
     /// key among the person's live devices only, so after an expired session it's the same device again, and after the

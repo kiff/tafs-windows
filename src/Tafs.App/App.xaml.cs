@@ -27,8 +27,8 @@ public partial class App : Application
     /// <summary>The window Windows Hello opens over.</summary>
     public static IntPtr WindowHandle { get; private set; }
 
-    /// <summary>This PC's kept session.</summary>
-    internal static SessionStore Sessions { get; } = new();
+    /// <summary>This PC's kept session; none on made-up data.</summary>
+    internal static SessionStore Sessions { get; } = new(Tafs.Core.Kiff.KeptSessions.MadeUp(Environment.GetCommandLineArgs()));
 
     /// <summary>The languages the app ships (languages.json).</summary>
     internal static IReadOnlyCollection<string> Shipped { get; private set; } = [];

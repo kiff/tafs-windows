@@ -8,15 +8,19 @@ namespace Tafs.App;
 /// This PC's session, kept in the current Windows user's local app data, sealed with Windows' data protection for that
 /// user (DPAPI): another Windows user, or the file copied to another PC, can't open it.
 /// </summary>
-sealed class SessionStore : ISessionStore
+sealed class SessionStore(bool madeUp) : ISessionStore
 {
     /// <summary>tafs's own folder in this Windows user's local app data.</summary>
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "tafs");
     static readonly string File = Path.Combine(Folder, "session");
     static readonly byte[] Purpose = "tafs session v1"u8.ToArray();
 
+    /// <summary>On made-up data nothing is written or removed either: what this PC keeps stays as it was.</summary>
+    void NotMadeUp() { if (madeUp) throw new IOException("made-up data keeps no session"); }
+
     public void CheckWritable()
     {
+        NotMadeUp();
         var probe = Path.Combine(Folder, "probe");
         Directory.CreateDirectory(Folder);
         System.IO.File.WriteAllBytes(probe, ProtectedData.Protect([1], Purpose, DataProtectionScope.CurrentUser));
@@ -25,17 +29,20 @@ sealed class SessionStore : ISessionStore
 
     public void Save(byte[] data)
     {
+        NotMadeUp();
         Directory.CreateDirectory(Folder);
         System.IO.File.WriteAllBytes(File, ProtectedData.Protect(data, Purpose, DataProtectionScope.CurrentUser));
     }
 
+    /// <summary>What's kept; none on made-up data (<see cref="KeptSessions.MadeUp"/>).</summary>
     public byte[]? Load()
     {
+        if (madeUp) return null;
         try { return ProtectedData.Unprotect(System.IO.File.ReadAllBytes(File), Purpose, DataProtectionScope.CurrentUser); }
         catch (Exception e) when (e is IOException or CryptographicException or UnauthorizedAccessException) { return null; }
     }
 
-    public void Delete() => System.IO.File.Delete(File);
+    public void Delete() { if (!madeUp) System.IO.File.Delete(File); }
 
     /// <summary>The session kept for KIFF's API, if there's one.</summary>
     public KeptSession? Kept() => KeptSessions.Read(Load(), DeviceSignIn.Api, DateTimeOffset.UtcNow);
