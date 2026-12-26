@@ -113,6 +113,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         NoAppApprovable(draft is { Signed: true } ? draft with { Status = "draft" } : draft);
 
     /// <summary>
+    /// Coach's own tools as this card draws them, and so all that its yes may name: only beside a job's Card that this PC approves by
+    /// itself. KIFF offers them on a job with no Card too, where nothing is drawn of them, so nothing is given.
+    /// </summary>
+    public Tafs.Core.Approvals.CoachWithJob? CoachTools(Tafs.Core.Approvals.AgentDraft? draft) =>
+        IsNoApp && draft is { Cards.Count: > 0, Coach: { } coach } && NoAppTapped(draft) is not null ? coach : null;
+
+    /// <summary>
     /// Why a no-app draft isn't approved here, by name, or none. A draft whose Cards weren't read (no <c>cards</c> list) is never taken
     /// as holding none, and the raw and typed reads must hold as many. One that holds a Card needs KIFF's lines for it
     /// (<see cref="Tafs.Core.Approvals.AgentDraft.MayDoLines"/>, read whole or not at all): they're what the card draws, so a Card no

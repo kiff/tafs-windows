@@ -1306,7 +1306,6 @@ public sealed partial class CoachPanel : UserControl
         heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
         section.Children.Add(heading);
-        var language = new System.Globalization.CultureInfo(App.Words.Language);
         StackPanel Column(IEnumerable<MayDoGroupShown> groups)
         {
             var column = new StackPanel { Spacing = 6 };
@@ -1319,14 +1318,7 @@ public sealed partial class CoachPanel : UserControl
                     MayDoGroup.HandsToYou => ("TafsBlue", "TafsBlue"),
                     _ => ("TafsNo", "TafsNo"),
                 };
-                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
-                head.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Brush(tone.Item1), VerticalAlignment = VerticalAlignment.Center });
-                var title = Words(g.Title.ToUpper(language), 11, "TafsInkText");
-                title.Foreground = Brush(tone.Item2);
-                title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
-                head.Children.Add(title);
-                column.Children.Add(head);
+                column.Children.Add(GroupHead(g.Title, tone.Item1, tone.Item2));
                 foreach (var line in g.Lines)
                 {
                     var said = new StackPanel { Spacing = 4 };
@@ -1492,7 +1484,7 @@ public sealed partial class CoachPanel : UserControl
         // Card it holds, or tafs cloud's text when it holds none. Approve waits for KIFF's own draft to agree, and says so.
         var noApp = c.IsNoApp;
         // The draft as drawn, and so as judged: with the person's kinds, KIFF's preview for them.
-        var noAppDraft = noApp && draft is not null ? kindPicks.PreviewOf(draft) ?? draft : null;
+        var noAppDraft = noApp && draft is not null ? (kindPicks.PreviewOf(draft) ?? draft) with { Coach = draft.Coach } : null;
         var approvable = noApp ? c.NoAppTapped(noAppDraft) : null;
         // What of the card isn't here yet is said once, where Approve will be.
         var read = thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref) ? CardRead.Read : ReadOf(c, grant);
@@ -1583,6 +1575,8 @@ public sealed partial class CoachPanel : UserControl
             if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next, kindsFold ? KindsSection(byKind!, draft.Id) : null));
             else foreach (var line in shownDraft.CardLines.SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             if (byKind is not null && !kindsFold) card.Children.Add(KindsSection(byKind, draft.Id));
+            // Coach's own tools, which the same yes gives: after the job's lines, and only on the card that this PC signs by itself.
+            if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob));
             // Right above Approve: the one approval is the agreement.
             if (mayDo?.OneApproval is { } agreement)
             {

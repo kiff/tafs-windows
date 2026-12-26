@@ -456,6 +456,11 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   naming no grant, as a no-app taf's Cards alone: it reads "approve on another device", with no request being read.
   `coach-no-app-approve` adds tafs cloud's words and KIFF's draft of two Cards (`tests/fixtures/no-app`): its title,
   KIFF's lines and Approve.
+- **Coach's own tools on a new job's card** (`CoachWithJob`): a PC that approves by itself asks KIFF for them with the draft
+  (`?coach=1`). Where KIFF offers them, a job with no app has one line more under its own, and each tool with its limit folded
+  under it, every word KIFF's. The one yes names the digest of that list inside the body that's signed (`coach`). Nothing
+  drawn, nothing named: a list that doesn't read whole, or a job with no Card, gives the job alone. A list that changed
+  meanwhile is refused whole, and the card is read again. `python ci/coach-shape.py <folder> --coach-tools` makes the sample.
 
 ## Conversations and writing to Coach (`CoachChats`, `CoachSend`)
 

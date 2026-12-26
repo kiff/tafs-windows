@@ -1,0 +1,97 @@
+{
+  "about": "coach on GET /v1/me/agent-drafts/{id}?coach=1, as KIFF writes it in English: its list (contract/coach.json), its words (api/internal/words/coachtools.json) and its limits' words. The digest is made up.",
+  "coach": {
+    "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "line": "Coach can see your tafs, check them and draft changes. Anything more, it asks you first.",
+    "goes_ahead": [
+      {
+        "tool": "tafs_state",
+        "name": "See your tafs",
+        "does": "Read how each taf is set up, its versions and its open runs.",
+        "a_day": 500,
+        "past": "refused",
+        "limit": "500 calls a day, then calls are refused"
+      },
+      {
+        "tool": "taf_run",
+        "name": "Read a run",
+        "does": "See what one run did and what it's waiting on.",
+        "a_day": 500,
+        "past": "refused",
+        "limit": "500 calls a day, then calls are refused"
+      },
+      {
+        "tool": "taf_check",
+        "name": "Check a taf",
+        "does": "Find what failed in a taf's latest runs, and the next step. It calls no app.",
+        "a_day": 200,
+        "past": "refused",
+        "limit": "200 calls a day, then calls are refused"
+      },
+      {
+        "tool": "taf_estimate",
+        "name": "Estimate a taf's credits",
+        "does": "Say what a taf will likely use in a month, from records, before you approve it. It calls no app.",
+        "a_day": 200,
+        "past": "refused",
+        "limit": "200 calls a day, then calls are refused"
+      },
+      {
+        "tool": "taf_dial",
+        "name": "Draft a change",
+        "does": "Write a taf's next version: what starts it, its steps, where results go. Nothing runs from a draft.",
+        "a_day": 20,
+        "past": "refused",
+        "limit": "20 calls a day, then calls are refused"
+      },
+      {
+        "tool": "taf_labels",
+        "name": "Label tafs",
+        "does": "Put labels on your tafs, such as Money or Customers, so you can filter the list. A label is only a name: it changes nothing a taf may do.",
+        "a_day": 200,
+        "past": "asks",
+        "limit": "200 calls a day, then it asks you"
+      },
+      {
+        "tool": "version_try",
+        "name": "Try a version",
+        "does": "Run a version as a trial that sends nothing to your apps.",
+        "a_day": 20,
+        "past": "asks",
+        "limit": "20 calls a day, then it asks you"
+      }
+    ],
+    "asks_first": [
+      {
+        "tool": "run_stop",
+        "name": "Stop a run",
+        "does": "Stop a taf's run. Anything in it waiting for you is withdrawn."
+      },
+      {
+        "tool": "taf_pause",
+        "name": "Pause a schedule",
+        "does": "Pause a taf's schedule."
+      },
+      {
+        "tool": "taf_task",
+        "name": "Give a taf a task",
+        "does": "Hand a taf a task or a message. The taf works under its own Card."
+      },
+      {
+        "tool": "taf_resume",
+        "name": "Resume a schedule",
+        "does": "Resume a taf's paused schedule. It never lifts a halt."
+      },
+      {
+        "tool": "version_install",
+        "name": "Install a version",
+        "does": "Put a version live."
+      },
+      {
+        "tool": "taf_results",
+        "name": "Choose where results go",
+        "does": "Set where a taf's results go."
+      }
+    ]
+  }
+}

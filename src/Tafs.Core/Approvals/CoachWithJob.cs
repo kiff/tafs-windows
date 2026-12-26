@@ -29,6 +29,17 @@ public sealed record CoachWithJob(string Digest, string Line, IReadOnlyList<Coac
             ? new(digest, line, ahead, asks) : null;
     }
 
+    /// <summary>KIFF's refusal of a yes to a list that isn't the one it would give now (<c>reason: coach_changed</c>).</summary>
+    public static bool Changed(string answer)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(answer);
+            return Lenient.Text(doc.RootElement, "reason") == "coach_changed";
+        }
+        catch (JsonException) { return false; }
+    }
+
     static IReadOnlyList<CoachToolLine>? Tools(JsonElement coach, string group, bool limited)
     {
         if (Lenient.Field(coach, group) is not { ValueKind: JsonValueKind.Array } list) return null;

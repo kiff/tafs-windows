@@ -22,7 +22,7 @@ public sealed class DraftChanges(Func<DateTimeOffset>? clock = null)
     /// </summary>
     public bool Took(AgentDraft? before, AgentDraft read)
     {
-        if (before is null || before.Id != read.Id || before.Version == read.Version || Reads(before) == Reads(read)) return false;
+        if (before is null || before.Id != read.Id || before.Version == read.Version && before.Coach?.Digest == read.Coach?.Digest || Reads(before) == Reads(read)) return false;
         changed[read.Id] = now();
         return true;
     }
@@ -43,6 +43,6 @@ public sealed class DraftChanges(Func<DateTimeOffset>? clock = null)
     /// <summary>Another account: nothing of the last one's is held.</summary>
     public void Forget() => changed.Clear();
 
-    /// <summary>All that a card draws of a draft: KIFF's lines by category, its Cards' own, and the apps its yes connects.</summary>
-    static string Reads(AgentDraft d) => JsonSerializer.Serialize(new { d.MayDoLines, Cards = d.Cards?.Select(c => c.Lines), d.Connections });
+    /// <summary>All that a card draws of a draft: KIFF's lines by category, its Cards' own, the apps its yes connects, and Coach's own tools beside them.</summary>
+    static string Reads(AgentDraft d) => JsonSerializer.Serialize(new { d.MayDoLines, Cards = d.Cards?.Select(c => c.Lines), d.Connections, d.Coach });
 }

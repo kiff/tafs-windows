@@ -24,6 +24,23 @@ public class CoachWithJobTests
         Assert.Equal(new CoachToolLine("Give a taf a task", "Hands one of your tafs something to do.", null), Assert.Single(c.AsksFirst));
     }
 
+    /// <summary>The offer as KIFF writes it, whole: its seven tools that go ahead, each with its limit, and the six that ask each time.</summary>
+    [Fact]
+    public void KIFFs_own_offer_reads_whole()
+    {
+        var file = Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "coach-with-job", "offer.json");
+        var c = CoachWithJob.Read(JsonDocument.Parse(File.ReadAllText(file)).RootElement)!;
+        Assert.Equal((7, 6), (c.GoesAhead.Count, c.AsksFirst.Count));
+        Assert.Equal(("See your tafs", "500 calls a day, then calls are refused"), (c.GoesAhead[0].Name, c.GoesAhead[0].Limit));
+        Assert.All(c.AsksFirst, t => Assert.Null(t.Limit));
+        // Drawn on the job's card with all of it, and asked for only by a PC that signs the job itself.
+        string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
+        var drawn = Source("CoachPanel.WithJob.cs");
+        foreach (var said in new[] { "coach.Line", "coach.GoesAhead", "coach.AsksFirst", "tool.Name", "tool.Does", "tool.Limit" }) Assert.Contains(said, drawn);
+        Assert.Contains("if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob));", Source("CoachPanel.xaml.cs"));
+        Assert.Contains("CoachStart.MayStart(session) ? Tafs.Core.Approvals.KiffDrafts.WithCoachPath(id)", Source("MainWindow.xaml.cs"));
+    }
+
     /// <summary>Attack: one tool of the list isn't drawn, or its limit isn't, and the yes signs it all the same.</summary>
     [Theory]
     [InlineData(",\"limit\":\"200 calls a day, then it asks you\"", "")]

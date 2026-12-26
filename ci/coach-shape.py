@@ -5,14 +5,16 @@ does (its Cards alone), and is drawn as approved on another device. With --no-ap
 for it at KIFF's draft version, and KIFF's draft is tafs cloud's two item Cards (tests/fixtures/no-app), so this PC offers
 Approve. With --lines, KIFF's draft also carries its lines by category (design/card-lines-apple-mockup, frame 5: synthetic
 words in all four groups), and the approval is drawn open, so the card shows them above Approve.
-Usage: python ci/coach-shape.py <folder> [--no-app | --no-app-words | --lines]."""
+With --coach-tools, as --no-app-words, and KIFF offers Coach's own tools beside that draft (tests/fixtures/coach-with-job).
+Usage: python ci/coach-shape.py <folder> [--no-app | --no-app-words | --coach-tools | --lines]."""
 import json
 import pathlib
 import shutil
 import sys
 
 out = pathlib.Path(sys.argv[1])
-no_app_words = "--no-app-words" in sys.argv[2:]
+coach_tools = "--coach-tools" in sys.argv[2:]
+no_app_words = coach_tools or "--no-app-words" in sys.argv[2:]
 no_app = no_app_words or "--no-app" in sys.argv[2:]
 lines = "--lines" in sys.argv[2:]
 out.mkdir(parents=True, exist_ok=True)
@@ -32,8 +34,7 @@ def name_draft(node):
                 node.pop("grant", None)
             if no_app_words:
                 node.update({"draft": "drf_01KETTLE", "draft_version": "v1", "signs": {"card": True},
-                             "title": "Set up Kettle cleaning reminder",
-                             "text": "No app to connect. Approve the Card that lets it keep its own items."})
+                             "title": "Set up Kettle cleaning reminder", "text": ""})
         for value in node.values():
             name_draft(value)
     elif isinstance(node, list):
@@ -76,6 +77,8 @@ if lines:
     draft_file.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
 if no_app_words:
     kettle = json.loads(pathlib.Path("tests/fixtures/no-app/kiff-item-draft-view.json").read_text(encoding="utf-8"))
+    if coach_tools:
+        kettle["coach"] = json.loads(pathlib.Path("tests/fixtures/coach-with-job/offer.json").read_text(encoding="utf-8"))["coach"]
     (out / "kiff-draft.json").write_text(json.dumps({"about": "KIFF's draft for a no-app taf: its two Cards, and KIFF's lines for them.",
                                                      "answer": kettle}, ensure_ascii=False, indent=2), encoding="utf-8")
 conversation.write_text(json.dumps(answer, ensure_ascii=False, indent=2), encoding="utf-8")
