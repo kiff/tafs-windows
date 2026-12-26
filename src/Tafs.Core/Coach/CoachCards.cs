@@ -644,7 +644,8 @@ public sealed class QuestionSelection
     readonly HashSet<string> ownOpen = [];
 
     public bool IsPicked(CardQuestion q, string value) => picked.TryGetValue(q.Id, out var set) && set.Contains(value);
-    public bool OwnOpen(CardQuestion q) => ownOpen.Contains(q.Id);
+    /// <summary>Whether its box stands open: once "Something else…" was pressed, and always where Coach had no choice to offer (an address).</summary>
+    public bool OwnOpen(CardQuestion q) => q.Options.Count == 0 || ownOpen.Contains(q.Id);
     public string OwnText(CardQuestion q) => own.GetValueOrDefault(q.Id, "");
     public void SetOwn(CardQuestion q, string text) => own[q.Id] = text;
 
@@ -672,7 +673,7 @@ public sealed class QuestionSelection
     /// <summary>The question's answer, if it has one: its own words when that field is open and not blank, else its choices in Coach's order.</summary>
     public QuestionAnswer? Answer(CardQuestion q)
     {
-        if (ownOpen.Contains(q.Id))
+        if (OwnOpen(q))
         {
             var words = OwnText(q).Trim();
             return words.Length == 0 ? null : new QuestionAnswer.Own(words);
