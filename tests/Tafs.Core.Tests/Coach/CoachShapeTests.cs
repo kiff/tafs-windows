@@ -107,6 +107,25 @@ public class CoachShapeTests
         Assert.Equal(title, CoachShape.Of(En, thread, [], drafts).Card?.Title);
     }
 
+    /// <summary>
+    /// A card Coach drew again is the step, and the one before it is history: seen on v1.2.43, "1 of 2" for good on a taf that was
+    /// ready, with "Approve Outlook" waiting beside the same one done. One that had its yes was a step of its own, and stays.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, new[] { ShapeStepState.NeedsYou })]
+    [InlineData(null, "approved", new[] { ShapeStepState.Done })]
+    [InlineData("declined", "approved", new[] { ShapeStepState.Done })]
+    [InlineData("approved", null, new[] { ShapeStepState.Done, ShapeStepState.NeedsYou })]
+    public void A_card_drawn_again_is_one_step(string? first, string? second, ShapeStepState[] states)
+    {
+        static string Card(string id, string? answer, string at) => $$"""{"at": "2026-12-26T04:5{{at}}:00Z", "component": {"type": "approval", "id": "{{id}}", "grant": "grt_1", "waits": "owner"}, "session": "s1", "run": "r{{at}}"{{(answer is null ? "" : $$""", "answer": {"state": "answered", "words": "x", "answer": "{{answer}}"}""")}}}""";
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("a1", first, "6")}}, {{Card("a2", second, "8")}}]}""").RootElement)!;
+        Assert.Equal(2, thread.Shown.Count);
+        var steps = CoachShape.Of(En, thread, [Grant("grt_1", second is null ? "approved" : "connected")], new Dictionary<string, AgentDraft>()).Steps;
+        Assert.Equal(states, steps.Select(s => s.State));
+        Assert.All(steps, s => Assert.Equal("Approve Stripe", s.Label));
+    }
+
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>
     [Theory]
     [InlineData(779, false)]
