@@ -154,6 +154,21 @@ public class CoachShapeTests
         // One whose confirming failed has nothing issued, so it can be declined again.
         foreach (var open in new[] { "draft", "failed" }) Assert.True(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft(open)));
         Assert.False(Draft("confirming").Signed);
+        // A card that only connects its app: connected since the press is the yes, unless the thread has an answer of its own.
+        Assert.False(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, null, connectedSince: true));
+        Assert.Equal(answer?.StartsWith("failed", StringComparison.Ordinal) == true, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, null, connectedSince: true));
+    }
+
+    /// <summary>Only a connection read as not made, and then as made, was made in between: one that wasn't read before says nothing.</summary>
+    [Theory]
+    [InlineData("pending", "connected", true)]
+    [InlineData("pending", "pending", false)]
+    [InlineData("connected", "connected", false)]
+    [InlineData(null, "connected", false)]
+    [InlineData("pending", null, false)]
+    public void A_connection_made_since_is_told_from_one_that_wasnt_read(string? before, string? now, bool since)
+    {
+        Assert.Equal(since, ApprovalCard.ConnectedSince(before is null ? null : Grant("grt_1", before), now is null ? null : [Grant("grt_0", "connected"), Grant("grt_1", now)]));
     }
 
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>

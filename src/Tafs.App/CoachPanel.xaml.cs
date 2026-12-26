@@ -1736,15 +1736,18 @@ public sealed partial class CoachPanel : UserControl
         Redraw();
         if (text == "declined" && shown.Card.Kind == "approval" && read is { } reader)
         {
+            var before = grants?.FirstOrDefault(g => g.Id == shown.Card.Grant);
             var now = (await CoachChat.LoadAsync(App.Words, reader, conversation)).Thread;
             if (gen == generation && shown.Card.Draft is { } own) await ReadDraftAsync(own, gen);
             if (gen != generation) return;
             var draft = shown.Card.Draft is { } its ? drafts.GetValueOrDefault(its) : null;
-            if (!ApprovalCard.CanDecline(now, shown.Ref, draft))
+            var connected = shown.Card.Draft is null && before is not null && Grants is { } readGrants && ApprovalCard.ConnectedSince(before, await readGrants());
+            if (gen != generation) return;
+            if (!ApprovalCard.CanDecline(now, shown.Ref, draft, connected))
             {
                 answered.Remove(shown.Ref);
                 // Signed, and the thread doesn't say so yet: the card does.
-                if (draft is { Signed: true } && now?.AnswerTo(id) is null) notes.Keep(thread, id, App.Words.Get("coach.already_approved"));
+                if ((draft is { Signed: true } || connected) && now?.AnswerTo(id) is null) notes.Keep(thread, id, App.Words.Get("coach.already_approved"));
                 coachFollow.Reset();
                 await LoadThreadAsync();
                 return;
