@@ -753,7 +753,7 @@ public sealed partial class NeedsYouPage : Page
     /// A taf's fill and click refused because it's closed on its Card, as the phones' <c>RefusalPanel</c>, every word but the
     /// eyebrow tafs cloud's: Needs you in amber, the title, the line, and Add it to its Card, on the panel with an amber edge.
     /// </summary>
-    internal void ShowRefusals(IReadOnlyList<Tafs.Core.NeedsYou.Refusal> refusals)
+    internal void ShowRefusals(IReadOnlyList<Tafs.Core.NeedsYou.Refusal> refusals, bool mayUseCoach)
     {
         refusalsShown = refusals.Count;
         RefusalCards.Children.Clear();
@@ -763,10 +763,13 @@ public sealed partial class NeedsYouPage : Page
             lines.Children.Add(Words(NeedsYouScreen.Title(App.Words).ToUpper(Tafs.Core.Words.Locale.Culture(App.Words.Language)), 12, "TafsAmberText", semibold: true));
             lines.Children.Add(Words(refusal.Words.Title, 15, "TafsInk", semibold: true));
             lines.Children.Add(Words(refusal.Words.Body, 14, "TafsInk"));
-            var add = Button(refusal.Words.Add, "TafsPrimary", sending: false);
-            add.Click += (_, _) => RefusalChosen?.Invoke(refusal);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(add, "needs-you.refusal.add");
-            lines.Children.Add(add);
+            if (mayUseCoach)
+            {
+                var add = Button(refusal.Words.Add, "TafsPrimary", sending: false);
+                add.Click += (_, _) => RefusalChosen?.Invoke(refusal);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(add, "needs-you.refusal.add");
+                lines.Children.Add(add);
+            }
             var card = new Border
             {
                 Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
