@@ -95,6 +95,46 @@ public class MayDoTests
         Assert.Contains("foreach (var line in !card.Signed ? [] : card.Lines.Count > 0", Source("CoachPanel.Shape.cs"));
     }
 
+    /// <summary>
+    /// A Card that buys, its terms listed beside its line. Attack: an app cuts the line at the dot an address holds; a figure stands under
+    /// Details; terms that say less than the line that's signed are drawn in its place.
+    /// </summary>
+    [Fact]
+    public void A_buying_lines_terms_are_drawn_one_by_one_and_only_as_the_line_says_them()
+    {
+        const string buys = "Buys by itself up to €30.00 each", fills = "to buy, it fills in and clicks on the shop's pages by itself",
+            week = "at most €100.00 in any 7 days", to = "delivers only to Test Buyer · 2nd floor, 1 Rue de Test, 75001 Paris, FR";
+        var line = string.Join(" · ", buys, fills, week, to);
+        string Term(string words, string more = "") => $$"""{"kind":"x","words":"{{words}}"{{more}}}""";
+        MayDoShown Drawn(string terms) => MayDo.Drawn(En, Draft($$"""[{"group":"goes_ahead","category":"money","words":"{{line}}"{{terms}}}]"""), new KindPicks(), next: false)!;
+        const string folded = ",\"folded\":true";
+
+        var m = Drawn($",\"terms\":[{Term(buys)},{Term(fills, folded)},{Term(week)},{Term(to)}]");
+        Assert.Equal([buys, week, to], m.Groups.Single().Lines.Single().Parts);
+        Assert.Equal([fills, "Money"], m.Details);
+        Assert.Equal(line, m.Groups.Single().Lines.Single().Words);
+
+        // One left out, changed, out of order, or that doesn't read; no list; all of them folded: the line whole, and nothing of it folded.
+        foreach (var terms in new[]
+        {
+            "", ",\"terms\":[]", ",\"terms\":\"no\"", $",\"terms\":[{Term(buys)},{Term(fills, folded)},{Term(to)}]",
+            $",\"terms\":[{Term(buys)},{Term(fills, folded)},{Term("at most €900.00 in any 7 days")},{Term(to)}]",
+            $",\"terms\":[{Term(fills, folded)},{Term(buys)},{Term(week)},{Term(to)}]",
+            $",\"terms\":[{Term(buys)},{Term(fills, folded)},7,{Term(to)}]",
+            $",\"terms\":[{Term(buys, folded)},{Term(fills, folded)},{Term(week, folded)},{Term(to, folded)}]",
+        })
+        {
+            m = Drawn(terms);
+            Assert.Equal([line], m.Groups.Single().Lines.Single().Parts);
+            Assert.Equal(["Money"], m.Details);
+        }
+        // Only KIFF's own true folds a term.
+        m = Drawn($",\"terms\":[{Term(buys)},{Term(fills, ",\"folded\":\"true\"")},{Term(week)},{Term(to)}]");
+        Assert.Equal([buys, fills, week, to], m.Groups.Single().Lines.Single().Parts);
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("foreach (var part in line.Parts) said.Children.Add(Words(part, 14, \"TafsInkText\"));", panel);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("[]")]
