@@ -43,7 +43,7 @@ public class ToolKindsTests
         Assert.Equal(Sureness.Unknown, rows[2].Sureness);
         // On a read floor: it only reads, or its class and stricter, never a change.
         Assert.Equal([ToolKind.Read, ToolKind.Irreversible, ToolKind.Delete], rows[2].Choices);
-        Assert.Equal("stripe_api_details", rows[2].Title);
+        Assert.Equal(Tafs.Core.Record.KiffActivity.Name("stripe_api_details", null), rows[2].Title);
         // "Not known" is KIFF's own mark (kind_unknown), never worked out here from a read floor: that's a guess.
         Assert.Equal(Sureness.Guessed, rows[3].Sureness);
         Assert.Equal([ToolKind.Money], rows[4].Choices);
@@ -897,5 +897,17 @@ public class ToolKindsTests
         Assert.DoesNotContain(".Opens", src);
         Assert.DoesNotContain("Aggregates", src);
         Assert.Contains("? GateOf(g.Gate) : Gate.Missing", src);
+    }
+
+    /// <summary>A tool with no title is said in words, with nothing of the name that KIFF gives it left as it is; one with a title is said by it.</summary>
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"  \"")]
+    public void A_tool_with_no_title_is_said_in_words(string title)
+    {
+        var rows = ToolKinds.Rows(Cards($$"""{"action":"outlook_query_emails","title":{{title}},"tool_class":"read"},{"action":"create_refund","title":"Refund a payment","tool_class":"write"}"""));
+        Assert.DoesNotContain("_", rows[0].Title);
+        Assert.Equal(Tafs.Core.Record.KiffActivity.Name("outlook_query_emails", null), rows[0].Title);
+        Assert.Equal(("outlook_query_emails", "Refund a payment"), (rows[0].Action, rows[1].Title));
     }
 }

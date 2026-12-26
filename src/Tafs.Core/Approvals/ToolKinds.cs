@@ -175,7 +175,8 @@ public static class ToolKinds
                 : g.KindUnknown ? Sureness.Unknown
                 : floor < cls ? Sureness.Guessed
                 : Sureness.Unmarked;
-            var title = g.Title?.Trim() is { Length: > 0 } t ? t : g.Action;
+            // As the Record names it: a tool with no title is said in words, never by its name in KIFF.
+            var title = Tafs.Core.Record.KiffActivity.Name(g.Action, g.Title);
             var access = g.GateWhy == "access";
             rows.Add(new ToolKindRow(g.Action, title, kind, cls, sureness, Served(g.KindChoices))
             {
