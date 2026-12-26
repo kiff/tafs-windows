@@ -92,7 +92,7 @@ public class KnobEventTests
             var calls = new Calls();
             calls.Reads.Enqueue(changed);
             var result = await KnobEvent.ApproveAsync(En, "t_1", "deals-k3", 3, Shown, calls.Make(), kept: null);
-            Assert.Equal((false, "This event changed. Read the dial again before approving it."), (result.Approved, result.Why));
+            Assert.Equal((false, En.Get("knob.event_changed_read_dial_again")), (result.Approved, result.Why));
             Assert.Equal(["read dial"], calls.Said);
         }
         // The same filters in another key order are the same filters.
@@ -129,7 +129,7 @@ public class KnobEventTests
         var first = new Calls { Recorded = Dial() };
         first.Reads.Enqueue(Dial());
         var missed = await KnobEvent.ApproveAsync(En, "t_1", "deals-k3", 3, Shown, first.Make(), kept: null);
-        Assert.Equal("The subscription was made, but the dial hasn't recorded it yet. Try again.", missed.Why);
+        Assert.Equal(En.Get("knob.subscription_made_dial_has_not"), missed.Why);
         Assert.Equal("sub_7", missed.Kept?.Subscription);
 
         var again = new Calls();
@@ -168,13 +168,13 @@ public class KnobEventTests
             var calls = new Calls();
             calls.Reads.Enqueue(Dial(config: config));
             var result = await KnobEvent.ApproveAsync(En, "t_1", "deals-k3", 3, shown, calls.Make(), kept: null);
-            Assert.Equal((false, "This event changed. Read the dial again before approving it."), (result.Approved, result.Why));
+            Assert.Equal((false, En.Get("knob.event_changed_read_dial_again")), (result.Approved, result.Why));
             Assert.Empty(calls.Said);
         }
         // Read again with a repeated key, after a sheet that had none: nothing is signed either.
         var later = new Calls();
         later.Reads.Enqueue(Dial(config: """{"pipeline": "sales", "amount_over": 500, "pipeline": "sales"}"""));
-        Assert.Equal("This event changed. Read the dial again before approving it.",
+        Assert.Equal(En.Get("knob.event_changed_read_dial_again"),
             (await KnobEvent.ApproveAsync(En, "t_1", "deals-k3", 3, Shown, later.Make(), kept: null)).Why);
         Assert.Equal(["read dial"], later.Said);
     }
