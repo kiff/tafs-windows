@@ -18,7 +18,17 @@ public sealed record Steering(string Run, string Status, IReadOnlyList<SteerMess
 {
     /// <summary>A paused run reads it when it carries on; any other, at its next step.</summary>
     public bool Paused => Status.Equals("PAUSED", StringComparison.OrdinalIgnoreCase);
+    public bool Stopped => Status.Equals("CANCELLED", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The run ended: nothing reads what it hadn't.</summary>
+    public bool Over => Stopped || Status.ToUpperInvariant() is "COMPLETED" or "ERROR";
+
+    /// <summary>Every message the thread holds beside its messages, whatever became of it.</summary>
+    public IEnumerable<SteerMessage> All =>
+        [.. Untaken, .. Held is { } held ? [held] : Array.Empty<SteerMessage>(), .. NotSent.Select(m => new SteerMessage(m.Text, m.At))];
 }
+
+/// <summary>A message a run hasn't read, as a chat draws it: its words and the line under them.</summary>
+public sealed record SteerRow(string Text, string Line, bool Error);
 
 /// <summary>What writing to the run came to.</summary>
 public abstract record Steered
@@ -65,9 +75,32 @@ public static class TafSteer
             Lenient.Field(s, "held") is { ValueKind: JsonValueKind.Object } h ? Message(h) : null, notSent);
     }
 
-    /// <summary>Under a message the run hasn't read: "Refunds reads this at its next step", or "…when it carries on".</summary>
-    public static string ReadsLine(WordBook w, string taf, bool paused) =>
-        w.Get(paused ? "chat.steer.taf_reads_paused" : "chat.steer.taf_reads_next", ("taf", taf));
+    /// <summary>
+    /// The messages a run hasn't read, under the thread's own: each with "Refunds reads this at its next step" ("…when it carries
+    /// on" for a run that waits, on a card or on somebody), or why it was never read; then what waits until it's done.
+    /// </summary>
+    /// <param name="taf">The taf's name; none in Coach's own chat.</param>
+    /// <param name="now">What was just written to it, which the thread doesn't say yet.</param>
+    public static IReadOnlyList<SteerRow> Rows(WordBook w, string? taf, Steering? s, IReadOnlyList<SteerMessage>? now = null)
+    {
+        var reads = (taf, s?.Paused == true) switch
+        {
+            (null, true) => w.Get("chat.steer.coach_reads_paused"),
+            (null, false) => w.Get("chat.steer.coach_reads_next"),
+            ({ } t, true) => w.Get("chat.steer.taf_reads_paused", ("taf", t)),
+            ({ } t, false) => w.Get("chat.steer.taf_reads_next", ("taf", t)),
+        };
+        var line = s switch
+        {
+            { Stopped: true } => w.Get("chat.steer.stopped_before_read"),
+            { Over: true } => w.Get("chat.steer.not_read_before_end"),
+            _ => reads,
+        };
+        return [.. (s?.Untaken ?? []).Select(m => new SteerRow(m.Text, line, s!.Over)),
+            .. (now ?? []).Select(m => new SteerRow(m.Text, reads, false)),
+            .. s?.Held is { } held ? [new SteerRow(held.Text, w.Get("chat.held"), false)] : Array.Empty<SteerRow>(),
+            .. (s?.NotSent ?? []).Select(m => new SteerRow(m.Text, m.Why, true))];
+    }
 
     /// <summary>tafs cloud's answer, as the iPad's <c>steer</c>: <c>status</c> is taken; otherwise kept, sent or held.</summary>
     public static Steered Answer(WordBook w, CloudRead r)

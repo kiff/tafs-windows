@@ -35,8 +35,26 @@ public class TafSteerTests
 
         Assert.Null(TafSteer.Read(Json("""{"messages": [], "steering": null}""")));
         Assert.Null(TafSteer.WorkingRun(Json("""{"messages": []}""")));
-        Assert.Equal("Refunds reads this at its next step", TafSteer.ReadsLine(En, "Refunds", paused: false));
-        Assert.Equal("Refunds reads this when it carries on", TafSteer.ReadsLine(En, "Refunds", paused: true));
+    }
+
+    /// <summary>What was written to a run stands under the chat, Coach's and a taf's alike, with what becomes of it.</summary>
+    [Theory]
+    [InlineData("Refunds", "RUNNING", "Refunds reads this at its next step", false)]
+    [InlineData("Refunds", "PAUSED", "Refunds reads this when it carries on", false)]
+    [InlineData(null, "RUNNING", "Coach reads this at its next step", false)]
+    [InlineData(null, "PAUSED", "Coach reads this when it carries on", false)]
+    [InlineData("Refunds", "CANCELLED", "You stopped it before it read this.", true)]
+    [InlineData(null, "COMPLETED", "It wasn't read before the work ended.", true)]
+    [InlineData(null, "ERROR", "It wasn't read before the work ended.", true)]
+    public void A_message_a_run_hasnt_read_says_what_becomes_of_it(string? taf, string status, string line, bool error)
+    {
+        var at = DateTimeOffset.Parse("2026-12-26T02:00:00Z");
+        var steering = new Steering("run2", status, [new("Make it 9:30", at)], new("Then email me", at), [new("Skip Acme", at, "Why it wasn't.")]);
+        Assert.Equal([new("Make it 9:30", line, error), new("Then email me", En.Get("chat.held"), false), new("Skip Acme", "Why it wasn't.", true)],
+            TafSteer.Rows(En, taf, steering));
+        // Just written, before the thread says it.
+        Assert.Equal([new("Now", En.Get("chat.steer.coach_reads_next"), false)], TafSteer.Rows(En, null, null, [new("Now", at)]));
+        Assert.Empty(TafSteer.Rows(En, null, null));
     }
 
     [Fact]

@@ -73,12 +73,14 @@ public static class TafChatSend
     /// <summary>
     /// The thread's messages with the sent ones it doesn't have yet, and those still waiting, as the iPad's
     /// <c>SentMessages.merge</c>. A sent message is matched once, to the person's own message with its id, else with its words
-    /// at or after it was sent (less the time kept); one older than that is let go.
+    /// at or after it was sent (less the time kept); one older than that is let go. One that went to a run which waits comes back
+    /// as unread (<paramref name="steering"/>), and not among the messages: it's there too, and drawn as such.
     /// </summary>
     public static (IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatMessage> Waiting) Merge(IReadOnlyList<ChatMessage> messages,
-        IReadOnlyList<ChatMessage> sent, DateTimeOffset now)
+        IReadOnlyList<ChatMessage> sent, Steering? steering, DateTimeOffset now)
     {
         var taken = new HashSet<int>();
+        var unread = steering?.All.ToList() ?? [];
         var waiting = sent.Where(s =>
         {
             if (now - s.At > Kept) return false;
@@ -91,7 +93,11 @@ public static class TafChatSend
                 taken.Add(i);
                 return false;
             }
-            return true;
+            // tafs cloud says no id of these.
+            var at = unread.FindIndex(m => m.Text == s.Text && m.At >= s.At - Kept);
+            if (at < 0) return true;
+            unread.RemoveAt(at);
+            return false;
         }).ToList();
         return ([.. messages, .. waiting], waiting);
     }

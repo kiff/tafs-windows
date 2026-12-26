@@ -357,7 +357,7 @@ public sealed partial class TafPage : Page
         {
             chat = thread;
             // What the person sent stays on screen until the thread has it, as the iPad's SentMessages.merge.
-            sent = TafChatSend.Merge(thread.Messages, sent, DateTimeOffset.UtcNow).Waiting.ToList();
+            sent = TafChatSend.Merge(thread.Messages, sent, thread.Steering, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
         chatMissed = thread is null ? chatMissed + 1 : 0;
@@ -817,25 +817,13 @@ public sealed partial class TafPage : Page
     /// </summary>
     void AddSteering(Func<string, Microsoft.UI.Xaml.Media.Brush> brush)
     {
-        var w = App.Words;
-        var name = opening?.Head.Name ?? "";
         var steering = chat?.Steering;
         // Shown at once until the thread has it: then the thread's own.
         // Gone too once the run has read it: the thread then holds it as the person's own message, written at or after it.
         steeredNow.RemoveAll(s => steering?.Untaken.Any(u => u.Text == s.Text) == true || chat?.WorkingRun is null && !sending
             || chat?.Messages.Any(m => m.From == Tafs.Core.Coach.ChatFrom.Owner && m.Text == s.Text && m.At >= s.At - TimeSpan.FromSeconds(5)) == true);
-        void Row(string text, string line, bool error = false)
-        {
-            var said = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(48, 0, 0, 0) };
-            said.Children.Add(ChatViews.OwnerBubble(text, brush));
-            var under = CoachPanel.Words(line, 12, error ? "TafsNoText" : "TafsDimText", HorizontalAlignment.Right);
-            said.Children.Add(under);
-            ChatPane.Children.Add(Own(said, text));
-        }
-        foreach (var m in (steering?.Untaken ?? []).Concat(steeredNow))
-            Row(m.Text, TafSteer.ReadsLine(w, name, steering?.Paused == true));
-        if (steering?.Held is { } held) Row(held.Text, w.Get("chat.held"));
-        foreach (var m in steering?.NotSent ?? []) Row(m.Text, m.Why, error: true);
+        foreach (var row in TafSteer.Rows(App.Words, opening?.Head.Name ?? "", steering, steeredNow))
+            ChatPane.Children.Add(Own(ChatViews.UnreadBubble(row, brush), row.Text));
     }
 
     /// <summary>Edit, as the iPad's <c>editUnsentChat</c>: out of the thread, its words in the box to change.</summary>

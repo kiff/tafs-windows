@@ -203,7 +203,7 @@ public sealed partial class CoachPanel
     void ShowConversation(bool toEnd = true)
     {
         var now = DateTimeOffset.UtcNow;
-        coachSent = TafChatSend.Merge(thread?.Messages ?? [], coachSent, now).Waiting.ToList();
+        coachSent = TafChatSend.Merge(thread?.Messages ?? [], coachSent, thread?.Steering, now).Waiting.ToList();
         if (thread is { } t && t.Drawn(Kinds).Count > 0) ShowThread(t);
         else
         {
@@ -254,6 +254,9 @@ public sealed partial class CoachPanel
         // How the last run ended, when the person stopped it, as the iPad's ended: "Stopped", until the next message.
         if (coachStopped && thread?.Working is null)
             ThreadItems.Children.Add(Words(App.Words.Get("taf.state.stopped"), 13, "TafsDimText"));
+        // Written to a run of Coach's that waits, on a card or for its next step: it's there, and not read yet.
+        foreach (var row in TafSteer.Rows(App.Words, null, thread?.Steering))
+            ThreadItems.Children.Add(ChatPinner.Own(ChatViews.UnreadBubble(row, Brush), row.Text));
         // What was written while Coach works, as the iPad's QueuedBubble: faded, "Sends when this answer is done", Don't send.
         if (Box.Queued is { } queued) ThreadItems.Children.Add(ChatPinner.Own(QueuedBubble(queued), queued));
         // What was written with no internet: it goes by itself once it's back.
