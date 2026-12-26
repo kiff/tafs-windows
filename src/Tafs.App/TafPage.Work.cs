@@ -45,23 +45,13 @@ public sealed partial class TafPage
     /// <summary>A step answered or ended from its page: its work read again, as the iPad's <c>YourStepCard(onTaf:)</c>.</summary>
     internal void StepAnswered() => _ = LoadWorkAsync();
 
-    /// <summary>The work and the runs, drawn into the top of the Activity, for a taf tafs cloud runs; or a run's own page.</summary>
+    /// <summary>The work and the runs, drawn into the top of the Activity, for a taf tafs cloud runs; and the run or the case that's open, in the list's place.</summary>
     void ShowWork()
     {
         WorkHost.Children.Clear();
         if (opening?.CloudId is null) return;
         var w = App.Words;
-        // A run's own page, in place of the Activity, with Back: what showed under it comes back as it was.
-        foreach (var other in ActivityPane.Children.OfType<FrameworkElement>().Where(e => e != WorkHost))
-        {
-            if (runOpen is not null && other.Visibility == Visibility.Visible) { hiddenForRun.Add(other); other.Visibility = Visibility.Collapsed; }
-            else if (runOpen is null && hiddenForRun.Remove(other)) other.Visibility = Visibility.Visible;
-        }
-        if (runOpen is { } run)
-        {
-            ShowRun(w, run);
-            return;
-        }
+        ShowOne(w);
         // What waits at its doors first, for whoever manages it, as the iPad's TafKnocksPanel.
         KnocksPanels(w);
         // A Card unit's requests before the work, as the iPad's Activity: the page's own, else Home's for this taf; then
@@ -80,6 +70,28 @@ public sealed partial class TafPage
         if (runPages.Count > 0 || runPagesWhy is not null) WorkHost.Children.Add(KeptRunsPanel(w));
     }
 
+    /// <summary>The taf whose list was left for a run or a case, and how far down it was: Back returns there.</summary>
+    (string Taf, double At)? listLeft;
+
+    /// <summary>
+    /// The run or the case that's open, in the list's place with Back, as the iPad's ("only it, with Back to the list"): whatever the
+    /// list still reads or shows meanwhile stays behind it. It opens at its top, and Back returns to where the list was.
+    /// </summary>
+    void ShowOne(Tafs.Core.Words.WordBook w)
+    {
+        ActivityOne.Children.Clear();
+        if (runOpen is { } run) ShowRun(w, run);
+        else if (caseOpen is { } thread) ActivityOne.Children.Add(CaseThread(w, thread));
+        else if (caseAsked is { } coming) CaseComing(w, coming);
+        var (open, was) = (ActivityOne.Children.Count > 0, ActivityOne.Visibility == Visibility.Visible);
+        if (open && !was) listLeft = opening?.CloudId is { } taf ? (taf, PageScroll.VerticalOffset) : null;
+        ActivityOne.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        ActivityList.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        if (open == was || tab != TafTab.Activity) return;
+        PageScroll.UpdateLayout();
+        PageScroll.ChangeView(null, !open && listLeft is { } left && left.Taf == opening?.CloudId ? left.At : 0, null, disableAnimation: true);
+    }
+
     /// <summary>
     /// What waits for the owner at the taf's doors, as the iPad's <c>TafKnocksPanel</c>: strangers' knocks (Do it, Pair them,
     /// Ignore) under an amber edge, then a paired sender's message kept from its knock, apart and calmly; why the doors couldn't
@@ -88,11 +100,11 @@ public sealed partial class TafPage
     void KnocksPanels(Tafs.Core.Words.WordBook w)
     {
         if (opening?.Manages != true) return;
-        // A door's mail threads first, as tafs cloud lists them; an open thread in the knocks' place. tafs cloud marks a knock a
+        // A door's mail threads first, as tafs cloud lists them. tafs cloud marks a knock a
         // case covers with that case, and a knock on a thread drawn here is left to it, so nothing shows twice.
         CasePanels(w);
         // Activity's record sections list the cases and the unknown senders: nothing twice.
-        if (caseOpen is not null || doors is null || RecordServed) return;
+        if (doors is null || RecordServed) return;
         var (waiting, paired) = DrawnDoors(doors).ActivityKnocks;
         if (waiting.Count > 0)
         {

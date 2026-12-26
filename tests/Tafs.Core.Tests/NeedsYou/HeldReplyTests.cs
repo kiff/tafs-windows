@@ -58,6 +58,41 @@ public class HeldReplyTests
         Assert.Contains("if (answer.Answer is null) replyProblem[run] = answer.Why", window);
     }
 
+    /// <summary>
+    /// Attack: a case opened under a long list, or a list that comes back above it when a late read ends. What's opened and the list are
+    /// two places of the page, each other's opposite, and nothing opened is drawn into the list.
+    /// </summary>
+    [Fact]
+    public void An_opened_case_takes_the_lists_place()
+    {
+        var app = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var pane = System.Xml.Linq.XDocument.Load(Path.Combine(app, "TafPage.xaml")).Descendants().Single(e => (string?)e.Attribute(x + "Name") == "ActivityPane");
+        Assert.Equal(["ActivityOne", "ActivityList"], pane.Elements().Select(e => (string?)e.Attribute(x + "Name")));
+        string Source(string f) => File.ReadAllText(Path.Combine(app, f)).ReplaceLineEndings("\n");
+        var work = Source("TafPage.Work.cs");
+        Assert.Contains("ActivityOne.Visibility = open ? Visibility.Visible : Visibility.Collapsed;\n        ActivityList.Visibility = open ? Visibility.Collapsed : Visibility.Visible;", work);
+        foreach (var opened in new[] { "ShowRun(w, run);", "ActivityOne.Children.Add(CaseThread(w, thread));", "CaseComing(w, coming);" }) Assert.Contains(opened, work);
+        // Only that one place shows or hides the two, and a run's page is drawn in it whole.
+        foreach (var f in Directory.EnumerateFiles(app, "TafPage*.cs").Select(Path.GetFileName))
+            if (f != "TafPage.Work.cs") Assert.DoesNotMatch(@"Activity(One|List)\.Visibility", Source(f!));
+        Assert.DoesNotContain("WorkHost", Source("TafPage.Runs.cs")[Source("TafPage.Runs.cs").IndexOf("void ShowRun(", StringComparison.Ordinal)..]);
+    }
+
+    /// <summary>Attack: "Send" with no room beside its word, wherever the main button isn't as wide as its card: its room is its style's, as the outline button's.</summary>
+    [Fact]
+    public void The_main_button_has_the_outline_buttons_room()
+    {
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var styles = System.Xml.Linq.XDocument.Load(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "Theme.xaml")).Descendants().Where(e => e.Name.LocalName == "Style").ToList();
+        string? Room(string key) => styles.Single(e => (string?)e.Attribute(x + "Key") == key).Elements()
+            .SingleOrDefault(e => (string?)e.Attribute("Property") == "Padding")?.Attribute("Value")?.Value;
+        Assert.Equal("18,8", Room("TafsOutlineButton"));
+        Assert.Equal("18,8", Room("TafsPrimaryOff"));
+        // The main button is based on its look while off, and says no room of its own.
+        Assert.Null(Room("TafsPrimary"));
+    }
+
     /// <summary>Attack: a section added to the page and left out of the list leaves its gap when it's empty.</summary>
     [Fact]
     public void Every_section_of_the_page_takes_no_room_when_its_empty()
