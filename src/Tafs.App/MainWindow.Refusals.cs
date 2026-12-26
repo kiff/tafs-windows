@@ -20,10 +20,13 @@ public sealed partial class MainWindow
         ShowRefusals();
     }
 
-    /// <summary>Drawn on Needs you when it shows, only for someone who may use Coach: never a button that does nothing.</summary>
+    /// <summary>
+    /// Drawn on Needs you when it shows, for everybody tafs cloud counts one for: whoever manages the taf. Its button is there only for
+    /// someone who may use Coach, never one that does nothing.
+    /// </summary>
     void ShowRefusals()
     {
-        if (Pages.Content is NeedsYouPage page) page.ShowRefusals(mayUseCoach && !sample ? refusals : []);
+        if (Pages.Content is NeedsYouPage page) page.ShowRefusals(sample ? [] : refusals, mayUseCoach);
     }
 
     /// <summary>

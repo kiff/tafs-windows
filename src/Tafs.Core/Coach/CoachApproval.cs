@@ -170,10 +170,12 @@ public static class CoachApproval
     /// KIFF's confirm of the draft the ask names, at its version, as the iPad's <c>KIFFClient.confirmDraft(id:version:)</c>; with the
     /// person's kinds (<see cref="ToolKinds.ToConfirm"/>), <c>kinds</c> by tool and <c>kinds_said</c> by Card beside the version, in
     /// sorted keys, as <c>confirmDraft(id:version:kinds:kindsSaid:)</c>. None for half a pair: one never goes without the other.
+    /// With <paramref name="coach"/>, the digest of Coach's own tools as they were drawn: inside the body that's signed, so the same yes gives them.
     /// </summary>
-    public static (string Path, byte[] Body)? ConfirmRequest(ApprovalKiff kiff, KindsPicked? kinds = null)
+    public static (string Path, byte[] Body)? ConfirmRequest(ApprovalKiff kiff, KindsPicked? kinds = null, string? coach = null)
     {
         var body = new JsonObject();
+        if (coach is not null) body["coach"] = coach;
         if (kinds is not null)
         {
             if (kinds.Kinds.Count == 0 || kinds.Said.Count == 0) return null;
@@ -303,6 +305,8 @@ public static class CoachApproval
         if (ConfirmRequest(kiff, kinds) is not var (path, body)) return new(w.Get("version.out_of_date_card"), ReadAgain: true);
         if (calls.Phone is { } phone) return await OnPhoneAsync(w, coach, card, calls, phone, path, body, kinds is not null,
             AskBody(grant, shownDigest, card.Draft, shownDraft, session, shownWords));
+        // Coach's own tools go with this yes only where they were drawn: on a job with no app, signed here. A phone draws its own.
+        if (card.CoachTools(noAppDraft) is { } drawn && ConfirmRequest(kiff, kinds, drawn.Digest) is var (_, withCoach)) body = withCoach;
         (string Header, string Value) signature;
         try { signature = await calls.SignConfirm(path, body); }
         // Windows Hello closed: nothing approved, and the card says the request is kept, as Refuse and Your step do.
@@ -322,6 +326,10 @@ public static class CoachApproval
         try
         {
             var (status, answer) = await calls.Confirm(path, body, signature);
+            // The list of Coach's tools isn't the one that was read: nothing was approved, the job neither, and nothing came of it to
+            // report. The card is read again, with the list as it is now, for a yes to that one.
+            if (status == 409 && CoachWithJob.Changed(answer))
+                return calls.Current() ? new(w.Get("version.out_of_date_card"), ReadAgain: true) : ApproveResult.Stopped;
             if (status is < 200 or > 299) (result, why) = ("failed", CoachStart.KiffRefused(w, status, answer));
         }
         catch (System.Net.Http.HttpRequestException) { (result, why) = ("failed", w.Get("error.offline")); }

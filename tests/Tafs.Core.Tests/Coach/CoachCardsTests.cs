@@ -260,6 +260,20 @@ public class CoachCardsTests
         Assert.Null(PlanStep.Current([]));
     }
 
+    /// <summary>A question with no choice is read whichever way none is said: an empty list, null or left out. The card stands, and its box is open.</summary>
+    [Theory]
+    [InlineData(", \"options\": []")]
+    [InlineData(", \"options\": null")]
+    [InlineData("")]
+    public void A_question_with_no_choice_reads_however_none_is_said(string options)
+    {
+        var card = Assert.Single(Thread(Shown($$$"""{"type": "questions", "id": "q", "questions": [{"id": "where", "text": "Where to?"{{{options}}}}]}""")).Shown).Card;
+        var question = Assert.Single(card.Questions!);
+        Assert.Empty(question.Options);
+        Assert.True(new QuestionSelection().OwnOpen(question));
+        Assert.Empty(Thread(Shown("""{"type": "questions", "id": "q", "questions": [{"id": "where", "text": "Where to?", "options": "blue"}]}""")).Shown);
+    }
+
     /// <summary>
     /// As the iPad's synthesized decoder: an optional field absent or null is none, one of another shape fails the card, even a
     /// field this app doesn't keep yet; an answer whose state, words or by isn't words leaves the card unanswered.

@@ -153,7 +153,7 @@ public class NoAppApprovalTests
         Assert.Equal("Approve this on your phone.", unsignable.UnsignableWords);
     }
 
-    sealed class Calls(string ask)
+    sealed class Calls(string ask, (int Status, string Body)? confirmed = null)
     {
         public string? Asked;
         public List<string> Sent { get; } = [];
@@ -167,7 +167,7 @@ public class NoAppApprovalTests
                 return Task.FromResult(CloudRead.Of(JsonDocument.Parse(ask).RootElement));
             },
             (path, body) => { Sent.Add($"hello {Encoding.UTF8.GetString(body)}"); return Task.FromResult(("KIFF-Passkey-Assertion", "t=x,a=y")); },
-            (path, body, signature) => { Sent.Add("confirm"); return Task.FromResult((200, """{"id": "drf_01KETTLE", "status": "confirmed"}""")); },
+            (path, body, signature) => { Sent.Add("confirm"); return Task.FromResult(confirmed ?? (200, """{"id": "drf_01KETTLE", "status": "confirmed"}""")); },
             message => { Sent.Add("sign report"); return Task.FromResult(new byte[] { 1 }); },
             (path, body, signature, proof) =>
             {
@@ -191,6 +191,52 @@ public class NoAppApprovalTests
         Assert.Equal(new ApproveResult("Approved", ReadAgain: true), result);
         Assert.Equal("""{"draft":"drf_01KETTLE","shown_draft":"v1","session":"s1"}""", calls.Asked);
         Assert.Equal(["ask", """hello {"version":"v1"}""", "confirm", "sign report", "report"], calls.Sent);
+    }
+
+    /// <summary>KIFF's own offer, as it writes it (tests/fixtures/coach-with-job).</summary>
+    static readonly string FixtureCoach = JsonNode.Parse(File.ReadAllText(
+        Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "coach-with-job", "offer.json")))!["coach"]!.ToJsonString();
+
+    static AgentDraft WithCoach() => Draft(o => o["coach"] = JsonNode.Parse(FixtureCoach));
+
+    /// <summary>One yes gives the job and Coach's tools: the list that was drawn is named inside the body Windows Hello signs. With none drawn, the job alone.</summary>
+    [Fact]
+    public async Task The_yes_names_the_list_of_Coachs_tools_that_was_drawn()
+    {
+        var calls = new Calls(CardsAsk);
+        var result = await CoachApproval.ApproveAsync(En, "taf_coach", Card(), "t_01", "s1", null, "v1", calls.For, noAppDraft: WithCoach());
+        Assert.Equal(new ApproveResult("Approved", ReadAgain: true), result);
+        Assert.Contains($$"""hello {"coach":"{{new string('c', 64)}}","version":"v1"}""", calls.Sent);
+        // A list that doesn't read whole isn't drawn, and a yes never names it.
+        var half = Draft(o => { o["coach"] = JsonNode.Parse($$"""{"digest": "{{new string('c', 64)}}", "line": "Coach can see your tafs.", "goes_ahead": [{"tool": "x"}], "asks_first": []}"""); });
+        Assert.Null(half.Coach);
+        var alone = new Calls(CardsAsk);
+        await CoachApproval.ApproveAsync(En, "taf_coach", Card(), "t_01", "s1", null, "v1", alone.For, noAppDraft: half);
+        Assert.Contains("""hello {"version":"v1"}""", alone.Sent);
+        // Attack: a job with no Card draws nothing of the list, and its yes gives the tools all the same.
+        var none = Draft(o => { o["cards"] = new JsonArray(); o["coach"] = JsonNode.Parse(FixtureCoach); });
+        var words = Card(text: "It has no Card, so it can't move money.");
+        Assert.NotNull(none.Coach);
+        Assert.NotNull(words.NoAppTapped(none));
+        Assert.Null(words.CoachTools(none));
+        var unseen = new Calls(CardsAsk);
+        await CoachApproval.ApproveAsync(En, "taf_coach", words, "t_01", "s1", null, "v1", unseen.For, noAppDraft: none);
+        Assert.Contains("""hello {"version":"v1"}""", unseen.Sent);
+        Assert.Equal("/v1/me/agent-drafts/drf_01KETTLE?coach=1", KiffDrafts.WithCoachPath("drf_01KETTLE"));
+    }
+
+    /// <summary>Attack: the list changed after it was read, and the yes counts for the job alone, or Coach hears that it failed. Nothing was approved: read again.</summary>
+    [Fact]
+    public async Task A_list_that_changed_is_read_again_and_nothing_is_reported()
+    {
+        var calls = new Calls(CardsAsk, (409, """{"error": "the tools for Coach on this card changed since you read them; open it again", "reason": "coach_changed"}"""));
+        var result = await CoachApproval.ApproveAsync(En, "taf_coach", Card(), "t_01", "s1", null, "v1", calls.For, noAppDraft: WithCoach());
+        Assert.Equal(new ApproveResult(En.Get("version.out_of_date_card"), ReadAgain: true), result);
+        Assert.Equal("confirm", calls.Sent[^1]);
+        // Any other refusal is reported as it came.
+        var other = new Calls(CardsAsk, (409, """{"error": "This Card changed", "reason": "version"}"""));
+        await CoachApproval.ApproveAsync(En, "taf_coach", Card(), "t_01", "s1", null, "v1", other.For, noAppDraft: WithCoach());
+        Assert.Equal("report", other.Sent[^1]);
     }
 
     /// <summary>Signed already, with tafs cloud not told: the tap tells it, and Windows Hello never signs that Card again, whatever it answers.</summary>

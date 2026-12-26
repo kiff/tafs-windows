@@ -91,4 +91,16 @@ public class RefusalsTests
         var item = Assert.Single(Read("[" + Changed("words.title", "\u202Edecathlon.fr") + "]"));
         Assert.Equal("decathlon.fr", item.Words.Title);
     }
+
+    /// <summary>
+    /// Attack: whoever manages a taf and may not use Coach has a refusal in Needs you's number, and no row for it. The row says what was
+    /// refused to everybody it's counted for; its button, which opens Coach, is there only for someone who may use it.
+    /// </summary>
+    [Fact]
+    public void Everybody_a_refusal_is_counted_for_has_its_row()
+    {
+        string App(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
+        Assert.Contains("page.ShowRefusals(sample ? [] : refusals, mayUseCoach);", App("MainWindow.Refusals.cs"));
+        Assert.Contains("if (mayUseCoach)\n            {\n                var add = Button(refusal.Words.Add,", App("NeedsYouPage.xaml.cs"));
+    }
 }

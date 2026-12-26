@@ -162,6 +162,9 @@ public sealed partial class TafPage : Page
 
     /// <summary>The taf on screen, for Coach's start switch: its tafs cloud id and name; none for a sample taf or a trial.</summary>
     internal (string Id, string Name)? OnScreen => opening is { CloudId: { } id, InTrial: null } o ? (id, o.Head.Name) : null;
+    /// <summary>What's unfolded on this page.</summary>
+    readonly Tafs.Core.Coach.OpenFolds folds = new();
+
     string filter = "all";
     /// <summary>tafs cloud's Activity, one set of pages a filter, as the iPad keeps them by taf and filter.</summary>
     readonly Dictionary<string, ActivityPages> cloudPages = [];
@@ -322,6 +325,8 @@ public sealed partial class TafPage : Page
         ShowState();
         ShowTab();
         ActivityTryAgain.Content = App.Words.Get("common.try_again");
+        // Opened for one case (a reply that waits, in Needs you): read first, and said from the press on; the list is read behind it.
+        if (opening is { CaseOn: { } on, Manages: true }) _ = OpenCaseAsync(on);
         Show();
         _ = LoadActivityAsync();
         _ = LoadSetupAsync();
@@ -1077,7 +1082,7 @@ public sealed partial class TafPage : Page
             var lines = new StackPanel { Spacing = 6 };
             // What it did before writing it, folded.
             if (m is { From: Tafs.Core.Coach.ChatFrom.Taf, Work: { } work })
-                lines.Children.Add(ChatViews.WorkSummary(TafChat.WorkRows(w, work), work.Ms, Brush));
+                lines.Children.Add(ChatViews.WorkSummary(TafChat.WorkRows(w, work), work.Ms, Brush, folds, "work " + items[i].Id));
             // Where the run's result went: tafs cloud's line, above the taf's words; none on a run's start.
             if (m.RunLines.Above is { } delivered) lines.Children.Add(ChatViews.RunLine(delivered));
             if (m.Kickoff) lines.Children.Add(ChatViews.Kickoff(m));
@@ -1903,8 +1908,7 @@ public sealed partial class TafPage : Page
             row.Children.Add(said);
             steps.Children.Add(row);
         }
-        return new Expander { Header = header, Content = steps, HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        return ChatViews.Fold(folds, "workflow", header, steps, HorizontalAlignment.Stretch);
     }
 
     /// <summary>Forget asks first, as the iPad's: it can't be undone. The sample's note goes from this page.</summary>

@@ -283,7 +283,7 @@ public class ApprovalCardTests
         // as NoAppTapped says of the draft as drawn, the person's kinds included.
         Assert.Contains("if (draft?.Cards is { } held && (noApp ? approvable is not null && held.Count > 0 : ", card);
         Assert.Contains("if (noAppWords.Text is { } noAppText && draft?.Cards is { Count: 0 })", card);
-        Assert.Contains("var noAppDraft = noApp && draft is not null ? kindPicks.PreviewOf(draft) ?? draft : null;", card);
+        Assert.Contains("var noAppDraft = noApp && draft is not null ? (kindPicks.PreviewOf(draft) ?? draft) with { Coach = draft.Coach } : null;", card);
         Assert.Contains("var approvable = noApp ? c.NoAppTapped(noAppDraft) : null;", card);
         Assert.Contains("var ready = read == CardRead.Read && (noApp ? approvable is not null : grant is not null", card);
         Assert.Contains("ApproveAsync(c, grant?.Digest, approvable?.DraftVersion ?? draft?.Version, shownWords, noAppDraft)", card);
@@ -770,6 +770,11 @@ public class ApprovalCardTests
         Assert.False(changes.Took(first, With("v2", "It takes payments")));
         Assert.False(changes.Took(whole, whole with { Status = "confirmed" }));
         Assert.False(changes.Holds(first.Id));
+
+        // Coach's own tools changed beside the same job: a yes gives those too.
+        CoachWithJob Tools(char digest, string limit) => new(new string(digest, 64), "Coach can see your tafs.", "Each tool and its limits", [new("See your tafs", "Reads your tafs.", limit)], []);
+        Assert.True(changes.Took(first with { Coach = Tools('a', "20 calls a day") }, first with { Coach = Tools('b', "500 calls a day") }));
+        changes.Forget();
 
         Assert.True(changes.Took(first, whole));
         Assert.True(changes.Holds(first.Id));

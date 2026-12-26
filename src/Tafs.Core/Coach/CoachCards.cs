@@ -113,6 +113,13 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
         NoAppApprovable(draft is { Signed: true } ? draft with { Status = "draft" } : draft);
 
     /// <summary>
+    /// Coach's own tools as this card draws them, and so all that its yes may name: only beside a job's Card that this PC approves by
+    /// itself. KIFF offers them on a job with no Card too, where nothing is drawn of them, so nothing is given.
+    /// </summary>
+    public Tafs.Core.Approvals.CoachWithJob? CoachTools(Tafs.Core.Approvals.AgentDraft? draft) =>
+        IsNoApp && draft is { Cards.Count: > 0, Coach: { } coach } && NoAppTapped(draft) is not null ? coach : null;
+
+    /// <summary>
     /// Why a no-app draft isn't approved here, by name, or none. A draft whose Cards weren't read (no <c>cards</c> list) is never taken
     /// as holding none, and the raw and typed reads must hold as many. One that holds a Card needs KIFF's lines for it
     /// (<see cref="Tafs.Core.Approvals.AgentDraft.MayDoLines"/>, read whole or not at all): they're what the card draws, so a Card no
@@ -400,7 +407,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
             || !Shape.Optional(c, "connection", Connection) || !Shape.Optional(c, "signs", v => v.ValueKind == JsonValueKind.Object)
             || !Shape.Optional(c, "cards", v => Shape.List(v, NoticeCard))) return null;
         var questions = Lenient.Field(c, "questions") is { ValueKind: JsonValueKind.Array } qs
-            ? qs.EnumerateArray().Select(q => new CardQuestion(Lenient.Text(q, "id")!, Lenient.Text(q, "text")!, Choices(q.GetProperty("options")),
+            ? qs.EnumerateArray().Select(q => new CardQuestion(Lenient.Text(q, "id")!, Lenient.Text(q, "text")!, Lenient.Field(q, "options") is { ValueKind: JsonValueKind.Array } offered ? Choices(offered) : [],
                 Lenient.Bool(q, "multi"), Lenient.Text(q, "note"))).ToList()
             : null;
         var options = Lenient.Field(c, "options") is { ValueKind: JsonValueKind.Array } os ? Choices(os) : null;
@@ -449,8 +456,9 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
 
     static bool Choice(JsonElement v) => Option(v) && Shape.Optional(v, "description", Shape.Text);
 
+    // Its choices empty, null or left out are each no choice: its person types the answer. Choices of another shape fail the card.
     static bool Question(JsonElement v) => Shape.Required(v, "id", Shape.Text) && Shape.Required(v, "text", Shape.Text)
-        && Shape.Required(v, "options", o => Shape.List(o, Choice)) && Shape.Optional(v, "multi", Shape.Bool) && Shape.Optional(v, "note", Shape.Text);
+        && Shape.Optional(v, "options", o => Shape.List(o, Choice)) && Shape.Optional(v, "multi", Shape.Bool) && Shape.Optional(v, "note", Shape.Text);
 
     static bool Taf(JsonElement v) => Shape.Required(v, "agent", Shape.Text) && Shape.Required(v, "name", Shape.Text)
         && ((string[])["job", "draft", "improves", "note", "try", "notes"]).All(f => Shape.Optional(v, f, Shape.Text)) && Shape.Optional(v, "unscheduled", Shape.Bool);

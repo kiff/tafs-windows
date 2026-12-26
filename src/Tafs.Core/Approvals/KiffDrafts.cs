@@ -127,6 +127,12 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// <summary>The apps the draft's one yes connects too (KIFF's <c>connections</c>): none for a draft of Cards alone.</summary>
     public IReadOnlyList<DraftConnection> Connections { get; init; } = [];
 
+    /// <summary>
+    /// Coach's own tools, that this job's yes can give too (<see cref="CoachWithJob"/>): only where it was asked for
+    /// (<see cref="KiffDrafts.WithCoachPath"/>) and KIFF offers it. A yes gives them only by naming the list that was drawn.
+    /// </summary>
+    public CoachWithJob? Coach { get; init; }
+
     /// <summary>One yes for the whole job, its Cards and its apps. Only a phone's key gives it, whatever this PC can sign.</summary>
     public bool WholeJob => Connections.Count > 0;
 
@@ -225,6 +231,9 @@ public sealed record DraftShown(DraftShownKind Kind, IReadOnlyList<string> Lines
 public static class KiffDrafts
 {
     public static string Path(string id) => "/v1/me/agent-drafts/" + CloudRead.PathPart(id);
+
+    /// <summary>The draft with KIFF's offer of Coach's own tools beside it: asked for only by a PC that draws it and signs the job itself.</summary>
+    public static string WithCoachPath(string id) => Path(id) + "?coach=1";
 
     /// <summary>
     /// The draft with the person's kinds written in, as the session (<c>draftPicked</c>): <c>GET …/agent-drafts/{id}?kind=&lt;action&gt;:&lt;kind&gt;</c>,
@@ -326,6 +335,7 @@ public static class KiffDrafts
         {
             RawCards = Lenient.Field(d, "cards") is { ValueKind: JsonValueKind.Array } raw ? raw.EnumerateArray().Select(c => c.Clone()).ToList() : null,
             MayDoLines = MayDo.Read(d),
+            Coach = CoachWithJob.Read(d),
             Connections = Lenient.Field(d, "connections") is { ValueKind: JsonValueKind.Array } named
                 ? named.EnumerateArray().Select(c => new DraftConnection(Lenient.Text(c, "grant")!, Lenient.Text(c, "digest")!)).ToList() : [],
         };

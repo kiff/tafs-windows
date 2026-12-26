@@ -475,6 +475,9 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>Why a draft wasn't read, by its id, as the iPad's <c>setupDraftErrors</c>: said on its card, with Try again.</summary>
     readonly Dictionary<string, string> draftErrors = [];
 
+    /// <summary>What's unfolded in the chat that shows.</summary>
+    readonly OpenFolds folds = new();
+
     /// <summary>Which account the panel's state is for: each sign-out moves it on, so an answer or read in flight is dropped, as the iPad's <c>accountGeneration</c>.</summary>
     int generation;
 
@@ -484,6 +487,7 @@ public sealed partial class CoachPanel : UserControl
         generation++;
         (coach, thread, talksFirst) = (null, null, false);
         answered.Clear();
+        folds.Clear();
         notes.Clear();
         cards.Clear();
         homeAsked.Clear();
@@ -819,7 +823,7 @@ public sealed partial class CoachPanel : UserControl
             else
             {
                 var said = new StackPanel { Spacing = 6 };
-                if (m.Work is { } work) said.Children.Add(WorkSummary(work));
+                if (m.Work is { } work) said.Children.Add(WorkSummary(work, items[i].Id));
                 if (m.Kickoff) said.Children.Add(Kickoff(m));
                 else
                 {
@@ -1297,7 +1301,7 @@ public sealed partial class CoachPanel : UserControl
     /// only with a line, its dot and title in its tone; each line in KIFF's words on the panel, and under Details those KIFF folds
     /// (design/card-before-the-yes). In a panel too narrow for two, one column in the same order. Every word is KIFF's or the shared words.
     /// </summary>
-    UIElement MayDoSection(MayDoShown m, bool next, UIElement? kinds = null)
+    UIElement MayDoSection(MayDoShown m, bool next, string draft, UIElement? kinds = null)
     {
         var section = new StackPanel { Spacing = 6 };
         AutomationProperties.SetAutomationId(section, "approval.may-do");
@@ -1306,7 +1310,6 @@ public sealed partial class CoachPanel : UserControl
         heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
         section.Children.Add(heading);
-        var language = new System.Globalization.CultureInfo(App.Words.Language);
         StackPanel Column(IEnumerable<MayDoGroupShown> groups)
         {
             var column = new StackPanel { Spacing = 6 };
@@ -1319,14 +1322,7 @@ public sealed partial class CoachPanel : UserControl
                     MayDoGroup.HandsToYou => ("TafsBlue", "TafsBlue"),
                     _ => ("TafsNo", "TafsNo"),
                 };
-                var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 8, 0, 0) };
-                head.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Brush(tone.Item1), VerticalAlignment = VerticalAlignment.Center });
-                var title = Words(g.Title.ToUpper(language), 11, "TafsInkText");
-                title.Foreground = Brush(tone.Item2);
-                title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-                AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
-                head.Children.Add(title);
-                column.Children.Add(head);
+                column.Children.Add(GroupHead(g.Title, tone.Item1, tone.Item2));
                 foreach (var line in g.Lines)
                 {
                     var said = new StackPanel { Spacing = 4 };
@@ -1364,8 +1360,8 @@ public sealed partial class CoachPanel : UserControl
             var lines = new StackPanel { Spacing = 6 };
             foreach (var line in m.Details) lines.Children.Add(Words(line, 13, "TafsSoftText"));
             if (kinds is not null) lines.Children.Add(kinds);
-            var details = new Expander { Header = App.Words.Get("common.details"), Content = lines, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+            var details = ChatViews.Fold(folds, "may-do " + draft, App.Words.Get("common.details"), lines);
+            details.Margin = new Thickness(0, 6, 0, 0);
             AutomationProperties.SetAutomationId(details, "may-do.details");
             section.Children.Add(details);
         }
@@ -1492,7 +1488,7 @@ public sealed partial class CoachPanel : UserControl
         // Card it holds, or tafs cloud's text when it holds none. Approve waits for KIFF's own draft to agree, and says so.
         var noApp = c.IsNoApp;
         // The draft as drawn, and so as judged: with the person's kinds, KIFF's preview for them.
-        var noAppDraft = noApp && draft is not null ? kindPicks.PreviewOf(draft) ?? draft : null;
+        var noAppDraft = noApp && draft is not null ? (kindPicks.PreviewOf(draft) ?? draft) with { Coach = draft.Coach } : null;
         var approvable = noApp ? c.NoAppTapped(noAppDraft) : null;
         // What of the card isn't here yet is said once, where Approve will be.
         var read = thread.CardFor(c.Id) is { } sent && answered.Contains(sent.Ref) ? CardRead.Read : ReadOf(c, grant);
@@ -1537,8 +1533,7 @@ public sealed partial class CoachPanel : UserControl
             {
                 var lines = new StackPanel { Spacing = 6 };
                 foreach (var term in terms) lines.Children.Add(Mono(term, 11.5, "TafsDim"));
-                box.Children.Add(new Expander { Header = w.Get("common.details"), Content = lines, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left });
+                box.Children.Add(ChatViews.Fold(folds, "terms " + grant.Id, w.Get("common.details"), lines));
             }
             // KIFF's words for its profile, never folded away: what KIFF can't check in amber; Approve waits until they're read.
             if (grant.Profile is not null)
@@ -1580,9 +1575,11 @@ public sealed partial class CoachPanel : UserControl
             var byKind = next ? null : ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds
                 ? kinds with { Refused = kindPicks.WhyFor(draft) } : null;
             var kindsFold = mayDo is not null && byKind is { Folds: true };
-            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next, kindsFold ? KindsSection(byKind!, draft.Id) : null));
+            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next, draft.Id, kindsFold ? KindsSection(byKind!, draft.Id) : null));
             else foreach (var line in shownDraft.CardLines.SelectMany(l => l)) card.Children.Add(Mono(line, 12, next ? "TafsDim" : "TafsInk"));
             if (byKind is not null && !kindsFold) card.Children.Add(KindsSection(byKind, draft.Id));
+            // Coach's own tools, which the same yes gives: after the job's lines, and only on the card that this PC signs by itself.
+            if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob, draft.Id));
             // Right above Approve: the one approval is the agreement.
             if (mayDo?.OneApproval is { } agreement)
             {
@@ -1821,7 +1818,7 @@ public sealed partial class CoachPanel : UserControl
     /// A draft's Card as its own page shows it, app or no app: its title, then KIFF's lines by category, or its Cards' own lines
     /// where it has no categories. None for a draft that says nothing to read.
     /// </summary>
-    Func<UIElement>? OwnCard(Tafs.Core.Approvals.AgentDraft? draft)
+    Func<UIElement>? OwnCard(Tafs.Core.Approvals.AgentDraft? draft, Tafs.Core.Approvals.CoachWithJob? withJob)
     {
         if (draft is null) return null;
         var mayDo = MayDo.Drawn(App.Words, draft, kindPicks, next: false);
@@ -1831,8 +1828,10 @@ public sealed partial class CoachPanel : UserControl
         {
             var card = new StackPanel { Spacing = 6 };
             card.Children.Add(Words(draft.CardTitle(App.Words).ToUpper(global::Tafs.Core.Words.Locale.Culture(App.Words.Language)), 11, "TafsEyebrow"));
-            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next: false));
+            if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next: false, draft.Id));
             else foreach (var line in lines) card.Children.Add(Mono(line, 12, "TafsInk"));
+            // The same yes gives Coach's own tools: what it gives is all on the page it's said from.
+            if (withJob is not null) card.Children.Add(WithJobSection(withJob, draft.Id));
             return new Border { Child = card, Padding = new Thickness(16), CornerRadius = new CornerRadius(14), Background = Brush("TafsPanel") };
         };
     }
@@ -1849,7 +1848,7 @@ public sealed partial class CoachPanel : UserControl
         if (approve is null) return;
         // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
         var page = shownThread.CardRef(c.Id);
-        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own)) is { } card)
+        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft)) is { } card)
         {
             var signer = approve == Approve ? global::Tafs.Core.SignIn.FirstPages.Signer.Computer : global::Tafs.Core.SignIn.FirstPages.Signer.Phone;
             var left = await first(signer, card);
@@ -1976,7 +1975,7 @@ public sealed partial class CoachPanel : UserControl
     static TextBlock Kickoff(ChatMessage m) => ChatViews.Kickoff(m);
 
     /// <summary>A finished answer's work, folded, as the iPad's <c>WorkSummary(coach: true)</c>: its steps in Coach's words.</summary>
-    StackPanel WorkSummary(ChatWork work) => ChatViews.WorkSummary(WorkLog.CoachRows(App.Words, work), work.Ms, Brush);
+    StackPanel WorkSummary(ChatWork work, string answer) => ChatViews.WorkSummary(WorkLog.CoachRows(App.Words, work), work.Ms, Brush, folds, "work " + answer);
 
     /// <summary>
     /// A theme brush in this panel's theme: Theme.xaml's dictionaries are merged into the app's, so they're looked for there;

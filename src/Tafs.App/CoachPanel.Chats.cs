@@ -130,6 +130,7 @@ public sealed partial class CoachPanel
         wentOn = null;
         // A card's id is its own chat's: what wasn't read in the last one says nothing of this one's.
         ReadAnew();
+        folds.Clear();
         coachSent.Clear();
         OpenBox(to.Session is { } chat ? ChatPlace.Chat(chat) : ChatPlace.New);
     }

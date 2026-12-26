@@ -1622,7 +1622,8 @@ public sealed partial class MainWindow : Window
         // Approve on Coach's approval cards: only a passkey session that knows its passkey signs; any other keeps the gate.
         // Given with the answers, once this person may use Coach (AllowCoachAsync).
         CoachMode.Approves = Tafs.Core.Coach.CoachStart.MayStart(session);
-        CoachMode.Drafts = async id => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, Tafs.Core.Approvals.KiffDrafts.Path(id)));
+        CoachMode.Drafts = async id => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer,
+            Tafs.Core.Coach.CoachStart.MayStart(session) ? Tafs.Core.Approvals.KiffDrafts.WithCoachPath(id) : Tafs.Core.Approvals.KiffDrafts.Path(id)));
         // Start's screen draws Coach's Cards as this PC's own preview words them, and offers only that start to sign.
         CoachMode.CheckStep = step => Tafs.Core.Coach.SignCheck.StepAsync(step, (draft, connect) => PreviewAsync(bearer, draft, connect));
         CoachMode.DraftAt = async path => Tafs.Core.Approvals.KiffDrafts.Read(App.Words, await KiffReadAsync(bearer, path));

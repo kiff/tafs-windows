@@ -465,7 +465,7 @@ public class ToolKindsTests
         // Folded, it's drawn under Details, whole; with no lines of KIFF's above to say it, it stays on the card.
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         Assert.Contains("var kindsFold = mayDo is not null && byKind is { Folds: true };", page);
-        Assert.Contains("MayDoSection(mayDo, next, kindsFold ? KindsSection(byKind!, draft.Id) : null)", page);
+        Assert.Contains("MayDoSection(mayDo, next, draft.Id, kindsFold ? KindsSection(byKind!, draft.Id) : null)", page);
         Assert.Contains("if (kinds is not null) lines.Children.Add(kinds);", page);
     }
 

@@ -365,7 +365,7 @@ static class ChatViews
     /// A finished answer's work, folded, as the iPad's <c>WorkSummary</c>: "Worked for 12 s" and a chevron, which opens its
     /// steps, each with its mark, "2 tries" after a step tried again.
     /// </summary>
-    public static StackPanel WorkSummary(IReadOnlyList<WorkRow> rows, int ms, Func<string, Brush> brush)
+    public static StackPanel WorkSummary(IReadOnlyList<WorkRow> rows, int ms, Func<string, Brush> brush, Tafs.Core.Coach.OpenFolds folds, string fold)
     {
         var w = App.Words;
         var took = WorkLog.Duration(w, ms);
@@ -378,19 +378,33 @@ static class ChatViews
         label.Children.Add(chevron);
         var toggle = new Button { Content = label, Style = (Style)Application.Current.Resources["TafsQuietButton"], Padding = new Thickness(0) };
         AutomationProperties.SetName(toggle, w.Count("chat.work.worked_for_steps", rows.Count, ("took", took)));
-        AutomationProperties.SetHelpText(toggle, w.Get("chat.work.shows_steps"));
         var steps = StepList(rows, brush);
-        steps.Visibility = Visibility.Collapsed;
-        toggle.Click += (_, _) =>
+        void Stand(bool open)
         {
-            var open = steps.Visibility != Visibility.Visible;
             steps.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             chevron.Glyph = open ? "\uE70D" : closed;
             AutomationProperties.SetHelpText(toggle, w.Get(open ? "chat.work.hides_steps" : "chat.work.shows_steps"));
+        }
+        Stand(folds.IsOpen(fold));
+        toggle.Click += (_, _) =>
+        {
+            folds.Set(fold, !folds.IsOpen(fold));
+            Stand(folds.IsOpen(fold));
         };
         var summary = new StackPanel { Spacing = 6 };
         summary.Children.Add(toggle);
         summary.Children.Add(steps);
         return summary;
+    }
+
+    /// <summary>A fold of a chat's: it stands as its person left it, however often the chat is drawn again (<see cref="Tafs.Core.Coach.OpenFolds"/>).</summary>
+    public static Expander Fold(Tafs.Core.Coach.OpenFolds folds, string fold, object header, UIElement content, HorizontalAlignment inside = HorizontalAlignment.Left)
+    {
+        // Set before it's heard: standing open again is nobody's press.
+        var view = new Expander { Header = header, Content = content, IsExpanded = folds.IsOpen(fold), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = inside };
+        view.Expanding += (_, _) => folds.Set(fold, true);
+        view.Collapsed += (_, _) => folds.Set(fold, false);
+        return view;
     }
 }

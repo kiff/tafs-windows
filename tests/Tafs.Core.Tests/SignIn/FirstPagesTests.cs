@@ -192,7 +192,7 @@ public class FirstPagesTests
         var stops = code.IndexOf("if (left != FirstPagesView.Left.Approve) return;", page, StringComparison.Ordinal);
         Assert.InRange(stops, page, code.IndexOf("await ApprovingAsync(", start, StringComparison.Ordinal));
         // For a taf with no app too, and for a Card KIFF gave no categories of: whatever has a line to read.
-        Assert.Contains("OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own))", code);
+        Assert.Contains("OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft))", code);
         Assert.Contains("if (mayDo is null && lines.Count == 0) return null;", code);
         // What a window hands Coach to approve with is called there alone.
         Assert.Equal(1, code.Split("=> approve(c, ").Length - 1);

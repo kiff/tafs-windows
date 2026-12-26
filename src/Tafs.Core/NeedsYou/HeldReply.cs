@@ -25,9 +25,12 @@ public sealed record HeldReply(string Line, string? Case = null, string? Run = n
         return newest;
     }
 
-    /// <summary>The tafs with a reply that waits, in Home's order.</summary>
-    public static IReadOnlyList<(HomeTaf Taf, HeldReply Reply)> Waiting(IEnumerable<HomeTaf> tafs) =>
-        tafs.Where(t => t.Reply is not null).Select(t => (t, t.Reply!)).ToList();
+    /// <summary>
+    /// The tafs with a reply that waits, in Home's order; not one that's being set aside, by its run: a taf's next reply can read word for
+    /// word the same, so a row that stood on after the press would take a second one for it.
+    /// </summary>
+    public static IReadOnlyList<(HomeTaf Taf, HeldReply Reply)> Waiting(IEnumerable<HomeTaf> tafs, IReadOnlySet<string> settingAside) =>
+        tafs.Where(t => t.Reply is { } r && !(r.Run is { } run && settingAside.Contains(run))).Select(t => (t, t.Reply!)).ToList();
 
     /// <summary>Where it's set aside: it sends nothing, isn't signed, and the reply stays in the taf's doors.</summary>
     public static string SetAsidePath(string taf, string run) => $"/v1/tafs/{CloudRead.PathPart(taf)}/doors/replies/{CloudRead.PathPart(run)}";
