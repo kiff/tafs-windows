@@ -32,7 +32,7 @@ public sealed partial class CoachPanel
                 tools.Children.Add(said);
             }
         }
-        var fold = new Expander { Header = w.Get("common.details"), Content = tools, HorizontalAlignment = HorizontalAlignment.Stretch,
+        var fold = new Expander { Header = coach.Each, Content = tools, HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetAutomationId(fold, "approval.coach-tools.each");
         section.Children.Add(fold);

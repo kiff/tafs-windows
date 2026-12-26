@@ -12,14 +12,14 @@ public class CoachWithJobTests
     const string Asks = """{"tool":"taf_task","name":"Give a taf a task","does":"Hands one of your tafs something to do."}""";
     const string Line = "Coach can see your tafs, check them and draft changes. Anything more, it asks you first.";
 
-    static CoachWithJob? Read(string ahead = Ahead, string asks = Asks, string? digest = null, string line = Line) =>
-        CoachWithJob.Read(JsonDocument.Parse($$"""{"id":"d","coach":{"digest":"{{digest ?? Digest}}","line":"{{line}}","goes_ahead":[{{ahead}}],"asks_first":[{{asks}}] } }""").RootElement);
+    static CoachWithJob? Read(string ahead = Ahead, string asks = Asks, string? digest = null, string line = Line, string each = "Each tool and its limits") =>
+        CoachWithJob.Read(JsonDocument.Parse($$"""{"id":"d","coach":{"digest":"{{digest ?? Digest}}","line":"{{line}}","each":"{{each}}","goes_ahead":[{{ahead}}],"asks_first":[{{asks}}] } }""").RootElement);
 
     [Fact]
     public void The_offer_reads_in_KIFFs_words_with_each_limit()
     {
         var c = Read()!;
-        Assert.Equal((Digest, Line), (c.Digest, c.Line));
+        Assert.Equal((Digest, Line, "Each tool and its limits"), (c.Digest, c.Line, c.Each));
         Assert.Equal(new CoachToolLine("See your tafs", "Reads your tafs' names and states.", "200 calls a day, then it asks you"), Assert.Single(c.GoesAhead));
         Assert.Equal(new CoachToolLine("Give a taf a task", "Hands one of your tafs something to do.", null), Assert.Single(c.AsksFirst));
     }
@@ -36,8 +36,11 @@ public class CoachWithJobTests
         // Drawn on the job's card with all of it, and asked for only by a PC that signs the job itself.
         string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
         var drawn = Source("CoachPanel.WithJob.cs");
-        foreach (var said in new[] { "coach.Line", "coach.GoesAhead", "coach.AsksFirst", "tool.Name", "tool.Does", "tool.Limit" }) Assert.Contains(said, drawn);
+        foreach (var said in new[] { "coach.Line", "Header = coach.Each", "coach.GoesAhead", "coach.AsksFirst", "tool.Name", "tool.Does", "tool.Limit" }) Assert.Contains(said, drawn);
         Assert.Contains("if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob));", Source("CoachPanel.xaml.cs"));
+        // And on the page that a first taf's Card has to itself before its yes: a new account is who KIFF offers them to.
+        Assert.Contains("OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft))", Source("CoachPanel.xaml.cs"));
+        Assert.Contains("if (withJob is not null) card.Children.Add(WithJobSection(withJob));", Source("CoachPanel.xaml.cs"));
         Assert.Contains("CoachStart.MayStart(session) ? Tafs.Core.Approvals.KiffDrafts.WithCoachPath(id)", Source("MainWindow.xaml.cs"));
     }
 
@@ -61,6 +64,7 @@ public class CoachWithJobTests
         Assert.Null(Read(ahead: "", asks: ""));
         Assert.Null(Read(ahead: "7"));
         Assert.Null(Read(line: " "));
+        Assert.Null(Read(each: " "));
         foreach (var bad in new[] { "", "abc", new string('g', 64), new string('A', 64), new string('a', 65) }) Assert.Null(Read(digest: bad));
         // One that asks each time says no limit of its own.
         Assert.Null(Read(asks: Ahead));

@@ -15,7 +15,8 @@ public sealed record CoachToolLine(string Name, string Does, string? Limit);
 /// </summary>
 /// <param name="Digest">The whole list's, which the confirm names: a yes to it is to these tools and no others.</param>
 /// <param name="Line">The one line that stands in sight; the tools are one tap away, on the same card.</param>
-public sealed record CoachWithJob(string Digest, string Line, IReadOnlyList<CoachToolLine> GoesAhead, IReadOnlyList<CoachToolLine> AsksFirst)
+/// <param name="Each">The words over the folded tools: "Each tool and its limits".</param>
+public sealed record CoachWithJob(string Digest, string Line, string Each, IReadOnlyList<CoachToolLine> GoesAhead, IReadOnlyList<CoachToolLine> AsksFirst)
 {
     /// <summary>
     /// The offer on a draft, read whole or not at all. The digest signs every tool on KIFF's list, so with one that doesn't read, or one
@@ -25,8 +26,8 @@ public sealed record CoachWithJob(string Digest, string Line, IReadOnlyList<Coac
     {
         if (Lenient.Field(draft, "coach") is not { ValueKind: JsonValueKind.Object } coach) return null;
         return Lenient.Text(coach, "digest") is { Length: 64 } digest && digest.All(char.IsAsciiHexDigitLower) && Said(coach, "line") is { } line
-            && Tools(coach, "goes_ahead", limited: true) is { } ahead && Tools(coach, "asks_first", limited: false) is { } asks && ahead.Count + asks.Count > 0
-            ? new(digest, line, ahead, asks) : null;
+            && Said(coach, "each") is { } each && Tools(coach, "goes_ahead", limited: true) is { } ahead && Tools(coach, "asks_first", limited: false) is { } asks && ahead.Count + asks.Count > 0
+            ? new(digest, line, each, ahead, asks) : null;
     }
 
     /// <summary>KIFF's refusal of a yes to a list that isn't the one it would give now (<c>reason: coach_changed</c>).</summary>

@@ -3,6 +3,7 @@
   "coach": {
     "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "line": "Coach can see your tafs, check them and draft changes. Anything more, it asks you first.",
+    "each": "Each tool and its limits",
     "goes_ahead": [
       {
         "tool": "tafs_state",

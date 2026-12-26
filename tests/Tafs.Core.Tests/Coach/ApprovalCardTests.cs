@@ -772,7 +772,7 @@ public class ApprovalCardTests
         Assert.False(changes.Holds(first.Id));
 
         // Coach's own tools changed beside the same job: a yes gives those too.
-        CoachWithJob Tools(char digest, string limit) => new(new string(digest, 64), "Coach can see your tafs.", [new("See your tafs", "Reads your tafs.", limit)], []);
+        CoachWithJob Tools(char digest, string limit) => new(new string(digest, 64), "Coach can see your tafs.", "Each tool and its limits", [new("See your tafs", "Reads your tafs.", limit)], []);
         Assert.True(changes.Took(first with { Coach = Tools('a', "20 calls a day") }, first with { Coach = Tools('b', "500 calls a day") }));
         changes.Forget();
 

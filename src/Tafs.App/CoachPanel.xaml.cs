@@ -1815,7 +1815,7 @@ public sealed partial class CoachPanel : UserControl
     /// A draft's Card as its own page shows it, app or no app: its title, then KIFF's lines by category, or its Cards' own lines
     /// where it has no categories. None for a draft that says nothing to read.
     /// </summary>
-    Func<UIElement>? OwnCard(Tafs.Core.Approvals.AgentDraft? draft)
+    Func<UIElement>? OwnCard(Tafs.Core.Approvals.AgentDraft? draft, Tafs.Core.Approvals.CoachWithJob? withJob)
     {
         if (draft is null) return null;
         var mayDo = MayDo.Drawn(App.Words, draft, kindPicks, next: false);
@@ -1827,6 +1827,8 @@ public sealed partial class CoachPanel : UserControl
             card.Children.Add(Words(draft.CardTitle(App.Words).ToUpper(global::Tafs.Core.Words.Locale.Culture(App.Words.Language)), 11, "TafsEyebrow"));
             if (mayDo is not null) card.Children.Add(MayDoSection(mayDo, next: false));
             else foreach (var line in lines) card.Children.Add(Mono(line, 12, "TafsInk"));
+            // The same yes gives Coach's own tools: what it gives is all on the page it's said from.
+            if (withJob is not null) card.Children.Add(WithJobSection(withJob));
             return new Border { Child = card, Padding = new Thickness(16), CornerRadius = new CornerRadius(14), Background = Brush("TafsPanel") };
         };
     }
@@ -1843,7 +1845,7 @@ public sealed partial class CoachPanel : UserControl
         if (approve is null) return;
         // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
         var page = shownThread.CardRef(c.Id);
-        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own)) is { } card)
+        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft)) is { } card)
         {
             var signer = approve == Approve ? global::Tafs.Core.SignIn.FirstPages.Signer.Computer : global::Tafs.Core.SignIn.FirstPages.Signer.Phone;
             var left = await first(signer, card);
