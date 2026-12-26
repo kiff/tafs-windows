@@ -449,7 +449,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + knockedShown)
+        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -861,17 +861,18 @@ public sealed partial class NeedsYouPage : Page
         ShowEmpty();
     }
 
-    int knockedShown;
+    int heldRepliesShown;
 
     /// <summary>
-    /// The tafs with a knock waiting at their doors, as the iPad's NeedsYouView: each on a panel with an amber edge, its
-    /// avatar, its name and how many knocked, and a chevron; it opens the taf's Activity, where its knocks are answered.
+    /// The replies that wait to be sent, as the iPad's NeedsYouView: each taf on a panel with an amber edge, its avatar, its name, tafs
+    /// cloud's line and a chevron, which opens it at that case; and Set aside under it, in tafs cloud's words.
     /// </summary>
-    internal void ShowKnocked(IReadOnlyList<(Tafs.Core.Home.HomeTaf Taf, string Line)> knocked, Action<string> open)
+    internal void ShowHeldReplies(IReadOnlyList<(Tafs.Core.Home.HomeTaf Taf, Tafs.Core.NeedsYou.HeldReply Reply)> waiting, IReadOnlyDictionary<string, string> problems,
+        IReadOnlySet<string> sending, bool canSetAside, Action<string, Tafs.Core.NeedsYou.HeldReply> open, Action<string, Tafs.Core.NeedsYou.HeldReply> aside)
     {
         var w = App.Words;
-        KnockedTafs.Children.Clear();
-        foreach (var (taf, line) in knocked)
+        HeldReplyTafs.Children.Clear();
+        foreach (var (taf, reply) in waiting)
         {
             var row = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto } } };
             var avatar = new Border
@@ -884,7 +885,7 @@ public sealed partial class NeedsYouPage : Page
             row.Children.Add(avatar);
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(new TextBlock { Text = App.Drawn(taf.Name), TextReadingOrder = App.ReadingOrder(taf.Name), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsInk") });
-            words.Children.Add(new TextBlock { Text = line, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsSoft") });
+            words.Children.Add(new TextBlock { Text = App.Drawn(reply.Line), TextReadingOrder = App.ReadingOrder(reply.Line), FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsSoft") });
             Grid.SetColumn(words, 1);
             row.Children.Add(words);
             var chevron = new FontIcon { Glyph = "", MirroredWhenRightToLeft = true, FontSize = 13, Foreground = ChatViews.Themed("TafsDim"), VerticalAlignment = VerticalAlignment.Center };
@@ -896,14 +897,23 @@ public sealed partial class NeedsYouPage : Page
                 Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"), BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(18), Padding = new Thickness(16),
             };
-            AutomationProperties.SetName(button, taf.Name + ", " + line);
+            AutomationProperties.SetName(button, taf.Name + ", " + reply.Line);
             AutomationProperties.SetHelpText(button, w.Get("needs_you.opens_where_you_answer", ("taf", taf.Name)));
-            AutomationProperties.SetAutomationId(button, "needs-you.knocked." + taf.Id);
+            AutomationProperties.SetAutomationId(button, "needs-you.reply." + taf.Id);
             var id = taf.Id;
-            button.Click += (_, _) => open(id);
-            KnockedTafs.Children.Add(button);
+            button.Click += (_, _) => open(id, reply);
+            HeldReplyTafs.Children.Add(button);
+            if (!canSetAside || !reply.CanSetAside) continue;
+            var put = Button(reply.SetAside!, "TafsOutlineButton", sending: sending.Contains(reply.Run!));
+            put.HorizontalAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetAutomationId(put, "needs-you.reply-set-aside." + reply.Run);
+            AutomationProperties.SetHelpText(put, taf.Name + ", " + reply.Line);
+            put.Click += (_, _) => aside(id, reply);
+            HeldReplyTafs.Children.Add(put);
+            if (problems.TryGetValue(reply.Run!, out var why))
+                HeldReplyTafs.Children.Add(new TextBlock { Text = why, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsNoText") });
         }
-        knockedShown = knocked.Count;
+        heldRepliesShown = waiting.Count;
         ShowEmpty();
     }
 

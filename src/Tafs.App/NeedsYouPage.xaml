@@ -87,8 +87,8 @@
           </ItemsControl.ItemsPanel>
         </ItemsControl>
 
-        <!-- The tafs with a knock at their doors, after the held calls, as the iPad's: each opens its Activity. Drawn in code. -->
-        <StackPanel x:Name="KnockedTafs" Spacing="14" />
+        <!-- The replies that wait to be sent, after the held calls, as the iPad's: each opens its taf at that case. Drawn in code. -->
+        <StackPanel x:Name="HeldReplyTafs" Spacing="14" />
       </StackPanel>
     </Grid>
     </local:PageColumn>

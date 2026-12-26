@@ -822,7 +822,7 @@ public sealed partial class MainWindow : Window
         // A Card unit's requests, on Needs you and on their taf's Setup.
         TakeCardUnits(answer);
         // The tafs with a knock at their doors, on Needs you.
-        ShowKnocked();
+        ShowHeldReplies();
         // Coach's chats waiting on the person, with Home's count of all that waits.
         homeNeedsYou = NeedsYouTotal.Read(answer);
         ReadCoachWaiting(answer);
@@ -1813,6 +1813,7 @@ public sealed partial class MainWindow : Window
         settingAside.Clear();
         ForgetSignInNeeds();
         ForgetRanOut();
+        ForgetHeldReplies();
         ForgetHands();
         ForgetRefusals();
         ForgetRepliesWaiting();

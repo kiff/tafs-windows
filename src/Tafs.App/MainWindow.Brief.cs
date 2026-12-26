@@ -61,7 +61,7 @@ public sealed partial class MainWindow
         ShowRefusals();
         ShowRepliesWaiting();
         ShowCardUnits();
-        ShowKnocked();
+        ShowHeldReplies();
         ShowAlertsCard();
         _ = ReadUnprovenAsync(sessions);
         ShowRequestedHold();
