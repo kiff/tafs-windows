@@ -176,10 +176,16 @@ public static class ApprovalCard
     /// Whether a no can still be said to a card, by the thread as just read: it's there, nobody has answered it since, and no newer one
     /// took its place. One that didn't go through can be declined. A yes given on the phone is shown, and no late no is sent over it:
     /// KIFF's draft (<paramref name="draft"/>, just read too) says that it's signed, or being confirmed, some seconds before the thread does. With no thread
-    /// (<paramref name="now"/>), since it couldn't be read, the draft alone says it.
+    /// (<paramref name="now"/>), since it couldn't be read, the draft alone says it. Once the thread has an answer it's the one that
+    /// counts: KIFF can have taken the signature of a yes whose taf then couldn't be set up, and that one can be declined.
     /// </summary>
-    public static bool CanDecline(CoachThread? now, string reference, AgentDraft? draft) => draft is not ({ Signed: true } or { Confirming: true })
-        && (now is null || now.Shown.LastOrDefault(s => s.Ref == reference) is { Card.Id: var id } && now.AnswerTo(id) is null or { Failed: true } && !Replaced(now, id));
+    public static bool CanDecline(CoachThread? now, string reference, AgentDraft? draft)
+    {
+        var open = draft is not ({ Signed: true } or { Confirming: true });
+        if (now is null) return open;
+        return now.Shown.LastOrDefault(s => s.Ref == reference) is { Card.Id: var id } && !Replaced(now, id)
+            && (now.AnswerTo(id) is { } answer ? answer.Failed : open);
+    }
 
     /// <summary>Whether an approval's answer says its draft is signed, and not only its app connected.</summary>
     static bool Signed(CoachThread thread, ShownCard shown) =>

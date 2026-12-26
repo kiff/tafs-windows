@@ -1744,7 +1744,7 @@ public sealed partial class CoachPanel : UserControl
             {
                 answered.Remove(shown.Ref);
                 // Signed, and the thread doesn't say so yet: the card does.
-                if (draft is { Signed: true }) notes.Keep(thread, id, App.Words.Get("coach.already_approved"));
+                if (draft is { Signed: true } && now?.AnswerTo(id) is null) notes.Keep(thread, id, App.Words.Get("coach.already_approved"));
                 coachFollow.Reset();
                 await LoadThreadAsync();
                 return;

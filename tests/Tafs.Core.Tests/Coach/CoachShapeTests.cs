@@ -146,7 +146,11 @@ public class CoachShapeTests
         Assert.False(ApprovalCard.CanDecline(thread, "another card", null));
         // KIFF says that it's signed, or being confirmed, before the thread does, and also where the thread couldn't be read.
         foreach (var signed in new[] { "confirming", "confirmed", "claimed" })
-            foreach (var now in new[] { thread, null }) Assert.False(ApprovalCard.CanDecline(now, thread.Shown[0].Ref, Draft(signed)));
+        {
+            Assert.False(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft(signed)));
+            // Signed, and its taf couldn't be set up: the thread's answer counts, and a no still means something.
+            Assert.Equal(answer?.StartsWith("failed", StringComparison.Ordinal) == true, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, Draft(signed)));
+        }
         // One whose confirming failed has nothing issued, so it can be declined again.
         foreach (var open in new[] { "draft", "failed" }) Assert.True(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft(open)));
         Assert.False(Draft("confirming").Signed);

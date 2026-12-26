@@ -64,6 +64,10 @@ public class PhoneAskTests
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.GrantAsk.cs")).ReplaceLineEndings("\n");
         Assert.Contains("{ Act = act, Last = service == AskService.Kiff };", page);
+        // One whose taf then couldn't be set up lets go of it as the card is drawn, before anything is said of the ask.
+        var area = page[page.IndexOf("FrameworkElement? GrantAskArea(", StringComparison.Ordinal)..];
+        Assert.InRange(area.IndexOf("is { Failed: true } && grantAsks.Of(thread, c.Id)?.State?.Asked is { Status: AskStatus.Done }) grantAsks.Forget(thread, c.Id);", StringComparison.Ordinal),
+            0, area.IndexOf("var phoneAsk = grantAsks.Of(thread, c.Id);", StringComparison.Ordinal));
         var settle = page[page.IndexOf("    void SettleAsk(string card)", StringComparison.Ordinal)..];
         var (stands, goes) = (settle.IndexOf("StandsFor is { } left)", StringComparison.Ordinal), settle.IndexOf("grantAsks.Forget(now, card);", StringComparison.Ordinal));
         Assert.InRange(stands, 0, goes);

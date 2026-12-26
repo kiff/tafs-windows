@@ -120,6 +120,8 @@ public sealed partial class CoachPanel
     FrameworkElement? GrantAskArea(CoachThread thread, CoachCard c, PlanqueGrant? grant, Button? decline = null, Func<Task>? signCard = null, bool signs = false)
     {
         var w = App.Words;
+        // A yes that then failed isn't said as given: the chat's answer counts, and the card can be answered again.
+        if (thread.AnswerTo(c.Id) is { Failed: true } && grantAsks.Of(thread, c.Id)?.State?.Asked is { Status: AskStatus.Done }) grantAsks.Forget(thread, c.Id);
         var phoneAsk = grantAsks.Of(thread, c.Id);
         var asked = phoneAsk?.State;
         Action? adds = AddPhone is { } add ? () => add(GoesOnAs(thread, c.Id), session) : null;
