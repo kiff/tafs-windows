@@ -12,7 +12,7 @@ namespace Tafs.App;
 /// </summary>
 public sealed partial class CoachPanel
 {
-    UIElement WithJobSection(CoachWithJob coach)
+    UIElement WithJobSection(CoachWithJob coach, string draft)
     {
         var w = App.Words;
         var section = new StackPanel { Spacing = 6, Margin = new Thickness(0, 10, 0, 0) };
@@ -32,8 +32,7 @@ public sealed partial class CoachPanel
                 tools.Children.Add(said);
             }
         }
-        var fold = new Expander { Header = coach.Each, Content = tools, HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var fold = ChatViews.Fold(folds, "coach-tools " + draft, coach.Each, tools, HorizontalAlignment.Stretch);
         AutomationProperties.SetAutomationId(fold, "approval.coach-tools.each");
         section.Children.Add(fold);
         return section;

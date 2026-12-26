@@ -36,11 +36,11 @@ public class CoachWithJobTests
         // Drawn on the job's card with all of it, and asked for only by a PC that signs the job itself.
         string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
         var drawn = Source("CoachPanel.WithJob.cs");
-        foreach (var said in new[] { "coach.Line", "Header = coach.Each", "coach.GoesAhead", "coach.AsksFirst", "tool.Name", "tool.Does", "tool.Limit" }) Assert.Contains(said, drawn);
-        Assert.Contains("if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob));", Source("CoachPanel.xaml.cs"));
+        foreach (var said in new[] { "coach.Line", "coach.Each, tools", "coach.GoesAhead", "coach.AsksFirst", "tool.Name", "tool.Does", "tool.Limit" }) Assert.Contains(said, drawn);
+        Assert.Contains("if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob, draft.Id));", Source("CoachPanel.xaml.cs"));
         // And on the page that a first taf's Card has to itself before its yes: a new account is who KIFF offers them to.
         Assert.Contains("OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft))", Source("CoachPanel.xaml.cs"));
-        Assert.Contains("if (withJob is not null) card.Children.Add(WithJobSection(withJob));", Source("CoachPanel.xaml.cs"));
+        Assert.Contains("if (withJob is not null) card.Children.Add(WithJobSection(withJob, draft.Id));", Source("CoachPanel.xaml.cs"));
         Assert.Contains("CoachStart.MayStart(session) ? Tafs.Core.Approvals.KiffDrafts.WithCoachPath(id)", Source("MainWindow.xaml.cs"));
     }
 
