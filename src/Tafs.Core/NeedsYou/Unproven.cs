@@ -26,9 +26,6 @@ public static class DidThisHappen
 {
     public const string Path = "/v1/me/did-this-happen";
 
-    /// <summary>KIFF's <c>holds.answer</c>, as the iPad's <c>mayAnswerHolds</c>: an account that lists no capabilities may.</summary>
-    public static bool MayAnswerHolds(IReadOnlyList<string>? capabilities) => capabilities?.Contains("holds.answer") ?? true;
-
     /// <summary>
     /// Whether the card shows the gate (why this PC can't approve, and Add this Windows PC), as the iPad's <c>ApprovalGate</c>
     /// shows <c>ApprovalNotReady</c> only while the device can't approve (ApprovalSetupView.swift:39-42): for someone who

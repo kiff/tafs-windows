@@ -64,16 +64,6 @@ public class HoldToastTests
         Assert.Equal($"{En.Get("coach.title")} needs you", HoldToast.Lines(En, coach, TimeZoneInfo.Utc)!.Title);
     }
 
-    /// <summary>Only someone who answers held calls is notified; KIFF listing no capabilities allows.</summary>
-    [Fact]
-    public void Only_someone_who_answers_held_calls_is_notified()
-    {
-        Assert.True(HoldToast.Notifies(null));
-        Assert.True(HoldToast.Notifies(["holds.answer", "cards.manage"]));
-        Assert.False(HoldToast.Notifies(["cards.manage"]));
-        Assert.False(HoldToast.Notifies([]));
-    }
-
     /// <summary>A hold notified before and no longer held loses its notification; none before the first read.</summary>
     [Fact]
     public void A_hold_no_longer_held_loses_its_notification()

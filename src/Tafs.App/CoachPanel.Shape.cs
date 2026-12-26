@@ -147,7 +147,10 @@ public sealed partial class CoachPanel
         return list;
     }
 
-    /// <summary>The Card as KIFF drafted it, in mono: a dashed edge while a draft, "a draft until you approve it"; KIFF's green once confirmed.</summary>
+    /// <summary>
+    /// The Card as KIFF drafted it, in mono: a dashed edge while a draft, "a draft until you approve it"; KIFF's green once confirmed.
+    /// A draft's lines aren't said again here: it's shown because its approval stands in the conversation beside it, with every one.
+    /// </summary>
     StackPanel ShapeCardView(ShapeCard card)
     {
         var w = App.Words;
@@ -157,7 +160,7 @@ public sealed partial class CoachPanel
         var lines = new StackPanel { Spacing = 6, Padding = new Thickness(14) };
         lines.Children.Add(new TextBlock { Text = card.Title, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, FontFamily = mono,
             TextWrapping = TextWrapping.Wrap, Foreground = Brush("TafsInk") });
-        foreach (var line in card.Lines.Count > 0 ? card.Lines : [w.Get("card.no_actions_short")])
+        foreach (var line in !card.Signed ? [] : card.Lines.Count > 0 ? card.Lines : [w.Get("card.no_actions_short")])
             lines.Children.Add(new TextBlock { Text = line, FontSize = 12, FontFamily = mono, TextWrapping = TextWrapping.Wrap, Foreground = Brush("TafsInk") });
         // A Border draws no dashes: its edge is a rectangle behind the lines, dashed 5 and 4 while it's a draft.
         var edge = new Microsoft.UI.Xaml.Shapes.Rectangle

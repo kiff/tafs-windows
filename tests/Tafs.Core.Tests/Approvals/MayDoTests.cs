@@ -45,14 +45,54 @@ public class MayDoTests
         Assert.Equal(["Goes ahead", "Asks you first", "Can't"], m.Groups.Select(g => g.Title));
         var goes = m.Groups[0].Lines;
         Assert.Equal("Refunds a payment, up to €40 each", goes[0].Words);
-        Assert.Equal("Money", goes[0].CategoryName);
-        Assert.Equal("Read or navigate, results pages included", goes[1].CategoryName);
         var asks = m.Groups[1].Lines;
         Assert.Equal("teleport", asks[1].Category);
-        Assert.Null(asks[1].CategoryName);
         Assert.Single(m.Groups[2].Lines);
         Assert.Equal(MayDoGroup.Cant, m.Groups[2].Group);
         Assert.Equal(En.Get("may_do.one_approval"), m.OneApproval);
+        // What each line belongs to is one tap away, once each; "unclear", and a category KIFF adds later, name nothing.
+        Assert.Equal(["Money", "Read or navigate, results pages included", En.Get("card.category.send")], m.Details);
+    }
+
+    /// <summary>
+    /// The shorter card, as KIFF serves it for a taf that only reads: the step it can't tell is folded, on the same card and word for
+    /// word. Attack: a line goes under Details that KIFF never marked, or one that it did mark is nowhere.
+    /// </summary>
+    [Fact]
+    public void A_line_kiff_folds_is_under_details_word_for_word_and_no_other()
+    {
+        const string unclear = "If it can't tell what a step would do, it doesn't do it.";
+        string Served(string mark) => $$"""
+            [{"group":"goes_ahead","category":"read","words":"Read in Outlook: goes ahead"},
+             {"group":"cant","category":"unclear","words":"{{unclear}}"{{mark}}},
+             {"group":"cant","category":"closed","words":"It can't send, change or share anything."}]
+            """;
+        var m = MayDo.Drawn(En, Draft(Served(",\"folded\":true")), new KindPicks(), next: false)!;
+        Assert.Equal(["Read in Outlook: goes ahead", "It can't send, change or share anything."], m.Groups.SelectMany(g => g.Lines).Select(l => l.Words));
+        Assert.Equal([unclear, "Read or navigate, results pages included"], m.Details);
+        // Unmarked, or marked with anything but true: in sight, as an older app draws it.
+        foreach (var mark in new[] { "", ",\"folded\":false", ",\"folded\":\"true\"", ",\"folded\":1", ",\"folded\":null" })
+        {
+            m = MayDo.Drawn(En, Draft(Served(mark)), new KindPicks(), next: false)!;
+            Assert.Contains(unclear, m.Groups.SelectMany(g => g.Lines).Select(l => l.Words));
+            Assert.DoesNotContain(unclear, m.Details);
+        }
+        // KIFF's own answer, as its test writes it: each of its lines is there once, and the one it folds is the first under Details.
+        var served = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("kiff-agent-draft-from-hold.json"))).RootElement.GetProperty("answer");
+        var draft = KiffDrafts.Read(served)!;
+        var folded = draft.MayDoLines.Where(l => l.Folded).Select(l => l.Words).ToList();
+        Assert.Equal([unclear], folded);
+        m = MayDo.Drawn(En, draft, new KindPicks(), next: false)!;
+        Assert.Equal(folded, m.Details.Take(1));
+        Assert.Equal(draft.MayDoLines.Select(l => l.Words).Order(), m.Groups.SelectMany(g => g.Lines).Select(l => l.Words).Concat(folded).Order());
+        // Every line that was served is drawn once, above or under Details; and never a card with nothing in sight.
+        m = MayDo.Drawn(En, Draft($$"""[{"group":"cant","category":"unclear","words":"{{unclear}}","folded":true}]"""), new KindPicks(), next: false)!;
+        Assert.Equal(unclear, m.Groups.Single().Lines.Single().Words);
+        Assert.Empty(m.Details);
+        string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
+        Assert.Contains("foreach (var line in m.Details) lines.Children.Add(Words(line, 13, \"TafsSoftText\"));", Source("CoachPanel.xaml.cs"));
+        // Beside the open card, its lines aren't said twice.
+        Assert.Contains("foreach (var line in !card.Signed ? [] : card.Lines.Count > 0", Source("CoachPanel.Shape.cs"));
     }
 
     [Theory]
@@ -118,7 +158,8 @@ public class MayDoTests
             Assert.All(m.Groups, g => Assert.NotEmpty(g.Title));
             Assert.NotEmpty(m.Heading);
             Assert.NotEmpty(m.OneApproval!);
-            Assert.All(m.Groups.SelectMany(g => g.Lines).Where(l => l.Category != "teleport"), l => Assert.NotEmpty(l.CategoryName!));
+            Assert.Equal(3, m.Details.Count);
+            Assert.All(m.Details, Assert.NotEmpty);
         }
     }
 

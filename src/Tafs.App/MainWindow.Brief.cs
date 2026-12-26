@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         Pages.Navigate(typeof(NeedsYouPage), new NeedsYouPage.Opened(held, heldUnread, HeldAsRead));
         if (Pages.Content is NeedsYouPage page)
         {
-            page.ShowUnproven(unproven, mayAnswerHolds);
+            page.ShowUnproven(unproven, rights.AnswersHolds);
             page.Show(held, heldUnread, HeldAsRead);
         }
         ShowSteps();

@@ -189,7 +189,7 @@ public class ToolKindsTests
     public void Coachs_approval_draws_it_under_the_card_being_approved()
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
-        Assert.Contains("if (!next && ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds)", page);
+        Assert.Contains("var byKind = next ? null : ToolKinds.Lines(w, ToolKinds.Rows(draft.Cards), ApprovalCard.VendorOrThe(w, grant?.Vendor ?? c.Service), kindPicks.For(draft)) is { } kinds", page);
         // The Card's lines are KIFF's preview's, with the person's kinds written in, once one is read for exactly those picks.
         Assert.Contains("var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;", page);
         Assert.Contains("foreach (var line in shownDraft.CardLines", page);
@@ -435,8 +435,38 @@ public class ToolKindsTests
         Assert.Equal("The Card changed", kept.WhyFor(d));
         // The panel says it under the kinds.
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
-        Assert.Contains("KindsSection(kinds with { Refused = kindPicks.WhyFor(draft) }, draft.Id)", page);
+        Assert.Contains("? kinds with { Refused = kindPicks.WhyFor(draft) } : null;", page);
+        Assert.Contains("if (byKind is not null && !kindsFold) card.Children.Add(KindsSection(byKind, draft.Id));", page);
         Assert.Contains("kindPicks.TookPreview(ToolKinds.PickKey(draft), picks, seq, preview, why,", page);
+    }
+
+    /// <summary>
+    /// The list by kind says the card's lines a second time, so it goes under Details. Attack: it goes there too where its person has
+    /// something to answer in it, and nobody opens it before the yes.
+    /// </summary>
+    [Fact]
+    public void The_list_by_kind_folds_only_where_kiff_knows_every_tool_and_nothing_is_said()
+    {
+        const string known = """{"action":"list","title":"List mails","tool_class":"read","kind_choices":["read"],"kind_floor":"read","kind_known":true,"gate":"none"}""";
+        const string unknown = """{"action":"details","title":"API details","tool_class":"irreversible","kind_choices":["read","irreversible","delete"],"kind_floor":"read","kind_unknown":true,"gate":"asks"}""";
+        KindLines Of(params string[] tools) => ToolKinds.Lines(En, ToolKinds.Rows(Cards(string.Join(",", tools))), "Outlook")!;
+        var all = Of(known);
+        Assert.Equal(Sureness.Known, all.Groups.Single().Rows.Single().Sureness);
+        Assert.True(all.Folds);
+        // Everything that asks something of its person, or answers them, stays in sight.
+        Assert.False((all with { Refused = "The Card changed" }).Folds);
+        Assert.False(Of(known, unknown).Folds);
+        KindLines With(Func<KindRowLine, KindRowLine> change) =>
+            all with { Groups = [all.Groups[0] with { Rows = [change(all.Groups[0].Rows[0])] }] };
+        Assert.False(With(r => r with { Sureness = Sureness.Guessed }).Folds);
+        Assert.False(With(r => r with { Sureness = Sureness.Unknown }).Folds);
+        Assert.False(With(r => r with { Picked = true }).Folds);
+        Assert.False(With(r => r with { SayReads = ("It only reads", "You say it only reads") }).Folds);
+        // Folded, it's drawn under Details, whole; with no lines of KIFF's above to say it, it stays on the card.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("var kindsFold = mayDo is not null && byKind is { Folds: true };", page);
+        Assert.Contains("MayDoSection(mayDo, next, kindsFold ? KindsSection(byKind!, draft.Id) : null)", page);
+        Assert.Contains("if (kinds is not null) lines.Children.Add(kinds);", page);
     }
 
     [Fact]

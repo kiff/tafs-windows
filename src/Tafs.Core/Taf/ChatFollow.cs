@@ -62,7 +62,7 @@ public sealed class ChatFollow
 
     /// <summary>
     /// What tells one read of a thread from the next: its messages (how many, the last one's time and length), its lines,
-    /// the run at work, how many sent messages still wait for it, and each card with its answer and tafs cloud's marks on it
+    /// the run at work, how many sent messages still wait for it, what its run hasn't read, and each card with its answer and tafs cloud's marks on it
     /// (its connection done, what its approve signs, a sign-in wider than the job, the taf or version it came to): a mark that wasn't known yet comes with a later read.
     /// </summary>
     public static string Signature(CoachThread? thread, int waiting)
@@ -71,8 +71,9 @@ public sealed class ChatFollow
         var end = thread.Messages.Count > 0 ? thread.Messages[^1] : null;
         // A run's result card that changes (a new run's, or one that fills in) moves it too.
         var results = string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}:{r.Result is not null}:{r.Answer?.Length}"));
+        var unread = thread.Steering is { } steering ? $"{steering.Run}:{steering.Status}:{steering.Untaken.Count}:{steering.Held is not null}:{steering.NotSent.Count}" : "";
         var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.State}:{s.Answer?.Words}:{s.Answer?.Outcome}:{s.Card.ConnectionDone}:{s.Card.Signs}:{s.Card.Wider}"));
-        return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}|{results}|{cards}";
+        return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}|{results}|{cards}|{unread}";
     }
 
     /// <summary>
@@ -88,10 +89,11 @@ public sealed class ChatFollow
     /// <summary>
     /// Whether what the person typed is the last thing written in the thread, sent moments ago: its run may not say it's at work yet,
     /// and a thread read just then has nothing else that moves. Read on until something follows it, or its run failed. What's said in
-    /// a call answers nobody who typed, so its turns are passed over.
+    /// a call answers nobody who typed, so its turns are passed over. One that waits with its run (<see cref="Steering.Waits"/>) has no
+    /// answer yet either, however long that takes.
     /// </summary>
     public static bool Unanswered(CoachThread? thread, DateTimeOffset now) =>
-        thread is { Failed: null } && thread.Messages.LastOrDefault(m => !m.From.Spoken()) is { From: ChatFrom.Owner } last && now - last.At < GoesOnFor
+        thread?.Steering?.Waits == true || thread is { Failed: null } && thread.Messages.LastOrDefault(m => !m.From.Spoken()) is { From: ChatFrom.Owner } last && now - last.At < GoesOnFor
         && !thread.Shown.Any(s => s.FirstAt > last.At);
 
     /// <summary>

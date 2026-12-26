@@ -229,7 +229,7 @@ public class DataExportTests
         var main = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         var tap = main[main.IndexOf("DataExportCalls? DataExportFor()", StringComparison.Ordinal)..];
         tap = tap[..tap.IndexOf("KiffHttp.DownloadToAsync", StringComparison.Ordinal)];
-        var signed = tap.IndexOf("kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, ", StringComparison.Ordinal);
+        var signed = tap.IndexOf("kiff = await DataExport.KiffSignatureAsync(session.Tenant, rights.Listed, key, ", StringComparison.Ordinal);
         var keyOpen = tap.IndexOf("using var key = TpmKey.Open(session.KeyName);", StringComparison.Ordinal);
         Assert.True(keyOpen > 0 && signed > keyOpen, "with this session's key");
         // Inside the try that opens the key: its braces are still open where KIFF's part is signed.

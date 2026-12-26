@@ -46,19 +46,15 @@ public sealed partial class MainWindow : Window
     bool recordRead;
     string? recordWhy;
 
-    /// <summary>"Did this happen?": KIFF's money calls it can't prove, read when Needs you opens, and whether the person answers held calls.</summary>
+    /// <summary>"Did this happen?": KIFF's money calls it can't prove, read when Needs you opens.</summary>
     IReadOnlyList<Unproven> unproven = [];
-    bool mayAnswerHolds = true;
 
     /// <summary>
-    /// Answering held calls: whether the person manages Cards (KIFF's <c>cards.manage</c>, as the iPad's <c>canManageCards</c>),
-    /// KIFF's lasting refusals by hold, and the holds whose answer is on its way.
+    /// What the person may do on the account, for everything here that asks: who answers held calls, who manages Cards, and "Allow this
+    /// from now on", which waits for <c>holds.allow</c>.
     /// </summary>
-    bool managesCards = true;
-
-    /// <summary>KIFF's capabilities for the person, from <c>GET /v1/me</c>: "Allow this from now on" waits for <c>holds.allow</c>.</summary>
-    IReadOnlyList<string>? capabilitiesRead;
-    /// <summary>When KIFF's capabilities were last read this session (<see cref="HeldWatch.ReadsMe"/>).</summary>
+    Tafs.Core.Account.Rights rights = Tafs.Core.Account.Rights.NotRead;
+    /// <summary>When they were last read this session (<see cref="HeldWatch.ReadsMe"/>).</summary>
     DateTimeOffset? meReadAt;
     readonly Dictionary<string, string> lastingRefusals = [];
     readonly HashSet<string> sendingHolds = [];
@@ -226,6 +222,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(BrandItem, w.Get("home.overview.title"));
         held = sample ? NeedsYouScreen.Sample(w, DateTimeOffset.UtcNow) : [];
         sampleHeld = sample;
+        if (sample) rights = Tafs.Core.Account.Rights.Sample;
         record = sample ? RecordScreen.Sample(w, DateTimeOffset.UtcNow) : [];
         usage = sample ? new(UsageScreen.SampleBalance(w), UsageScreen.SampleCredits(w), UsageScreen.SampleCredits(w, previous: true)) : new(null, null, null);
         connectApps = sample ? ConnectAppsScreen.Sample() : null;
@@ -277,6 +274,7 @@ public sealed partial class MainWindow : Window
         // Your step draws again with each answer from Windows, as every approval's gate does.
         // What was picked or written with no internet goes by itself once it's back.
         Internet.Changed += OnInternet;
+        Tafs.Core.Account.Busy.Ours.Over += () => DispatcherQueue.TryEnqueue(ReadWhatWasnt);
         var asked = Environment.GetCommandLineArgs();
         var off = Array.IndexOf(asked, "--no-internet");
         Internet.Start(DispatcherQueue, off < 0 ? null
@@ -919,7 +917,7 @@ public sealed partial class MainWindow : Window
         if (kiffRead is not { } read || sampleHeld) return;
         // Who answers, and who manages Cards, as the iPad's mayAnswerHolds and canManageCards: KIFF's capabilities on /v1/me.
         // The minute's own read uses those already read, and reads them again only every 15 minutes (HeldWatch.ReadsMe).
-        if (HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow)) await ReadRightsAsync(read, reading);
+        var unread = HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow) ? await ReadRightsAsync(read, reading) : null;
         if (reading != sessions) return;
         var asked = await read(KiffHeld.Path);
         if (reading != sessions) return;
@@ -929,7 +927,8 @@ public sealed partial class MainWindow : Window
             HeldNotRead(asked);
             return;
         }
-        heldWhy = null;
+        // Without the person's rights, the calls stand with no answers, and the page says why, with Try again.
+        heldWhy = rights.IsRead ? null : unread ?? App.Words.Get("error.ours");
         var holds = each.Holds;
         heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
@@ -957,7 +956,7 @@ public sealed partial class MainWindow : Window
         // loses its notification (removeAlerts(forHold:)).
         Toasts.Remove(HoldToast.Gone(notified, calls));
         var alerts = Alerts.Prefs;
-        if (HoldToast.Notifies(capabilitiesRead) && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))
+        if (rights.AnswersHolds && App.Sessions.Kept()?.Tenant is { } tenant && alerts.IsOn(tenant))
             foreach (var fresh in HoldToast.New(notified, calls, DateTimeOffset.UtcNow))
                 if (HoldToast.Lines(App.Words, fresh, TimeZoneInfo.Local, Toasts.Locked()) is { } lines) Toasts.Show(lines, alerts.Sound);
         notified = calls.Where(c => c.KiffId is not null).Select(c => c.KiffId!).ToHashSet();
@@ -965,15 +964,30 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// What this person may do on the account, from <c>GET /v1/me</c>. A read that fails keeps what was read before, and the next look
-    /// reads again: an account that lists no rights has them all, and one that wasn't read doesn't say that.
+    /// reads again.
     /// </summary>
-    async Task ReadRightsAsync(Func<string, Task<CloudRead>> read, int reading)
+    /// <returns>Why they weren't read; null when they were.</returns>
+    async Task<string?> ReadRightsAsync(Func<string, Task<CloudRead>> read, int reading)
     {
-        var me = (await read(Tafs.Core.Coach.CoachAccess.MePath)).Answer;
-        if (reading != sessions || me is not { } said || !Tafs.Core.Coach.CoachAccess.IsAccount(said)) return;
-        meReadAt = DateTimeOffset.UtcNow;
-        capabilitiesRead = Tafs.Core.Coach.CoachAccess.Capabilities(said);
-        (mayAnswerHolds, managesCards) = (DidThisHappen.MayAnswerHolds(capabilitiesRead), capabilitiesRead?.Contains("cards.manage") ?? true);
+        var me = await read(Tafs.Core.Coach.CoachAccess.MePath);
+        if (reading != sessions || KeepRights(me.Answer)) return null;
+        return me.Why ?? App.Words.Get("error.ours");
+    }
+
+    /// <summary>The rights in KIFF's answer, kept for this session; an answer that isn't the account's leaves them as they were.</summary>
+    bool KeepRights(System.Text.Json.JsonElement? answer)
+    {
+        if (Tafs.Core.Account.Rights.Of(answer) is not { } said) return false;
+        var first = !rights.IsRead;
+        (rights, meReadAt) = (said, DateTimeOffset.UtcNow);
+        // What was drawn without them is drawn again: a step's answers, Dismiss and the alerts card.
+        if (first)
+        {
+            ShowSteps();
+            ShowCardUnits();
+            ShowAlertsCard();
+        }
+        return true;
     }
 
     /// <summary>The held calls weren't read: those read before stay, and Needs you says so.</summary>
@@ -1035,15 +1049,16 @@ public sealed partial class MainWindow : Window
     {
         if (kiffRead is not { } read || sampleHeld) return;
         // Read into locals first: an answer from an earlier session never replaces this one's, as the iPad's accountGeneration.
-        await ReadRightsAsync(read, reading);
+        var unread = await ReadRightsAsync(read, reading);
         if (reading != sessions) return;
         ShowHeld(held);
-        var said = mayAnswerHolds ? await read(DidThisHappen.Path) : null;
+        var said = rights.AnswersHolds ? await read(DidThisHappen.Path) : null;
         if (reading != sessions) return;
         if (said?.Answer is { } json && DidThisHappen.Read(json) is { } calls) (unproven, unprovenWhy) = (calls, null);
-        else unprovenWhy = said is null ? null : said.Why ?? App.Words.Get("error.ours");
+        else if (said is null) unprovenWhy = rights.IsRead ? null : unread ?? App.Words.Get("error.ours");
+        else unprovenWhy = said.Why ?? App.Words.Get("error.ours");
         ShowHeld(held);
-        if (Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, mayAnswerHolds);
+        if (Pages.Content is NeedsYouPage page) page.ShowUnproven(unproven, rights.AnswersHolds);
         if (reading == sessions) ShowSteps();
         // Dismiss follows whether this person answers the account's holds, as KIFF says once read.
         if (reading == sessions) ShowCardUnits();
@@ -1056,8 +1071,8 @@ public sealed partial class MainWindow : Window
     {
         if (sampleHeld || App.Sessions.Kept() is not { } session) return HeldAnswering.None;
         var hasKey = TpmKey.Exists(session.KeyName);
-        return new(mayAnswerHolds, call => HeldAnswers.CanAnswer(call, session.Tenant, hasKey), HeldAnswers.Approves(session.Mode, session.PasskeyId),
-            managesCards, lastingRefusals, sendingHolds, call => HoldAllow.Offers(call, capabilitiesRead, managesCards, TafOf(call)),
+        return new(rights.IsRead ? rights.AnswersHolds : null, call => HeldAnswers.CanAnswer(call, session.Tenant, hasKey), HeldAnswers.Approves(session.Mode, session.PasskeyId),
+            rights.ManagesCards, lastingRefusals, sendingHolds, call => HoldAllow.Offers(call, rights.Listed, rights.ManagesCards, TafOf(call)),
             call => mayUseCoach && HomeTafOf(call) is { } taf && Manages(taf),
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
@@ -1239,14 +1254,14 @@ public sealed partial class MainWindow : Window
     {
         if (Pages.Content is not NeedsYouPage page) return;
         var session = App.Sessions.Kept();
-        var offers = session is not null && AlertsScreen.Offers(!sampleHeld, TpmKey.Exists(session.KeyName), mayAnswerHolds,
+        var offers = session is not null && AlertsScreen.Offers(!sampleHeld, TpmKey.Exists(session.KeyName), rights.AnswersHolds,
             Alerts.Prefs.IsOn(session.Tenant) && Toasts.Allowed);
         page.ShowAlertsCard(offers ? session!.Tenant : null);
     }
 
     /// <summary>Whether this PC can answer a step: the session's device key, and someone who answers the account's holds.</summary>
     bool CanAnswerSteps(KeptSession? session) =>
-        YourSteps.CanAnswer(session is not null && !sampleHeld, mayAnswerHolds, session?.Tenant, session is not null && TpmKey.Exists(session.KeyName));
+        YourSteps.CanAnswer(session is not null && !sampleHeld, rights.AnswersHolds, session?.Tenant, session is not null && TpmKey.Exists(session.KeyName));
 
     /// <summary>
     /// Files on tafs cloud as this session (docs/files.md), the account's or one taf's, in KIFF mode only: none signed out or
@@ -1502,11 +1517,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Which session Home and Coach read as: each sign-in moves it on, so a read that lands after it is dropped.</summary>
     /// <summary>
-    /// What KIFF says this person may do: which tafs they manage, by agent (<c>GET /v1/me/access</c>), and the account's
-    /// capabilities (<c>GET /v1/me</c>). None until read, which shows no halt.
+    /// Which tafs this person manages, by agent (KIFF's <c>GET /v1/me/access</c>). None until read, which shows no halt of a taf's.
     /// </summary>
     IReadOnlyDictionary<string, bool>? manage;
-    IReadOnlyList<string>? capabilities;
 
     /// <summary>Every taf's halt, as last read, and its row in the sidebar (the iPad's <c>haltAllRow</c>).</summary>
     Halt accountHalt = Halt.Running;
@@ -1757,7 +1770,6 @@ public sealed partial class MainWindow : Window
         }
         if (!sampleHeld) ShowHeld([]);
         unproven = [];
-        mayAnswerHolds = true;
         ForgetOrder();
         // The gallery is the account's: its rows go, and Coach's list with them.
         gallery = null;
@@ -1768,10 +1780,7 @@ public sealed partial class MainWindow : Window
         // The brief is the account's: Needs you is back in its place.
         (brief, briefLabel, needsYouUnderBrief, mayUseCoach) = (null, null, false, false);
         if (needsYouRow is { } briefRow) ShowCount(briefRow, App.Words, NeedsYouTitle);
-        managesCards = true;
-        capabilitiesRead = null;
-        capabilities = null;
-        meReadAt = null;
+        (rights, meReadAt) = (Tafs.Core.Account.Rights.NotRead, null);
         (coachAgent, coachAgentReadAt) = (null, null);
         AllowDialog.Close();
         lastingRefusals.Clear();
@@ -1781,7 +1790,7 @@ public sealed partial class MainWindow : Window
         answeringSteps.Clear();
         needsYouError = null;
         ShowSteps();
-        if (Pages.Content is NeedsYouPage needsYou) needsYou.ShowUnproven(unproven, mayAnswerHolds);
+        if (Pages.Content is NeedsYouPage needsYou) needsYou.ShowUnproven(unproven, rights.AnswersHolds);
         notified = null;
         // The requested hold is kept: a session starting (a cold start from a click, or signing in after one) forgets the
         // last one's state first, and the click must still land once Needs you lists it. Only a sign-out drops it.
@@ -1793,7 +1802,7 @@ public sealed partial class MainWindow : Window
         CoachMode.AgreeSigned = null;
         CoachMode.Delete = null;
         ShowNewTaf();
-        (manage, capabilities, accountHalt, haltSend, cloudSend, cloudStream, cloudChange) = (null, null, Halt.Running, null, null, null, null);
+        (manage, accountHalt, haltSend, cloudSend, cloudStream, cloudChange) = (null, Halt.Running, null, null, null, null);
         usedBy.Clear();
         cloudResume = null;
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
@@ -1949,7 +1958,8 @@ public sealed partial class MainWindow : Window
             // session's TPM key signs, then handed straight to tafs cloud. A target tafs cloud didn't take waits in memory only.
             KeepAlerts: async () =>
             {
-                var left = await Tafs.Core.Coach.KiffAlerts.KeepAsync(mayAnswerHolds, pendingAlerts,
+                if (!rights.IsRead) await ReadRightsAsync(path => KiffReadAsync(bearer, path), gen);
+                var left = await Tafs.Core.Coach.KiffAlerts.KeepAsync(rights.AnswersHolds, pendingAlerts,
                     () => CloudReadAsync(bearer, Tafs.Core.Coach.KiffAlerts.CloudPath),
                     async body =>
                     {
@@ -1986,7 +1996,7 @@ public sealed partial class MainWindow : Window
     {
         var reading = sessions;
         var access = (await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.AccessPath)).Answer;
-        var me = Tafs.Core.Coach.CoachAccess.Capabilities((await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer);
+        var me = (await KiffReadAsync(bearer, Tafs.Core.Coach.CoachAccess.MePath)).Answer;
         // Signed out meanwhile: it's no one's.
         if (reading != sessions || App.Sessions.Kept() is not { } session || session.AccessToken != bearer) return;
         var setup = Tafs.Core.Coach.CoachAccess.SetupUse(access);
@@ -1996,9 +2006,9 @@ public sealed partial class MainWindow : Window
         if (home is { } managed) _ = ReadUsedByAsync(managed, reading);
         // Which tafs are shared with this person to use: "Shared with you".
         ShowYourTafs();
-        capabilities = me ?? capabilities;
+        KeepRights(me);
         _ = ReadAccountHaltAsync(reading);
-        mayUseCoach = Tafs.Core.Coach.CoachAccess.MayUseCoach(setup, setup is null ? capabilities : null);
+        mayUseCoach = Tafs.Core.Coach.CoachAccess.MayUseCoach(setup, setup is null ? rights.Listed : null);
         if (!mayUseCoach) return;
         CoachMode.Answer = (path, body) => CloudSendAsync(bearer, path, body);
         // An Agree over a notice's KIFF rows, with planque's read proof signed for it now by this session's TPM key, as Android's
@@ -2044,7 +2054,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Every taf's halt, for someone who manages Cards (the iPad's <c>haltAllRow</c>'s <c>refreshHalt(nil)</c>), then its row.</summary>
     async Task ReadAccountHaltAsync(int reading)
     {
-        if (!Halt.ManagesCards(capabilities) || cloudRead is not { } read) { ShowHaltAll(); return; }
+        if (!rights.MayStop || cloudRead is not { } read) { ShowHaltAll(); return; }
         var answer = (await read(Halt.Path(null))).Answer;
         if (reading != sessions) return;
         if (answer is { } json && Halt.Read(json) is { } h) accountHalt = h;
@@ -2058,7 +2068,7 @@ public sealed partial class MainWindow : Window
     void ShowHaltAll()
     {
         var w = App.Words;
-        var shows = haltSend is not null && Halt.ShowsAccountHalt(Halt.ManagesCards(capabilities), home?.Tafs.Count > 0, accountHalt);
+        var shows = haltSend is not null && Halt.ShowsAccountHalt(rights.MayStop, home?.Tafs.Count > 0, accountHalt);
         if (!shows)
         {
             if (haltAllRow is not null) Nav.MenuItems.Remove(haltAllRow);
@@ -2461,7 +2471,7 @@ public sealed partial class MainWindow : Window
                     {
                         mine = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
                             "GET", DataExport.MinePath(session.Tenant), []);
-                        if (DataExport.ExportsAccount(capabilities))
+                        if (DataExport.ExportsAccount(rights.Listed))
                             account = await PlanqueProof.SignAsync(session.Tenant, deviceId, LoadDevice, key, () => SigningTime.Next(DateTimeOffset.UtcNow),
                                 "GET", DataExport.AccountPath(session.Tenant), []);
                     }
@@ -2470,7 +2480,7 @@ public sealed partial class MainWindow : Window
                 // KIFF's whole-account part, for an admin only, as Android's, and in view-only too: it approves nothing, and KIFF
                 // asks a view-only desktop for it. Signed last, after the device read, so its time is fresh when it goes, and on
                 // its own, so a key that can't sign it leaves planque's part as signed.
-                try { kiff = await DataExport.KiffSignatureAsync(session.Tenant, capabilities, key, () => SigningTime.Next(DateTimeOffset.UtcNow), ends); }
+                try { kiff = await DataExport.KiffSignatureAsync(session.Tenant, rights.Listed, key, () => SigningTime.Next(DateTimeOffset.UtcNow), ends); }
                 catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException
                     or InvalidOperationException or UnauthorizedAccessException) { }
             }
@@ -3012,7 +3022,7 @@ public sealed partial class MainWindow : Window
         OpenBeside(typeof(AccountPage), new AccountOpening(sample, Root.RequestedTheme,
             path => cloudRead is { } read ? read(path) : Task.FromResult(CloudRead.Unreached(App.Words)), kiffAccount,
             App.Sessions.Kept() is { } session ? (method, path, body) => CloudWriteAsync(session.AccessToken, method, path, body) : null,
-            Halt.ManagesCards(capabilities), SetTimeZoneFor(), DeleteAccountFor(),
+            rights.ManagesCards, SetTimeZoneFor(), DeleteAccountFor(),
             ChromesCallsFor() is { } chromes ? async () => (await chromes.Load()).Status is >= 200 and <= 299 : null,
             // Account › Sign-in: read, and turned off, as the session at KIFF; turning it on is KIFF's own page.
             App.Sessions.Kept() is { } signIn && !sample ? () => KiffReadAsync(signIn.AccessToken, CodeSignIn.Path) : null,

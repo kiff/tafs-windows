@@ -137,6 +137,13 @@ static class ChatViews
         return words;
     }
 
+    /// <summary>A message a run hasn't read, on the right, with its line under it (<see cref="Tafs.Core.Taf.TafSteer.Rows"/>).</summary>
+    public static StackPanel UnreadBubble(Tafs.Core.Taf.SteerRow row, Func<string, Brush> brush) => new()
+    {
+        Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(48, 0, 0, 0),
+        Children = { OwnerBubble(row.Text, brush), CoachPanel.Words(row.Line, 12, row.Error ? "TafsNoText" : "TafsDimText", HorizontalAlignment.Right) },
+    };
+
     /// <summary>
     /// Written with no internet: in the chat with a dashed edge, plainly not sent, with "Waiting to send" and Don't send under it.
     /// </summary>

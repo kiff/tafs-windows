@@ -32,9 +32,11 @@ public static class AppBuild
     /// by itself. Every other request goes as it was.
     /// </summary>
     /// <param name="tells">Whether a request that gets no answer raises <see cref="NotReached"/>: not one that only asks who answers, which would ask itself again.</param>
-    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running, TraceParent.Fill fill, bool tells = true) : DelegatingHandler(inner)
+    /// <param name="busy">Which of our servers is left alone for now (<see cref="Busy"/>).</param>
+    public sealed class Carrier(HttpMessageHandler inner, Func<Version?> running, TraceParent.Fill fill, bool tells = true, Busy? busy = null) : DelegatingHandler(inner)
     {
         readonly bool traces = TraceParent.MayCarryOver(inner);
+        readonly Busy busy = busy ?? Busy.Ours;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
@@ -45,12 +47,26 @@ public static class AppBuild
                 request.Headers.TryAddWithoutValidation(h.Header, h.Value);
             }
             TraceParent.Put(request, traces, fill);
-            try { return await base.SendAsync(request, cancel); }
-            catch (HttpRequestException) when (tells && (ours is not null || IsKiff(request.RequestUri)))
+            if (!tells || (ours is null && !IsKiff(request.RequestUri))) return await base.SendAsync(request, cancel);
+            var host = request.RequestUri!.Host;
+            if (request.Method == HttpMethod.Get && busy.Holds(host))
+                return new(System.Net.HttpStatusCode.TooManyRequests) { RequestMessage = request, Content = new StringContent("") };
+            HttpResponseMessage answer;
+            try { answer = await base.SendAsync(request, cancel); }
+            catch (HttpRequestException)
             {
                 NotReached?.Invoke();
                 throw;
             }
+            if (answer.StatusCode != System.Net.HttpStatusCode.TooManyRequests) busy.Answered(host);
+            else
+            {
+                // Kept, so its caller reads it too.
+                await answer.Content.LoadIntoBufferAsync();
+                if (Busy.IsFrontDoors(429, await answer.Content.ReadAsStringAsync(cancel)))
+                    busy.Told(host, answer.Headers.RetryAfter is { } r ? r.Delta ?? r.Date - DateTimeOffset.UtcNow : null);
+            }
+            return answer;
         }
     }
 

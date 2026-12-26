@@ -16,7 +16,8 @@ public sealed class MissedReads
 
     CloudRead Noted(CloudRead read)
     {
-        if (read is { Status: 0, Answer: null }) missed = true;
+        // Nobody answered, or a busy server did (Account.Busy): a refusal of its own isn't missed, and asking again wouldn't change it.
+        if (read is { Status: 0, Answer: null } or { Status: 429, Answer: null, Code: null, Words: null }) missed = true;
         return read;
     }
 

@@ -265,10 +265,12 @@ public static class NeedsYouScreen
     /// <paramref name="approves"/> is <see cref="HeldAnswers.Approves"/>, a Passkey session that knows its passkey. A Key session,
     /// a passkey session with no id, a view-only one or none keep the gate.
     /// </summary>
-    public static HeldAnswerLines Answers(WordBook w, HeldCall call, bool mayAnswerHolds, bool managesCards, bool approves)
+    public static HeldAnswerLines Answers(WordBook w, HeldCall call, bool? mayAnswerHolds, bool managesCards, bool approves)
     {
         var gate = !approves;
-        return !mayAnswerHolds ? new(w.Get("needs_you.someone_answers"), false)
+        // The person's rights weren't read: neither line would be known to be so.
+        return mayAnswerHolds is not { } may ? new(null, false)
+            : !may ? new(w.Get("needs_you.someone_answers"), false)
             // Read only in part: nothing here approves it, so no gate; Refuse stays.
             : call.PartlyRead ? new(w.Get("needs_you.held_unreadable"), false)
             // A sealed fill: the phone's release allows it, never this PC; no gate, since nothing here would approve it.

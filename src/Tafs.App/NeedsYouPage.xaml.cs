@@ -16,7 +16,7 @@ public sealed class HeldCallView : INotifyPropertyChanged
 {
     readonly WordBook words;
 
-    public HeldCallView(WordBook words, HeldCall call, DateTimeOffset now, bool mayAnswerHolds = true, bool managesCards = true)
+    public HeldCallView(WordBook words, HeldCall call, DateTimeOffset now, bool? mayAnswerHolds = true, bool managesCards = true)
     {
         this.words = words;
         Call = call;
@@ -310,10 +310,12 @@ public sealed partial class NeedsYouPage : Page
         if (refuseOnly) panel.Children.Add(Line(YourSteps.RefusalWords(w, code!) ?? "", 14, "TafsSoftText"));
         // KIFF takes only this person's refusal: over a total, the lasting change is still theirs to make in Coach. Not on a
         // call read only in part: it's off approving once because it can't be shown, not because it's over a total.
-        if (refuseOnly && a.MayAnswerHolds && a.CanAnswer(call) && !call.ApprovableOnce && !call.PartlyRead && a.MayImprove?.Invoke(call) == true)
+        if (refuseOnly && a.MayAnswerHolds == true && a.CanAnswer(call) && !call.ApprovableOnce && !call.PartlyRead && a.MayImprove?.Invoke(call) == true)
             panel.Children.Add(ChangeLimit(w, call, call.KiffId is { } held && a.Sending.Contains(held)));
         var sending = call.KiffId is { } sent && a.Sending.Contains(sent);
-        if (!a.MayAnswerHolds)
+        // Not read yet: neither an answer nor who gives one is known, and the page says why.
+        if (a.MayAnswerHolds is not { } may) return panel;
+        if (!may)
         {
             // A viewer uses the taf but doesn't answer for the account.
             panel.Children.Add(Line(w.Get("needs_you.someone_answers"), 13, "TafsSoftText"));

@@ -89,6 +89,13 @@ public sealed record KindLines(string Heading, string? UnknownCount, IReadOnlyLi
 {
     /// <summary>Why the person's picks were dropped: KIFF's preview for them was refused, or the Card changed.</summary>
     public string? Refused { get; init; }
+
+    /// <summary>
+    /// KIFF knows every tool in it, and there's nothing here to say or that was said: the lines above say what decides, so the section
+    /// stands under Details. One tool KIFF doesn't know or guessed, or one pick, and it stays in sight, where its person answers it.
+    /// </summary>
+    public bool Folds => UnknownCount is null && Refused is null
+        && Groups.All(g => g.Rows.All(r => r is { Sureness: Sureness.Known, Picked: false, SayReads: null, TakeBack: null }));
 }
 
 /// <summary>One kind's tools: "Reads · always allowed", then each.</summary>

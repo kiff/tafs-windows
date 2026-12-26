@@ -55,22 +55,42 @@ public class TafChatSendTests
     {
         var sent = Owner("Refund order 42", Now);
         // Not in the thread yet: it's added, and still waits.
-        var (shown, waiting) = TafChatSend.Merge([Taf("Hello", Now.AddSeconds(-30))], [sent], Now.AddSeconds(5));
+        var (shown, waiting) = TafChatSend.Merge([Taf("Hello", Now.AddSeconds(-30))], [sent], null, Now.AddSeconds(5));
         Assert.Equal(["Hello", "Refund order 42"], shown.Select(m => m.Text));
         Assert.Single(waiting);
         // The thread has it: shown once, and nothing waits.
-        (shown, waiting) = TafChatSend.Merge([Owner("Refund order 42", Now.AddSeconds(1)), Taf("On it", Now.AddSeconds(2))], [sent], Now.AddSeconds(5));
+        (shown, waiting) = TafChatSend.Merge([Owner("Refund order 42", Now.AddSeconds(1)), Taf("On it", Now.AddSeconds(2))], [sent], null, Now.AddSeconds(5));
         Assert.Equal(["Refund order 42", "On it"], shown.Select(m => m.Text));
         Assert.Empty(waiting);
         // The same words sent twice are matched one each.
-        (shown, waiting) = TafChatSend.Merge([Owner("ok", Now.AddSeconds(1))], [Owner("ok", Now), Owner("ok", Now.AddSeconds(1))], Now.AddSeconds(2));
+        (shown, waiting) = TafChatSend.Merge([Owner("ok", Now.AddSeconds(1))], [Owner("ok", Now), Owner("ok", Now.AddSeconds(1))], null, Now.AddSeconds(2));
         Assert.Single(waiting);
         // Older than two minutes, it's let go.
-        (_, waiting) = TafChatSend.Merge([], [sent], Now.AddMinutes(3));
+        (_, waiting) = TafChatSend.Merge([], [sent], null, Now.AddMinutes(3));
         Assert.Empty(waiting);
         // By id when it has one, never by words.
-        (_, waiting) = TafChatSend.Merge([Owner("Refund order 42", Now.AddSeconds(1), "m2")], [Owner("Refund order 42", Now, "m1")], Now.AddSeconds(2));
+        (_, waiting) = TafChatSend.Merge([Owner("Refund order 42", Now.AddSeconds(1), "m2")], [Owner("Refund order 42", Now, "m1")], null, Now.AddSeconds(2));
         Assert.Single(waiting);
+    }
+
+    /// <summary>
+    /// Attack: a message sent while a card waits goes to the run that waits, and comes back as unread, not among the messages: it stood
+    /// twice in a taf's chat for two minutes, and in Coach's chat it was gone after them.
+    /// </summary>
+    [Fact]
+    public void A_sent_message_that_waits_with_its_run_is_there_once()
+    {
+        var sent = Owner("Make it 9:30", Now);
+        Steering With(params SteerMessage[] unread) => new("run2", "PAUSED", unread, null, []);
+        var (shown, waiting) = TafChatSend.Merge([Taf("Shall I?", Now.AddSeconds(-30))], [sent], With(new SteerMessage("Make it 9:30", Now.AddSeconds(1))), Now.AddSeconds(5));
+        Assert.Empty(waiting);
+        Assert.Equal(["Shall I?"], shown.Select(m => m.Text));
+        // The same words twice, one of them read back: the other still waits. Words written long before aren't this one's.
+        Assert.Single(TafChatSend.Merge([], [sent, sent], With(new SteerMessage("Make it 9:30", Now)), Now.AddSeconds(5)).Waiting);
+        Assert.Single(TafChatSend.Merge([], [sent], With(new SteerMessage("Make it 9:30", Now.AddMinutes(-10))), Now.AddSeconds(5)).Waiting);
+        // Held until it's done, or never read: there too.
+        Assert.Empty(TafChatSend.Merge([], [sent], new("run2", "RUNNING", [], new("Make it 9:30", Now), []), Now.AddSeconds(5)).Waiting);
+        Assert.Empty(TafChatSend.Merge([], [sent], new("run2", "CANCELLED", [], null, [new("Make it 9:30", Now, "why")]), Now.AddSeconds(5)).Waiting);
     }
 
     /// <summary>Send and Stop go to tafs cloud's routes with their bodies; refused, they say why in the app's words.</summary>

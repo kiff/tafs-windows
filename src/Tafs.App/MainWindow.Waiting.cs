@@ -7,9 +7,9 @@ namespace Tafs.App;
 /// <summary>The internet is back: Coach is read where it couldn't be, and the files that didn't go up, then what was written meanwhile, go by themselves, in every chat.</summary>
 public sealed partial class MainWindow
 {
-    async void OnInternet()
+    /// <summary>What couldn't be read is read again, once the internet is back or a busy server's wait is over. Nothing is sent.</summary>
+    void ReadWhatWasnt()
     {
-        if (!Internet.Here) return;
         CoachMode.OnInternet();
         // Home stops trying after a few minutes: it begins again now. Then the page on screen, where it reads for itself.
         if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } again)
@@ -18,6 +18,14 @@ public sealed partial class MainWindow
             _ = ReadHomeAsync(again);
         }
         (Pages.Content as IReadsAgain)?.InternetBack();
+        // A taf's page hears of the internet itself, and has read by now if that's what came back: it asks only for what it still misses.
+        (Pages.Content as TafPage)?.ReadAgain();
+    }
+
+    async void OnInternet()
+    {
+        if (!Internet.Here) return;
+        ReadWhatWasnt();
         await App.Boxes.RetryFilesAsync();
         if (cloudSend is not { } send || cloudRead is not { } read) return;
         var w = App.Words;

@@ -55,7 +55,6 @@ public sealed partial class CoachPanel
                 var change = new Button { Content = w.Get("knob.change"), Style = (Style)Application.Current.Resources["TafsOutlineButton"], Padding = new Thickness(18, 8, 18, 8) };
                 change.Click += (_, _) => CoachDraft.Focus(FocusState.Programmatic);
                 lines.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { confirm, change } });
-                lines.Children.Add(Words(w.Get("knob.one_confirmation"), 12, "TafsDimText"));
             }
         }
         else lines.Children.Add(Words(w.Get("knob.replaced"), 14, "TafsDimText"));

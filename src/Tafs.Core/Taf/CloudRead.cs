@@ -82,6 +82,7 @@ public sealed record CloudRead(JsonElement? Answer, string? Why = null, int Stat
         // Another message under an id already used (409 dedup_key_conflict): the app's own words, as every app says it.
         var conflict = status == 409 && Lenient.Text(json, "code") == DedupKeyConflict;
         var read = new CloudRead(null, conflict ? w.Get("error.sent_with_other_text") : Lenient.Text(json, "words") ?? Lenient.Text(json, "error")
+            ?? (status == 429 ? w.Get("error.busy") : null)
             ?? w.Get("error.cloud_answered", ("status", status.ToString(CultureInfo.InvariantCulture))), status, Lenient.Text(json, "code"),
             Lenient.Text(json, "words"))
         {

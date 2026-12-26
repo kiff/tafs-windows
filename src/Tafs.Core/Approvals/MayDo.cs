@@ -8,16 +8,21 @@ namespace Tafs.Core.Approvals;
 public enum MayDoGroup { GoesAhead, AsksFirst, HandsToYou, Cant }
 
 /// <summary>One line of what a taf may do for this job, as KIFF serves it on the draft: its group, its category's id, its words.</summary>
-public sealed record MayDoLine(MayDoGroup Group, string Category, string Words);
+/// <param name="Folded">KIFF's mark: the line stands under Details, on the same card and word for word.</param>
+public sealed record MayDoLine(MayDoGroup Group, string Category, string Words, bool Folded = false);
 
-/// <summary>A line as drawn: KIFF's words, its category's id, and that category's name (none for an id KIFF adds later).</summary>
-public sealed record MayDoLineShown(string Words, string Category, string? CategoryName);
+/// <summary>A line as drawn: KIFF's words, and its category's id.</summary>
+public sealed record MayDoLineShown(string Words, string Category);
 
 /// <summary>A group as drawn: its title in the shared words, and its lines as served.</summary>
 public sealed record MayDoGroupShown(MayDoGroup Group, string Title, IReadOnlyList<MayDoLineShown> Lines);
 
 /// <summary>What the Card being approved may do, as drawn: "What this taf may do", the groups that have a line, and the one-approval line.</summary>
-public sealed record MayDoShown(string Heading, IReadOnlyList<MayDoGroupShown> Groups, string? OneApproval);
+/// <param name="Details">
+/// What's one tap away, on the same card: the lines KIFF folds, as served, then what the lines above belong to, where that says more than
+/// they do ("Read or navigate, results pages included").
+/// </param>
+public sealed record MayDoShown(string Heading, IReadOnlyList<MayDoGroupShown> Groups, IReadOnlyList<string> Details, string? OneApproval);
 
 /// <summary>
 /// KIFF's lines by category on a draft (<c>lines [{group, category, words}]</c>, cloud#733, tafs#3559), as the iPhone's
@@ -29,7 +34,8 @@ public static class MayDo
     static readonly string[] GroupIds = ["goes_ahead", "asks_first", "hands_to_you", "cant"];
 
     /// <summary>The categories that have a name (<c>card.category.&lt;id&gt;</c>), with no mapping.</summary>
-    static readonly string[] Categories = ["read", "search", "change", "send", "identity", "data_out", "money", "closed", "unclear"];
+    /// <summary>Their names stood under each line. "closed" and "unclear" only said the line again, so they're drawn nowhere.</summary>
+    static readonly string[] Categories = ["read", "search", "change", "send", "identity", "data_out", "money"];
 
     /// <summary>A group's id as KIFF serves it.</summary>
     public static string Id(MayDoGroup g) => GroupIds[(int)g];
@@ -53,7 +59,8 @@ public static class MayDo
             // One line that doesn't read and none are kept: never a list with a permission missing.
             // A line whose words draw nothing is no line, and none are kept (table B, B2g/B2h).
             if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words) || !ServedWords.Shows(words)) return [];
-            read.Add(new MayDoLine((MayDoGroup)group, category, words));
+            // Only KIFF's own true folds a line: anything else, and an older KIFF, leaves it in sight.
+            read.Add(new MayDoLine((MayDoGroup)group, category, words, Lenient.Field(l, "folded") is { ValueKind: JsonValueKind.True }));
         }
         return read;
     }
@@ -70,18 +77,22 @@ public static class MayDo
 
     /// <summary>
     /// The lines as the approval draws them (design/card-lines-apple-mockup): the groups that have a line, in order, each line as
-    /// served with its category's name; none with no lines, and the Card is drawn from its Cards as before.
+    /// served; none with no lines, and the Card is drawn from its Cards as before. A line KIFF folds stands under Details; were they all
+    /// folded, none is, since a card that says nothing is nothing to say yes to.
     /// </summary>
     public static MayDoShown? Shown(WordBook w, IReadOnlyList<MayDoLine> lines)
     {
         if (lines.Count == 0) return null;
+        var above = lines.Where(l => !l.Folded).ToList();
+        if (above.Count == 0) above = [.. lines];
         var groups = Enum.GetValues<MayDoGroup>()
-            .Select(g => (g, lines.Where(l => l.Group == g).ToList()))
+            .Select(g => (g, above.Where(l => l.Group == g).ToList()))
             .Where(x => x.Item2.Count > 0)
             .Select(x => new MayDoGroupShown(x.g, w.Get("may_do." + Id(x.g)),
-                x.Item2.Select(l => new MayDoLineShown(l.Words, l.Category,
-                    Categories.Contains(l.Category) ? w.Get("card.category." + l.Category) : null)).ToList()))
+                x.Item2.Select(l => new MayDoLineShown(l.Words, l.Category)).ToList()))
             .ToList();
-        return new MayDoShown(w.Get("may_do.heading"), groups, w.Get("may_do.one_approval"));
+        var details = lines.Except(above).Select(l => l.Words)
+            .Concat(groups.SelectMany(g => g.Lines).Select(l => l.Category).Distinct().Where(Categories.Contains).Select(c => w.Get("card.category." + c))).ToList();
+        return new MayDoShown(w.Get("may_do.heading"), groups, details, w.Get("may_do.one_approval"));
     }
 }
