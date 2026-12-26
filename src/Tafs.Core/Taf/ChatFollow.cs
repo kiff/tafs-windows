@@ -7,7 +7,8 @@ namespace Tafs.Core.Taf;
 /// (kiff/tafs <c>docs/scale.md</c>). A Windows PC gets no push, so it polls, but only while the thread
 /// moves, a card waits that a phone may answer, or Coach is still to go on from one (<see cref="Follows"/>): every 2 s for the first minute after its last change, then every 15 s, then every minute after 10 minutes, each
 /// wait jittered ±20% so windows don't read in step. Thirty minutes with no change, it stops: opening the tab again, F5,
-/// writing, or coming back to the window while the run still works reads again and starts over.
+/// writing, or coming back to the window while the run still works reads again and starts over. A card that waits is read every
+/// <see cref="Waiting"/> from then on: its yes can come from the phone hours later, and until it's read "Decline" stands beside it.
 /// </summary>
 public sealed class ChatFollow
 {
@@ -29,6 +30,9 @@ public sealed class ChatFollow
     /// <summary>After this long quiet, nothing more is read until someone acts: the cap.</summary>
     public static readonly TimeSpan StopAfter = TimeSpan.FromMinutes(30);
 
+    /// <summary>The wait after that for a card that waits on the person: twelve reads an hour, and only by a window that's open on it.</summary>
+    public static readonly TimeSpan Waiting = TimeSpan.FromMinutes(5);
+
     /// <summary>How far each wait is moved, either way, as a share of it.</summary>
     public const double Jitter = 0.2;
 
@@ -49,14 +53,14 @@ public sealed class ChatFollow
     /// <summary>
     /// After a read whose thread is still moving (a run works, a message waits): the wait before the next read, or none to
     /// stop. <paramref name="signature"/> is the thread as read (<see cref="Signature"/>); a different one is a change.
-    /// <paramref name="unit"/> is a random number in [0, 1) for the jitter.
+    /// <paramref name="unit"/> is a random number in [0, 1) for the jitter. While a card waits (<paramref name="cardWaits"/>), it never stops.
     /// </summary>
-    public TimeSpan? Next(string signature, DateTimeOffset now, double unit)
+    public TimeSpan? Next(string signature, DateTimeOffset now, double unit, bool cardWaits = false)
     {
         if (since is null || signature != last) (since, last) = (now, signature);
         var quiet = now - since.Value;
-        if (quiet >= StopAfter) return null;
-        var wait = quiet < FastFor ? Fast : quiet < SlowFor ? Slow : Slowest;
+        if (quiet >= StopAfter && !cardWaits) return null;
+        var wait = quiet < FastFor ? Fast : quiet < SlowFor ? Slow : quiet < StopAfter ? Slowest : Waiting;
         return wait * (1 - Jitter + 2 * Jitter * Math.Clamp(unit, 0, 1));
     }
 

@@ -126,6 +126,25 @@ public class CoachShapeTests
         Assert.All(steps, s => Assert.Equal("Approve Stripe", s.Label));
     }
 
+    /// <summary>
+    /// A no is sent only for a card that still asks, by the thread read as it's pressed: not over a yes given on the phone meanwhile, nor
+    /// for one Coach drew again. One that didn't go through can be declined.
+    /// </summary>
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData("failed: not reached", false, true)]
+    [InlineData("approved", false, false)]
+    [InlineData("already approved", false, false)]
+    [InlineData("declined", false, false)]
+    [InlineData(null, true, false)]
+    public void A_no_is_for_a_card_that_still_asks(string? answer, bool drawnAgain, bool can)
+    {
+        static string Card(string id, string? answer, string at) => $$"""{"at": "2026-12-26T04:5{{at}}:00Z", "component": {"type": "approval", "id": "{{id}}", "grant": "grt_1", "waits": "owner"}, "session": "s1", "run": "r{{at}}"{{(answer is null ? "" : $$""", "answer": {"state": "answered", "words": "x", "answer": "{{answer}}"}""")}}}""";
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("a1", answer, "6")}}{{(drawnAgain ? ", " + Card("a2", null, "8") : "")}}]}""").RootElement)!;
+        Assert.Equal(can, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref));
+        Assert.False(ApprovalCard.CanDecline(thread, "another card"));
+    }
+
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>
     [Theory]
     [InlineData(779, false)]

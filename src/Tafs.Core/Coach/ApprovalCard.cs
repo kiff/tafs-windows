@@ -172,6 +172,13 @@ public static class ApprovalCard
             && (card.Grant is not null && o.Card.Grant == card.Grant || failed && o.Card.Draft == card.Draft && Signed(thread, o)));
     }
 
+    /// <summary>
+    /// Whether a no can still be said to a card, by the thread as just read: it's there, nobody has answered it since, and no newer one
+    /// took its place. One that didn't go through can be declined. A yes given on the phone is shown, and no late no is sent over it.
+    /// </summary>
+    public static bool CanDecline(CoachThread now, string reference) =>
+        now.Shown.LastOrDefault(s => s.Ref == reference) is { Card.Id: var id } && now.AnswerTo(id) is null or { Failed: true } && !Replaced(now, id);
+
     /// <summary>Whether an approval's answer says its draft is signed, and not only its app connected.</summary>
     static bool Signed(CoachThread thread, ShownCard shown) =>
         shown.Answer?.Answer?.Trim() != "connected" && thread.AnswerTo(shown.Card.Id) is { Failed: false } a

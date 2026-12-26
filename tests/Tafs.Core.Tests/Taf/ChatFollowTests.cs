@@ -48,6 +48,18 @@ public class ChatFollowTests
         Assert.Contains("ChatFollow.Unanswered(chat, ", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")));
     }
 
+    /// <summary>A card that waits is read less and less, and never not at all: its yes can come from the phone hours later.</summary>
+    [Fact]
+    public void A_card_that_waits_is_read_as_long_as_it_waits()
+    {
+        var (follow, plain, t0) = (new ChatFollow(), new ChatFollow(), new DateTimeOffset(2026, 12, 26, 6, 0, 0, TimeSpan.Zero));
+        TimeSpan? At(double minutes, bool waits) => (waits ? follow : plain).Next("same", t0.AddMinutes(minutes), 0.5, waits);
+        foreach (var minutes in new[] { 0, 5, 20 }) Assert.Equal(At(minutes, false), At(minutes, true));
+        Assert.Null(At(31, false));
+        Assert.Equal(ChatFollow.Waiting, At(31, true));
+        Assert.Equal(ChatFollow.Waiting, At(20 * 60, true));
+    }
+
     [Fact]
     public void AChangeStartsOverFast()
     {

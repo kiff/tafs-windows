@@ -228,6 +228,20 @@ public class SignInCardTests
         Assert.Contains("CoachMode.SignInByTap = null;", Source("MainWindow.xaml.cs"));
     }
 
+    /// <summary>A no reads the thread before anything is sent, and a waiting card is read as the window comes back and for as long as it waits.</summary>
+    [Fact]
+    public void A_no_reads_the_thread_first()
+    {
+        var page = Source("CoachPanel.xaml.cs");
+        var from = page[page.IndexOf("    async Task AnswerAsync(", StringComparison.Ordinal)..];
+        var (reads, sends) = (from.IndexOf("!ApprovalCard.CanDecline(now, shown.Ref))", StringComparison.Ordinal), from.IndexOf("await withRows(request.Path, request.Body)", StringComparison.Ordinal));
+        Assert.InRange(reads, 0, sends);
+        Assert.Contains("await LoadThreadAsync();\n            return;", from[reads..sends]);
+        var chats = Source("CoachPanel.Chats.cs");
+        Assert.Contains("if (IsOpen && !coachSending && !AtWork && ChatFollow.CardWaits(thread)) { _ = LookAgainAsync(); return; }", chats);
+        Assert.Contains("Random.Shared.NextDouble(), ChatFollow.CardWaits(thread)) is { } wait)", chats);
+    }
+
     /// <summary>An empty conversation draws nothing of the one before: not what it made beside it, nor the pill for its waiting card.</summary>
     [Fact]
     public void An_empty_conversation_keeps_nothing_of_the_last()
