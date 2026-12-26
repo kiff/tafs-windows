@@ -449,7 +449,7 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
     {
-        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + knockedShown)
+        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + knockedShown)
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -597,6 +597,73 @@ public sealed partial class NeedsYouPage : Page
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.sign-in-need");
             SignInNeedCards.Children.Add(card);
+        }
+        ShowEmpty();
+    }
+
+    /// <summary>Do it now or Leave it on a question that ran out.</summary>
+    public static event Action<Tafs.Core.NeedsYou.RanOut, Tafs.Core.NeedsYou.RanOutPress>? RanOutChosen;
+
+    int ranOutShown;
+
+    /// <summary>
+    /// The questions that ran out, as the drawing has them (design: a question that ran out): what was asked with its amount, the taf,
+    /// what it said it was for, that nothing was done, the two times under a line, and the two ways on. tafs cloud's word on one that was
+    /// over already stands above them. A list that couldn't be read says so, and is never "nothing is waiting".
+    /// </summary>
+    internal void ShowRanOut(Tafs.Core.NeedsYou.RanOuts read, string? note, IReadOnlyDictionary<string, string> problems, IReadOnlySet<string> sending)
+    {
+        var w = App.Words;
+        ranOutShown = read.Rows.Count + (read.Unread ? 1 : 0);
+        RanOutCards.Children.Clear();
+        if (note is not null) RanOutCards.Children.Add(Words(note, 13, "TafsSoft"));
+        static Border Card(StackPanel lines, string id)
+        {
+            var card = new Border
+            {
+                Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsLine"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, id);
+            return card;
+        }
+        foreach (var r in read.Rows)
+        {
+            var said = Tafs.Core.NeedsYou.RanOuts.Lines(w, r, DateTimeOffset.UtcNow, ChatViews.Zone);
+            var lines = new StackPanel { Spacing = 10 };
+            lines.Children.Add(new TextBlock { Text = said.Label, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["TafsEyebrow"] });
+            lines.Children.Add(Words(said.Title, 15, "TafsInk", semibold: true));
+            lines.Children.Add(Words(said.TafName, 13, "TafsSoft", semibold: true));
+            if (said.About is { } about)
+            {
+                // The taf's own words, drawn as the taf's.
+                var its = Words(about, 14, "TafsSoft");
+                its.FontStyle = Windows.UI.Text.FontStyle.Italic;
+                lines.Children.Add(its);
+            }
+            lines.Children.Add(new Border { Child = Words(said.Nothing, 14, "TafsInk"), Background = ChatViews.Themed("TafsRaised"), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 9, 12, 9) });
+            lines.Children.Add(new Border { Height = 1, Background = ChatViews.Themed("TafsLine") });
+            lines.Children.Add(Words(said.Times, 12, "TafsDim"));
+            if (problems.TryGetValue(r.Id, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            Button Act(string text, string style, Tafs.Core.NeedsYou.RanOutPress press, string id)
+            {
+                var b = Button(text, style, sending: sending.Contains(r.Id));
+                b.HorizontalAlignment = HorizontalAlignment.Left;
+                b.Click += (_, _) => RanOutChosen?.Invoke(r, press);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(b, id);
+                return b;
+            }
+            row.Children.Add(Act(said.DoItNow, "TafsPrimary", Tafs.Core.NeedsYou.RanOutPress.DoItNow, "needs-you.ran-out.do-it-now." + r.Id));
+            row.Children.Add(Act(said.LeaveIt, "TafsOutlineButton", Tafs.Core.NeedsYou.RanOutPress.LeaveIt, "needs-you.ran-out.leave-it." + r.Id));
+            lines.Children.Add(row);
+            RanOutCards.Children.Add(Card(lines, "needs-you.ran-out"));
+        }
+        if (read.Unread)
+        {
+            var lines = new StackPanel();
+            lines.Children.Add(Words(w.Get("common.could_not_read_why", ("what", w.Get("needs_you.ran_out.label")), ("why", w.Get("error.ours"))), 14, "TafsSoft"));
+            RanOutCards.Children.Add(Card(lines, "needs-you.ran-out-unread"));
         }
         ShowEmpty();
     }
