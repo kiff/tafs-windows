@@ -361,6 +361,7 @@ public sealed partial class TafPage : Page
         }
         chatError = error;
         chatMissed = thread is null ? chatMissed + 1 : 0;
+        chatReadAt = DateTimeOffset.UtcNow;
         // Read afresh each time: no answer, no Talk.
         voice = answered is { } conversation ? TafVoice.Read(conversation) : null;
         _ = LoadVoiceAsync();
@@ -369,21 +370,27 @@ public sealed partial class TafPage : Page
         // While a run of its works, or a message waits for the thread, read again, as the iPad's chat does as it works.
         // Each read says how long until the next: fast while it moves, slower when quiet, none after half an hour (ChatFollow).
         // A run no chat started that works or waits has its result card still to come: read again for it too.
+        var awaited = thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? []));
         if (ChatFollow.AfterMissed(chatMissed, Internet.Here) is { } soon)
         {
             chatClock.Interval = soon;
             chatClock.Start();
         }
-        else if ((thread?.Working is not null || sent.Count > 0 || ChatFollow.Unanswered(chat, DateTimeOffset.UtcNow) || (mine.InTrial is null && TafResults.ToCome(chat?.Results ?? [])))
-            && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
+        else if (awaited && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
         {
             chatClock.Interval = wait;
             chatClock.Start();
         }
         else
         {
+            // Nothing awaited, or quiet for half an hour (what it was is kept, so it isn't read fast again until it moves).
+            if (!awaited) chatFollow.Reset();
             chatClock.Stop();
-            chatFollow.Reset();
+            if (thread is not null)
+            {
+                chatClock.Interval = ChatFollow.Quiet(Random.Shared.NextDouble());
+                chatClock.Start();
+            }
         }
         if (tab == TafTab.Chat) ShowChat();
     }
@@ -494,14 +501,16 @@ public sealed partial class TafPage : Page
     readonly ChatFollow chatFollow = new();
 
     /// <summary>
-    /// The window came back: a chat whose following stopped (<see cref="ChatFollow.StopAfter"/>) while its run still works,
-    /// or a message still waits, is read once, and followed again from there.
+    /// The window came back: its open chat is read once (<see cref="ChatFollow.ReadsOnReturn"/>), and followed again from there.
     /// </summary>
     internal void CameBack()
     {
-        if (tab == TafTab.Chat && !chatClock.IsEnabled && (chat?.Working is not null || sent.Count > 0 || chat?.Steering?.Waits == true || (opening?.InTrial is null && TafResults.ToCome(chat?.Results ?? []))))
-            _ = LoadChatAsync();
+        if (tab != TafTab.Chat || !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
+        chatFollow.Reset();
+        _ = LoadChatAsync();
     }
+
+    DateTimeOffset? chatReadAt;
 
     /// <summary>
     /// The composer under the thread, for a taf tafs cloud runs and someone signed in: "Message Refunds", Send, and Stop

@@ -1,5 +1,6 @@
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
 
 namespace Tafs.Core.Tests.Taf;
 
@@ -93,6 +94,23 @@ public class ChatFollowTests
     }
 
     /// <summary>
+    /// tafs cloud's own answer (contracts/conversation-waiting-unread.json): the run waits for its person's approval, nothing is at work,
+    /// and a message of theirs isn't read. Hours later its chat is still read, or the answer would come unseen.
+    /// </summary>
+    [Fact]
+    public void A_message_that_waits_with_its_run_keeps_its_chat_read_as_tafs_cloud_says_it()
+    {
+        using var served = System.Text.Json.JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("conversation-waiting-unread.json")));
+        var thread = CoachThread.Read(served.RootElement.GetProperty("answer"))!;
+        Assert.Null(thread.WorkingRun ?? thread.Working);
+        Assert.Equal("And tell them it's on its way", Assert.Single(thread.Steering!.Untaken).Text);
+        Assert.True(thread.Steering.Paused);
+        var late = DateTimeOffset.Parse("2026-10-16T18:00:00Z");
+        Assert.True(ChatFollow.Follows(thread, late));
+        Assert.False(ChatFollow.Follows(thread with { Steering = null }, late));
+    }
+
+    /// <summary>
     /// Attack: a message goes to a run that waits, the thread says so, and nothing is read again: "reads this when it carries on" stays
     /// there after it carried on.
     /// </summary>
@@ -144,5 +162,29 @@ public class ChatFollowTests
         Assert.Contains("chatMissed = thread is null ? chatMissed + 1 : 0;", page);
         Assert.Contains("if (ChatFollow.AfterMissed(chatMissed, Internet.Here) is { } soon) { chatClock.Interval = soon; chatClock.Start(); } else if (", page);
         Assert.Contains("if (!missed.Again(Internet.Here)) return; chatMissed = 0;", page);
+    }
+
+    /// <summary>
+    /// Attack: a taf says something by itself, a run's result or a purchase that went through, while its chat is open and nothing is
+    /// awaited there: it stood unseen until the chat was opened again. An open chat is read seldom, and once when its window comes back.
+    /// </summary>
+    [Fact]
+    public void AnOpenChatWithNothingAwaitedIsStillReadSeldomAndOnceItsWindowIsBack()
+    {
+        Assert.Equal((4.0, 5.0, 6.0), (ChatFollow.Quiet(0).TotalMinutes, ChatFollow.Quiet(0.5).TotalMinutes, ChatFollow.Quiet(1).TotalMinutes));
+        var now = DateTimeOffset.Parse("2026-12-26T12:00:00Z");
+        Assert.True(ChatFollow.ReadsOnReturn(null, now));
+        Assert.True(ChatFollow.ReadsOnReturn(now.AddMinutes(-1), now));
+        Assert.False(ChatFollow.ReadsOnReturn(now.AddSeconds(-59), now));
+        // Half an hour quiet: not followed, and not fast again at the next slow read, until it moves.
+        var follow = new ChatFollow();
+        Assert.NotNull(follow.Next("a", now, 0.5));
+        Assert.Null(follow.Next("a", now + ChatFollow.StopAfter, 0.5));
+        Assert.Null(follow.Next("a", now + ChatFollow.StopAfter + ChatFollow.Quiet(0.5), 0.5));
+        Assert.Equal(ChatFollow.Fast, follow.Next("b", now + ChatFollow.StopAfter + ChatFollow.Quiet(0.5), 0.5));
+        var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("if (!awaited) chatFollow.Reset(); chatClock.Stop(); if (thread is not null) { chatClock.Interval = ChatFollow.Quiet(Random.Shared.NextDouble()); chatClock.Start(); }", page);
+        Assert.Contains("if (tab != TafTab.Chat || !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;", page);
+        Assert.Contains("if (MainWindow.Hidden) return;", page);
     }
 }
