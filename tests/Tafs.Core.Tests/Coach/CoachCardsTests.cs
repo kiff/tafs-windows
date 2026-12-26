@@ -118,6 +118,29 @@ public class CoachCardsTests
         Assert.Null(expired.AnswerTo("q1"));
     }
 
+    /// <summary>
+    /// Attack: Coach asks where to deliver, with no choice to offer, and its box stays shut behind "Something else…": the person sees
+    /// a question and nothing to answer it with. Its box stands open, and its words are the answer.
+    /// </summary>
+    [Fact]
+    public void A_question_with_no_choice_has_its_box_open_and_its_words_are_the_answer()
+    {
+        var card = Assert.Single(Thread(Shown("""
+            {"type": "questions", "id": "q1", "text": "Two things:", "waits": "owner", "questions": [
+              {"id": "where", "text": "Where should the pens be delivered?", "options": []},
+              {"id": "which", "text": "Which pens?", "options": [{"value": "blue", "label": "Blue"}]}]}
+            """)).Shown).Card;
+        var (where, which) = (card.Questions![0], card.Questions[1]);
+        var pick = new QuestionSelection();
+        Assert.True(pick.OwnOpen(where));
+        Assert.False(pick.OwnOpen(which));
+        Assert.Null(pick.Answer(where));
+        pick.SetOwn(where, " 1 Example Street, 10115 Berlin ");
+        Assert.Equal(new QuestionAnswer.Own("1 Example Street, 10115 Berlin"), pick.Answer(where));
+        var view = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "QuestionsCardView.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("if (q.Options.Count > 0) { choices.Children.Add(Choice(w.Get(\"coach.questions.something_else\")", view);
+    }
+
     /// <summary>As the iPad's QuestionSelection: one choice, several on a multi question, or the person's own words, never both.</summary>
     [Fact]
     public void A_question_s_answer_is_its_choices_or_the_person_s_own_words()

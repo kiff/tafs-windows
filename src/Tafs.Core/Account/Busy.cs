@@ -16,8 +16,8 @@ public sealed class Busy(Func<DateTimeOffset> now, Func<double> chance, Func<Tim
     public static readonly TimeSpan First = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
 
-    /// <summary>The longest a server's own word is taken for: past it a wait would outlast the app's timers, and its person's day.</summary>
-    public static readonly TimeSpan LongestSaid = TimeSpan.FromMinutes(10);
+    /// <summary>No wait is longer, the chance included, whatever the server asked for: past it one would outlast the app's timers, and its person's day.</summary>
+    public static readonly TimeSpan NeverLonger = TimeSpan.FromMinutes(10);
 
     /// <summary>Up to this much more is added by chance, so that a thousand PCs told in one second don't come back in one second.</summary>
     public const double More = 0.5;
@@ -30,12 +30,15 @@ public sealed class Busy(Func<DateTimeOffset> now, Func<double> chance, Func<Tim
 
     readonly Dictionary<string, (int Told, DateTimeOffset Until)> hosts = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>How long to wait the <paramref name="told"/>th time in a row, from 1: as above, or as long as the server said where that's longer, up to <see cref="LongestSaid"/>.</summary>
+    /// <summary>How long to wait the <paramref name="told"/>th time in a row, from 1: as above, or as long as the server said where that's longer, never past <see cref="NeverLonger"/>.</summary>
     /// <param name="unit">A random number in [0, 1).</param>
     public static TimeSpan Wait(int told, TimeSpan? retryAfter, double unit)
     {
         var ours = TimeSpan.FromSeconds(Math.Min(Longest.TotalSeconds, First.TotalSeconds * Math.Pow(2, Math.Clamp(told, 1, 10) - 1)));
-        return (retryAfter is { } said && said > ours ? (said < LongestSaid ? said : LongestSaid) : ours) * (1 + More * Math.Clamp(unit, 0, 1));
+        // Cut before the chance is added too: the longest a server can ask for has no room for more.
+        var asked = retryAfter is { } said && said > ours ? (said < NeverLonger ? said : NeverLonger) : ours;
+        var wait = asked * (1 + More * Math.Clamp(unit, 0, 1));
+        return wait < NeverLonger ? wait : NeverLonger;
     }
 
     /// <summary>Whether a look at <paramref name="host"/> waits.</summary>

@@ -20,7 +20,7 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     IReadOnlyList<TafCard> Cards, int Waiting, DateTimeOffset? LastRun, DateTimeOffset? LastChange, string Job = "", string? Agent = null,
     bool Revoked = false, IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? CardIdList = null, TafStarts? Starts = null,
     Tafs.Core.Taf.TafHealth? Health = null, Tafs.Core.Taf.OpenTrial? Trial = null, bool? RelevantNow = null,
-    string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, int Knocks = 0,
+    string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, Tafs.Core.NeedsYou.HeldReply? Reply = null,
     bool Issued = true, bool WorkAttention = false)
 {
     /// <summary>
@@ -88,7 +88,8 @@ public sealed record SettingUp(string Name, string? Agent, int Colour, SetupFini
 public static class HomeList
 {
     public static readonly Uri Api = Kiff.KeptSessions.TafsCloud;
-    public const string Path = "/v1/home";
+    /// <summary>Home, with what this app draws beyond the first apps: the questions that ran out.</summary>
+    public const string Path = "/v1/home?can=ran_out";
 
     /// <summary>The tafs in tafs cloud's order; one without an id or a name is left out.</summary>
     public static HomeAnswer Read(WordBook w, JsonElement answer, TimeZoneInfo zone, DateTimeOffset? now = null) => new(
@@ -160,8 +161,8 @@ public static class HomeList
                     .Concat(Lenient.Array(drawn, "rules").Select(r => Lenient.Text(r, "action")).OfType<string>())
                     .Where(a => a.Length > 0).Distinct().ToList()
                 : null,
-            // The knocks waiting at its doors, as the iPad's DoorLight.knocks summed: what Needs you lists it for.
-            Knocks: Lenient.Array(t, "doors").Sum(d => Math.Max(0, Lenient.Int(d, "knocks") ?? 0)),
+            // The reply it wrote that waits for its person to send it: what Needs you lists it for.
+            Reply: Tafs.Core.NeedsYou.HeldReply.Read(t),
             // tafs cloud flags its work line (work.attention, an app it uses signed out): that line is its status, with no
             // state of its own and no next run (kiff/tafs docs/api.md, Home).
             WorkAttention: Flagged(t));

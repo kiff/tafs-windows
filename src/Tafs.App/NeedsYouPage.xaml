@@ -52,6 +52,9 @@
         <!-- A saved sign-in a taf needs the person for, after Coach's chats, as the iPad's SignInNeedCard. Drawn in code. -->
         <StackPanel x:Name="SignInNeedCards" Spacing="14" />
 
+        <!-- The questions that ran out in the last week: nothing was done, and two ways on, as the iPad's RanOutCard. Drawn in code. -->
+        <StackPanel x:Name="RanOutCards" Spacing="14" />
+
         <!-- What a taf handed the person in planque's hosted browser: held sends, then "Your turn" steps. Drawn in code. -->
         <StackPanel x:Name="HandCards" Spacing="14" />
 
@@ -84,8 +87,8 @@
           </ItemsControl.ItemsPanel>
         </ItemsControl>
 
-        <!-- The tafs with a knock at their doors, after the held calls, as the iPad's: each opens its Activity. Drawn in code. -->
-        <StackPanel x:Name="KnockedTafs" Spacing="14" />
+        <!-- The replies that wait to be sent, after the held calls, as the iPad's: each opens its taf at that case. Drawn in code. -->
+        <StackPanel x:Name="HeldReplyTafs" Spacing="14" />
       </StackPanel>
     </Grid>
     </local:PageColumn>

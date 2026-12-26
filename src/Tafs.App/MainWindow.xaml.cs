@@ -347,6 +347,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
+        NeedsYouPage.RanOutChosen += (r, press) => _ = PressRanOutAsync(r, press);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
         NeedsYouPage.HandOpenChosen += (grant, hand, send) => _ = OpenHandAsync(grant, hand, send);
         NeedsYouPage.HandDeclineChosen += (grant, hand) => _ = DeclineHandAsync(grant, hand);
@@ -821,12 +822,14 @@ public sealed partial class MainWindow : Window
         // A Card unit's requests, on Needs you and on their taf's Setup.
         TakeCardUnits(answer);
         // The tafs with a knock at their doors, on Needs you.
-        ShowKnocked();
+        ShowHeldReplies();
         // Coach's chats waiting on the person, with Home's count of all that waits.
         homeNeedsYou = NeedsYouTotal.Read(answer);
         ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         ReadSignInNeeds(answer);
+        // The questions that ran out in the last week, on Needs you.
+        ReadRanOut(answer);
         // What a taf handed the person in planque's hosted browser, on Needs you.
         ReadHands(answer);
         // A fill and click refused because it's closed on its Card, on Needs you.
@@ -1809,6 +1812,8 @@ public sealed partial class MainWindow : Window
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
         ForgetSignInNeeds();
+        ForgetRanOut();
+        ForgetHeldReplies();
         ForgetHands();
         ForgetRefusals();
         ForgetRepliesWaiting();

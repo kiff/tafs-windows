@@ -119,8 +119,12 @@ sealed class QuestionsCardView : StackPanel
         var choices = new WrapRow { Spacing = 8 };
         foreach (var o in q.Options)
             choices.Children.Add(Choice(o.Label, o.Description, () => state.Selection.IsPicked(q, o.Value), () => state.Selection.Pick(q, o.Value)));
-        choices.Children.Add(Choice(w.Get("coach.questions.something_else"), null, () => state.Selection.OwnOpen(q), () => state.Selection.ToggleOwn(q)));
-        box.Children.Add(choices);
+        // With nothing to choose from, its box stands open and there's nothing to press.
+        if (q.Options.Count > 0)
+        {
+            choices.Children.Add(Choice(w.Get("coach.questions.something_else"), null, () => state.Selection.OwnOpen(q), () => state.Selection.ToggleOwn(q)));
+            box.Children.Add(choices);
+        }
         var own = new TextBox { Text = state.Selection.OwnText(q), PlaceholderText = w.Get("coach.own_answer"), FontSize = 15, TextWrapping = TextWrapping.Wrap,
             Padding = new Thickness(14, 12, 14, 12), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
             BorderBrush = brush("TafsCoach"), Background = brush("TafsPanel") };

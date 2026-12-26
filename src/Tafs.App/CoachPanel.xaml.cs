@@ -1329,7 +1329,9 @@ public sealed partial class CoachPanel : UserControl
                 column.Children.Add(head);
                 foreach (var line in g.Lines)
                 {
-                    var row = new Border { Child = Words(line.Words, 14, "TafsInkText"), Background = Brush("TafsPanel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9) };
+                    var said = new StackPanel { Spacing = 4 };
+                    foreach (var part in line.Parts) said.Children.Add(Words(part, 14, "TafsInkText"));
+                    var row = new Border { Child = said, Background = Brush("TafsPanel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9) };
                     AutomationProperties.SetAutomationId(row, $"may-do.{MayDo.Id(g.Group)}.{line.Category}");
                     column.Children.Add(row);
                 }
@@ -1688,7 +1690,9 @@ public sealed partial class CoachPanel : UserControl
                 buttons = PhonePanel.Buttons(null, decline);
             }
         }
-        else buttons = PhonePanel.Buttons(null, decline);
+        // Said yes to on another device, before the thread says so: no Decline stands over that yes. One whose taf couldn't be set up has it.
+        else if (failed) buttons = PhonePanel.Buttons(null, decline);
+        else buttons = Words(w.Get("coach.already_approved"), 13, "TafsSoftText");
         box.Children.Add(buttons);
         if (notes.Of(thread, c.Id) is { } note) box.Children.Add(QuestionsCardView.Note(note, Brush));
         return Framed(box, failed);

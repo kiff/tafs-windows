@@ -80,7 +80,8 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
     public const string Route = "/v1/brief";
 
     /// <summary>The brief, narrowed to a label's tafs; each label's count stays over the whole account.</summary>
-    public static string Path(string? label) => label is null ? Route : $"{Route}?label={Uri.EscapeDataString(label)}";
+    public static string Path(string? label) =>
+        Route + "?can=ran_out" + (label is null ? "" : "&label=" + Uri.EscapeDataString(label));
 
     /// <summary>
     /// Later's route for a decision. Its id is <c>hold:&lt;id&gt;</c> or <c>step:&lt;handoff&gt;</c>, sent as one path

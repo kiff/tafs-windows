@@ -27,14 +27,24 @@ public sealed class ChatFollow
     /// <summary>The wait for a thread quiet more than <see cref="SlowFor"/>.</summary>
     public static readonly TimeSpan Slowest = TimeSpan.FromMinutes(1);
 
-    /// <summary>After this long quiet, nothing more is read until someone acts: the cap.</summary>
+    /// <summary>After this long quiet, what was awaited isn't followed any more until it moves: the cap. An open chat is still read, seldom (<see cref="Quiet"/>).</summary>
     public static readonly TimeSpan StopAfter = TimeSpan.FromMinutes(30);
 
-    /// <summary>The wait after that for a card that waits on the person: twelve reads an hour, and only by a window that's open on it.</summary>
+    /// <summary>The wait after that for a card that waits on the person, and for an open chat with nothing awaited: twelve reads an hour, and only by a window that's open on it.</summary>
     public static readonly TimeSpan Waiting = TimeSpan.FromMinutes(5);
 
     /// <summary>How far each wait is moved, either way, as a share of it.</summary>
     public const double Jitter = 0.2;
+
+    /// <summary>
+    /// The wait for a chat that's open with nothing awaited in it. A taf says things by itself, a run's result or a purchase that went
+    /// through, and this PC is told of none: read at <see cref="Waiting"/>'s pace, it shows without the chat being opened again.
+    /// <paramref name="unit"/> is a random number in [0, 1).
+    /// </summary>
+    public static TimeSpan Quiet(double unit) => Waiting * (1 - Jitter + 2 * Jitter * Math.Clamp(unit, 0, 1));
+
+    /// <summary>Whether a window that comes back to the front reads its open chat: once, and not within a minute of the last read.</summary>
+    public static bool ReadsOnReturn(DateTimeOffset? readAt, DateTimeOffset now) => readAt is not { } at || now - at >= Slowest;
 
     /// <summary>
     /// The wait before a thread is read again after <paramref name="missed"/> reads in a row that didn't come: 2, 4, 8, then 16 s, and
