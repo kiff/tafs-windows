@@ -144,10 +144,12 @@ public class CoachShapeTests
         AgentDraft Draft(string status) => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "d1", "agent_id": "a", "status": "{{status}}", "version": "v1", "label": "First", "cards": [{"lines": ["Read"], "grants": [{"action": "read"}]}]}""").RootElement)!;
         foreach (var draft in new[] { null, Draft("draft") }) Assert.Equal(can, ApprovalCard.CanDecline(thread, thread.Shown[0].Ref, draft));
         Assert.False(ApprovalCard.CanDecline(thread, "another card", null));
-        // KIFF says that it's signed before the thread does, and also where the thread couldn't be read.
-        foreach (var signed in new[] { "confirmed", "claimed" })
+        // KIFF says that it's signed, or being confirmed, before the thread does, and also where the thread couldn't be read.
+        foreach (var signed in new[] { "confirming", "confirmed", "claimed" })
             foreach (var now in new[] { thread, null }) Assert.False(ApprovalCard.CanDecline(now, thread.Shown[0].Ref, Draft(signed)));
-        Assert.True(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft("draft")));
+        // One whose confirming failed has nothing issued, so it can be declined again.
+        foreach (var open in new[] { "draft", "failed" }) Assert.True(ApprovalCard.CanDecline(null, thread.Shown[0].Ref, Draft(open)));
+        Assert.False(Draft("confirming").Signed);
     }
 
     /// <summary>Beside the conversation from 780 across, as the iPad's; narrower, the conversation alone.</summary>
