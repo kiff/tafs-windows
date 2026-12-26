@@ -141,7 +141,10 @@
       <StackPanel x:Name="CardPane" Spacing="16" Visibility="Collapsed" />
       <!-- Chat: a taf's thread, in a readable column on a wide window, as the iPad's (720). -->
       <StackPanel x:Name="ChatPane" Spacing="12" MaxWidth="720" Visibility="Collapsed" />
-      <StackPanel x:Name="ActivityPane" Spacing="10">
+      <Grid x:Name="ActivityPane">
+      <!-- A run or a case, opened from the list: in the list's place, never above it nor under it, with Back. Drawn in code. -->
+      <StackPanel x:Name="ActivityOne" Spacing="12" Visibility="Collapsed" />
+      <StackPanel x:Name="ActivityList" Spacing="10">
         <!-- A taf tafs cloud runs: its work and its runs, above its record (the iPad's WorkPanel and RunsPanel). Drawn in code. -->
         <!-- Activity as the record: its Cases and Unknown senders sections, for whoever manages the taf. Drawn in code. -->
         <StackPanel x:Name="SectionsHost" Spacing="8" Visibility="Collapsed" />
@@ -220,6 +223,7 @@
           <Button x:Name="ActivityTryAgain" Click="OnActivityTryAgain" />
         </StackPanel>
       </StackPanel>
+      </Grid>
       </Grid>
     </ScrollViewer>
     <!-- Talk, as voice F's chat: the taf's face, 56 across, just above the composer at its end side (the left in a
