@@ -26,11 +26,33 @@ public class HeldReplyTests
         var reply = Reply($"[{Waits}]");
         Assert.Equal(new HeldReply("Refunds wrote a reply to Ben. It waits for you to send it.", "c-1", "run_1", "Set aside"), reply);
         Assert.True(reply!.CanSetAside);
-        Assert.Equal(["t1"], HeldReply.Waiting(Tafs($"[{Waits}]")).Select(r => r.Taf.Id));
+        Assert.Equal(["t1"], HeldReply.Waiting(Tafs($"[{Waits}]"), new HashSet<string>()).Select(r => r.Taf.Id));
         // The last door with one is the newest, and its line, case and button go together: never one door's button under another's line.
         var second = Waits.Replace("Ben", "Ada").Replace("c-1", "c-2").Replace("run_1", "run_2").Replace(",\"reply_set_aside\":\"Set aside\"", "");
         Assert.Equal(new HeldReply("Refunds wrote a reply to Ada. It waits for you to send it.", "c-2", "run_2"), Reply($"[{Waits},{second}]"));
         Assert.False(Reply($"[{second}]")!.CanSetAside);
+    }
+
+    /// <summary>
+    /// Attack: Set aside is pressed, the taf's next reply to the same person reads word for word the same, and somebody presses again: two are
+    /// set aside for one. The row is gone at the press, and only another run's row comes after it.
+    /// </summary>
+    [Fact]
+    public void A_reply_being_set_aside_has_no_row_from_the_press_on()
+    {
+        var pressed = new HashSet<string> { "run_1" };
+        Assert.Empty(HeldReply.Waiting(Tafs($"[{Waits}]"), pressed));
+        Assert.Equal("run_2", Assert.Single(HeldReply.Waiting(Tafs($"[{Waits.Replace("run_1", "run_2")}]"), pressed)).Reply.Run);
+        // One that can't be set aside has no run, and stays.
+        Assert.Single(HeldReply.Waiting(Tafs($"[{Waits.Replace("\"reply_run\":\"run_1\",", "")}]"), pressed));
+        // Drawn again at the press, before tafs cloud is asked, and once more when it answered: refused, the row is back with why.
+        string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
+        var act = Source("MainWindow.HeldReplies.cs");
+        Assert.Contains("HeldReply.Waiting(home?.Tafs ?? [], replySettingAside)", act);
+        Assert.Matches(@"replySettingAside\.Add\(run\)[^}]*ShowHeldReplies\(\);\s+ShowNeedsYouTotal\(\);\s+var answer = await send\(", act);
+        Assert.Matches(@"replySettingAside\.Remove\(run\);\s+ShowHeldReplies\(\);\s+ShowNeedsYouTotal\(\);", act);
+        // The number leaves with its row, while Home still counts that very reply.
+        Assert.Contains("(home?.Tafs ?? []).Count(t => t.Reply is not null) - HeldReply.Waiting(home?.Tafs ?? [], replySettingAside).Count;", Source("MainWindow.NeedsYouTotal.cs"));
     }
 
     /// <summary>Attack: a knock waits on nothing of its person's, and is no row; nor is a door whose replies were all sent or set aside, or one with no line.</summary>
@@ -44,7 +66,7 @@ public class HeldReplyTests
     public void A_knock_or_a_door_with_no_reply_is_no_row(string doors)
     {
         Assert.Null(Reply(doors));
-        Assert.Empty(HeldReply.Waiting(Tafs(doors)));
+        Assert.Empty(HeldReply.Waiting(Tafs(doors), new HashSet<string>()));
     }
 
     [Fact]
