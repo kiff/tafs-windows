@@ -124,6 +124,55 @@ public class KiffDraftsTests
         Assert.Equal("–", new Tafs.Core.Taf.KiffAmount(5, "EUR", scale).Figure(En));
     }
 
+    /// <summary>A job is in what's signed, so it stands over the lines as KIFF quotes it; one that isn't on the screen is a Card with words missing.</summary>
+    [Theory]
+    [InlineData("follow up on late deliveries")]
+    [InlineData("répondre aux demandes de l’équipe")]
+    [InlineData("پیگیری سفارش\u200Cها")]
+    public void A_job_thats_signed_is_shown_as_KIFF_quotes_it(string job)
+    {
+        const string Lines = """{"lines": ["Reads your mail"], "grants": [{"action": "mail__read"}]}""";
+        var title = $"Rae's Card: “{job}”";
+        AgentDraft With(string? j, string? t) => Draft(Lines) with { Label = "Rae", Job = j, ServedTitle = t };
+        Assert.Equal((title, true), With(job, title).Heading(En));
+        Assert.False(With(job, title).Unworded);
+        // Named alone, as before, where the draft says no job.
+        Assert.Equal(("Rae's Card", false), With(null, "Rae's Card").Heading(En));
+        Assert.False(With(null, null).Unworded);
+        foreach (var bad in new[] { null, "", "Rae's Card", $"Rae's Card: “{job[..^1]}”", $"Rae's \u202ECard: “{job}”", $"Rae's\nCard: “{job}”" })
+        {
+            Assert.True(With(job, bad).Unworded, bad);
+            Assert.Equal(("Rae's Card", false), With(job, bad).Heading(En));
+        }
+        Assert.True(With("\u200B", "Rae's Card: “\u200B”").Unworded);
+    }
+
+    /// <summary>Read from KIFF's own fields, and a draft whose job or title isn't words is no draft.</summary>
+    [Fact]
+    public void A_drafts_job_is_read_beside_its_title()
+    {
+        string Json(string more) => $$"""{"id": "d", "agent_id": "a", "status": "draft", "version": "v", "label": "Rae"{{more}}}""";
+        var read = Read(Json(""", "job": "watch late deliveries", "card_title": "Rae's Card: “watch late deliveries”" """))!;
+        Assert.Equal(("watch late deliveries", "Rae's Card: “watch late deliveries”"), (read.Job, read.ServedTitle));
+        Assert.Null(Read(Json(""))!.Job);
+        Assert.Null(Read(Json(""", "job": "" """))!.Job);
+        Assert.Null(Read(Json(""", "job": 3""")));
+        Assert.Null(Read(Json(""", "card_title": []""")));
+    }
+
+    /// <summary>Every sheet that signs a draft draws its heading, and the one that doesn't signs none with a job.</summary>
+    [Fact]
+    public void No_sheet_signs_a_job_it_doesnt_show()
+    {
+        string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", f)).ReplaceLineEndings("\n");
+        var coach = Source("Tafs.App/CoachPanel.xaml.cs");
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(coach, @"card\.Children\.Add\(CardHeading\(draft\)\)"));
+        Assert.Contains("draft.Heading(App.Words)", coach);
+        Assert.Contains("draft.Heading(w) is { Quoted: true } said", Source("Tafs.App/TafPage.DraftCards.cs"));
+        Assert.Contains("draft.Heading(w) is { Quoted: true } said", Source("Tafs.App/TafPage.Trial.cs"));
+        Assert.Contains("if (draft.Job is not null) return false;", Source("Tafs.Core/NeedsYou/HoldAllow.cs"));
+    }
+
     /// <summary>As the iPad's cardTitle: the name it was submitted with, never its agent id.</summary>
     [Fact]
     public void The_Card_is_named_after_its_taf()
