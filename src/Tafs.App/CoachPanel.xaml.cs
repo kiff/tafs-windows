@@ -1279,8 +1279,8 @@ public sealed partial class CoachPanel : UserControl
     /// <summary>
     /// What this taf may do for this job, as KIFF serves it on the draft (design/card-lines.md), drawn by the Apple frames'
     /// two columns (design/card-lines-apple-mockup, 5): Goes ahead and Asks you first, then Hands to you and Can't, each group
-    /// only with a line, its dot and title in its tone; each line in KIFF's words on the panel, its category's name a chip under
-    /// it. In a panel too narrow for two, one column in the same order. Every word is KIFF's or the shared words.
+    /// only with a line, its dot and title in its tone; each line in KIFF's words on the panel, and under Details those KIFF folds
+    /// (design/card-before-the-yes). In a panel too narrow for two, one column in the same order. Every word is KIFF's or the shared words.
     /// </summary>
     UIElement MayDoSection(MayDoShown m, bool next)
     {
@@ -1314,17 +1314,7 @@ public sealed partial class CoachPanel : UserControl
                 column.Children.Add(head);
                 foreach (var line in g.Lines)
                 {
-                    var inside = new StackPanel { Spacing = 5 };
-                    inside.Children.Add(Words(line.Words, 14, "TafsInkText"));
-                    if (line.CategoryName is { } name)
-                        inside.Children.Add(new Border
-                        {
-                            // A pill as Connect apps' chips draw it: WinUI doesn't clamp a radius past half the height, so a larger
-                            // one draws an ellipse that cuts the name's ends.
-                            Child = Words(name, 11, "TafsSoftText"), Background = Brush("TafsRaised"), CornerRadius = new CornerRadius(10),
-                            Padding = new Thickness(8, 2, 8, 2), HorizontalAlignment = HorizontalAlignment.Left,
-                        });
-                    var row = new Border { Child = inside, Background = Brush("TafsPanel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9) };
+                    var row = new Border { Child = Words(line.Words, 14, "TafsInkText"), Background = Brush("TafsPanel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 9, 12, 9) };
                     AutomationProperties.SetAutomationId(row, $"may-do.{MayDo.Id(g.Group)}.{line.Category}");
                     column.Children.Add(row);
                 }
@@ -1352,6 +1342,15 @@ public sealed partial class CoachPanel : UserControl
         Lay(0);
         grid.SizeChanged += (_, e) => Lay(e.NewSize.Width);
         section.Children.Add(grid);
+        if (m.Details.Count > 0)
+        {
+            var lines = new StackPanel { Spacing = 6 };
+            foreach (var line in m.Details) lines.Children.Add(Words(line, 13, "TafsSoftText"));
+            var details = new Expander { Header = App.Words.Get("common.details"), Content = lines, HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+            AutomationProperties.SetAutomationId(details, "may-do.details");
+            section.Children.Add(details);
+        }
         return section;
     }
 
