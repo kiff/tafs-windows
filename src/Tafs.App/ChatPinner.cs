@@ -18,20 +18,14 @@ sealed class ChatPinner
     readonly double paddingUnder;
     readonly Func<bool> showing;
 
-    /// <summary>What the person just sent, pinned at the top once its bubble is drawn; none when nothing is pinned.</summary>
-    string? words;
+    /// <summary>What the person just sent, and whether they scrolled since.</summary>
+    readonly SentAtTop sent = new();
 
     /// <summary>A sent message is pinned at the top now.</summary>
-    public bool Holding => words is not null;
+    public bool Holding => sent.Words is not null;
 
     /// <summary>The first move to the top slides; putting it back after a redraw doesn't.</summary>
     bool animate;
-
-    /// <summary>The person scrolled since it was pinned: it's left where they put it, until the next message.</summary>
-    bool touched;
-
-    /// <summary>Where the pin last put the view, so a move of the person's own reads as theirs.</summary>
-    double offset = -1;
 
     /// <summary>The room under the pinned turn, at the thread's end.</summary>
     readonly Border room = new() { Height = 0 };
@@ -46,7 +40,7 @@ sealed class ChatPinner
         // A move of the view that isn't the pin's own is the person's: the pin stays where they put it.
         scroll.ViewChanged += (_, e) =>
         {
-            if (!e.IsIntermediate && words is not null && offset >= 0 && Math.Abs(scroll.VerticalOffset - offset) > 2) touched = true;
+            if (!e.IsIntermediate) sent.Moved(scroll.VerticalOffset);
         };
     }
 
@@ -63,12 +57,12 @@ sealed class ChatPinner
     /// <summary>Pins what's being sent: the next redraw puts its bubble at the top.</summary>
     public void Next(string text)
     {
-        words = text.Trim().Length > 0 ? text.Trim() : null;
-        (animate, touched, offset) = (true, false, -1);
+        sent.Next(text);
+        animate = true;
     }
 
     /// <summary>Nothing pinned: another chat, or a message that wasn't sent at all.</summary>
-    public void Clear() => (words, touched, offset) = (null, false, -1);
+    public void Clear() => sent.Clear();
 
     /// <summary>
     /// After the thread is drawn: the pinned message's bubble (the last with its words) at the top, with the room under its
@@ -77,26 +71,30 @@ sealed class ChatPinner
     /// </summary>
     public bool Pin()
     {
-        if (words is not { } pinned) return false;
+        if (sent.Words is not { } pinned) return false;
         var bubble = thread.Children.OfType<FrameworkElement>().LastOrDefault(e => e.Tag is OwnWords own && own.Text == pinned);
         if (bubble is null)
         {
             Clear();
             return false;
         }
-        room.Height = 0;
+        // The room stays as high as it was until the turn is measured: with none, the view's own end would pull it up.
+        sent.Drawn();
         if (room.Parent is Panel old) old.Children.Remove(room);
         thread.Children.Add(room);
         thread.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (!showing() || !ReferenceEquals(bubble.Parent, thread) || scroll.Content is not UIElement content) return;
+            // Drawn again before this ran: that drawing puts it back.
+            if (!ReferenceEquals(bubble.Parent, thread)) return;
+            if (!showing() || scroll.Content is not UIElement content) { sent.Left(); return; }
             scroll.UpdateLayout();
             double Y(UIElement e) => e.TransformToVisual(content).TransformPoint(default).Y;
             var top = Y(bubble);
             room.Height = ChatPin.Room(scroll.ViewportHeight, Y(room) - top, paddingUnder);
-            if (touched) return;
+            if (sent.Touched) { sent.Left(); return; }
             scroll.UpdateLayout();
-            offset = ChatPin.Offset(top);
+            // As far as the view can go: a hair short of the top is still the top.
+            var offset = sent.Put(Math.Min(ChatPin.Offset(top), scroll.ScrollableHeight), scroll.VerticalOffset);
             scroll.ChangeView(null, offset, null, disableAnimation: !animate);
             animate = false;
         });
