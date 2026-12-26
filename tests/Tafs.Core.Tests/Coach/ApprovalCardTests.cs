@@ -753,6 +753,39 @@ public class ApprovalCardTests
             thread with { Cards = [.. thread.Shown.Select(s => s with { Card = s.Card with { DraftVersion = "v3" } })] }, 0));
     }
 
+    /// <summary>
+    /// Attack: a draft was completed as the person pressed, and the press landed on lines that nobody had read. Approve rests while new
+    /// lines are new, and only then: the same lines under a new version, or a first reading, hold nothing.
+    /// </summary>
+    [Fact]
+    public void Approve_rests_a_moment_when_the_lines_on_the_card_changed()
+    {
+        var at = DateTimeOffset.UnixEpoch;
+        var changes = new DraftChanges(() => at);
+        AgentDraft With(string version, params string[] lines) => Draft() with { Version = version, Cards = [new DraftCard(null, null, KiffLines: lines)] };
+        var first = With("v1", "It takes payments");
+        var whole = With("v2", "It takes payments", "Past 135 euros in a day it asks you");
+
+        Assert.False(changes.Took(null, first));
+        Assert.False(changes.Took(first, With("v2", "It takes payments")));
+        Assert.False(changes.Took(whole, whole with { Status = "confirmed" }));
+        Assert.False(changes.Holds(first.Id));
+
+        Assert.True(changes.Took(first, whole));
+        Assert.True(changes.Holds(first.Id));
+        Assert.False(changes.Holds("d_other") || changes.Holds(null));
+        at += DraftChanges.HeldFor;
+        Assert.False(changes.Holds(first.Id));
+        changes.Took(whole, first);
+        changes.Forget();
+        Assert.False(changes.Holds(first.Id));
+
+        // Both ways to a yes rest with it: this PC's own button and the phone's.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        Assert.Contains("ready && rulesShown && !busy && !moved;", panel);
+        Assert.Contains("signCard = signs && rulesShown && !moved && answer is not null", panel);
+    }
+
     /// <summary>A card's id repeats from one chat to the next: another chat's cards are counted from when they're drawn, never from the last one's.</summary>
     [Fact]
     public void Another_chat_starts_with_nothing_counted_as_unread()
