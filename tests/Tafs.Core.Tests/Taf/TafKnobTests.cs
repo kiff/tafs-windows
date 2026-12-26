@@ -178,5 +178,7 @@ public class TafKnobTests
         Assert.True(knob.IsLive(3));
         Assert.False(knob.IsLive(4));
         Assert.False(knob.IsLive(null));
+        // Version 2 was turned down, and 3 went live after it: 2's card never says that it's live.
+        Assert.False(knob.IsLive(2));
     }
 }

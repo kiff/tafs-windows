@@ -106,8 +106,11 @@ public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, 
     /// </summary>
     public bool ShowsDraft(int? version) => version is { } v && (DraftVersion == v || Pending?.Version == v);
 
-    /// <summary>The card's version is live already.</summary>
-    public bool IsLive(int? version) => version is { } v && Version is { } live && live >= v;
+    /// <summary>
+    /// The card's version is the one that's live. A newer one that's live says nothing of it: the card's may have been turned down and
+    /// never installed, and it isn't live either way.
+    /// </summary>
+    public bool IsLive(int? version) => version is { } v && Version == v;
 
     public static string Path(string taf) => "/v1/tafs/" + CloudRead.PathPart(taf) + "/knob";
 
