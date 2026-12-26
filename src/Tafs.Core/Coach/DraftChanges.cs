@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Tafs.Core.Approvals;
+using Tafs.Core.Taf;
 
 namespace Tafs.Core.Coach;
 
@@ -23,6 +24,17 @@ public sealed class DraftChanges(Func<DateTimeOffset>? clock = null)
     {
         if (before is null || before.Id != read.Id || before.Version == read.Version || Reads(before) == Reads(read)) return false;
         changed[read.Id] = now();
+        return true;
+    }
+
+    /// <summary>
+    /// A taf's dial was read again under the card of its change to <paramref name="version"/>: the same, where that change still waits
+    /// and reads otherwise. One that went live or was replaced has no yes left to hold.
+    /// </summary>
+    public bool Took(string taf, int? version, TafKnob? before, TafKnob read)
+    {
+        if (before?.ShowsDraft(version) != true || !read.ShowsDraft(version) || before.DraftWords.SequenceEqual(read.DraftWords)) return false;
+        changed[taf] = now();
         return true;
     }
 

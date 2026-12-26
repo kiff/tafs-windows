@@ -64,9 +64,12 @@ public sealed partial class CoachPanel
             else if (taf is not null && c.TafId is { } open && Installing?.Invoke(open) is { } install && c.Version is { } named)
             {
                 var busy = changing == (open, named);
+                // Its lines changed while it was shown: its yes rests a moment, and the card says why, as an approval's.
+                var moved = draftChanges.Holds(open);
+                if (moved) lines.Children.Add(Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
                 Button Act(string text, string style, string id)
                 {
-                    var b = new Button { Content = text, Style = (Style)Application.Current.Resources[style], Padding = new Thickness(18, 8, 18, 8), IsEnabled = changing is null };
+                    var b = new Button { Content = text, Style = (Style)Application.Current.Resources[style], Padding = new Thickness(18, 8, 18, 8), IsEnabled = changing is null && !(moved && id == "knob.confirm") };
                     AutomationProperties.SetAutomationId(b, id);
                     return b;
                 }
@@ -75,12 +78,12 @@ public sealed partial class CoachPanel
                 {
                     // The one button every card has for a phone's yes; the window it opens says how the ask goes.
                     AskShown Now() => AskShown.NotYet with { Busy = changing is not null };
-                    yes = PhonePanel.Draw(Now(), new(Now, () => _ = InstallChangeAsync(open, named, install), null, null, null, ActualTheme));
+                    yes = PhonePanel.Draw(Now(), new(Now, moved ? null : () => _ = InstallChangeAsync(open, named, install), null, null, null, ActualTheme));
                 }
                 else
                 {
                     var confirm = Act(busy ? w.Get("approval.approving") : w.Get("knob.confirm_with", ("biometry", CoachScreen.Biometry)),
-                        changing is null ? "TafsPrimary" : "TafsPrimaryOff", "knob.confirm");
+                        changing is null && !moved ? "TafsPrimary" : "TafsPrimaryOff", "knob.confirm");
                     confirm.Click += (_, _) => _ = InstallChangeAsync(open, named, install);
                     yes = PhonePanel.Buttons(confirm, null, hello: true);
                 }
@@ -121,7 +124,11 @@ public sealed partial class CoachPanel
             if (drawn is null || now is null || !now.StillShows(drawn, n))
             {
                 if (now is null) changeWhy[(taf, n)] = App.Words.Get("knob.change_unchecked");
-                else knobCards[taf] = now;
+                else
+                {
+                    if (draftChanges.Took(taf, n, drawn, now)) _ = LetGoAsync(gen);
+                    knobCards[taf] = now;
+                }
                 return;
             }
             came = await ChangeOnCard.InstallAsync(n, install.AskPhone, install.Begin, install.Install, async v => await FreshKnobAsync(taf) is { } fresh && fresh.IsLive(v));
@@ -159,6 +166,7 @@ public sealed partial class CoachPanel
             if (gen != generation) return;
             // What's kept is what's drawn: a yes is held against it. So one that reads otherwise is kept and drawn, or neither.
             if (fresh is null || changing is not null || knobCards.GetValueOrDefault(taf) is { } had && had.DraftVersion is { } n && fresh.StillShows(had, n)) continue;
+            if (draftChanges.Took(taf, fresh.DraftVersion, knobCards.GetValueOrDefault(taf), fresh)) _ = LetGoAsync(gen);
             knobCards[taf] = fresh;
             moved = true;
         }

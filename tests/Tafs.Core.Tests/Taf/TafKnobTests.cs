@@ -200,6 +200,21 @@ public class TafKnobTests
         Assert.False((drawn with { Unchecked = true }).StillShows(drawn, 4));
     }
 
+    /// <summary>The same for the card of a change: its new lines stand a moment before their yes, and a change that's over holds nothing.</summary>
+    [Fact]
+    public void A_changes_yes_rests_a_moment_when_its_lines_changed()
+    {
+        var changes = new Tafs.Core.Coach.DraftChanges(() => DateTimeOffset.UnixEpoch);
+        var drawn = new TafKnob(true, 3, null, [], [], ["New · Every Monday at 9"], null, null, DraftVersion: 4);
+        var moved = drawn with { DraftWords = ["New · Every Monday at 10"] };
+        Assert.False(changes.Took("t1", 4, null, drawn));
+        Assert.False(changes.Took("t1", 4, drawn, drawn with { DraftWords = [.. drawn.DraftWords] }));
+        Assert.False(changes.Took("t1", 4, drawn, moved with { Version = 4, DraftVersion = null }));
+        Assert.False(changes.Holds("t1"));
+        Assert.True(changes.Took("t1", 4, drawn, moved));
+        Assert.True(changes.Holds("t1"));
+    }
+
     [Theory]
     [InlineData("""{"wakes":[],"results":[],"version":3,"draft":{"version":4,"words":[],"against":3,"unchecked":true}}""", true)]
     [InlineData("""{"wakes":[],"results":[],"version":3,"draft":{"version":4,"words":[],"against":3}}""", false)]
