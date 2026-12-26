@@ -34,6 +34,9 @@ public class BusyTests
         Assert.Equal(shared.GetProperty("wait_first").GetDouble(), Busy.First.TotalSeconds);
         Assert.Equal(shared.GetProperty("wait_at_most").GetDouble(), Busy.Longest.TotalSeconds);
         Assert.Equal(Busy.More, shared.GetProperty("chance_up_to").GetDouble());
+        // Never longer, with all of the chance on top.
+        Assert.Equal(shared.GetProperty("never_longer").GetDouble(), Busy.NeverLonger.TotalSeconds);
+        foreach (var said in new[] { 500, 600, 3600 }) Assert.Equal(Busy.NeverLonger, Busy.Wait(1, TimeSpan.FromSeconds(said), 1));
         Assert.NotEmpty(shared.GetProperty("reads").EnumerateArray());
         foreach (var one in shared.GetProperty("reads").EnumerateArray())
         {
@@ -86,7 +89,7 @@ public class BusyTests
             Assert.False(timer!.IsCompleted);
             stop.Cancel();
         }
-        Assert.Equal(Busy.LongestSaid, Busy.Wait(1, TimeSpan.FromDays(60), 0));
+        Assert.Equal(Busy.NeverLonger, Busy.Wait(1, TimeSpan.FromDays(60), 0));
     }
 
     /// <summary>What a person does goes once, and is never sent again by the app; a refusal of one thing isn't a busy server.</summary>
