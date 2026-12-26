@@ -67,7 +67,7 @@ public sealed class ChatFollow
     /// <summary>
     /// What tells one read of a thread from the next: its messages (how many, the last one's time and length), its lines,
     /// the run at work, how many sent messages still wait for it, what its run hasn't read, and each card with its answer and tafs cloud's marks on it
-    /// (its connection done, what its approve signs, a sign-in wider than the job, the taf or version it came to): a mark that wasn't known yet comes with a later read.
+    /// (its connection done, what its approve signs, the version of its draft, a sign-in wider than the job, the taf or version it came to): a mark that wasn't known yet comes with a later read.
     /// </summary>
     public static string Signature(CoachThread? thread, int waiting)
     {
@@ -76,7 +76,7 @@ public sealed class ChatFollow
         // A run's result card that changes (a new run's, or one that fills in) moves it too.
         var results = string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}:{r.Result is not null}:{r.Answer?.Length}"));
         var unread = thread.Steering is { } steering ? $"{steering.Run}:{steering.Status}:{steering.Untaken.Count}:{steering.Held is not null}:{steering.NotSent.Count}" : "";
-        var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.State}:{s.Answer?.Words}:{s.Answer?.Outcome}:{s.Card.ConnectionDone}:{s.Card.Signs}:{s.Card.Wider}"));
+        var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.State}:{s.Answer?.Words}:{s.Answer?.Outcome}:{s.Card.ConnectionDone}:{s.Card.Signs}:{s.Card.Wider}:{s.Card.DraftVersion}"));
         return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}|{results}|{cards}|{unread}";
     }
 

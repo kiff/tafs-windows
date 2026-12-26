@@ -579,7 +579,7 @@ public class ApprovalCardTests
         Assert.False(ApprovalCard.GrantsBehind(Thread(WaitingConnect(more: done).Replace("\"waits\": \"owner\"", "\"waits\": \"service\"")), [waiting]));
         Assert.False(ApprovalCard.GrantsBehind(null, [waiting]));
         // The panel reads them again in the look it takes while only a card waits.
-        Assert.Contains("grantReads.Behind(same)) await ReadApprovalsAsync(same, gen);",
+        Assert.Contains("(grantReads.Behind(same) || ApprovalCard.DraftsBehind(same, drafts))) await ReadApprovalsAsync(same, gen);",
             File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.Chats.cs")));
     }
 
@@ -745,6 +745,9 @@ public class ApprovalCardTests
         Assert.True(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft> { [card.Draft!] = first }));
         Assert.False(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft> { [card.Draft!] = first with { Version = "v2" } }));
         Assert.False(ApprovalCard.DraftsBehind(thread, new Dictionary<string, AgentDraft>()));
+        // The card's own new version is news: the chat that's open is drawn with it.
+        Assert.NotEqual(Tafs.Core.Taf.ChatFollow.Signature(thread, 0), Tafs.Core.Taf.ChatFollow.Signature(
+            thread with { Cards = [.. thread.Shown.Select(s => s with { Card = s.Card with { DraftVersion = "v3" } })] }, 0));
     }
 
     /// <summary>A card's id repeats from one chat to the next: another chat's cards are counted from when they're drawn, never from the last one's.</summary>
