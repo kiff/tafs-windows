@@ -79,6 +79,7 @@ public static class MayDo
     /// <summary>
     /// A line's terms (<c>terms [{kind, words, folded}]</c>), only where together they're <paramref name="line"/> word for word, as KIFF
     /// joins them. The line is what's signed, so it's never cut here: terms that say anything else are none, and it's drawn whole.
+    /// Only how it buys (<c>fills_in</c>) may fold: a figure, a total, a way to pay, a shop, an address or what asks stays in sight whatever its mark.
     /// </summary>
     static IReadOnlyList<MayDoTerm> Terms(JsonElement l, string line)
     {
@@ -86,7 +87,7 @@ public static class MayDo
         var terms = new List<MayDoTerm>();
         foreach (var t in list.EnumerateArray())
             if (t.ValueKind == JsonValueKind.Object && Lenient.Text(t, "words") is { } said && ServedWords.Shows(said))
-                terms.Add(new MayDoTerm(Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim(), Folds(t)));
+                terms.Add(new MayDoTerm(Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim(), Lenient.Text(t, "kind") == "fills_in" && Folds(t)));
         return string.Join(" · ", terms.Select(t => t.Words)) == line ? terms : [];
     }
 

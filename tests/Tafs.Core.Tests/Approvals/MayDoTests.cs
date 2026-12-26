@@ -105,7 +105,7 @@ public class MayDoTests
         const string buys = "Buys by itself up to €30.00 each", fills = "to buy, it fills in and clicks on the shop's pages by itself",
             week = "at most €100.00 in any 7 days", to = "delivers only to Test Buyer · 2nd floor, 1 Rue de Test, 75001 Paris, FR";
         var line = string.Join(" · ", buys, fills, week, to);
-        string Term(string words, string more = "") => $$"""{"kind":"x","words":"{{words}}"{{more}}}""";
+        string Term(string words, string more = "", string? kind = null) => $$"""{"kind":"{{kind ?? (words == fills ? "fills_in" : "buys")}}","words":"{{words}}"{{more}}}""";
         MayDoShown Drawn(string terms) => MayDo.Drawn(En, Draft($$"""[{"group":"goes_ahead","category":"money","words":"{{line}}"{{terms}}}]"""), new KindPicks(), next: false)!;
         const string folded = ",\"folded\":true";
 
@@ -114,19 +114,25 @@ public class MayDoTests
         Assert.Equal([fills, "Money"], m.Details);
         Assert.Equal(line, m.Groups.Single().Lines.Single().Words);
 
-        // One left out, changed, out of order, or that doesn't read; no list; all of them folded: the line whole, and nothing of it folded.
+        // One left out, changed, out of order, or that doesn't read; no list: the line whole, and nothing of it folded.
         foreach (var terms in new[]
         {
             "", ",\"terms\":[]", ",\"terms\":\"no\"", $",\"terms\":[{Term(buys)},{Term(fills, folded)},{Term(to)}]",
             $",\"terms\":[{Term(buys)},{Term(fills, folded)},{Term("at most €900.00 in any 7 days")},{Term(to)}]",
             $",\"terms\":[{Term(fills, folded)},{Term(buys)},{Term(week)},{Term(to)}]",
             $",\"terms\":[{Term(buys)},{Term(fills, folded)},7,{Term(to)}]",
-            $",\"terms\":[{Term(buys, folded)},{Term(fills, folded)},{Term(week, folded)},{Term(to, folded)}]",
         })
         {
             m = Drawn(terms);
             Assert.Equal([line], m.Groups.Single().Lines.Single().Parts);
             Assert.Equal(["Money"], m.Details);
+        }
+        // Whatever is marked, only how it buys folds: every other kind, and one this app doesn't know, stays in sight.
+        foreach (var kind in new[] { "buys", "ways", "limit", "asks", "refused", "shops", "delivers", "order_for", "new_kind" })
+        {
+            m = Drawn($",\"terms\":[{Term(buys, folded, kind)},{Term(fills, folded)},{Term(week, folded, kind)},{Term(to, folded, kind)}]");
+            Assert.Equal([buys, week, to], m.Groups.Single().Lines.Single().Parts);
+            Assert.Equal([fills, "Money"], m.Details);
         }
         // Only KIFF's own true folds a term.
         m = Drawn($",\"terms\":[{Term(buys)},{Term(fills, ",\"folded\":\"true\"")},{Term(week)},{Term(to)}]");
