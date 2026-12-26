@@ -73,6 +73,10 @@ public class HeldReplyTests
         var work = Source("TafPage.Work.cs");
         Assert.Contains("ActivityOne.Visibility = open ? Visibility.Visible : Visibility.Collapsed;\n        ActivityList.Visibility = open ? Visibility.Collapsed : Visibility.Visible;", work);
         foreach (var opened in new[] { "ShowRun(w, run);", "ActivityOne.Children.Add(CaseThread(w, thread));", "CaseComing(w, coming);" }) Assert.Contains(opened, work);
+        // A page opened for one case reads it before its doors, its list and its record.
+        var page = Source("TafPage.xaml.cs");
+        var asked = page.IndexOf("if (opening is { CaseOn: { } on, Manages: true }) _ = OpenCaseAsync(on);", StringComparison.Ordinal);
+        Assert.InRange(asked, 0, page.IndexOf("_ = LoadActivityAsync();", asked < 0 ? 0 : asked, StringComparison.Ordinal));
         // Only that one place shows or hides the two, and a run's page is drawn in it whole.
         foreach (var f in Directory.EnumerateFiles(app, "TafPage*.cs").Select(Path.GetFileName))
             if (f != "TafPage.Work.cs") Assert.DoesNotMatch(@"Activity(One|List)\.Visibility", Source(f!));

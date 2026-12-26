@@ -27,7 +27,6 @@ public sealed partial class TafPage
     /// <summary>The owner's edit of the draft while Edit is open, else none.</summary>
     string? caseEditing;
     bool caseBusy;
-    bool caseOnShown;
     /// <summary>Edit's box, kept while it's open so a redraw keeps its focus and caret; and Send, off while the edit is blank.</summary>
     TextBox? caseEditBox;
     Button? caseSend;
@@ -49,12 +48,6 @@ public sealed partial class TafPage
         // A knock a drawn case covers is on its thread only, on Activity and on the doors' own screens.
         if (tab == TafTab.Setup && setupScreen is SetupScreen.StartsWhen or SetupScreen.Door) ShowSetup();
         ShowWork();
-        // A thread opened as the page opens (a screenshot of it), once.
-        if (mine.CaseOn is { } on && !caseOnShown)
-        {
-            caseOnShown = true;
-            await OpenCaseAsync(on);
-        }
     }
 
     /// <summary>One case read, to open it or after an action: one gone is closed; one that can't be read stays as it was, saying so.</summary>

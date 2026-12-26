@@ -322,6 +322,8 @@ public sealed partial class TafPage : Page
         ShowState();
         ShowTab();
         ActivityTryAgain.Content = App.Words.Get("common.try_again");
+        // Opened for one case (a reply that waits, in Needs you): read first, and said from the press on; the list is read behind it.
+        if (opening is { CaseOn: { } on, Manages: true }) _ = OpenCaseAsync(on);
         Show();
         _ = LoadActivityAsync();
         _ = LoadSetupAsync();
