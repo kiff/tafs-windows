@@ -66,6 +66,29 @@ public class BusyTests
         Assert.Equal(10, Busy.Wait(1, TimeSpan.FromSeconds(-5), 0).TotalSeconds);
     }
 
+    /// <summary>
+    /// Attack: a server asks for sixty days, or for a day in the year 9999. The first outlasts the timer, so nothing was ever asked
+    /// again; the second threw in the look itself. Each look is told "busy", and the wait is one the timer takes.
+    /// </summary>
+    [Fact]
+    public async Task A_wait_that_never_ends_is_cut_and_ends()
+    {
+        foreach (var after in new System.Net.Http.Headers.RetryConditionHeaderValue[]
+            { new(TimeSpan.FromDays(60)), new(TimeSpan.FromSeconds(int.MaxValue)), new(new DateTimeOffset(9999, 12, 31, 0, 0, 0, TimeSpan.Zero)) })
+        {
+            Task? timer = null;
+            using var stop = new CancellationTokenSource();
+            var busy = new Busy(() => DateTimeOffset.UtcNow, () => 1, t => timer = Task.Delay(t, stop.Token));
+            var server = new Server { Says = () => { var a = TooMany(); a.Headers.RetryAfter = after; return a; } };
+            using var app = new HttpClient(new AppBuild.Carrier(server, () => new Version(1, 2, 44), System.Security.Cryptography.RandomNumberGenerator.Fill, busy: busy));
+            using (var answer = await app.GetAsync(new Uri(Kiff, "/v1/me"))) Assert.Equal(HttpStatusCode.TooManyRequests, answer.StatusCode);
+            Assert.True(busy.Holds(Kiff.Host));
+            Assert.False(timer!.IsCompleted);
+            stop.Cancel();
+        }
+        Assert.Equal(Busy.LongestSaid, Busy.Wait(1, TimeSpan.FromDays(60), 0));
+    }
+
     /// <summary>What a person does goes once, and is never sent again by the app; a refusal of one thing isn't a busy server.</summary>
     [Fact]
     public async Task An_act_is_sent_once_and_a_refusal_with_its_own_reason_isnt_busy()
