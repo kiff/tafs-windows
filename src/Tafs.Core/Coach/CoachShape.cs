@@ -11,8 +11,8 @@ public sealed record ShapeStep(string Label, ShapeStepState State);
 
 public enum ShapeToolState { Connected, SignedIn, Waiting, Failed }
 
-/// <summary>A vendor the conversation connects, from planque's grant: where it stands, why it failed, and its tools once connected.</summary>
-public sealed record ShapeTool(string Id, string Vendor, ShapeToolState State, string? Why, IReadOnlyList<string> Actions);
+/// <summary>A vendor the conversation connects, from planque's grant: where it stands, planque's words for that once it failed, and its tools once connected.</summary>
+public sealed record ShapeTool(string Id, string Vendor, ShapeToolState State, string? Said, IReadOnlyList<string> Actions);
 
 /// <summary>The taf's Card as KIFF drafted it: a draft until the person approves it, and signed for good after, its key claimed or not.</summary>
 public sealed record ShapeCard(string Title, IReadOnlyList<string> Lines, bool Signed);
@@ -125,7 +125,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                 : grant.Status is "failed" or "disconnected" ? ShapeToolState.Failed
                 : grant.HoldsSignIn ? ShapeToolState.SignedIn
                 : ShapeToolState.Waiting;
-            tools.Add(new ShapeTool(id, grant.Vendor, state, state == ShapeToolState.Failed ? grant.Reason : null,
+            tools.Add(new ShapeTool(id, grant.Vendor, state, state == ShapeToolState.Failed ? grant.Said : null,
                 grant.Connected ? grant.Request.Tools.Select(t => t.Title ?? t.Name ?? t.Tool).ToList() : []));
         }
 

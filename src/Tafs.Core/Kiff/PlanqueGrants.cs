@@ -74,6 +74,11 @@ public enum GrantBrowser { None, Hosted, OwnChrome, Unread }
 public sealed record PlanqueGrant(string Id, string Status, string Text, string Digest, GrantRequest Request, IReadOnlyList<(string At, string What)> Events)
 {
     public string? StatusWords { get; init; }
+    /// <summary>
+    /// <see cref="StatusWords"/> when they say something: planque's words for where it stands, in the person's language. planque's
+    /// <c>reason</c> is English, for its log, so it isn't kept here and no screen can draw it.
+    /// </summary>
+    public string? Said => StatusWords?.Trim() is { Length: > 0 } said ? said : null;
     /// <summary>Where this connection's browser runs (<see cref="GrantBrowser"/>), whatever else <c>request.browser</c> carries.</summary>
     public GrantBrowser Browser { get; init; }
     /// <summary>
@@ -88,7 +93,6 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     public GrantHealth? Health { get; init; }
     public IReadOnlyList<GrantAction>? Actions { get; init; }
     public IReadOnlyList<string>? Tools { get; init; }
-    public string? Reason { get; init; }
     public bool? SignedIn { get; init; }
     /// <summary>
     /// planque's <c>sign_in_tap</c>: signing in here gives nothing by itself, so the person's own session opens it, with no
@@ -248,7 +252,7 @@ public static class PlanqueGrants
     static PlanqueGrant? Grant(JsonElement g)
     {
         string[] required = ["id", "status", "text", "digest"];
-        string[] optional = ["status_words", "account", "title", "reason", "held_until", "entry", "provider", "agent_name", "vendor", "reconnect"];
+        string[] optional = ["status_words", "account", "title", "held_until", "entry", "provider", "agent_name", "vendor", "reconnect"];
         if (!required.All(n => Shape.Required(g, n, Shape.Text)) || !optional.All(n => Shape.Optional(g, n, Shape.Text))
             || !Shape.Optional(g, "signed_in", Shape.Bool)
             || !new[] { "terms", "used_by", "tools" }.All(n => Shape.Optional(g, n, v => Shape.List(v, Shape.Text)))
@@ -273,7 +277,7 @@ public static class PlanqueGrants
                 : null, Terms = Words("terms"), Account = T(g, "account"), Title = T(g, "title"), UsedBy = Words("used_by"),
             Health = Lenient.Field(g, "health") is { ValueKind: not JsonValueKind.Null } h ? Health(h) : null,
             Actions = Lenient.Field(g, "actions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(Action).ToList() : null,
-            Tools = Words("tools"), Reason = T(g, "reason"), SignedIn = Flag(g, "signed_in"), SignInTap = Flag(g, "sign_in_tap") == true, HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
+            Tools = Words("tools"), SignedIn = Flag(g, "signed_in"), SignInTap = Flag(g, "sign_in_tap") == true, HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
             Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },

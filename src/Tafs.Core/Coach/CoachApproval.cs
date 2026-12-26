@@ -330,7 +330,7 @@ public static class CoachApproval
             // report. The card is read again, with the list as it is now, for a yes to that one.
             if (status == 409 && CoachWithJob.Changed(answer))
                 return calls.Current() ? new(w.Get("version.out_of_date_card"), ReadAgain: true) : ApproveResult.Stopped;
-            if (status is < 200 or > 299) (result, why) = ("failed", CoachStart.KiffRefused(w, status, answer));
+            if (status is < 200 or > 299) (result, why) = ("failed", KiffErrors.Words(w, status, answer));
         }
         catch (System.Net.Http.HttpRequestException) { (result, why) = ("failed", w.Get("error.offline")); }
         if (!calls.Current()) return ApproveResult.Stopped;

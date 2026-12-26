@@ -31,7 +31,7 @@ public class SignInCardTests
         // planque's grant connected, or holding the sign-in (listed): done, with no answer.
         Assert.Equal(ApprovalState.Done, SignInCard.State(waiting, Card(waiting), Grant("connected")).State);
         Assert.Equal(ApprovalState.Done, SignInCard.State(waiting, Card(waiting), Grant("listed")).State);
-        Assert.Equal((ApprovalState.Failed, "expired"), SignInCard.State(waiting, Card(waiting), Grant("failed", """, "reason": "expired" """)));
+        Assert.Equal((ApprovalState.Failed, "Nicht verbunden"), SignInCard.State(waiting, Card(waiting), Grant("failed", """, "status_words": "Nicht verbunden", "reason": "expired" """)));
 
         var signedIn = Thread(answer: """, "answer": {"state": "answered", "words": "Signed in"}""");
         Assert.Equal(ApprovalState.Done, SignInCard.State(signedIn, Card(signedIn), null).State);

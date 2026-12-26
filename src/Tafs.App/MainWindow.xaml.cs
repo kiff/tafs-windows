@@ -1508,7 +1508,7 @@ public sealed partial class MainWindow : Window
     static async Task<CloudRead> CloudReadAsync(string bearer, string path, string? proof = null) =>
         await ReadAsync(new Uri(HomeList.Api, path), bearer, proof);
 
-    /// <summary>A read as the session, from tafs cloud or KIFF, answered as <see cref="CloudRead"/>.</summary>
+    /// <summary>A read of tafs cloud as the session, answered as <see cref="CloudRead"/>.</summary>
     static async Task<CloudRead> ReadAsync(Uri url, string bearer, string? proof = null)
     {
         var w = App.Words;
@@ -2348,7 +2348,7 @@ public sealed partial class MainWindow : Window
             var (status, body) = ask.Gateway
                 ? await KiffHttp.GatewayPostAsync(new Uri(Tafs.Core.Coach.CoachStart.Gateway, ask.Path), ask.Body, bearer, w.Language, null)
                 : await KiffHttp.PostAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, ask.Path), ask.Body, bearer, w.Language);
-            return Answered(w, status, body);
+            return CloudRead.KiffAnswered(w, status, body);
         }
         catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
     }
@@ -2360,7 +2360,7 @@ public sealed partial class MainWindow : Window
         string body;
         try { (status, body) = await KiffHttp.GetAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), bearer, w.Language); }
         catch (System.Net.Http.HttpRequestException) { return CloudRead.Unreached(w); }
-        return Answered(w, status, body);
+        return CloudRead.KiffAnswered(w, status, body);
     }
 
     /// <summary>
@@ -2374,7 +2374,7 @@ public sealed partial class MainWindow : Window
         string body;
         try { (status, body) = await KiffHttp.GetAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), bearer, w.Language); }
         catch (System.Net.Http.HttpRequestException) { return (null, CloudRead.Unreached(w).Why); }
-        return status is < 200 or > 299 ? (null, CloudRead.Refused(w, status, body).Why) : (System.Text.Encoding.UTF8.GetBytes(body), null);
+        return status is < 200 or > 299 ? (null, KiffErrors.Words(w, status, body)) : (System.Text.Encoding.UTF8.GetBytes(body), null);
     }
 
     /// <summary>A change sent to tafs cloud as the session (<c>PUT</c>, <c>DELETE</c> or <c>POST</c>), answered as a read is.</summary>
@@ -2468,7 +2468,7 @@ public sealed partial class MainWindow : Window
                 {
                     async Task<string?> LoadDevice()
                     {
-                        var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), bearer);
+                        var devices = await KiffReadAsync(bearer, PlanqueProof.DevicesPath);
                         var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
                         // A late answer never puts the last account's device on the next session's proofs.
                         if (gen == sessions) deviceId = device;
@@ -2528,7 +2528,7 @@ public sealed partial class MainWindow : Window
         var gen = sessions;
         return await PlanqueProof.GrantsReadAsync(session.Tenant, deviceId, async () =>
         {
-            var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
+            var devices = await KiffReadAsync(session.AccessToken, PlanqueProof.DevicesPath);
             var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
             // A late answer never puts the last account's device on the next session's proofs.
             if (gen == sessions) deviceId = device;
@@ -3252,7 +3252,7 @@ public sealed partial class MainWindow : Window
         var gen = sessions;
         var signature = await PlanqueProof.SignAsync(session.Tenant, deviceId, async () =>
         {
-            var devices = await ReadAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, PlanqueProof.DevicesPath), session.AccessToken);
+            var devices = await KiffReadAsync(session.AccessToken, PlanqueProof.DevicesPath);
             var device = devices.Answer is { } answer ? PlanqueProof.ThisDevice(answer) : null;
             if (gen == sessions) deviceId = device;
             return device;
@@ -3286,7 +3286,7 @@ public sealed partial class MainWindow : Window
             async grant =>
             {
                 var (status, body) = await Device(HttpMethod.Get, SlackDoor.ChannelsPath(session.Tenant, grant));
-                if (status is < 200 or > 299) return (null, status == 0 ? w.Get("error.offline") : CloudRead.Refused(w, status, body).Why);
+                if (status is < 200 or > 299) return (null, KiffErrors.Words(w, status, body));
                 try { return (SlackDoor.Channels(System.Text.Json.JsonDocument.Parse(body).RootElement), null); }
                 catch (System.Text.Json.JsonException) { return (null, w.Get("error.ours")); }
             },

@@ -100,7 +100,7 @@ public static class PlanqueEnrolment
             if (status is >= 200 and <= 299 && Kept(body)) return new(EnrolOutcome.Kept);
             // A key is minted only when planque says it needs one: anything else stops here, and the next try asks again,
             // so no key is ever left live in KIFF that no one can revoke.
-            if (!NeedsKey(status, body)) return NotSetUp(w, CloudRead.Refused(w, status, status is >= 200 and <= 299 ? "" : body).Why);
+            if (!NeedsKey(status, body)) return NotSetUp(w, KiffErrors.Words(w, status, body));
         }
         catch (HttpRequestException) { return NotSetUp(w, CloudRead.Unreached(w).Why); }
         string key;
@@ -110,7 +110,7 @@ public static class PlanqueEnrolment
             if (!current()) return new(EnrolOutcome.Cancelled);
             if (status == 403) return new(EnrolOutcome.AdminOnly, w.Get("coach.connect_admin_only"));
             // KIFF's refusal, read as KIFF's (the iPad's KIFFClient.send), never as tafs cloud's.
-            if (status is < 200 or > 299) return NotSetUp(w, Coach.CoachStart.KiffRefused(w, status, body));
+            if (status is < 200 or > 299) return NotSetUp(w, KiffErrors.Words(w, status, body));
             if (Plaintext(body) is not { } minted) return NotSetUp(w, w.Get("kiff.kiff_did_not_answer_expected"));
             key = minted;
         }
@@ -122,7 +122,7 @@ public static class PlanqueEnrolment
             if (status is >= 200 and <= 299) return new(EnrolOutcome.Enrolled);
             // Another device's enrolment only when planque says nothing more: a 409 with a code is that code's, and says why.
             if (status == 409 && Code(body) is null) return new(EnrolOutcome.OtherDevice, w.Get("coach.connect_other_device"));
-            return NotSetUp(w, CloudRead.Refused(w, status, body).Why);
+            return NotSetUp(w, KiffErrors.Words(w, status, body));
         }
         catch (HttpRequestException) { return NotSetUp(w, CloudRead.Unreached(w).Why); }
     }

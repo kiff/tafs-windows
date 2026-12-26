@@ -27,6 +27,16 @@ public class KeptSessionTests
     public void The_token_goes_only_to_KIFF_s_API_and_tafs_cloud(string url, bool may) =>
         Assert.Equal(may, KeptSessions.MaySendTo(new Uri(url), Api));
 
+    /// <summary>Started on made-up data, nobody is signed in; a person's own start, and a picture of a page, read what's kept.</summary>
+    [Theory]
+    [InlineData("Tafs.App.exe", false)]
+    [InlineData("Tafs.App.exe --home shared/contracts/home.json --page coach", true)]
+    [InlineData("Tafs.App.exe --page needs-you --sample", true)]
+    [InlineData("Tafs.App.exe --page account --screenshot account.png --theme dark", false)]
+    [InlineData("Tafs.App.exe --page overview-home", false)]
+    public void On_made_up_data_nobody_is_signed_in(string started, bool madeUp) =>
+        Assert.Equal(madeUp, KeptSessions.MadeUp(started.Split(' ')));
+
     /// <summary>The store as bytes on disk: a new instance over the same bytes is a relaunch.</summary>
     sealed class FakeStore(byte[]? bytes = null) : ISessionStore
     {

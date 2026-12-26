@@ -82,7 +82,7 @@ public sealed partial class MainWindow
                 try
                 {
                     var (status, body) = await KiffHttp.GetAsync(new Uri(Tafs.Core.SignIn.DeviceSignIn.Api, path), bearer, w.Language);
-                    return Answered(w, status, body);
+                    return CloudRead.KiffAnswered(w, status, body);
                 }
                 catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { return CloudRead.Unreached(w); }
             },

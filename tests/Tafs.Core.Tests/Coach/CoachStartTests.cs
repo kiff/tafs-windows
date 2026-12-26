@@ -234,13 +234,13 @@ public class CoachStartTests
         Assert.Equal(new StartResult(StartOutcome.Failed, "Only an admin can connect apps."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
         Assert.Equal(["read", "sign draft", "enrol"], stubs.Calls);
 
-        stubs = new Stubs { Draft = (403, """{"error": "only an admin can give keys", "words": "tafs cloud's words"}""") };
-        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. only an admin can give keys"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
+        stubs = new Stubs { Draft = (403, """{"error": "only an admin can give keys"}""") };
+        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. Your role on this account doesn't allow this."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
         Assert.DoesNotContain("claim", stubs.Calls);
 
-        // KIFF's refusal as the iPad's KIFFClient.send reads it: a body-less 500 is "KIFF answered 500", a 401 signed out.
+        // KIFF's refusal as the iPad's KIFFClient.send reads it: never its error, and a 401 is signed out.
         stubs = new Stubs { Draft = (500, "") };
-        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. KIFF answered 500"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
+        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. It isn't working on our side right now. Try again later."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
         stubs = new Stubs { Draft = (401, """{"error": "token expired"}""") };
         Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. Signed out of KIFF. Sign in again."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
 
@@ -329,11 +329,11 @@ public class CoachStartTests
         Assert.Equal(("KIFF-Passkey-Assertion", "draft at 2026-11-15T18:00:00.123Z"), stubs.Signature);
 
         // The batch refused, as KIFF's send reads it: the draft isn't sent.
-        stubs = new Stubs { Setup = CloudRead.Of(answer), Batch = (409, """{"error": "a tool named tafs_state exists", "words": "not KIFF's"}""") };
-        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. a tool named tafs_state exists"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
+        stubs = new Stubs { Setup = CloudRead.Of(answer), Batch = (409, """{"error": "a tool named tafs_state exists"}""") };
+        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. It changed in the meantime. What's shown now is how it is."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
         Assert.Equal(["read", "preview", "sign together connect draft", "enrol", "batch"], stubs.Calls);
         stubs = new Stubs { Setup = CloudRead.Of(answer), Batch = (502, "") };
-        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. KIFF answered 502"), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
+        Assert.Equal(new StartResult(StartOutcome.Failed, "Couldn't start. It isn't working on our side right now. Try again later."), await stubs.Run(Session(ApprovalMode.Passkey, "AQI")));
 
         // A sign-out after the pair's signature, the enrolment, the batch or the draft: nothing more is sent.
         foreach (var (after, sent) in new[] { ("sign together connect draft", new[] { "read", "preview", "sign together connect draft" }),

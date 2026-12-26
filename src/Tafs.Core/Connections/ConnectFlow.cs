@@ -79,8 +79,7 @@ public static class ConnectFlow
         if (!Approvable(grant) && !(again && grant.Connected))
         {
             var status = grant.Status.Replace('_', ' ');
-            return new(false, Why: grant.Reason is { } reason ? w.Get("connect.connection_is_because", ("status", status), ("reason", reason))
-                : w.Get("connect.connection_is", ("status", status)), NotApprovable: true);
+            return new(false, Why: grant.Said ?? w.Get("connect.connection_is", ("status", status)), NotApprovable: true);
         }
         if (!grant.DigestMatches) return new(false, Why: w.Get("error.request_mismatch"));
         // What the person read is what's approved: changed since, it's shown again.
@@ -453,6 +452,6 @@ public static class ConnectFlow
         catch (JsonException) { return null; }
     }
 
-    /// <summary>planque's refusal: its words or error, else "planque answered 409".</summary>
-    static string Refusal(WordBook w, int status, string body) => CloudRead.Refused(w, status, body).Why ?? "";
+    /// <summary>planque's refusal for the person: its words, else a plain line (<see cref="KiffErrors"/>).</summary>
+    static string Refusal(WordBook w, int status, string body) => KiffErrors.Words(w, status, body);
 }

@@ -24,8 +24,9 @@ public class ApprovalCardTests
 
     static string Answered(string words) => $$""", "answer": {"state": "answered", "words": "{{words}}"}""";
 
-    static PlanqueGrant Grant(string status = "pending", string? reason = null) =>
-        PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "g_01", "status": "{{status}}", "text": "t", "digest": "d", "reason": {{(reason is null ? "null" : $"\"{reason}\"")}}, "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": []}, "vendor": "Stripe", "events": []}]}"""))![0];
+    /// <summary>A grant with planque's words for where it stands; its <c>reason</c> is always there too, in English, and never drawn.</summary>
+    static PlanqueGrant Grant(string status = "pending", string? said = null) =>
+        PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "g_01", "status": "{{status}}", "text": "t", "digest": "d", "reason": "for planque's log", "status_words": {{(said is null ? "null" : $"\"{said}\"")}}, "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": []}, "vendor": "Stripe", "events": []}]}"""))![0];
 
     static AgentDraft Draft(string status = "draft", string more = "") =>
         KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "d_01", "agent_id": "agt", "status": "{{status}}", "version": "v1", "label": "Refunds"{{more}}}""").RootElement)!;
@@ -60,19 +61,19 @@ public class ApprovalCardTests
         Assert.Null(Thread(Approval()).Shown[0].Card.Wider);
     }
 
-    /// <summary>As the iPad's setupCardState: done only by its answer, failed with why, planque's failure with its reason.</summary>
+    /// <summary>As the iPad's setupCardState: done only by its answer, failed with why, planque's failure with its words for that, in the person's language.</summary>
     [Theory]
     [InlineData("", "pending", null, ApprovalState.NeedsYou, null)]
     [InlineData("Approved", "connected", null, ApprovalState.Done, null)]
     [InlineData("Declined", "pending", null, ApprovalState.Declined, null)]
     [InlineData("Approve · it didn't go through: the vendor refused", "pending", null, ApprovalState.Failed, "the vendor refused")]
-    [InlineData("", "failed", "signed out", ApprovalState.Failed, "signed out")]
-    [InlineData("Approved", "disconnected", "removed", ApprovalState.Failed, "removed")]
+    [InlineData("", "failed", "Nicht verbunden", ApprovalState.Failed, "Nicht verbunden")]
+    [InlineData("Approved", "disconnected", "Getrennt", ApprovalState.Failed, "Getrennt")]
     [InlineData("", "connected", null, ApprovalState.NeedsYou, null)]
-    public void Where_an_approval_stands(string words, string status, string? reason, ApprovalState state, string? why)
+    public void Where_an_approval_stands(string words, string status, string? said, ApprovalState state, string? why)
     {
         var thread = Thread(Approval(answer: words.Length == 0 ? "" : Answered(words)));
-        Assert.Equal((state, why), ApprovalCard.State(thread, thread.Shown[0].Card, Grant(status, reason)));
+        Assert.Equal((state, why), ApprovalCard.State(thread, thread.Shown[0].Card, Grant(status, said)));
     }
 
     /// <summary>
