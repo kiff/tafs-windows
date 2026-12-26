@@ -341,7 +341,7 @@ public sealed partial class CoachPanel
         if (loaded.Thread is { } now && ChatFollow.Signature(now, coachSent.Count) != ChatFollow.Signature(thread, coachSent.Count)) await LoadThreadAsync();
         else
         {
-            if (thread is { } same && grantReads.Behind(same)) await ReadApprovalsAsync(same, gen);
+            if (thread is { } same && (grantReads.Behind(same) || ApprovalCard.DraftsBehind(same, drafts))) await ReadApprovalsAsync(same, gen);
             if (gen == generation && mine == conversationGen && IsOpen) Follow();
         }
     }

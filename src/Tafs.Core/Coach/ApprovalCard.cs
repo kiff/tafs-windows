@@ -86,11 +86,21 @@ public static class ApprovalCard
         if (c.Waits is { } on && on != "owner" || c.UnsignableNoApp) return CardRead.Read;
         var carries = c is { Kind: "approval", Draft: not null };
         var noGrant = c.Grant is not null && grant is null;
-        var noDraft = carries && (draft?.Id != c.Draft || draft?.Cards is null);
+        var noDraft = carries && (draft?.Id != c.Draft || draft?.Cards is null || OtherVersion(c, draft));
         if (!noGrant && !noDraft && !(carries && c.Signs is null))
             return c.NoAppWords is { Text: not null } && draft?.Cards is { Count: > 0 } ? CardRead.NotRead : CardRead.Read;
         return noGrant && grantsFailed || noDraft && draftFailed || unread >= ReadsFor ? CardRead.NotRead : CardRead.Reading;
     }
+
+    /// <summary>
+    /// Whether the draft read is another version than the one the card names (<c>draft_version</c>): its lines aren't the ones this card
+    /// asks a yes for. A card that names none is asked for with the version read, as before.
+    /// </summary>
+    static bool OtherVersion(CoachCard c, AgentDraft? draft) => c.DraftVersion is { Length: > 0 } named && draft is not null && draft.Version != named;
+
+    /// <summary>Whether a card that waits names a version of its draft that wasn't read yet, so that KIFF is asked for it again.</summary>
+    public static bool DraftsBehind(CoachThread thread, IReadOnlyDictionary<string, AgentDraft> drafts) =>
+        thread.Shown.Any(s => s.Card is { Waits: "owner", Kind: "approval", Draft: { } id } && OtherVersion(s.Card, drafts.GetValueOrDefault(id)));
 
     /// <summary>
     /// The line drawn where Approve would be when this PC doesn't approve the card. A re-ask of Setup's reads
