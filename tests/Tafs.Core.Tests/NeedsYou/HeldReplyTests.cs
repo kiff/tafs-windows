@@ -57,4 +57,14 @@ public class HeldReplyTests
         Assert.Contains("with { CaseOn = reply.Case }", window);
         Assert.Contains("if (answer.Answer is null) replyProblem[run] = answer.Why", window);
     }
+
+    /// <summary>Attack: a section added to the page and left out of the list leaves its gap when it's empty.</summary>
+    [Fact]
+    public void Every_section_of_the_page_takes_no_room_when_its_empty()
+    {
+        var app = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
+        var sections = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "NeedsYouPage.xaml")), "<StackPanel x:Name=\"(\\w+)\" Spacing=\"14\" />").Select(m => m.Groups[1].Value).ToList();
+        Assert.True(sections.Count >= 10, string.Join(", ", sections));
+        Assert.Contains("foreach (var section in new[] { " + string.Join(", ", sections) + " })", File.ReadAllText(Path.Combine(app, "NeedsYouPage.xaml.cs")));
+    }
 }

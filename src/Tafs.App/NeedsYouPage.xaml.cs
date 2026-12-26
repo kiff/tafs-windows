@@ -449,6 +449,9 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
     {
+        // A section with nothing in it takes no room: the page's spacing stands around every child that's there, an empty one too.
+        foreach (var section in new[] { Steps, CoachWaitingCards, SignInNeedCards, RanOutCards, HandCards, RefusalCards, QuestionCards, UnprovenCalls, CardUnitRequests, HeldReplyTafs })
+            section.Visibility = section.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
