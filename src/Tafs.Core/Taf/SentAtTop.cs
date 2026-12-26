@@ -47,6 +47,15 @@ public sealed class SentAtTop
     /// <summary>Drawn again, and left where its person put it.</summary>
     public void Left() => drawing = false;
 
+    /// <summary>
+    /// The person's own hand on the chat, a wheel or a finger: theirs at once, also while the message still slides to the top. What
+    /// gives no such sign, a scrollbar or a screen reader, is known by where the view stands (<see cref="Moved"/>).
+    /// </summary>
+    public void Hand()
+    {
+        if (Words is not null) Touched = true;
+    }
+
     /// <summary>The view stands here now.</summary>
     public void Moved(double offset)
     {
