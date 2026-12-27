@@ -94,6 +94,29 @@ public class ChangeDeclineTests
         Assert.Contains("AutomationProperties.SetName(no, App.Words.Get(\"coach.answer.decline\") + \", \" + App.Words.Get(\"version.number\"", App("ChangeNo.cs"));
     }
 
+    /// <summary>Two devices: a change waits on this PC, on Coach's card or its row, and its no or its yes is given on the phone.</summary>
+    [Fact]
+    public void A_change_ended_on_another_device_takes_its_buttons_from_here()
+    {
+        static TafVersions List(string three, string more = "") => TafVersions.Read(JsonDocument.Parse($$"""
+            {"versions":[{"n":1,"created":"2026-12-20T08:00:00Z"},{"n":2,"created":"2026-12-21T08:00:00Z"{{(three.Contains("live") ? "" : ",\"live\":true")}}},
+              {"n":3,"created":"2026-12-26T09:00:00Z"{{three}}}]{{more}}}
+            """).RootElement)!;
+        var here = List("");
+        Assert.True(here.Waits(3));
+        Assert.True(here.EndedIn(List(",\"declined\":true")));
+        Assert.True(here.EndedIn(List(",\"live\":true")));
+        Assert.True(here.EndedIn(List("", ",\"switching\":{\"n\":3}")));
+        // It waits still: nothing is drawn anew over what's being read. And one that had ended here ends no second time.
+        Assert.False(here.EndedIn(List("")));
+        Assert.False(List(",\"declined\":true").EndedIn(List(",\"declined\":true")));
+        // Both places ask once Home was read, which is the app's, and no test here opens it.
+        static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
+        Assert.Contains("knobEnded.GetValueOrDefault(taf).Read?.EndedIn(since) != true) continue;", App("CoachPanel.Knob.cs"));
+        Assert.Contains("versions?.EndedIn(since) != true) return;", App("TafPage.Install.cs"));
+        Assert.Contains("if (OnScreen?.Id == taf.Id) _ = ReadWaitingVersionsAsync();", App("TafPage.xaml.cs"));
+    }
+
     [Fact]
     public void Turned_down_and_replaced_are_two_ends()
     {

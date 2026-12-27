@@ -251,7 +251,25 @@ public sealed partial class CoachPanel
             knobEnded.Remove(taf);
             moved = true;
         }
+        // The same for a "New version" card, which goes by the taf's versions: its no or its install may have been given elsewhere.
+        foreach (var taf in shown.Shown.Where(s => s.Card is { Kind: "result", Taf.Improves: not null })
+            .Select(s => (Taf: Improved(s.Card)?.Id ?? "", N: shown.Improvement(s.Ref).Version))
+            .Where(v => knobEnded.GetValueOrDefault(v.Taf).Read?.Waits(v.N) == true).Select(v => v.Taf).Distinct().ToList())
+        {
+            var since = Read is { } read && (await read(TafVersions.Path(taf))).Answer is { } a ? TafVersions.Read(a) : null;
+            if (gen != generation) return;
+            if (since is null || changing is not null || knobEnded.GetValueOrDefault(taf).Read?.EndedIn(since) != true) continue;
+            knobEnded[taf] = (since, null);
+            moved = true;
+        }
         if (moved) Redraw();
+    }
+
+    /// <summary>The taf a result improves, as the iPad's <c>improvedTaf</c>: by its tafs cloud id, else as an agent, else the card's agent.</summary>
+    Tafs.Core.Home.HomeTaf? Improved(CoachCard c)
+    {
+        if (c.Taf is not { Improves: { } improves } made || Tafs?.Invoke() is not { } tafs) return null;
+        return tafs.FirstOrDefault(t => t.Id == improves) ?? tafs.FirstOrDefault(t => t.Agent == improves) ?? tafs.FirstOrDefault(t => t.Agent == made.Agent);
     }
 
     async Task ReadKnobCardAsync(string taf)

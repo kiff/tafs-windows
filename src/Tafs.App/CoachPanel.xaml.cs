@@ -968,10 +968,9 @@ public sealed partial class CoachPanel : UserControl
         }
         void Eyebrow(string text) => panel.Children.Add(new TextBlock { Text = text.ToUpper(new System.Globalization.CultureInfo(w.Language)),
             Style = (Style)Application.Current.Resources["TafsEyebrow"], Foreground = Brush("TafsOk"), TextWrapping = TextWrapping.Wrap });
-        if (c.Taf?.Improves is { } improves)
+        if (c.Taf is { Improves: not null })
         {
-            // The taf it improves, as the iPad's improvedTaf: by its tafs cloud id, else as an agent, else the card's agent.
-            var improved = tafs.FirstOrDefault(t => t.Id == improves) ?? tafs.FirstOrDefault(t => t.Agent == improves) ?? tafs.FirstOrDefault(t => t.Agent == c.Taf.Agent);
+            var improved = Improved(c);
             var name = improved?.Name ?? c.Taf.Name;
             Eyebrow(w.Get("coach.result.new_version", ("taf", c.Taf.Name)));
             Line(c.Text ?? "", 15, "TafsInkText");

@@ -49,6 +49,20 @@ public sealed partial class TafPage
     Button? DeclineButton(TafVersion v) =>
         opening?.Installing is null || versions?.Waits(v.N) != true ? null : ChangeNo.Button(v.N, installing is null && !declining, () => DeclineVersionAsync(v.N));
 
+    /// <summary>
+    /// Home was read, and Versions stands open with a change that waits: its yes or its no may have been given elsewhere, so they're read
+    /// again. Drawn anew only where one ended, so what's being read stays; one that can't be read keeps what stands there.
+    /// </summary>
+    async Task ReadWaitingVersionsAsync()
+    {
+        if (tab != TafTab.Card || cardScreen != CardScreen.Versions || installing is not null || declining || opening is not { CloudId: { } id, Read: { } read }) return;
+        var since = (await read(TafVersions.Path(id))).Answer is { } a ? TafVersions.Read(a) : null;
+        if (opening?.CloudId != id || installing is not null || declining || since is null || versions?.EndedIn(since) != true) return;
+        versions = since;
+        ShowVersionLine();
+        if (tab == TafTab.Card && cardScreen == CardScreen.Versions) ShowCards();
+    }
+
     /// <summary>The no goes to tafs cloud, and the row says what came of it from that answer; then the versions are read again.</summary>
     async Task DeclineVersionAsync(int n)
     {
