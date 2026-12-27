@@ -221,4 +221,14 @@ public class TafKnobTests
     [InlineData("""{"wakes":[],"results":[],"version":3,"draft":null}""", false)]
     public void A_change_that_couldnt_be_compared_says_so(string dial, bool unread) =>
         Assert.Equal(unread, TafKnob.Read(System.Text.Json.JsonDocument.Parse(dial).RootElement)!.Unchecked);
+
+    /// <summary>Attack: a mark in a change's new instructions turns a line round, so that its person reads other words than the version holds.</summary>
+    [Fact]
+    public void A_changes_instructions_are_drawn_with_no_mark_that_turns_them_and_keep_their_lines()
+    {
+        var knob = TafKnob.Read(JsonDocument.Parse("""
+            {"version":1,"draft":{"version":2,"words":["Its instructions change in this version.","Ask first.\nNever send \u202Edna tnirp\u202C it.\u200F","\u0939\u093F\u0928\u094D\u200D\u0926\u0940"]}}
+            """).RootElement)!;
+        Assert.Equal(["Its instructions change in this version.", "Ask first.\nNever send dna tnirp it.", "\u0939\u093F\u0928\u094D\u200D\u0926\u0940"], knob.DraftWords);
+    }
 }

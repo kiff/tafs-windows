@@ -95,6 +95,16 @@ public class MayDoTests
         Assert.Contains("foreach (var line in !card.Signed ? [] : card.Lines.Count > 0", Source("CoachPanel.Shape.cs"));
     }
 
+    /// <summary>A kind of line KIFF adds later is drawn as it's worded, where it's served: it takes no other line away, and no Approve with it.</summary>
+    [Fact]
+    public void A_line_of_a_kind_nobody_here_knows_is_drawn_with_the_others()
+    {
+        const string more = "Lets refund charge go by itself: €200 in total a day";
+        var m = MayDo.Drawn(En, Draft($$"""[{"group":"goes_ahead","category":"nobody_knows","words":"{{more}}"},{"group":"cant","category":"no_longer","words":"No longer: list files"}]"""), new KindPicks(), next: false)!;
+        Assert.Equal([more, "No longer: list files"], m.Groups.SelectMany(g => g.Lines).Select(l => l.Words));
+        Assert.Empty(m.Details);
+    }
+
     /// <summary>
     /// A Card that buys, its terms listed beside its line. Attack: an app cuts the line at the dot an address holds; a figure stands under
     /// Details; terms that say less than the line that's signed are drawn in its place.
