@@ -8,12 +8,12 @@ namespace Tafs.App;
 
 /// <summary>
 /// The sidebar's foot, as the iPad's <c>HomeSplitView.footer</c>: while Home can't be read, one quiet line saying so with the
-/// status page beside it, and the app trying again by itself, less often, then stopping (the iPad's <c>refreshFailed</c>); and
+/// status page beside it, and the app trying again by itself, less often, then once a minute (the iPad's <c>refreshFailed</c>); and
 /// the plan, only when it needs the person (tafs cloud's <c>home_line</c>), which opens Plan &amp; usage.
 /// </summary>
 public sealed partial class MainWindow
 {
-    /// <summary>The waits between tries, in seconds, then no more until Home is read again some other way.</summary>
+    /// <summary>The waits between the quick tries, in seconds; then the minute's read asks for it.</summary>
     static readonly int[] RetryWaits = [2, 10, 30, 60, 120];
 
     /// <summary>What a read of Home couldn't do, as the foot says it; none once a read goes through.</summary>
@@ -27,7 +27,7 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Home couldn't be read: said quietly at the foot, true to what failed (the network, or tafs cloud answering with an error),
-    /// and read again a moment later, then less often, stopping after a few tries.
+    /// and read again a moment later, then less often; after a few tries, with the minute's read (<see cref="HeldWatch.ReadsHomeAgain"/>).
     /// </summary>
     void HomeReadFailed(Func<string, Task<CloudRead>> read, CloudRead failed)
     {

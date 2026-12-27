@@ -11,15 +11,18 @@ public sealed partial class MainWindow
     void ReadWhatWasnt()
     {
         CoachMode.OnInternet();
-        // Home stops trying after a few minutes: it begins again now. Then the page on screen, where it reads for itself.
-        if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } again)
-        {
-            retries = 0;
-            _ = ReadHomeAsync(again);
-        }
+        // Home's quick tries begin again now. Then the page on screen, where it reads for itself.
+        retries = 0;
+        ReadHomeWhereItWasnt();
         (Pages.Content as IReadsAgain)?.InternetBack();
         // A taf's page hears of the internet itself, and has read by now if that's what came back: it asks only for what it still misses.
         (Pages.Content as TafPage)?.ReadAgain();
+    }
+
+    /// <summary>Home once more, where the last read of it failed.</summary>
+    void ReadHomeWhereItWasnt()
+    {
+        if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } read) _ = ReadHomeAsync(read);
     }
 
     async void OnInternet()
