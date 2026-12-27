@@ -73,25 +73,49 @@ public class BriefPlaceTests
     [Fact]
     public void A_call_answered_on_the_phone_leaves_an_open_brief_with_its_buttons()
     {
-        var brief = After(null, Sent(TwoCalls));
-        var over = Over(brief, ["ce_1", "ce_2"], ["ce_2"], unread: 0);
-        Assert.Equal(["ce_1"], over);
-        Assert.Equal(["hold:ce_2", "step:h_1"], Asks(Without(brief, over.ToHashSet())));
+        var (brief, calls) = (After(null, Sent(TwoCalls)), new CallsOver());
+        Assert.Empty(calls.Read(["ce_1", "ce_2"], unread: 0));
+        Assert.Equal(["ce_1"], calls.Read(["ce_2"], unread: 0));
+        Assert.Equal(["hold:ce_2", "step:h_1"], Asks(Without(brief, calls.Ids)));
         // A read of the brief that was made before the answer still names it, and doesn't bring it back.
-        Assert.Equal(["hold:ce_2", "step:h_1"], Asks(Without(After(brief, Sent(TwoCalls)), over.ToHashSet())));
+        Assert.Equal(["hold:ce_2", "step:h_1"], Asks(Without(After(brief, Sent(TwoCalls)), calls.Ids)));
+        // On KIFF's list again, it waits again.
+        calls.Read(["ce_1", "ce_2"], unread: 0);
+        Assert.Same(brief, Without(brief, calls.Ids));
     }
 
     [Fact]
     public void A_call_is_over_only_where_kiffs_own_list_had_it_and_hasnt_any_more()
     {
-        var brief = After(null, Sent(TwoCalls));
         // Never on this PC's list yet: the brief came first.
-        Assert.Empty(Over(brief, [], [], unread: 0));
+        Assert.Empty(new CallsOver().Read([], unread: 0));
+        var calls = new CallsOver();
+        calls.Read(["ce_1", "ce_2", null], unread: 0);
         // A call that couldn't be read may be that very one.
-        Assert.Empty(Over(brief, ["ce_1", "ce_2"], ["ce_2"], unread: 1));
-        // One the brief doesn't ask about, and no brief at all.
-        Assert.Empty(Over(brief, ["ce_1", "ce_2", "ce_9"], ["ce_1", "ce_2"], unread: 0));
-        Assert.Empty(Over(null, ["ce_1"], [], unread: 0));
+        Assert.Empty(calls.Read(["ce_2"], unread: 1));
+        Assert.Empty(calls.Ids);
+    }
+
+    [Fact]
+    public void One_answered_while_another_couldnt_be_read_leaves_at_the_next_whole_list()
+    {
+        var calls = new CallsOver();
+        calls.Read(["ce_1", "ce_2"], unread: 0);
+        // ce_1 is answered, and ce_2 can't be read this time; ce_3 is new, and gone by the next one.
+        Assert.Empty(calls.Read(["ce_3"], unread: 1));
+        Assert.Equal(["ce_1", "ce_3"], calls.Read(["ce_2"], unread: 0).Order());
+        Assert.Equal(["ce_1", "ce_3"], calls.Ids.Order());
+    }
+
+    [Fact]
+    public void Another_account_starts_with_none()
+    {
+        var calls = new CallsOver();
+        calls.Read(["ce_1", "ce_2"], unread: 0);
+        calls.Read(["ce_2"], unread: 0);
+        calls.Forget();
+        Assert.Empty(calls.Ids);
+        Assert.Empty(calls.Read([], unread: 0));
     }
 
     [Fact]
@@ -122,6 +146,24 @@ public class BriefPlaceTests
         Assert.Contains("if (Pages.Content is BriefPage page && brief is { } b) page.Take(BriefOpeningOf(b));", brief);
         Assert.Contains("ShowBrief(BriefPlace.After(brief, answer));", brief);
         Assert.Contains("if (BriefPlace.RanEmpty(label, answer))", brief);
-        Assert.Contains("HeldCallsInBrief(before, calls);", File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs")));
+        Assert.Contains("if (reading != sessions || choice != briefChoices || answer", brief);
+        var window = File.ReadAllText(Path.Combine(app, "MainWindow.xaml.cs"));
+        Assert.Contains("var over = HeldCallsInBrief(calls);", window);
+        // Signing out empties the list, which reads as every call being over: what's kept of them goes after it.
+        Assert.True(window.IndexOf("if (!sampleHeld) ShowHeld([]);", StringComparison.Ordinal) < window.IndexOf("callsOver.Forget();", StringComparison.Ordinal));
+    }
+
+    /// <summary>A taf whose look was answered on the phone said "Waiting for you" here until somebody pressed something: Home alone says that it goes on.</summary>
+    [Fact]
+    public void A_call_that_is_over_has_home_read_again_once()
+    {
+        var window = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("if (over && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);", window);
+        // The read that Home's own brings with it asks for no second one.
+        Assert.Contains("_ = ReadHeldAsync(listed, reading, withHome: true);", window);
+        var calls = new CallsOver();
+        calls.Read(["ce_1"], unread: 0);
+        Assert.NotEmpty(calls.Read([], unread: 0));
+        Assert.Empty(calls.Read([], unread: 0));
     }
 }
