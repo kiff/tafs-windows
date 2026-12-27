@@ -101,4 +101,19 @@ public class CalendarReadTests
         Assert.Contains("if (missed is not null) _ = LoadAsync(again: true);", page);
         Assert.Contains("void Show()\n    {\n        var w = App.Words;\n        _ = LoadAsync();", page);
     }
+
+    /// <summary>
+    /// An answer for other days than were asked is a read that failed, and isn't kept: the page found its own days still missing and
+    /// asked again at once, without end, and from a file, where each answer is there at once, the app closed by itself.
+    /// </summary>
+    [Fact]
+    public void An_answer_for_other_days_is_a_read_that_failed_and_isn_t_asked_again()
+    {
+        var other = Read() with { From = Mon, To = Mon.AddDays(1) };
+        Assert.True(CalendarWork.Reads(other, Mon, null, null));
+        Assert.Null(CalendarWork.Current(other, Mon));
+        Assert.False(CalendarWork.Reads(null, Mon, null, CalendarWork.Range(Mon)));
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CalendarPage.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("CalendarWork.Current(CalendarRead.Read(a), state.Selected) is { } r) read = r;\n        else missed = (range, ", page);
+    }
 }

@@ -111,7 +111,8 @@ public sealed partial class CalendarPage : Page, IReadsAgain
         // Another range asked since, or another session: the last account's work is never drawn for the next.
         if (!CalendarWork.Lands(range, reading, cloud, Read)) return;
         reading = null;
-        if (answer.Answer is { } a && CalendarRead.Read(a) is { } r) read = r;
+        // An answer for other days than were asked is no read of these: kept as one, it was asked for again without end.
+        if (answer.Answer is { } a && CalendarWork.Current(CalendarRead.Read(a), state.Selected) is { } r) read = r;
         else missed = (range, answer.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected"));
         Show();
     }
