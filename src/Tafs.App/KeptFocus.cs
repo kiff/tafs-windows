@@ -38,6 +38,10 @@ internal static class KeptFocus
     public static Control? In(FrameworkElement card) =>
         card.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Control stood && Holds(card, stood) ? stood : null;
 
+    /// <summary>Whether something that folds stands open in <paramref name="card"/>.</summary>
+    public static bool Opened(DependencyObject card) =>
+        card is Expander { IsExpanded: true } || Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(card)).Any(i => Opened(VisualTreeHelper.GetChild(card, i)));
+
     static (string Id, string Name) KnownBy(Control c) => (AutomationProperties.GetAutomationId(c), AutomationProperties.GetName(c));
 
     static bool Holds(DependencyObject card, DependencyObject? inside)

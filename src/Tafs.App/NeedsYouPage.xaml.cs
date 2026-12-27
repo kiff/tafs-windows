@@ -272,8 +272,18 @@ public sealed partial class NeedsYouPage : Page
         refresh.Invoked += (_, e) => { e.Handled = true; RefreshChosen?.Invoke(); };
         KeyboardAccelerators.Add(refresh);
         Calls.ItemsSource = views;
+        PageScroll.AnchorRequested += (_, e) => e.Anchor = Read(e.AnchorCandidates) ?? e.Anchor;
         clock.Tick += (_, _) => views.Tick(DateTimeOffset.UtcNow);
         Unloaded += (_, _) => clock.Stop();
+    }
+
+    /// <summary>The card somebody reads, of those the page can hold on to (<see cref="ReadersPlace"/>); none with none in sight.</summary>
+    UIElement? Read(IList<UIElement> cards)
+    {
+        var seen = cards.OfType<FrameworkElement>().ToList();
+        var stand = seen.Select(card => new CardInSight(card.TransformToVisual(PageScroll).TransformPoint(default).Y, card.ActualHeight,
+            KeptFocus.In(card) is not null, KeptFocus.Opened(card))).ToList();
+        return ReadersPlace.Holds(stand, PageScroll.ViewportHeight) is { } at ? seen[at] : null;
     }
 
     /// <summary>What Needs you opens with: KIFF's held calls as read, how many it couldn't read, and whether the list itself was read.</summary>

@@ -548,9 +548,11 @@ public sealed partial class MainWindow : Window
         {
             // The Record from a stand-in for KIFF's activity beside the Home contract (kiff-activity.json), if there is one.
             var activity = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "kiff-activity.json");
-            // Nothing is held there: KIFF's own empty list.
+            // What's held, from a stand-in for KIFF's list beside it (kiff-held.json), read anew each time; nothing where there's none, as KIFF's own
+            // empty list.
+            var heldFile = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-held.json");
             var none = System.Text.Json.JsonDocument.Parse("{\"exceptions\": []}").RootElement.Clone();
-            kiffRead = path => Task.FromResult(path == KiffHeld.Path ? CloudRead.Of(none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
+            kiffRead = path => Task.FromResult(path == KiffHeld.Path ? CloudRead.Of(File.Exists(heldFile) ? Tafs.Core.Contracts.ContractFile.Answer(heldFile) : none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
             // And a line's receipt from kiff-receipt.json, as KIFF writes it.
             var receipt = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-receipt.json");
             ReceiptSheet.Read = _ => Task.FromResult<(byte[]?, string?)>(File.Exists(receipt) ? (File.ReadAllBytes(receipt), null) : (null, CloudRead.Unreached(w).Why));

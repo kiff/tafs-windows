@@ -44,6 +44,9 @@ Top to bottom, as on the iPad:
   before. Your brief draws
   the same under a held money call's question: "Amount: €20.00", 15 semibold, or the unread line in amber. Both lines
   are in every shipped language (`needs_you.moves`, `needs_you.moves_unread`).
+- **The card somebody reads stays where it is** while the list is read again, whatever comes in or goes above it (`ReadersPlace`): the
+  one with the keyboard's focus, else the first in sight with its Details open, else the first that's whole. Wherever in the
+  window it stands, and not only at its top.
 - **What it asks**, and the taf's context under it. With no money it leads, at 22 bold, so the action is the first
   thing read; under an amount it stays at 16. It wraps as long as it is, never cut short, and so does the taf's name.
 - **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
