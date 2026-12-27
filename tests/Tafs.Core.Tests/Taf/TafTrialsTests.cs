@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Tafs.Core.Approvals;
 using Tafs.Core.Contracts;
+using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -227,6 +228,68 @@ public class TafTrialsTests
         confirmed.Cloud["POST /v1/tafs/depl_1/trial/install"] = Answer("""{"live": 2}""");
         Assert.True((await TafTrials.InstallAsync(En, "depl_1", open, null, confirmed.Make())).Done);
         Assert.Equal(["KIFF GET /v1/me/agent-drafts/d_02", "POST /v1/tafs/depl_1/trial/install"], confirmed.Said);
+    }
+
+    /// <summary>
+    /// On a PC that approves nothing the phone gives KIFF's confirm of the very draft that was shown, naming its version alone, which is
+    /// all a phone draws. The install goes only once KIFF says the Card is confirmed, and with no yes nothing goes.
+    /// </summary>
+    [Fact]
+    public async Task Install_from_a_PC_that_approves_nothing_asks_the_phone_for_its_Card_and_waits_for_KIFF()
+    {
+        const string draft = "/v1/me/agent-drafts/d_02", read = "KIFF GET " + draft, install = "POST /v1/tafs/depl_1/trial/install";
+        const string asked = "ask Kiff POST " + draft + "/confirm {\"version\":\"v7\"}";
+        static string At(string status) => $$"""{"id":"d_02","agent_id":"rae-k3f9","status":"{{status}}","version":"v7"}""";
+        var open = TafTrials.Read(JsonDocument.Parse(Open).RootElement)!;
+        Calls Made()
+        {
+            var made = new Calls();
+            made.KiffDraft[draft] = At("trying");
+            made.Cloud[install] = Answer("""{"live": 2}""");
+            return made;
+        }
+        Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> Phone(Calls calls, CloudRead? says) => (service, method, path, body) =>
+        {
+            calls.Said.Add($"ask {service} {method} {path} {Encoding.UTF8.GetString(body)}");
+            return Task.FromResult(says);
+        };
+
+        // The yes counts a moment before KIFF has confirmed it: read again, and only then installed.
+        var yes = Made();
+        Task Confirmed(TimeSpan _) { yes.KiffDraft[draft] = At("confirmed"); return Task.CompletedTask; }
+        Assert.Equal(new TrialInstall(true), await TafTrials.InstallAsync(En, "depl_1", open, "v7", yes.Make(), Phone(yes, Answer("{}")), Confirmed));
+        Assert.Equal([read, asked, read, read, install], yes.Said);
+
+        // A yes that KIFF never confirms installs nothing, and says that it didn't finish.
+        var lost = Made();
+        Assert.Equal(new TrialInstall(false, Why: "Installing version 2 didn't finish."),
+            await TafTrials.InstallAsync(En, "depl_1", open, "v7", lost.Make(), Phone(lost, Answer("{}")), _ => Task.CompletedTask));
+        Assert.DoesNotContain(install, lost.Said);
+
+        // No yes: the window has said why, and nothing goes. One that couldn't be asked says so.
+        var no = Made();
+        Assert.Equal(new TrialInstall(false), await TafTrials.InstallAsync(En, "depl_1", open, "v7", no.Make(), Phone(no, null)));
+        Assert.Equal([read, asked], no.Said);
+        var unasked = Made();
+        Assert.Equal("Installing version 2 didn't finish. Try again.",
+            (await TafTrials.InstallAsync(En, "depl_1", open, "v7", unasked.Make(), Phone(unasked, new CloudRead(null, "Try again.")))).Why);
+
+        // Another version than the one shown is shown again, and nobody is asked.
+        var moved = Made();
+        Assert.Equal("v7", (await TafTrials.InstallAsync(En, "depl_1", open, "v6", moved.Make(), Phone(moved, Answer("{}")))).Changed!.Version);
+        Assert.Equal([read], moved.Said);
+
+        // Confirmed already: nobody is asked for it again.
+        var had = Made();
+        had.KiffDraft[draft] = At("confirmed");
+        Assert.True((await TafTrials.InstallAsync(En, "depl_1", open, null, had.Make(), Phone(had, null))).Done);
+        Assert.Equal([read, install], had.Said);
+
+        // With no Card of its own the install is what's signed, and no phone draws that: not asked, and said.
+        var bare = Made();
+        Assert.Equal(new TrialInstall(false, Why: "This device can't approve. Approve on another device signed in to your account."),
+            await TafTrials.InstallAsync(En, "depl_1", open with { Draft = null, Cardless = true }, null, bare.Make(), Phone(bare, Answer("{}"))));
+        Assert.Empty(bare.Said);
     }
 
     [Fact]

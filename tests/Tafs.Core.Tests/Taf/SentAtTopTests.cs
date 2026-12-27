@@ -62,6 +62,27 @@ public class SentAtTopTests
         Assert.True(sent.Touched);
     }
 
+    /// <summary>A wheel while the message still slides up: it isn't put back at the next redraw, and the next message begins anew.</summary>
+    [Fact]
+    public void A_hand_on_the_chat_is_its_persons_before_the_view_has_arrived()
+    {
+        var sent = new SentAtTop();
+        sent.Hand();
+        Assert.False(sent.Touched); // nothing sent: nothing to leave
+        sent.Next("And the same for Thursday");
+        sent.Drawn();
+        sent.Put(2830, now: 2100);
+        sent.Moved(2300);
+        Assert.False(sent.Touched);
+        sent.Hand();
+        Assert.True(sent.Touched);
+        sent.Drawn();
+        sent.Left();
+        Assert.True(sent.Touched);
+        sent.Next("And for Friday");
+        Assert.False(sent.Touched);
+    }
+
     [Fact]
     public void Nothing_sent_or_another_chat_holds_nothing()
     {

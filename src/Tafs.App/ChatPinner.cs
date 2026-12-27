@@ -42,6 +42,9 @@ sealed class ChatPinner
         {
             if (!e.IsIntermediate) sent.Moved(scroll.VerticalOffset);
         };
+        // A wheel or a finger on the chat is theirs before the view has moved. The scroll takes the wheel for itself, so it's heard handled too.
+        scroll.AddHandler(UIElement.PointerWheelChangedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => sent.Hand()), true);
+        scroll.DirectManipulationStarted += (_, _) => sent.Hand();
     }
 
     /// <summary>A bubble of the person's own words, which the pin finds by its words.</summary>

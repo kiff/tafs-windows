@@ -20,10 +20,10 @@ public sealed record TafTrying(Func<Task<(OpenTrial? Open, string? Why)>> Load, 
 /// <summary>
 /// A trial open on a taf's page (the iPad's <c>TrialScreen</c>): the version's own chat under a bar that says it isn't live,
 /// with Go back and Install (its Card read first, and only the version shown signed), each saying why when it didn't go; once
-/// either is done, back to the taf.
+/// either is done, back to the taf. <paramref name="AsksPhone"/>: this PC approves nothing, so Install asks the phone.
 /// </summary>
 public sealed record TafInTrial(OpenTrial Open, string Taf, Func<Task<string?>> GoBack, Func<Task<(AgentDraft? Draft, string? Why)>> Card,
-    Func<string?, Task<TrialInstall>> Install, Action Ended);
+    Func<string?, Task<TrialInstall>> Install, Action Ended, bool AsksPhone);
 
 public sealed partial class TafPage
 {
@@ -243,15 +243,18 @@ public sealed partial class TafPage
         }
         if (changed is not null) body.Children.Add(Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
         if (draft is null && !cardless) body.Children.Add(Words(why ?? w.Get("version.trial_card_unreadable"), 13, "TafsNoText"));
+        // With no Card, the install itself is what's signed, and no phone draws that yet: said before the press, and not after it.
+        var elsewhere = trial.AsksPhone && cardless;
+        if (elsewhere) body.Children.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsNoText"));
         var ask = new ContentDialog
         {
             XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = w.Get("version.install_title", ("version", n)),
             Content = new ScrollViewer { Content = body, MaxHeight = 480 },
-            PrimaryButtonText = w.Get("version.install_with", ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)),
+            PrimaryButtonText = trial.AsksPhone ? w.Get("version.install_this") : w.Get("version.install_with", ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)),
             CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Close,
-            IsPrimaryButtonEnabled = cardless || draft is { Confirmed: true } or { Cards: not null },
+            IsPrimaryButtonEnabled = !elsewhere && (cardless || draft is { Confirmed: true } or { Cards: not null }),
         };
-        ApprovalGate.Notice(ask);
+        if (!trial.AsksPhone) ApprovalGate.Notice(ask);
         if (await ask.ShowAsync() != ContentDialogResult.Primary || opening != mine) return;
         (trialBusy, trialWhy) = (true, null);
         ShowTrialBar();
