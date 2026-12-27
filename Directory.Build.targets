@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    A build on somebody's own PC reads the free memory first, and stops below what it needs: Windows closes other programs, an
+    emulator or a browser, when a build takes the last of it. The Core is built first by the app and by the tests, so it's asked
+    once. The tests' build and run took 2.8 GB at most, so twice that is asked. CI's machines have nothing else open. To build all the same: -p:TafsBuildNeedsMB=0.
+  -->
+  <PropertyGroup>
+    <TafsBuildNeedsMB Condition="'$(TafsBuildNeedsMB)' == ''">6000</TafsBuildNeedsMB>
+  </PropertyGroup>
+  <Target Name="TafsFreeMemory" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'Tafs.Core' And '$(OS)' == 'Windows_NT' And '$(CI)' == '' And '$(DesignTimeBuild)' != 'true' And '$(TafsBuildNeedsMB)' != '0'">
+    <Exec Command="powershell -NoProfile -NonInteractive -Command &quot;[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)&quot;"
+          ConsoleToMSBuild="true" StandardOutputImportance="low" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="TafsFreeMB" />
+    </Exec>
+    <!-- Not read is said, and isn't taken for enough or for too little: the build goes on, as it did before. -->
+    <Message Condition="'$(TafsFreeMB)' == ''" Importance="high" Text="The free memory couldn't be read: this build goes on without knowing it." />
+    <Error Condition="'$(TafsFreeMB)' != '' And $(TafsFreeMB) &lt; $(TafsBuildNeedsMB)"
+           Text="$(TafsFreeMB) MB of memory are free, and a build here asks for $(TafsBuildNeedsMB), so that nothing else on this PC is closed for want of it. Close something and build again, or build all the same with -p:TafsBuildNeedsMB=0." />
+  </Target>
+</Project>
