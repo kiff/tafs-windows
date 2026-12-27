@@ -16,11 +16,14 @@ public sealed partial class MainWindow
     /// <summary>The brief as last read; none keeps Needs you.</summary>
     Brief? brief;
 
-    /// <summary>Held calls that are over, by KIFF's own list, while a read of the brief may still name them (<see cref="BriefPlace.Without"/>).</summary>
-    readonly HashSet<string> callsOver = new(StringComparer.Ordinal);
+    /// <summary>Held calls that are over, which a read of the brief may still name.</summary>
+    readonly CallsOver callsOver = new();
 
     /// <summary>The label the brief is narrowed to; none is All.</summary>
     string? briefLabel;
+
+    /// <summary>Labels chosen so far: an answer for one that was chosen before another is dropped.</summary>
+    int briefChoices;
 
     /// <summary>Needs you was opened from the brief, or was open as it came: its row shows Needs you until another screen is chosen.</summary>
     bool needsYouUnderBrief;
@@ -47,7 +50,7 @@ public sealed partial class MainWindow
     /// <summary>The brief as it is now: on its row, and on its page while that's open.</summary>
     void ShowBrief(Brief? now)
     {
-        brief = BriefPlace.Without(now, callsOver);
+        brief = BriefPlace.Without(now, callsOver.Ids);
         if (needsYouRow is { } row) ShowCount(row, App.Words, NeedsYouTitle);
         if (!ReferenceEquals(Nav.SelectedItem, needsYouRow)) return;
         var open = Pages.Content is BriefPage ? BriefPlace.Open.Brief : Pages.Content is NeedsYouPage ? BriefPlace.Open.NeedsYou : BriefPlace.Open.Other;
@@ -60,16 +63,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// KIFF's held calls, read again: one the brief asks about that's over, answered on the phone, here or run out, leaves the brief at
-    /// once, and the brief is read again for what tafs cloud says now.
+    /// KIFF's held calls, read again: one that's over, answered on the phone, here or run out, leaves an open brief at once. Whether any is.
     /// </summary>
-    void HeldCallsInBrief(IReadOnlyList<HeldCall> before, IReadOnlyList<HeldCall> now)
+    bool HeldCallsInBrief(IReadOnlyList<HeldCall> now)
     {
-        callsOver.ExceptWith(now.Select(h => h.KiffId ?? ""));
-        var over = BriefPlace.Over(brief, before.Select(h => h.KiffId), now.Select(h => h.KiffId), heldUnread);
-        callsOver.UnionWith(over);
+        var over = callsOver.Read(now.Select(h => h.KiffId), heldUnread);
         if (brief is not null) ShowBrief(brief);
-        if (over.Count > 0 && cloudRead is { } read) _ = ReadBriefAsync(read, sessions);
+        return over.Count > 0;
     }
 
     /// <summary>The sidebar row's name: tafs cloud's for the brief once there is one, else Needs you.</summary>
@@ -116,10 +116,10 @@ public sealed partial class MainWindow
             Filter: async label =>
             {
                 if (cloudRead is not { } read) return null;
-                var reading = sessions;
+                var (reading, choice) = (sessions, ++briefChoices);
                 var answer = (await read(Brief.Path(label))).Answer;
-                if (reading != sessions || answer is not { } json || Brief.Read(json) is not { } sent) return null;
-                var narrowed = BriefPlace.Without(sent, callsOver)!;
+                if (reading != sessions || choice != briefChoices || answer is not { } json || Brief.Read(json) is not { } sent) return null;
+                var narrowed = BriefPlace.Without(sent, callsOver.Ids)!;
                 (briefLabel, brief) = (label, narrowed);
                 return narrowed;
             },

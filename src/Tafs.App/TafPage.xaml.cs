@@ -254,6 +254,7 @@ public sealed partial class TafPage : Page
     /// <summary>Home was read again: this taf's Cards as they are now, when they say something else.</summary>
     internal void HomeRead(Tafs.Core.Home.HomeTaf taf)
     {
+        if (OnScreen?.Id == taf.Id) _ = ReadWaitingVersionsAsync();
         if (OnScreen?.Id != taf.Id || (revoked == taf.Revoked && TafCard.Same(itsCards, taf.Cards))) return;
         (revoked, itsCards) = (taf.Revoked, taf.Cards);
         if (taf.Cards.FirstOrDefault()?.Bar(App.Words, taf.Cards.Count) is { } bar) ShowBar(bar.Hero, bar.Under);

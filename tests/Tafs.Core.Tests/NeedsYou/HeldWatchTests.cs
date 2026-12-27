@@ -29,13 +29,31 @@ public class HeldWatchTests
     [Fact]
     public void HomeIsReadForATafItHasntOnceAndThenNowAndThen()
     {
-        var asked = new Dictionary<string, DateTimeOffset>();
-        Assert.False(HeldWatch.ReadsHomeFor([], asked, Now));
-        Assert.True(HeldWatch.ReadsHomeFor(["new-1"], asked, Now));
-        Assert.False(HeldWatch.ReadsHomeFor(["new-1"], asked, Now.AddMinutes(1)));
-        Assert.True(HeldWatch.ReadsHomeFor(["new-1", "new-2"], asked, Now.AddMinutes(1)));
-        Assert.False(HeldWatch.ReadsHomeFor(["new-1", "new-2"], asked, Now.AddMinutes(14.9)));
-        Assert.True(HeldWatch.ReadsHomeFor(["new-1"], asked, Now.AddMinutes(15)));
+        var answered = new Dictionary<string, DateTimeOffset>();
+        Assert.Empty(HeldWatch.ReadsHomeFor([], answered, Now));
+        Assert.Equal(["new-1"], HeldWatch.ReadsHomeFor(["new-1"], answered, Now));
+        answered["new-1"] = Now;
+        Assert.Empty(HeldWatch.ReadsHomeFor(["new-1"], answered, Now.AddMinutes(1)));
+        Assert.Equal(["new-2"], HeldWatch.ReadsHomeFor(["new-1", "new-2"], answered, Now.AddMinutes(1)));
+        Assert.Empty(HeldWatch.ReadsHomeFor(["new-1"], answered, Now.AddMinutes(14.9)));
+        Assert.Equal(["new-1"], HeldWatch.ReadsHomeFor(["new-1"], answered, Now.AddMinutes(15)));
+    }
+
+    /// <summary>
+    /// tafs cloud is out while a new taf asks: KIFF's list has its call, and Home, read for its name, doesn't come. The name is asked for again
+    /// with the next minute's read, and not a quarter of an hour later with the call standing there and no Approve.
+    /// </summary>
+    [Fact]
+    public void AReadThatFailedUsesUpNoName()
+    {
+        var answered = new Dictionary<string, DateTimeOffset>();
+        Assert.Equal(["new-1"], HeldWatch.ReadsHomeFor(["new-1"], answered, Now));
+        Assert.Equal(["new-1"], HeldWatch.ReadsHomeFor(["new-1"], answered, Now.AddMinutes(1)));
+        // Drawn by the app, which no test here opens: that a mark is made by an answer alone is held by its code.
+        var window = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.True(window.IndexOf("if (homeRead.Answer is not { } answer)", StringComparison.Ordinal)
+            < window.IndexOf("foreach (var agent in names) namesAnswered[agent] = DateTimeOffset.UtcNow;", StringComparison.Ordinal));
+        Assert.Contains("if (setup is not null) coachAgentReadAt = DateTimeOffset.UtcNow;", window);
     }
 
     [Fact]

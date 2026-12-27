@@ -75,7 +75,7 @@ public sealed partial class MainWindow
                 return answer;
             };
             return new((_, _, _) => Task.FromResult(new SwitchBegun(null, null)), draft => TafSwitch.CardAsync(w, draft, TrialCallsFor(session)),
-                (n, shown) => TafSwitch.InstallByPhoneAsync(w, taf.Id, n, shown, Ask(n), TrialCallsFor(session)),
+                (n, shown, open) => TafSwitch.InstallByPhoneAsync(w, taf.Id, n, shown, open, Ask(n), TrialCallsFor(session)),
                 () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session)))
             {
                 AskPhone = n => TafSwitch.AskAsync(w, taf.Id, n, Ask(n), TrialCallsFor(session)),
@@ -87,7 +87,7 @@ public sealed partial class MainWindow
         return new(
             (n, redraft, stopBlocking) => TafSwitch.BeginAsync(w, taf.Id, n, redraft, stopBlocking, TrialCallsFor(session)),
             draft => TafSwitch.CardAsync(w, draft, TrialCallsFor(session)),
-            async (n, shown) =>
+            async (n, shown, open) =>
             {
                 // Windows Hello names the act, whether it confirms the version's Card or signs a version with none.
                 using var named = HelloAct.Naming(w.Get("version.prompt.use", ("n", n.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name)));

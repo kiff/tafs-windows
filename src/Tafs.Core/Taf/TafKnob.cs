@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Tafs.Core.NeedsYou;
 using Tafs.Core.Words;
 
 namespace Tafs.Core.Taf;
@@ -161,7 +162,8 @@ public sealed record TafKnob(bool CanPause, int? Version, KnobPending? Pending, 
             if (wakes is null || results is null) return null;
             var pending = Lenient.Field(a, "pending") is { ValueKind: JsonValueKind.Object } p
                 ? new KnobPending(p.GetProperty("version").GetInt32(), Lenient.Int(p, "changes") ?? 0) : null;
-            var draft = Lenient.Field(a, "draft") is { ValueKind: JsonValueKind.Object } d ? Texts(d, "words") : [];
+            // A change's new instructions are among these, whole, over its yes: no mark that turns them round is drawn.
+            var draft = Lenient.Field(a, "draft") is { ValueKind: JsonValueKind.Object } d ? Texts(d, "words").Select(HeldMail.VisibleLines).ToList() : [];
             string? busy = null;
             IReadOnlyList<string>? places = null;
             if (Lenient.Field(a, "setting") is { ValueKind: JsonValueKind.Object } s)

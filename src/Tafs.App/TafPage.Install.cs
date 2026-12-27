@@ -10,10 +10,11 @@ namespace Tafs.App;
 
 /// <summary>
 /// Install this version, for whoever manages a tafs cloud taf, on a PC whose passkey signs or that asks a phone (the iPad's <c>prepareSwitch</c>,
-/// <c>VersionCardSheet</c> and <c>useVersion</c>): the switch begun, the Card it waits for read, the install, and Not now.
+/// <c>VersionCardSheet</c> and <c>useVersion</c>): the switch begun, the Card it waits for read, the install, and Not now. The install is
+/// told whether the page that asked is still open: a phone is asked for nothing more once it's left.
 /// </summary>
 public sealed record TafInstalling(Func<int, bool, bool, Task<SwitchBegun>> Begin, Func<string, Task<(AgentDraft? Draft, string? Why)>> Card,
-    Func<int, AgentDraft?, Task<SwitchResult>> Install, Func<Task<string?>> Cancel)
+    Func<int, AgentDraft?, Func<bool>, Task<SwitchResult>> Install, Func<Task<string?>> Cancel)
 {
     /// <summary>
     /// On a PC that approves nothing: the version asked of the phone (<see cref="TafSwitch.AskAsync"/>) in place of <see cref="Begin"/>,
@@ -41,6 +42,42 @@ public sealed partial class TafPage
     int? blockedVersion;
     /// <summary>The version installing now: one switch at a time.</summary>
     int? installing;
+    /// <summary>A version being turned down: its answer is on its way, and nothing else is pressed meanwhile.</summary>
+    bool declining;
+
+    /// <summary>Decline, beside Install, for a change that still waits; an older version is a way back, and has none.</summary>
+    Button? DeclineButton(TafVersion v) =>
+        opening?.Installing is null || versions?.Waits(v.N) != true ? null : ChangeNo.Button(v.N, installing is null && !declining, () => DeclineVersionAsync(v.N));
+
+    /// <summary>
+    /// Home was read, and Versions stands open with a change that waits: its yes or its no may have been given elsewhere, so they're read
+    /// again. Drawn anew only where one ended, so what's being read stays; one that can't be read keeps what stands there.
+    /// </summary>
+    async Task ReadWaitingVersionsAsync()
+    {
+        if (tab != TafTab.Card || cardScreen != CardScreen.Versions || installing is not null || declining || opening is not { CloudId: { } id, Read: { } read }) return;
+        var since = (await read(TafVersions.Path(id))).Answer is { } a ? TafVersions.Read(a) : null;
+        if (opening?.CloudId != id || installing is not null || declining || since is null || versions?.EndedIn(since) != true) return;
+        versions = since;
+        ShowVersionLine();
+        if (tab == TafTab.Card && cardScreen == CardScreen.Versions) ShowCards();
+    }
+
+    /// <summary>The no goes to tafs cloud, and the row says what came of it from that answer; then the versions are read again.</summary>
+    async Task DeclineVersionAsync(int n)
+    {
+        if (installing is not null || declining || opening is not { Installing: { } calls, CloudId: { } id }) return;
+        (declining, installWhy) = (true, null);
+        ShowCards();
+        ChangeDeclined said;
+        try { said = await calls.Decline(n); }
+        finally { declining = false; }
+        if (opening?.CloudId != id) return;
+        installWhy = said.Why;
+        if (said.Words is { } words) versions = versions?.TurnedDown(n, words);
+        if (tab == TafTab.Card && cardScreen == CardScreen.Versions) ShowCards();
+        await LoadVersionsAsync();
+    }
 
     /// <summary>
     /// Install this version, under a version that isn't live, as the iPad's row: off while another switch is under way or a
@@ -52,7 +89,7 @@ public sealed partial class TafPage
         var install = new Button
         {
             Content = w.Get(installing == v.N ? "version.installing" : "version.install_this"), Style = Look("TafsOutlineButton"),
-            IsEnabled = installing is null && openTrial is null && (versions?.Switching is null || versions.Switching == v.N),
+            IsEnabled = installing is null && !declining && openTrial is null && (versions?.Switching is null || versions.Switching == v.N),
         };
         AutomationProperties.SetName(install, w.Get("version.install_this") + ", " + w.Get("version.number", ("version", v.N.ToString(CultureInfo.InvariantCulture))));
         install.Click += (_, _) => _ = UseVersionAsync(v);
@@ -121,6 +158,12 @@ public sealed partial class TafPage
                 if (opening != mine) return;
                 installWhy = why;
                 if (!ready) return;
+                // Nothing left to sign, on a version that brings a Card: it has its yes already, and it's what goes live, so it's shown.
+                if (card is null && v.Draft is { Length: > 0 } own)
+                {
+                    (card, installWhy) = await calls.Card(own);
+                    if (opening != mine || card is null) return;
+                }
                 installing = null;
                 // Finish comes here too, on a version whose switch is under way: a Not now there drops it, so the taf runs again.
                 await ReadVersionCardAsync(v, null, card, begun: versions?.Switching == v.N);
@@ -141,7 +184,7 @@ public sealed partial class TafPage
                 switchStopped = (stoppedWords, begun.Stopped);
                 if (tab == TafTab.Chat) ShowChat();
             }
-            if (sw.Draft is null) Settle(await calls.Install(v.N, null), v);
+            if (sw.Draft is null) Settle(await calls.Install(v.N, null, () => opening == mine && IsLoaded), v);
             else
             {
                 installing = null;
@@ -255,7 +298,7 @@ public sealed partial class TafPage
         installing = v.N;
         ShowVersionsAgain();
         // Exactly the draft shown, by its id and version.
-        var result = await calls.Install(v.N, draft);
+        var result = await calls.Install(v.N, draft, () => opening == mine && IsLoaded);
         if (opening != mine) return;
         installing = null;
         Settle(result, v);

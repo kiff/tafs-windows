@@ -52,7 +52,11 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
     public static CoachShape Of(WordBook w, CoachThread thread, IReadOnlyList<PlanqueGrant> grants, IReadOnlyDictionary<string, AgentDraft> drafts)
     {
         var shown = thread.Shown;
-        var name = shown.LastOrDefault(c => c.Card.Kind == "result" && c.Card.Taf is not null)?.Card.Taf?.Name;
+        // The taf that was made last, until the chat begins another: from that one's card on, KIFF's name for it, and never the last one's.
+        var made = shown.Select((c, i) => (c.Card, At: i)).LastOrDefault(c => c.Card is { Kind: "result", Taf: not null });
+        var next = shown.Skip(made.Card is null ? 0 : made.At + 1).Select(s => s.Card).LastOrDefault(c => c.Kind == "approval" && c.Draft is not null
+            && ApprovalCard.State(thread, c, grants.FirstOrDefault(g => g.Id == c.Grant)).State != ApprovalState.Declined);
+        var name = made.Card is null || next is null ? made.Card?.Taf?.Name : drafts.GetValueOrDefault(next.Draft!)?.Label;
         // The card waiting for the person: the latest that waits on them, not answered.
         var waiting = Waiting(thread);
 

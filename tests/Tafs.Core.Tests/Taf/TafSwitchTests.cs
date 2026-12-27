@@ -406,13 +406,13 @@ public class TafSwitchTests
     public async Task Only_the_Card_that_was_read_is_asked_for_after_the_version()
     {
         const string confirm = "ask Kiff POST /v1/me/agent-drafts/d_3/confirm {\"version\":\"v7\"}";
-        async Task<(SwitchResult Result, List<string> Asks)> Install(AgentDraft? shown, Func<Calls, CloudRead> afterVersion)
+        async Task<(SwitchResult Result, List<string> Asks)> Install(AgentDraft? shown, Func<Calls, CloudRead> afterVersion, bool left = false)
         {
             var calls = new Calls();
             calls.Cloud[Versions] = At(live: 2);
             var yeses = 0;
             var phone = Phone(calls, () => { calls.Cloud[Versions] = ++yeses == 1 ? afterVersion(calls) : At(live: 3); return Answer("{}"); });
-            var came = await TafSwitch.InstallByPhoneAsync(En, "t1", 3, shown, phone, calls.Make().Calls, _ => Task.CompletedTask);
+            var came = await TafSwitch.InstallByPhoneAsync(En, "t1", 3, shown, () => !left, phone, calls.Make().Calls, _ => Task.CompletedTask);
             return (came, calls.Said.Where(s => s.StartsWith("ask ", StringComparison.Ordinal)).ToList());
         }
         CloudRead Waiting(Calls _) => Waits(3, ", \"draft\": \"d_3\"");
@@ -424,6 +424,11 @@ public class TafSwitchTests
         var two = await Install(Shown, Waiting);
         Assert.Equal(new SwitchResult(false), two.Result);
         Assert.Equal([AskedSwitch, confirm], two.Asks);
+
+        // The page left while the version's yes was on its way: nothing more is asked, and nothing is dropped, so Finish stays.
+        var gone = await Install(Shown, Waiting, left: true);
+        Assert.Equal(new SwitchResult(false), gone.Result);
+        Assert.Equal([AskedSwitch], gone.Asks);
 
         foreach (var shown in new[] { Shown with { Version = "v6" }, Shown with { Id = "d_2" }, null })
         {
@@ -446,6 +451,10 @@ public class TafSwitchTests
         Assert.InRange(asked, 0, page.IndexOf("await calls.Begin(", StringComparison.Ordinal));
         var phone = page[asked..page.IndexOf("await calls.Begin(", StringComparison.Ordinal)];
         Assert.EndsWith("await ReadVersionCardAsync(v, null, card, begun: versions?.Switching == v.N);\n                return;\n            }\n            var begun = ", phone);
+        // A version whose own Card has its yes already shows that Card, where there's nothing left to sign.
+        Assert.Contains("if (card is null && v.Draft is { Length: > 0 } own)", phone);
+        // The phone is asked again only while this very page is on the screen.
+        Assert.Contains("await calls.Install(v.N, draft, () => opening == mine && IsLoaded)", page);
         // Its press asks for nothing: only the sheet's own button installs, and a Not now there drops only a switch that was begun.
         Assert.DoesNotContain("AskPhone", phone);
         Assert.Contains("if (begun) installWhy = await calls.Cancel();", page);

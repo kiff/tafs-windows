@@ -157,8 +157,10 @@ public sealed partial class MainWindow : Window
     /// <summary>When Coach's agent was last read, so it's read again at most once in 15 minutes.</summary>
     DateTimeOffset? coachAgentReadAt;
 
-    /// <summary>When Home's list was read again for each agent it had no taf for (<see cref="HeldWatch.ReadsHomeFor"/>).</summary>
-    readonly Dictionary<string, DateTimeOffset> namesAsked = [];
+    /// <summary>When Home's list answered for each agent it had no taf for (<see cref="HeldWatch.ReadsHomeFor"/>).</summary>
+    readonly Dictionary<string, DateTimeOffset> namesAnswered = [];
+    /// <summary>The agents Home is to be read for, as of the last read of the held calls.</summary>
+    IReadOnlyList<string> namesAsked = [];
     /// <summary>The same read with planque's proof, and the proof for a taf's Setup: the session's, none for a screenshot.</summary>
     Func<string, string?, Task<CloudRead>>? cloudReadWithProof;
     Func<Task<string?>>? setupProof;
@@ -797,6 +799,7 @@ public sealed partial class MainWindow : Window
         var reading = sessions;
         homeAskedAt = DateTimeOffset.UtcNow;
         homeAskedBy = read;
+        var names = namesAsked;
         // Answered after another session began: it's the last session's, so it's dropped, as the iPad's accountGeneration.
         var homeRead = await read(HomeList.Path);
         if (reading != sessions) return;
@@ -816,6 +819,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         HomeReadWent();
+        foreach (var agent in names) namesAnswered[agent] = DateTimeOffset.UtcNow;
         cloudRead = read;
         ShowHome(HomeList.Read(w, answer, TimeZoneInfo.Local));
         // The plan at the sidebar's foot, only when it needs the person; and which tafs' connections were signed out.
@@ -850,7 +854,7 @@ public sealed partial class MainWindow : Window
         if (App.Sessions.Kept()?.AccessToken is { } bearer) _ = AllowCoachAsync(bearer);
         var listed = home!;
         _ = ReadRecordAsync(listed, reading);
-        _ = ReadHeldAsync(listed, reading);
+        _ = ReadHeldAsync(listed, reading, withHome: true);
         _ = ReadBriefAsync(read, reading);
         _ = ReadReadyAsync(reading);
         var reports = await Task.WhenAll(listed.Tafs.Select(t => TafRuns.LoadReportAsync(w, t.Id, read)));
@@ -921,7 +925,7 @@ public sealed partial class MainWindow : Window
     /// plain read as the session, each hold under its taf by its agent. A read that fails, or that KIFF answers in a way it
     /// can't read, leaves the calls as they were and says so on Needs you; one that lands after another session began is dropped.
     /// </summary>
-    async Task ReadHeldAsync(HomeAnswer listed, int reading, bool timed = false)
+    async Task ReadHeldAsync(HomeAnswer listed, int reading, bool timed = false, bool withHome = false)
     {
         if (kiffRead is not { } read || sampleHeld) return;
         // Who answers, and who manages Cards, as the iPad's mayAnswerHolds and canManageCards: KIFF's capabilities on /v1/me.
@@ -949,21 +953,27 @@ public sealed partial class MainWindow : Window
         if (KiffHeld.NeedsCoachAgent(holds, coachAgent, tafs.ContainsKey) && cloudRead is { } cloud
             && (coachAgentReadAt is not { } readAt || DateTimeOffset.UtcNow - readAt >= TimeSpan.FromMinutes(15)))
         {
-            coachAgentReadAt = DateTimeOffset.UtcNow;
             var setup = (await cloud(Tafs.Core.Coach.CoachStart.SetupPath)).Answer;
             if (reading != sessions) return;
+            // Only an answer counts: one that didn't come is asked for with the next minute's read.
+            if (setup is not null) coachAgentReadAt = DateTimeOffset.UtcNow;
             if (setup is { } s && Tafs.Core.Coach.CoachStart.AgentOf(s) is { } agent) coachAgent = agent;
         }
         // A call of a taf this list hasn't, made on another device since: it takes no yes, and the list is read again for its name, which
         // draws the calls again.
-        var again = HeldWatch.ReadsHomeFor(KiffHeld.Unnamed(holds, coachAgent, tafs.ContainsKey), namesAsked, DateTimeOffset.UtcNow);
-        if (again && cloudRead is { } readAgain) _ = ReadHomeAsync(readAgain);
+        namesAsked = HeldWatch.ReadsHomeFor(KiffHeld.Unnamed(holds, coachAgent, tafs.ContainsKey), namesAnswered, DateTimeOffset.UtcNow);
+        var again = namesAsked.Count > 0;
+        // A read that failed a moment ago is tried again by itself already.
+        if (again && !retryingRefresh && cloudRead is { } readAgain) _ = ReadHomeAsync(readAgain);
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent, reading: again);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
-        ShowHeld(calls);
+        var over = ShowHeld(calls);
         // KIFF answers again: "Did this happen?" is read too, where it couldn't be, and nobody has to press Try again.
         if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);
+        // One that's over, answered on the phone say: its taf goes on, and Home says so of it, of what waits and of the brief. Not where this
+        // read came with Home's own.
+        if (over && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);
         // A taf with a call waiting comes first.
         ShowYourTafs();
         // A hold KIFF has held since the last read gets its notification, as the iPad's hold alert, only for someone who
@@ -1498,12 +1508,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>The held calls drawn again: NEEDS YOU in the sidebar, Needs you's count, and Needs you or the Overview when open.</summary>
-    void ShowHeld(IReadOnlyList<HeldCall> calls)
+    bool ShowHeld(IReadOnlyList<HeldCall> calls)
     {
         var w = App.Words;
-        var before = held;
         held = calls;
-        HeldCallsInBrief(before, calls);
+        var over = HeldCallsInBrief(calls);
         if (Pages.Content is RecordPage recordShown) recordShown.ShowEntries(record);
         NeedsYouPage.Answering = HeldAnsweringNow();
         AddHeldCalls(w);
@@ -1512,6 +1521,7 @@ public sealed partial class MainWindow : Window
         ShowRequestedHold();
         if (Pages.Content is OverviewPage overview) overview.ShowHeld(held, NeedsYouRest());
         if (Pages.Content is TafPage tafPage) tafPage.ShowHeldBeside();
+        return over;
     }
 
     /// <summary>
@@ -1778,7 +1788,6 @@ public sealed partial class MainWindow : Window
         (heldWhy, unprovenWhy) = (null, null);
         heldUnread = 0;
         answeredHere.Clear();
-        callsOver.Clear();
         if (Pages.Content is RecordPage page)
         {
             page.ShowEntries(record);
@@ -1798,10 +1807,12 @@ public sealed partial class MainWindow : Window
         ForgetCardUnits();
         // The brief is the account's: Needs you is back in its place.
         (brief, briefLabel, needsYouUnderBrief, mayUseCoach) = (null, null, false, false);
+        callsOver.Forget();
         if (needsYouRow is { } briefRow) ShowCount(briefRow, App.Words, NeedsYouTitle);
         (rights, meReadAt) = (Tafs.Core.Account.Rights.NotRead, null);
         (coachAgent, coachAgentReadAt) = (null, null);
-        namesAsked.Clear();
+        namesAnswered.Clear();
+        namesAsked = [];
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();

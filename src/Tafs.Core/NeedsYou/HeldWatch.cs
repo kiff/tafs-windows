@@ -31,14 +31,11 @@ public static class HeldWatch
     /// <summary>
     /// Whether Home's list is read again for held calls whose taf it hasn't (<see cref="KiffHeld.Unnamed"/>): at once the first time an
     /// agent is met, and for the same one again at most every <see cref="MeEvery"/>, so a call held for something that's no taf doesn't
-    /// read Home each minute. <paramref name="asked"/> keeps when each was asked for.
+    /// read Home each minute. Those it's read for: <paramref name="answered"/> keeps when Home last answered for each, and a read that
+    /// failed says nothing of a name, so it's asked for again with the next minute's.
     /// </summary>
-    public static bool ReadsHomeFor(IReadOnlyList<string> unnamed, IDictionary<string, DateTimeOffset> asked, DateTimeOffset now)
-    {
-        var due = unnamed.Where(agent => !asked.TryGetValue(agent, out var at) || now - at >= MeEvery).ToList();
-        foreach (var agent in due) asked[agent] = now;
-        return due.Count > 0;
-    }
+    public static IReadOnlyList<string> ReadsHomeFor(IReadOnlyList<string> unnamed, IReadOnlyDictionary<string, DateTimeOffset> answered, DateTimeOffset now) =>
+        unnamed.Where(agent => !answered.TryGetValue(agent, out var at) || now - at >= MeEvery).ToList();
 
     /// <summary>
     /// What a read of held calls says is held, without those answered on this PC since it was asked for: its answer is older than
