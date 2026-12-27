@@ -34,7 +34,7 @@ public class PageColumnsTests
     {
         var xaml = RepoFiles.Read($"src/Tafs.App/{page}.xaml");
         // The page's scroller holds the column directly.
-        var column = Regex.Match(xaml, @"<ScrollViewer>\s*<local:PageColumn\b[^>]*\bKind=""(\w+)""[^>]*>\s*(?:<!--.*?-->\s*)*<(\w+)\b([^>]*)>", RegexOptions.Singleline);
+        var column = Regex.Match(xaml, @"<ScrollViewer\b[^>]*>\s*<local:PageColumn\b[^>]*\bKind=""(\w+)""[^>]*>\s*(?:<!--.*?-->\s*)*<(\w+)\b([^>]*)>", RegexOptions.Singleline);
         Assert.True(column.Success, $"{page}: its content isn't in a PageColumn");
         Assert.Equal(kind.ToString(), column.Groups[1].Value);
         // Its root has no cap or alignment of its own: the column has them.

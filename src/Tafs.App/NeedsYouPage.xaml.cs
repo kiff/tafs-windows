@@ -19,6 +19,27 @@ public sealed class HeldCallView : INotifyPropertyChanged
     public HeldCallView(WordBook words, HeldCall call, DateTimeOffset now, bool? mayAnswerHolds = true, bool managesCards = true)
     {
         this.words = words;
+        DetailsHeading = words.Get("common.details");
+        this.mayAnswerHolds = mayAnswerHolds;
+        this.managesCards = managesCards;
+        Read(call, now);
+    }
+
+    readonly bool? mayAnswerHolds;
+    readonly bool managesCards;
+
+    /// <summary>The same call read again: the card stands, with what its reader opened on it, and says what's new.</summary>
+    internal void Take(HeldCall call, DateTimeOffset now, UIElement answers, Visibility footerShown)
+    {
+        Read(call, now);
+        (browserBlock, mailBlock) = (null, null);
+        (Answers, FooterShown) = (answers, footerShown);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null)); // every line of it
+    }
+
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Call), nameof(lines), nameof(Avatar), nameof(DetailsText))]
+    void Read(HeldCall call, DateTimeOffset now)
+    {
         Call = call;
         lines = NeedsYouScreen.Card(words, call, now);
         var rgb = TafColors.Of(call.TafColor);
@@ -26,23 +47,25 @@ public sealed class HeldCallView : INotifyPropertyChanged
         AnswerLine = NeedsYouScreen.Answers(words, call, mayAnswerHolds, managesCards,
             App.Sessions.Kept() is { } kept && HeldAnswers.Approves(kept.Mode, kept.PasskeyId)).Line;
         AvatarShown = call.Avatar ? Visibility.Visible : Visibility.Collapsed;
-        DetailsHeading = words.Get("common.details");
         DetailsText = string.Join(Environment.NewLine, call.Details);
     }
 
     /// <summary>The answers under the card, drawn by the page; and the footer, which a lasting refusal takes away.</summary>
-    public UIElement? Answers { get; init; }
-    public Visibility FooterShown { get; init; } = Visibility.Visible;
+    public UIElement? Answers { get; set; }
+    public Visibility FooterShown { get; set; } = Visibility.Visible;
+
+    /// <summary>Details, as this card's reader left them.</summary>
+    public bool DetailsOpen { get; set; }
 
     /// <summary>What it's on, one line an argument, under Details; empty for a call KIFF kept no arguments for.</summary>
     public string DetailsHeading { get; }
-    public string DetailsText { get; }
+    public string DetailsText { get; private set; }
 
-    public HeldCall Call { get; }
-    public Brush Avatar { get; }
+    public HeldCall Call { get; private set; }
+    public Brush Avatar { get; private set; }
 
     /// <summary>Where the answers go, as the iPad's: who answers, or the line over a Card total.</summary>
-    public string? AnswerLine { get; }
+    public string? AnswerLine { get; private set; }
 
     /// <summary>
     /// A held browser step's place on the card, as the iPad's <c>BrowserStepBlock</c> (docs/chrome.md, "The approval card"): the
@@ -152,7 +175,7 @@ public sealed class HeldCallView : INotifyPropertyChanged
     }
 
     /// <summary>A taf's and Coach's calls have an avatar; an unknown agent's has none.</summary>
-    public Visibility AvatarShown { get; }
+    public Visibility AvatarShown { get; private set; }
 
     HeldCallLines lines;
     public HeldCallLines Lines => lines;
@@ -170,6 +193,24 @@ public sealed class HeldCallView : INotifyPropertyChanged
 
     public static Visibility Seen(string? text) => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+}
+
+/// <summary>
+/// The held calls on their cards, on Needs you and beside a taf's chat: each read of KIFF's changes the cards that changed, and the one
+/// somebody reads stays the same card (<see cref="KeptRows"/>).
+/// </summary>
+internal sealed partial class HeldCallViews : System.Collections.ObjectModel.ObservableCollection<HeldCallView>
+{
+    /// <summary>KIFF's id for the hold; a sample's has none, and is known by what it says.</summary>
+    static string KeyOf(HeldCall call) => call.KiffId ?? call.Taf + "\n" + call.Summary;
+
+    public void Show(WordBook w, IReadOnlyList<HeldCall> calls, DateTimeOffset now) =>
+        KeptRows.Show(this, calls, v => KeyOf(v.Call), KeyOf, c => NeedsYouPage.ViewOf(w, c, now), (v, c) => NeedsYouPage.ViewAgain(v, w, c, now), Move);
+
+    public void Tick(DateTimeOffset now)
+    {
+        foreach (var view in this) view.Tick(now);
+    }
 }
 
 /// <summary>Needs you: KIFF's held calls, or the iPad's samples for a screenshot.</summary>
@@ -218,7 +259,7 @@ public sealed partial class NeedsYouPage : Page
     public static event Action? RefreshChosen;
 
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
-    IReadOnlyList<HeldCallView> views = [];
+    readonly HeldCallViews views = new();
     int heldUnread;
     HeldList list = new(Read: false);
     IReadOnlyList<Unproven> unproven = [];
@@ -230,7 +271,8 @@ public sealed partial class NeedsYouPage : Page
         var refresh = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.F5 };
         refresh.Invoked += (_, e) => { e.Handled = true; RefreshChosen?.Invoke(); };
         KeyboardAccelerators.Add(refresh);
-        clock.Tick += (_, _) => { foreach (var view in views) view.Tick(DateTimeOffset.UtcNow); };
+        Calls.ItemsSource = views;
+        clock.Tick += (_, _) => views.Tick(DateTimeOffset.UtcNow);
         Unloaded += (_, _) => clock.Stop();
     }
 
@@ -267,8 +309,10 @@ public sealed partial class NeedsYouPage : Page
         Unread.Visibility = unread > 0 ? Visibility.Visible : Visibility.Collapsed;
         heldUnread = unread;
         var now = DateTimeOffset.UtcNow;
-        views = calls.Select(c => ViewOf(w, c, now)).ToList();
-        Calls.ItemsSource = views;
+        // In its own card and no other: each of them has a Refuse.
+        var stoodOn = views.Select(v => Calls.ContainerFromItem(v) as FrameworkElement).FirstOrDefault(card => card is not null && KeptFocus.In(card) is not null);
+        if (stoodOn is null) views.Show(w, calls, now);
+        else KeptFocus.Around(PageScroll, stoodOn, () => views.Show(w, calls, now));
         ShowEmpty();
         if (views.Count > 0) clock.Start();
         else clock.Stop();
@@ -283,10 +327,14 @@ public sealed partial class NeedsYouPage : Page
     /// </summary>
     internal static HeldCallView ViewOf(WordBook w, HeldCall c, DateTimeOffset now) => new(w, c, now)
     {
-        Answers = HeldAnswersView(w, c),
-        FooterShown = c.KiffId is { } id && Answering.Lasting.TryGetValue(id, out var code) && !HeldAnswers.RefusesOnly(code)
-            ? Visibility.Collapsed : Visibility.Visible,
+        Answers = HeldAnswersView(w, c), FooterShown = FooterOf(c),
     };
+
+    /// <summary>The same card, for its call read again.</summary>
+    internal static void ViewAgain(HeldCallView view, WordBook w, HeldCall c, DateTimeOffset now) => view.Take(c, now, HeldAnswersView(w, c), FooterOf(c));
+
+    static Visibility FooterOf(HeldCall c) => c.KiffId is { } id && Answering.Lasting.TryGetValue(id, out var code) && !HeldAnswers.RefusesOnly(code)
+        ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
     /// A held call's answers, as the iPad's <c>HeldCallCard.answers</c>, for Windows: a lasting refusal's words in their place;
@@ -446,6 +494,15 @@ public sealed partial class NeedsYouPage : Page
         return b;
     }
 
+    /// <summary>
+    /// A section's cards, each in a frame of its own that stays from read to read (<see cref="KeptRows"/>): what's in it is drawn anew, and
+    /// the page holds on to the frame somebody reads when another card comes in above it.
+    /// </summary>
+    void Stand(StackPanel section, IReadOnlyList<(string Key, UIElement Card)> cards) =>
+        KeptRows.Show(section.Children, cards, f => (string)((Border)f).Tag, c => c.Key,
+            c => new Border { Tag = c.Key, Child = c.Card, CanBeScrollAnchor = true }, (f, c) => KeptFocus.Around(PageScroll, (Border)f, () => ((Border)f).Child = c.Card),
+            (from, to) => section.Children.Move((uint)from, (uint)to));
+
     /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
     {
@@ -475,7 +532,7 @@ public sealed partial class NeedsYouPage : Page
     {
         // In the window's theme: drawn as the page is navigated to, before it has its own.
         waitingShown = shown.Count;
-        CoachWaitingCards.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         if (setAll is { } clear)
         {
             var all = Button(clear.Button, "TafsOutlineButton", sending: busy);
@@ -484,7 +541,7 @@ public sealed partial class NeedsYouPage : Page
             if (all.Foreground is SolidColorBrush amber) all.BorderBrush = new SolidColorBrush(amber.Color) { Opacity = 0.4 };
             all.Click += (_, _) => SetAsideChosen?.Invoke(null);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(all, "needs-you.coach-waiting.set-all-aside");
-            CoachWaitingCards.Children.Add(all);
+            cards.Add(("all", all));
         }
         foreach (var waiting in shown)
         {
@@ -519,12 +576,13 @@ public sealed partial class NeedsYouPage : Page
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(aside, "needs-you.coach-waiting.set-aside." + waiting.Session);
                 lines.Children.Add(aside);
             }
-            CoachWaitingCards.Children.Add(new Border
+            cards.Add((waiting.Session, new Border
             {
                 Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
-            });
+            }));
         }
+        Stand(CoachWaitingCards, cards);
         ShowEmpty();
     }
 
@@ -549,7 +607,7 @@ public sealed partial class NeedsYouPage : Page
         IReadOnlySet<string> busy, bool canSignIn)
     {
         signInsShown = needs.Count;
-        SignInNeedCards.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         foreach (var need in needs)
         {
             var words = need.Words;
@@ -599,8 +657,9 @@ public sealed partial class NeedsYouPage : Page
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.sign-in-need");
-            SignInNeedCards.Children.Add(card);
+            cards.Add((need.Id, card));
         }
+        Stand(SignInNeedCards, cards);
         ShowEmpty();
     }
 
@@ -618,8 +677,8 @@ public sealed partial class NeedsYouPage : Page
     {
         var w = App.Words;
         ranOutShown = read.Rows.Count + (read.Unread ? 1 : 0);
-        RanOutCards.Children.Clear();
-        if (note is not null) RanOutCards.Children.Add(Words(note, 13, "TafsSoft"));
+        var cards = new List<(string Key, UIElement Card)>();
+        if (note is not null) cards.Add(("note", Words(note, 13, "TafsSoft")));
         static Border Card(StackPanel lines, string id)
         {
             var card = new Border
@@ -660,14 +719,15 @@ public sealed partial class NeedsYouPage : Page
             row.Children.Add(Act(said.DoItNow, "TafsPrimary", Tafs.Core.NeedsYou.RanOutPress.DoItNow, "needs-you.ran-out.do-it-now." + r.Id));
             row.Children.Add(Act(said.LeaveIt, "TafsOutlineButton", Tafs.Core.NeedsYou.RanOutPress.LeaveIt, "needs-you.ran-out.leave-it." + r.Id));
             lines.Children.Add(row);
-            RanOutCards.Children.Add(Card(lines, "needs-you.ran-out"));
+            cards.Add((r.Id, Card(lines, "needs-you.ran-out")));
         }
         if (read.Unread)
         {
             var lines = new StackPanel();
             lines.Children.Add(Words(w.Get("common.could_not_read_why", ("what", w.Get("needs_you.ran_out.label")), ("why", w.Get("error.ours"))), 14, "TafsSoft"));
-            RanOutCards.Children.Add(Card(lines, "needs-you.ran-out-unread"));
+            cards.Add(("unread", Card(lines, "needs-you.ran-out-unread")));
         }
+        Stand(RanOutCards, cards);
         ShowEmpty();
     }
 
@@ -689,20 +749,21 @@ public sealed partial class NeedsYouPage : Page
         IReadOnlyDictionary<string, string> problems, IReadOnlySet<string> busy, bool canAsk)
     {
         handsShown = turns.Count + sends.Count;
-        HandCards.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         foreach (var send in sends)
         {
             var w = send.Words;
-            HandCards.Children.Add(HandCard(send.Grant, send.Hand, send.TafName, w.Title, w.Line, w.Until,
+            cards.Add((send.Grant + "|" + send.Hand, HandCard(send.Grant, send.Hand, send.TafName, w.Title, w.Line, w.Until,
                 send.CanSend ? w.NotNow : w.Ok, send.CanSend ? w.Open : null, send: true, problems, busy, canAsk,
-                send.CanSend ? "needs-you.held-send" : "needs-you.held-send-not-shown"));
+                send.CanSend ? "needs-you.held-send" : "needs-you.held-send-not-shown")));
         }
         foreach (var turn in turns)
         {
             var w = turn.Words;
-            HandCards.Children.Add(HandCard(turn.Grant, turn.Hand, turn.TafName, w.Title, w.Ask, w.Until, w.NotNow, w.Open,
-                send: false, problems, busy, canAsk, "needs-you.your-turn"));
+            cards.Add((turn.Grant + "|" + turn.Hand, HandCard(turn.Grant, turn.Hand, turn.TafName, w.Title, w.Ask, w.Until, w.NotNow, w.Open,
+                send: false, problems, busy, canAsk, "needs-you.your-turn")));
         }
+        Stand(HandCards, cards);
         ShowEmpty();
     }
 
@@ -756,7 +817,7 @@ public sealed partial class NeedsYouPage : Page
     internal void ShowRefusals(IReadOnlyList<Tafs.Core.NeedsYou.Refusal> refusals, bool mayUseCoach)
     {
         refusalsShown = refusals.Count;
-        RefusalCards.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         foreach (var refusal in refusals)
         {
             var lines = new StackPanel { Spacing = 10 };
@@ -776,8 +837,9 @@ public sealed partial class NeedsYouPage : Page
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.refusal." + refusal.Id);
-            RefusalCards.Children.Add(card);
+            cards.Add((refusal.Id, card));
         }
+        Stand(RefusalCards, cards);
         ShowEmpty();
     }
 
@@ -794,7 +856,7 @@ public sealed partial class NeedsYouPage : Page
     internal void ShowRepliesWaiting(IReadOnlyList<Tafs.Core.NeedsYou.ReplyWaiting> replies)
     {
         questionsShown = replies.Count;
-        QuestionCards.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         foreach (var reply in replies)
         {
             var lines = new StackPanel { Spacing = 10 };
@@ -810,8 +872,9 @@ public sealed partial class NeedsYouPage : Page
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.question." + reply.Run);
-            QuestionCards.Children.Add(card);
+            cards.Add((reply.Run, card));
         }
+        Stand(QuestionCards, cards);
         ShowEmpty();
     }
 
@@ -837,10 +900,11 @@ public sealed partial class NeedsYouPage : Page
     internal void ShowSteps(IReadOnlyList<YourStep> listed, bool canAnswer, IReadOnlySet<string> answering, HelloReadiness hello = HelloReadiness.Ready)
     {
         steps = listed;
-        Steps.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         foreach (var step in listed)
-            Steps.Children.Add(StepCard.Build(step, onTaf: false, canAnswer, answering.Contains(step.Handoff), hello, HelloNotReadyView,
-                done => StepAnswerChosen?.Invoke(step, done)));
+            cards.Add((step.Handoff, StepCard.Build(step, onTaf: false, canAnswer, answering.Contains(step.Handoff), hello, HelloNotReadyView,
+                done => StepAnswerChosen?.Invoke(step, done))));
+        Stand(Steps, cards);
         ShowEmpty();
     }
 
@@ -861,9 +925,10 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>A Card unit's requests, each its panel (<see cref="CardUnitPanel"/>), with what this person may do on it.</summary>
     internal void ShowCardUnits(IReadOnlyList<Tafs.Core.Taf.CardUnitException> asks, Func<Tafs.Core.Taf.CardUnitException, Border> panel)
     {
-        CardUnitRequests.Children.Clear();
-        foreach (var ask in asks) CardUnitRequests.Children.Add(panel(ask));
+        var cards = new List<(string Key, UIElement Card)>();
+        foreach (var ask in asks) cards.Add((ask.Id, panel(ask)));
         cardUnitsShown = asks.Count;
+        Stand(CardUnitRequests, cards);
         ShowEmpty();
     }
 
@@ -877,7 +942,7 @@ public sealed partial class NeedsYouPage : Page
         bool canSetAside, Action<string, Tafs.Core.NeedsYou.HeldReply> open, Action<string, Tafs.Core.NeedsYou.HeldReply> aside)
     {
         var w = App.Words;
-        HeldReplyTafs.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         foreach (var (taf, reply) in waiting)
         {
             var row = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto } } };
@@ -908,18 +973,19 @@ public sealed partial class NeedsYouPage : Page
             AutomationProperties.SetAutomationId(button, "needs-you.reply." + taf.Id);
             var id = taf.Id;
             button.Click += (_, _) => open(id, reply);
-            HeldReplyTafs.Children.Add(button);
+            cards.Add(("open|" + id + "|" + reply.Run, button));
             if (!canSetAside || !reply.CanSetAside) continue;
             var put = Button(reply.SetAside!, "TafsOutlineButton", sending: false);
             put.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(put, "needs-you.reply-set-aside." + reply.Run);
             AutomationProperties.SetHelpText(put, taf.Name + ", " + reply.Line);
             put.Click += (_, _) => aside(id, reply);
-            HeldReplyTafs.Children.Add(put);
+            cards.Add(("aside|" + id + "|" + reply.Run, put));
             if (problems.TryGetValue(reply.Run!, out var why))
-                HeldReplyTafs.Children.Add(new TextBlock { Text = why, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsNoText") });
+                cards.Add(("why|" + id + "|" + reply.Run, new TextBlock { Text = why, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsNoText") }));
         }
         heldRepliesShown = waiting.Count;
+        Stand(HeldReplyTafs, cards);
         ShowEmpty();
     }
 
@@ -962,7 +1028,7 @@ public sealed partial class NeedsYouPage : Page
     {
         var w = App.Words;
         unproven = calls;
-        UnprovenCalls.Children.Clear();
+        var cards = new List<(string Key, UIElement Card)>();
         var session = App.Sessions.Kept();
         var gate = NeedsYouScreen.Gate(w, session?.Mode.AsksPhone() == true);
         foreach (var call in calls)
@@ -981,8 +1047,9 @@ public sealed partial class NeedsYouPage : Page
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
             };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "happened." + call.Proposal);
-            UnprovenCalls.Children.Add(card);
+            cards.Add((call.Proposal, card));
         }
+        Stand(UnprovenCalls, cards);
         ShowEmpty();
     }
 

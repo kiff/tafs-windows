@@ -2004,10 +2004,11 @@ public sealed partial class TafPage : Page
             eyebrow.Foreground = ChatViews.Themed("TafsAmber");
             SidePane.Children.Add(eyebrow);
             var now = DateTimeOffset.UtcNow;
-            var calls = new ItemsControl
+            sideHeld.Show(w, held, now);
+            var calls = sideCalls ??= new ItemsControl
             {
                 ItemTemplate = (DataTemplate)Application.Current.Resources["HeldCallCard"],
-                ItemsSource = held.Select(c => NeedsYouPage.ViewOf(w, c, now)).ToList(),
+                ItemsSource = sideHeld,
                 ItemsPanel = (ItemsPanelTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
                     "<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><StackPanel Spacing='12' /></ItemsPanelTemplate>"),
             };
@@ -2029,6 +2030,10 @@ public sealed partial class TafPage : Page
 
     /// <summary>Its held calls changed (answered, new, or out of time): the side column drawn again.</summary>
     internal void ShowHeldBeside() => ShowSide();
+
+    // The held calls' cards beside the chat, the same ones from read to read: an open Details stays open there too.
+    readonly HeldCallViews sideHeld = [];
+    ItemsControl? sideCalls;
 
     void OnCardBar(object sender, RoutedEventArgs e)
     {
