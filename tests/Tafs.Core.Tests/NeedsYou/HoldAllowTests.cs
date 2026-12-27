@@ -71,6 +71,7 @@ public class HoldAllowTests
         new("Refunds", 0, "Refund a payment", null, "", "Over", DateTimeOffset.UtcNow.AddMinutes(10), [])
         {
             KiffId = kiffId, Action = "create_refund", Agent = "refunds-1", AccountingVersion = 3, Allowable = allowable,
+            For = HeldFor.Named,
         };
 
     // The app's own rule for the button

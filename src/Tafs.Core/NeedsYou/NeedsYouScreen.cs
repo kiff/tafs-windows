@@ -68,9 +68,9 @@ public sealed record HeldCall(
 
     /// <summary>
     /// Whose call it is, as this PC can say it. Only a call with a name takes a yes: by its agent, from the account's own list of
-    /// tafs or Coach's agent as tafs cloud says it, and never by anything the call says of itself.
+    /// tafs or Coach's agent as tafs cloud says it, and never by anything the call says of itself. Where nobody said whose it is, it has none.
     /// </summary>
-    public HeldFor For { get; init; } = HeldFor.Named;
+    public HeldFor For { get; init; }
 
     /// <summary>Refuse is its only answer, whoever draws it or sends it: what it is, or whose, can't be shown here.</summary>
     public bool RefuseOnly => PartlyRead || For != HeldFor.Named;
@@ -311,7 +311,7 @@ public static class NeedsYouScreen
         HeldCall Asks(string taf, int colour, string summary, string rule) =>
             new(w.Get($"sample.{taf}.name"), colour, w.Get($"sample.{taf}.{summary}"), null, w.Get($"sample.{taf}.{summary}_why"),
                 w.Get("card.check.always_asks", ("rule", w.Get($"sample.{taf}.rule.{rule}"))), lapses,
-                [w.Get($"sample.{taf}.next_step")]);
+                [w.Get($"sample.{taf}.next_step")]) { For = HeldFor.Named };
         return
         [
             Asks("deploys", 1, "migration", "migrations"),
@@ -336,5 +336,5 @@ public static class TafColors
 /// </summary>
 public sealed record GateLines(string Lead, string? Add);
 
-/// <summary>Whether a held call's holder has a name here: it has; the account's list is being read again for it; or that list hasn't it.</summary>
-public enum HeldFor { Named, BeingRead, Unknown }
+/// <summary>Whether a held call's holder has a name here: the account's list hasn't it; it's being read again for it; or it has.</summary>
+public enum HeldFor { Unknown, BeingRead, Named }

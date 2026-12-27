@@ -23,7 +23,7 @@ public class HeldAnswerTests
 
     static HeldCall Call(string? id = "ce_1", int? version = 3) =>
         new("Refunds", 0, "Refund a payment", "€150.00", "", "Over €100.00 each", DateTimeOffset.UtcNow.AddMinutes(9), ["return first"])
-        { KiffId = id, AccountingVersion = version };
+        { KiffId = id, AccountingVersion = version, For = HeldFor.Named };
 
     static readonly string Nl = ((char)10).ToString();
 

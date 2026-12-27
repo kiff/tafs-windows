@@ -13,7 +13,7 @@ public class NeedsYouScreenTests
     public static IEnumerable<object[]> Shipped() => WordBook.Shipped(SharedFiles.Strings).Select(l => new object[] { l });
 
     static HeldCall Call(TimeSpan left, string? about = null, string? reason = null) =>
-        new("Refunds", 0, "Refund order #4502", "€480", "", "Over €150 each", Now + left, [], about, reason);
+        new("Refunds", 0, "Refund order #4502", "€480", "", "Over €150 each", Now + left, [], about, reason) { For = HeldFor.Named };
 
     [Theory]
     [InlineData(577, "9:37 left")]
