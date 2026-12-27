@@ -276,12 +276,17 @@ public static class TafTrials
     /// the Install question showed (<paramref name="shownVersion"/>); a Card that isn't that one is shown again, nothing signed.
     /// KIFF having it confirmed already grants nothing new: no Windows Hello. Then tafs cloud makes the version live and ends the
     /// trial.
+    /// <para>On a PC that approves nothing, <paramref name="ask"/> asks a phone for that same confirm. What came of it is read from KIFF
+    /// and never taken from the phone's yes, so nothing is installed before KIFF has the Card confirmed. A trial with no Card of its own
+    /// isn't asked for: its install is itself what's signed, and no phone draws that one yet.</para>
     /// </summary>
-    public static async Task<TrialInstall> InstallAsync(WordBook w, string taf, OpenTrial open, string? shownVersion, TrialCalls calls)
+    public static async Task<TrialInstall> InstallAsync(WordBook w, string taf, OpenTrial open, string? shownVersion, TrialCalls calls,
+        Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>>? ask = null, Func<TimeSpan, Task>? wait = null)
     {
         var none = new TrialInstall(false);
         TrialInstall Unfinished(string why) => new(false, Why: w.Get("version.trial.install_unfinished", ("n", N(open.N)), ("why", why)));
-        if (open.Draft is not { } id) return await InstallCardlessAsync(w, taf, open, calls);
+        if (open.Draft is not { } id)
+            return ask is null ? await InstallCardlessAsync(w, taf, open, calls) : new(false, Why: w.Get("approval.device_can_not_approve_approve"));
         var read = await calls.KiffGet(KiffDrafts.Path(id));
         if (!calls.Current()) return none;
         var (draft, why) = KiffDrafts.Read(w, read);
@@ -291,6 +296,14 @@ public static class TafTrials
             // What the owner read is what's signed: another version, it's read again.
             if (draft.Version != shownVersion) return new(false, draft, w.Get("version.out_of_date_card"));
             var (path, body) = Confirm(draft.Id, draft.Version, asTrial: false);
+            if (ask is not null)
+            {
+                var asked = await ask(AskService.Kiff, HttpMethod.Post, path, body);
+                if (!calls.Current()) return none;
+                if (asked?.Answer is null) return asked?.Why is { } unasked ? Unfinished(unasked) : none;
+                if (!await ConfirmedAsync(w, id, calls, wait)) return calls.Current() ? new(false, Why: w.Get("version.trial.install_unfinished", ("n", N(open.N)), ("why", "")).Trim()) : none;
+                return await FinishAsync();
+            }
             (string Header, string Value) signature;
             try { signature = await calls.SignConfirm(path, body); }
             catch (OperationCanceledException) { return none; }
@@ -308,9 +321,27 @@ public static class TafTrials
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return calls.Current() ? Unfinished(w.Get("error.offline")) : none; }
         }
-        var installed = await calls.Cloud(HttpMethod.Post, InstallPath(taf), null);
-        if (!calls.Current()) return none;
-        return installed.Answer is not null ? new(true) : Unfinished(installed.Why ?? w.Get("error.offline"));
+        return await FinishAsync();
+
+        async Task<TrialInstall> FinishAsync()
+        {
+            var installed = await calls.Cloud(HttpMethod.Post, InstallPath(taf), null);
+            if (!calls.Current()) return none;
+            return installed.Answer is not null ? new(true) : Unfinished(installed.Why ?? w.Get("error.offline"));
+        }
+    }
+
+    /// <summary>Whether KIFF has the draft confirmed, read after the phone's yes, which counts a moment before KIFF has acted on it.</summary>
+    static async Task<bool> ConfirmedAsync(WordBook w, string draft, TrialCalls calls, Func<TimeSpan, Task>? wait)
+    {
+        for (var looks = 1; ; looks++)
+        {
+            var (now, _) = KiffDrafts.Read(w, await calls.KiffGet(KiffDrafts.Path(draft)));
+            if (!calls.Current()) return false;
+            if (now is { Confirmed: true }) return true;
+            if (looks == TafSwitch.Looks) return false;
+            await (wait ?? Task.Delay)(TafSwitch.LookEvery);
+        }
     }
 
     /// <summary>

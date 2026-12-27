@@ -61,8 +61,7 @@ public sealed partial class MainWindow
         {
             Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> Ask(int n) => async (service, method, path, body) =>
             {
-                var act = w.Get("version.prompt.use", ("n", n.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name));
-                var answer = await AskedOfPhoneAsync(AskCalls(session, service, method.Method, path, body), act, HeldAskScreen.InHome);
+                var answer = await AskInstall(session, taf.Name, n)(service, method, path, body);
                 // A version that brought a Card changed the taf's limits: Home read again, as after an install made here.
                 if (answer?.Answer is not null && cloudRead is { } read) _ = ReadHomeAsync(read);
                 return answer;
@@ -90,6 +89,11 @@ public sealed partial class MainWindow
             () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session)));
     }
 
+    /// <summary>A yes that installing version <paramref name="n"/> needs, asked of the phone in a window named by the act.</summary>
+    Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> AskInstall(KeptSession session, string taf, int n) => (service, method, path, body) =>
+        AskedOfPhoneAsync(AskCalls(session, service, method.Method, path, body),
+            App.Words.Get("version.prompt.use", ("n", n.ToString(Tafs.Core.Words.Locale.Culture(App.Words.Language))), ("taf", taf)), HeldAskScreen.InHome);
+
     /// <summary>A trial just started or resumed: Home read again so its row is there, and its chat opened.</summary>
     void OpenTrial(HomeTaf taf, OpenTrial open)
     {
@@ -110,6 +114,7 @@ public sealed partial class MainWindow
         async Task<TrialInstall> Install(string? shown)
         {
             if (session is null) return new TrialInstall(false, Why: w.Get("error.signed_out"));
+            if (AsksPhone(session)) return await TafTrials.InstallAsync(w, taf.Id, open, shown, TrialCallsFor(session), AskInstall(session, taf.Name, open.N));
             using var named = HelloAct.Naming(w.Get("version.prompt.use", ("n", open.N.ToString(Tafs.Core.Words.Locale.Culture(w.Language))), ("taf", taf.Name)));
             return await TafTrials.InstallAsync(w, taf.Id, open, shown, TrialCallsFor(session));
         }
@@ -126,7 +131,7 @@ public sealed partial class MainWindow
                 {
                     Pages.Navigate(typeof(TafPage), OpenTaf(App.Words, taf.Id));
                     if (cloudRead is { } read) _ = ReadHomeAsync(read);
-                }),
+                }, session is not null && AsksPhone(session)),
         };
     }
 

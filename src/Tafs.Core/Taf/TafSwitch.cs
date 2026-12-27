@@ -145,9 +145,9 @@ public static class TafSwitch
         }
     }
 
-    /// <summary>How often, and how many times, the versions are read after the phone's yes.</summary>
-    static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
-    const int Looks = 9;
+    /// <summary>How often, and how many times, what came of the phone's yes is read.</summary>
+    internal static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(2);
+    internal const int Looks = 9;
 
     /// <summary>
     /// The version's Card, as it was read here, asked of the phone: KIFF's confirm of that draft at that version. Its yes ends the switch at
