@@ -9,8 +9,11 @@ outside its Card, on its own card, or a panel saying nothing waits. What it says
 The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cloud has one.
 
 - **When it shows:** tafs cloud's `GET /v1/brief` is read with each read of Home's list. A brief with a decision, something
-  done or a next move takes Needs you's row, under tafs cloud's name for it ("Your brief"). A 404, an error, or a brief
-  with nothing in it keeps Needs you as today. Signed out, it goes.
+  done or a next move takes Needs you's row, under tafs cloud's name for it ("Your brief"). A 404 or a brief with
+  nothing in it keeps Needs you as today; one that couldn't be read leaves the last one. Signed out, it goes.
+- **A page that's open isn't swapped while it's read** (`BriefPlace`): a first brief that comes while Needs you is open
+  names the row, and Needs you stays, as if opened from the brief, until another screen is chosen. Needs you comes in the
+  place of an open brief only once that has nothing left in it.
 - **What it draws,** every word, count and order tafs cloud's (`BriefPage`): the title and when; the label chips, each
   reading the brief again for that label; the decisions beside Done, then the next move and what needs nothing now under
   Done; the credits line. A recommendation is shown, never acted on.
