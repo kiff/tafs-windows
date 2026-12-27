@@ -352,7 +352,11 @@ at sign-in, when Coach asks for Home, and with **F5** on Needs you, the Windows 
   the hold) and the arguments (written as text whatever they are) are read leniently. A Card unit's hold
   (`kind: card_unit`) is left to its own panel.
 - **Under its holder,** as the iPad's `holderName ?? aTaf`: the taf by its agent in KIFF, from Home's list, with its
-  avatar in its colour; Coach for Setup's agent; else "A taf", with no avatar. Only a taf's calls are listed in the
+  avatar in its colour; Coach for Setup's agent, or Coach's own as tafs cloud names it; else "A taf", with no avatar.
+  **One with no name here takes no yes** (`HeldCall.RefuseOnly`), by any way: no Approve, no ask of the phone, no next step and
+  no "Allow this from now on", only Refuse, whatever the call says of itself. Home's list is read again for it at once
+  (`HeldWatch.ReadsHomeFor`; for the same agent again after 15 minutes at the earliest), with "Loading your tafs…" meanwhile, and its
+  Approve comes with the name: a taf made on another device a minute ago. Only a taf's calls are listed in the
   sidebar's NEEDS YOU (the iPad's `HomeSplitView`); all are on Needs you and in its count.
 - **What it asks:** its title, with its action in words unless the title names the action's last word (`Says`).
   planque's four letters ending a tool's name never show. With no arguments kept, the entity follows.

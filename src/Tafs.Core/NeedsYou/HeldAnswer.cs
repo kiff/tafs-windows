@@ -153,7 +153,8 @@ public static class HeldAnswers
         // hold is approved once the version is live (installed), as the iPad's useVersion(approving:).
         // Read only in part: Refuse only (never a next step either), from any caller, whatever the card shows. First, so an
         // install read only in part is refused with the card's own line.
-        if (answer is not HeldAnswer.Refuse && call.PartlyRead) return new(false, w.Get("needs_you.held_unreadable"));
+        // So is one whose taf has no name here.
+        if (answer is not HeldAnswer.Refuse && call.RefuseOnly) return new(false, NeedsYouScreen.RefuseOnlyWhy(w, call));
         if (answer is HeldAnswer.ApproveOnce && call.IsInstall && !installed) return new(false, w.Get("needs_you.install_from_card"));
         // Nor extra room on it, ever: that changes the Card on Coach's installs, so a later one would go live unasked.
         if (answer is HeldAnswer.ExtraRoom && call.IsInstall) return new(false, w.Get("needs_you.install_from_card"));

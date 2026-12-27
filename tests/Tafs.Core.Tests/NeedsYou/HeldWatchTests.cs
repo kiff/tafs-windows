@@ -25,6 +25,19 @@ public class HeldWatchTests
         Assert.True(HeldWatch.ReadsHome(Now, Now.AddMinutes(1)));
     }
 
+    /// <summary>At once for a taf the list hasn't, and never each minute for something that's no taf.</summary>
+    [Fact]
+    public void HomeIsReadForATafItHasntOnceAndThenNowAndThen()
+    {
+        var asked = new Dictionary<string, DateTimeOffset>();
+        Assert.False(HeldWatch.ReadsHomeFor([], asked, Now));
+        Assert.True(HeldWatch.ReadsHomeFor(["new-1"], asked, Now));
+        Assert.False(HeldWatch.ReadsHomeFor(["new-1"], asked, Now.AddMinutes(1)));
+        Assert.True(HeldWatch.ReadsHomeFor(["new-1", "new-2"], asked, Now.AddMinutes(1)));
+        Assert.False(HeldWatch.ReadsHomeFor(["new-1", "new-2"], asked, Now.AddMinutes(14.9)));
+        Assert.True(HeldWatch.ReadsHomeFor(["new-1"], asked, Now.AddMinutes(15)));
+    }
+
     [Fact]
     public void AReadSomeoneAskedForAlwaysReadsTheCapabilities()
     {
