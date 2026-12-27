@@ -282,7 +282,7 @@ public sealed partial class NeedsYouPage : Page
     {
         var seen = cards.OfType<FrameworkElement>().ToList();
         var stand = seen.Select(card => new CardInSight(card.TransformToVisual(PageScroll).TransformPoint(default).Y, card.ActualHeight,
-            KeptFocus.In(card) is not null, KeptFocus.Opened(card))).ToList();
+            () => KeptFocus.In(card) is not null, () => KeptFocus.Opened(card))).ToList();
         return ReadersPlace.Holds(stand, PageScroll.ViewportHeight) is { } at ? seen[at] : null;
     }
 

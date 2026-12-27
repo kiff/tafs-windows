@@ -1,10 +1,11 @@
 namespace Tafs.Core.NeedsYou;
 
 /// <summary>
-/// A card as it stands in a page's window: its top from the window's, its height, whether the keyboard's focus is in it, and whether its
-/// reader opened something on it.
+/// A card as it stands in a page's window: its top from the window's, its height, and two questions that look all through it: whether the
+/// keyboard's focus is in it, and whether its reader opened something on it. They're asked only of a card in sight, since a page may ask
+/// at each step of a scroll.
 /// </summary>
-public readonly record struct CardInSight(double Top, double Height, bool Focused, bool Opened);
+public readonly record struct CardInSight(double Top, double Height, Func<bool> Focused, Func<bool> Opened);
 
 /// <summary>
 /// Which card of a list stays where it is while the list is read again: the one somebody reads, wherever in the window it stands, and not
@@ -22,6 +23,6 @@ public static class ReadersPlace
             .Where(i => cards[i].Height > 0 && cards[i].Top < window && cards[i].Top + cards[i].Height > 0)
             .OrderBy(i => cards[i].Top).ToList();
         int? First(Func<CardInSight, bool> which) => sight.Where(i => which(cards[i])).Select(i => (int?)i).FirstOrDefault();
-        return First(c => c.Focused) ?? First(c => c.Opened) ?? First(c => c.Top >= 0 && c.Top + c.Height <= window) ?? First(_ => true);
+        return First(c => c.Focused()) ?? First(c => c.Opened()) ?? First(c => c.Top >= 0 && c.Top + c.Height <= window) ?? First(_ => true);
     }
 }

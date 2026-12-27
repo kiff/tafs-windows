@@ -9,7 +9,7 @@ public class ReadersPlaceTests
 {
     const double Window = 837;
 
-    static CardInSight Card(double top, double height, bool focused = false, bool opened = false) => new(top, height, focused, opened);
+    static CardInSight Card(double top, double height, bool focused = false, bool opened = false) => new(top, height, () => focused, () => opened);
 
     /// <summary>As it was met: a card that's done with at the top, and under it the one being read, its Details open.</summary>
     [Fact]
@@ -39,6 +39,20 @@ public class ReadersPlaceTests
         Assert.Equal(1, ReadersPlace.Holds([Card(0, 0), Card(100, 300)], Window));
         Assert.Null(ReadersPlace.Holds([Card(0, 0)], Window));
         Assert.Null(ReadersPlace.Holds([], Window));
+    }
+
+    /// <summary>A long list is scrolled: a card nobody sees isn't looked through, and none is for what's open once one has the focus.</summary>
+    [Fact]
+    public void Only_a_card_in_sight_is_looked_through()
+    {
+        var asked = new List<string>();
+        CardInSight Asks(double top, string name, bool focused = false) =>
+            new(top, 300, () => { asked.Add(name + " focus"); return focused; }, () => { asked.Add(name + " open"); return false; });
+        Assert.Equal(1, ReadersPlace.Holds([Asks(-400, "above"), Asks(10, "seen"), Asks(900, "below")], Window));
+        Assert.Equal(["seen focus", "seen open"], asked);
+        asked.Clear();
+        Assert.Equal(0, ReadersPlace.Holds([Asks(10, "read", focused: true), Asks(320, "next")], Window));
+        Assert.Equal(["read focus"], asked);
     }
 
     [Fact]
