@@ -58,8 +58,15 @@ public class ReadersPlaceTests
     [Fact]
     public void The_page_asks_it_which_card_to_hold()
     {
-        var page = File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", "NeedsYouPage.xaml.cs"));
-        Assert.Contains("PageScroll.AnchorRequested += (_, e) => e.Anchor = Read(e.AnchorCandidates) ?? e.Anchor;", page);
-        Assert.Contains("ReadersPlace.Holds(", page);
+        static string App(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
+        var cards = App("StandingCards.cs");
+        Assert.Contains("page.AnchorRequested += (_, e) => e.Anchor = Read(page, e.AnchorCandidates) ?? e.Anchor;", cards);
+        Assert.Contains("ReadersPlace.Holds(", cards);
+        // Both pages that are read again under their reader, each with the ratio its ScrollViewer needs to hold a card at all.
+        foreach (var page in new[] { "NeedsYouPage", "BriefPage" })
+        {
+            Assert.Contains("StandingCards.HoldTheOneRead(PageScroll);", App(page + ".xaml.cs"));
+            Assert.Contains("<ScrollViewer x:Name=\"PageScroll\" VerticalAnchorRatio=\"0.01\">", App(page + ".xaml"));
+        }
     }
 }

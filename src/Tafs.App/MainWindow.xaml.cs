@@ -1501,7 +1501,9 @@ public sealed partial class MainWindow : Window
     void ShowHeld(IReadOnlyList<HeldCall> calls)
     {
         var w = App.Words;
+        var before = held;
         held = calls;
+        HeldCallsInBrief(before, calls);
         if (Pages.Content is RecordPage recordShown) recordShown.ShowEntries(record);
         NeedsYouPage.Answering = HeldAnsweringNow();
         AddHeldCalls(w);
@@ -1776,6 +1778,7 @@ public sealed partial class MainWindow : Window
         (heldWhy, unprovenWhy) = (null, null);
         heldUnread = 0;
         answeredHere.Clear();
+        callsOver.Clear();
         if (Pages.Content is RecordPage page)
         {
             page.ShowEntries(record);

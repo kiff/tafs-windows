@@ -272,18 +272,9 @@ public sealed partial class NeedsYouPage : Page
         refresh.Invoked += (_, e) => { e.Handled = true; RefreshChosen?.Invoke(); };
         KeyboardAccelerators.Add(refresh);
         Calls.ItemsSource = views;
-        PageScroll.AnchorRequested += (_, e) => e.Anchor = Read(e.AnchorCandidates) ?? e.Anchor;
+        StandingCards.HoldTheOneRead(PageScroll);
         clock.Tick += (_, _) => views.Tick(DateTimeOffset.UtcNow);
         Unloaded += (_, _) => clock.Stop();
-    }
-
-    /// <summary>The card somebody reads, of those the page can hold on to (<see cref="ReadersPlace"/>); none with none in sight.</summary>
-    UIElement? Read(IList<UIElement> cards)
-    {
-        var seen = cards.OfType<FrameworkElement>().ToList();
-        var stand = seen.Select(card => new CardInSight(card.TransformToVisual(PageScroll).TransformPoint(default).Y, card.ActualHeight,
-            () => KeptFocus.In(card) is not null, () => KeptFocus.Opened(card))).ToList();
-        return ReadersPlace.Holds(stand, PageScroll.ViewportHeight) is { } at ? seen[at] : null;
     }
 
     /// <summary>What Needs you opens with: KIFF's held calls as read, how many it couldn't read, and whether the list itself was read.</summary>
@@ -504,14 +495,7 @@ public sealed partial class NeedsYouPage : Page
         return b;
     }
 
-    /// <summary>
-    /// A section's cards, each in a frame of its own that stays from read to read (<see cref="KeptRows"/>): what's in it is drawn anew, and
-    /// the page holds on to the frame somebody reads when another card comes in above it.
-    /// </summary>
-    void Stand(StackPanel section, IReadOnlyList<(string Key, UIElement Card)> cards) =>
-        KeptRows.Show(section.Children, cards, f => (string)((Border)f).Tag, c => c.Key,
-            c => new Border { Tag = c.Key, Child = c.Card, CanBeScrollAnchor = true }, (f, c) => KeptFocus.Around(PageScroll, (Border)f, () => ((Border)f).Child = c.Card),
-            (from, to) => section.Children.Move((uint)from, (uint)to));
+    void Stand(StackPanel section, IReadOnlyList<(string Key, UIElement Card)> cards) => StandingCards.Show(PageScroll, section, cards);
 
     /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
