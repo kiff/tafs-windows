@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Tafs.Core.Approvals;
 using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
@@ -334,6 +335,104 @@ public class TafSwitchTests
         Assert.DoesNotContain(signed.Said, s => s != Versions);
     }
 
+    const string ReadyCall = "POST /v1/tafs/t1/versions/3/ready";
+    const string DraftCall = "KIFF GET /v1/me/agent-drafts/d_3";
+
+    /// <summary>What a yes would be for is read first, and nobody is asked for anything by it: no switch, no phone, and nothing sent along.</summary>
+    [Fact]
+    public async Task What_a_version_brings_is_read_before_anybody_is_asked()
+    {
+        var card = new Calls();
+        card.Cloud[ReadyCall] = Answer("""{"together": true, "draft": "d_3", "version": "v7"}""");
+        var (ready, draft, why) = await TafSwitch.ReadyAsync(En, "t1", 3, card.Make().Calls);
+        Assert.Equal((true, "d_3", "v7", null), (ready, draft!.Id, draft.Version, why));
+        Assert.Equal([ReadyCall, DraftCall], card.Said);
+
+        // It brings no Card: ready, with none.
+        var plain = new Calls();
+        plain.Cloud[ReadyCall] = Answer("""{"together": false}""");
+        Assert.Equal((true, null, null), await TafSwitch.ReadyAsync(En, "t1", 3, plain.Make().Calls));
+
+        // Refused, not reached, or its Card not read: not ready, with why. A refusal is never "it brings none".
+        var no = new Calls();
+        no.Cloud[ReadyCall] = new CloudRead(null, "whose_rules", 409) { Words = "Ask Coach to make this change again." };
+        Assert.Equal((false, null, "Ask Coach to make this change again."), await TafSwitch.ReadyAsync(En, "t1", 3, no.Make().Calls));
+        no.Cloud[ReadyCall] = new CloudRead(null, "No internet.");
+        Assert.Equal((false, null, "Version 3 can't go live now. No internet."), await TafSwitch.ReadyAsync(En, "t1", 3, no.Make().Calls));
+        no.Cloud[ReadyCall] = Answer("""{"together": true, "draft": "d_3", "version": "v7"}""");
+        no.Draft = "[]";
+        var unread = await TafSwitch.ReadyAsync(En, "t1", 3, no.Make().Calls);
+        Assert.Equal((false, null, true), (unread.Ready, unread.Draft, unread.Why is { Length: > 0 }));
+    }
+
+    /// <summary>
+    /// A version that can't be installed as it stands says so on the PC, in tafs cloud's words, and no phone is called: its card names no taf
+    /// yet, or another one, or its person said no to it.
+    /// </summary>
+    [Theory]
+    [InlineData(409, "card_names_none", "Approve this one in tafs on your phone.")]
+    [InlineData(503, "card_names_another", "Your taf's Cards can't be read right now. Try again.")]
+    [InlineData(409, "version_declined", "You said no to this one, so it can't be approved any more. Ask Coach for a new one.")]
+    public async Task One_that_cant_be_installed_says_so_and_calls_nobody(int status, string code, string words)
+    {
+        var calls = new Calls();
+        calls.Cloud[ReadyCall] = CloudRead.Answered(En, status, $$"""{"error":"no","code":"{{code}}","words":"{{words}}"}""");
+        Assert.Equal((false, null, words), await TafSwitch.ReadyAsync(En, "t1", 3, calls.Make().Calls));
+        Assert.Equal([ReadyCall], calls.Said);
+    }
+
+    /// <summary>KIFF's own draft of a change, as its test writes it: each line of what goes and what stays is on the sheet.</summary>
+    [Fact]
+    public async Task KIFFs_own_draft_of_a_change_is_what_the_sheet_draws()
+    {
+        var real = Tafs.Core.Contracts.ContractFile.Answer(Strings.SharedFiles.Contract("kiff-agent-draft-change.json"));
+        var calls = new Calls { Draft = real.GetRawText() };
+        calls.Cloud[ReadyCall] = Answer("""{"together": true, "draft": "drf_fixed"}""");
+        var (ready, draft, _) = await TafSwitch.ReadyAsync(En, "t1", 3, calls.Make().Calls);
+        Assert.True(ready);
+        Assert.Equal(("drf_fixed", real.GetProperty("version").GetString()), (draft!.Id, draft.Version));
+        // It brings no new Card and takes two away: a sheet that asked for a new one would have nothing to say.
+        Assert.Empty(draft.Cards!);
+        Assert.Equal(2, draft.Retires!.Count);
+        var served = real.GetProperty("category_lines").EnumerateArray().Select(l => l.GetProperty("words").GetString()).Order();
+        Assert.Equal(served, draft.OnSheet(En)!.Groups.SelectMany(g => g.Lines).Select(l => l.Words).Order());
+    }
+
+    /// <summary>
+    /// One press after the sheet: the phone that takes both ends it, one that takes the version alone is asked for the very draft that was
+    /// read, and a draft that moved on since is shown, and never asked for.
+    /// </summary>
+    [Fact]
+    public async Task Only_the_Card_that_was_read_is_asked_for_after_the_version()
+    {
+        const string confirm = "ask Kiff POST /v1/me/agent-drafts/d_3/confirm {\"version\":\"v7\"}";
+        async Task<(SwitchResult Result, List<string> Asks)> Install(AgentDraft? shown, Func<Calls, CloudRead> afterVersion)
+        {
+            var calls = new Calls();
+            calls.Cloud[Versions] = At(live: 2);
+            var yeses = 0;
+            var phone = Phone(calls, () => { calls.Cloud[Versions] = ++yeses == 1 ? afterVersion(calls) : At(live: 3); return Answer("{}"); });
+            var came = await TafSwitch.InstallByPhoneAsync(En, "t1", 3, shown, phone, calls.Make().Calls, _ => Task.CompletedTask);
+            return (came, calls.Said.Where(s => s.StartsWith("ask ", StringComparison.Ordinal)).ToList());
+        }
+        CloudRead Waiting(Calls _) => Waits(3, ", \"draft\": \"d_3\"");
+
+        var both = await Install(Shown, _ => At(live: 3));
+        Assert.Equal(new SwitchResult(false), both.Result);
+        Assert.Equal([AskedSwitch], both.Asks);
+
+        var two = await Install(Shown, Waiting);
+        Assert.Equal(new SwitchResult(false), two.Result);
+        Assert.Equal([AskedSwitch, confirm], two.Asks);
+
+        foreach (var shown in new[] { Shown with { Version = "v6" }, Shown with { Id = "d_2" }, null })
+        {
+            var moved = await Install(shown, Waiting);
+            Assert.Equal("v7", moved.Result.Changed!.Version);
+            Assert.Equal([AskedSwitch], moved.Asks);
+        }
+    }
+
     /// <summary>
     /// On such a PC the page begins no switch by itself, which would stop the taf before anybody said yes; what came of it is read from
     /// the versions; and Coach's held install is still asked by its own card, never installed beside it.
@@ -343,10 +442,13 @@ public class TafSwitchTests
     {
         string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
         var page = App("TafPage.Install.cs");
-        var asked = page.IndexOf("if (calls.AskPhone is { } ask)", StringComparison.Ordinal);
+        var asked = page.IndexOf("if (calls.Ready is { } read)", StringComparison.Ordinal);
         Assert.InRange(asked, 0, page.IndexOf("await calls.Begin(", StringComparison.Ordinal));
         var phone = page[asked..page.IndexOf("await calls.Begin(", StringComparison.Ordinal)];
-        Assert.EndsWith("await ReadVersionCardAsync(v, card, null);\n                return;\n            }\n            var begun = ", phone);
+        Assert.EndsWith("await ReadVersionCardAsync(v, null, card, begun: versions?.Switching == v.N);\n                return;\n            }\n            var begun = ", phone);
+        // Its press asks for nothing: only the sheet's own button installs, and a Not now there drops only a switch that was begun.
+        Assert.DoesNotContain("AskPhone", phone);
+        Assert.Contains("if (begun) installWhy = await calls.Cancel();", page);
         // The Card is read here before it's asked for, with no Windows Hello named or waited for.
         Assert.Contains("calls.AskPhone is not null ? w.Get(removes ? \"version.card_note.removes\" : \"version.card_note.issues\")", page);
         Assert.Contains("if (calls.AskPhone is null) ApprovalGate.Notice(dialog);", page);

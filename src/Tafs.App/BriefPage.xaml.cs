@@ -35,14 +35,19 @@ public sealed partial class BriefPage : Page
     Brief? brief;
     string? label;
     bool expanded;
-    /// <summary>Decisions put off here, until the next read drops them.</summary>
+    /// <summary>Labels chosen whose brief hasn't come yet.</summary>
+    int choosing;
+    /// <summary>Decisions put off here, until a read comes without them.</summary>
     readonly HashSet<string> setAside = [];
-    /// <summary>The next move, dismissed here.</summary>
-    bool moveDismissed;
+    /// <summary>Decisions being put off: their Later waits for its answer.</summary>
+    readonly HashSet<string> puttingOff = [];
+    /// <summary>The next move that was dismissed here, by its words: another one shows.</summary>
+    string? moveDismissed;
 
     public BriefPage()
     {
         InitializeComponent();
+        StandingCards.HoldTheOneRead(PageScroll);
         // Its colours are the window's theme's, known once it's in the window: drawn again then, and when the theme changes.
         Loaded += (_, _) => Show();
         ActualThemeChanged += (_, _) => Show();
@@ -56,6 +61,18 @@ public sealed partial class BriefPage : Page
         Show();
     }
 
+    /// <summary>
+    /// The brief as it is now, while it's open: what was answered elsewhere leaves with its buttons, what's new comes, and the card
+    /// that's being read stays where it is. While another label's brief is on its way, that one is what comes next.
+    /// </summary>
+    internal void Take(BriefOpening now)
+    {
+        if (choosing > 0) return;
+        (opening, brief, label) = (now, now.Brief, now.Label);
+        setAside.IntersectWith(now.Brief.Decisions.Select(d => d.Id));
+        Show();
+    }
+
     void Show()
     {
         if (brief is not { } b || opening is not { } o) return;
@@ -65,20 +82,20 @@ public sealed partial class BriefPage : Page
         When.Visibility = b.Words.When.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowChips(b);
 
-        Decisions.Children.Clear();
+        var decisions = new List<(string Key, UIElement Card)>();
         var open = b.Decisions.Where(d => !setAside.Contains(d.Id)).ToList();
         if (open.Count > 0)
         {
-            Decisions.Children.Add(Eyebrow(b.Words.Decisions));
-            foreach (var d in open) Decisions.Children.Add(DecisionCard(d, b.Words, o));
-            if (b.More is { } more) Decisions.Children.Add(Line(more.Words, 13, "TafsSoftText"));
+            decisions.Add(("title", Eyebrow(b.Words.Decisions)));
+            foreach (var d in open) decisions.Add(("decision:" + d.Id, DecisionCard(d, b.Words, o)));
+            if (b.More is { } more) decisions.Add(("more", Line(more.Words, 13, "TafsSoftText")));
         }
         // Board 3, nothing to decide, as the iPad's BriefView.decisions(): a calm sun over a clear page, where decisions go.
         else
         {
             var art = Illustrations.BriefClear();
             art.HorizontalAlignment = HorizontalAlignment.Left;
-            Decisions.Children.Add(art);
+            decisions.Add(("clear", art));
         }
         // Coach's chats waiting on their person, under the decisions as the iPad's coachWaiting: tafs cloud's words, opening Needs you.
         if (b.CoachWaiting is { } waiting)
@@ -89,16 +106,18 @@ public sealed partial class BriefPage : Page
             AutomationProperties.SetAutomationId(row, "brief.coach_waiting");
             AutomationProperties.SetName(row, waiting.Words);
             row.Click += (_, _) => o.OpenNeedsYou();
-            Decisions.Children.Add(row);
+            decisions.Add(("coach", row));
         }
 
-        Side.Children.Clear();
+        StandingCards.Show(PageScroll, Decisions, decisions);
+
+        var side = new List<(string Key, UIElement Card)>();
         if (b.Done.Count > 0)
         {
-            Side.Children.Add(Eyebrow(b.Words.Done));
-            Side.Children.Add(DonePanel(b, o));
+            side.Add(("done-title", Eyebrow(b.Words.Done)));
+            side.Add(("done", DonePanel(b, o)));
         }
-        if (b.NextMove is { } move && !moveDismissed) Side.Children.Add(NextMove(move, b.Words, o));
+        if (b.NextMove is { } move && move.Words != moveDismissed) side.Add(("move", NextMove(move, b.Words, o)));
         // The rest, with Needs you's own count whenever it holds more than the brief shows: nothing waiting is out of reach.
         if (b.Rest is not null || o.NeedsYouLine is not null)
         {
@@ -111,8 +130,9 @@ public sealed partial class BriefPage : Page
             AutomationProperties.SetAutomationId(row, "brief.rest");
             AutomationProperties.SetName(row, string.Join(" ", lines.Children.OfType<TextBlock>().Select(t => t.Text)));
             row.Click += (_, _) => o.OpenNeedsYou();
-            Side.Children.Add(row);
+            side.Add(("rest", row));
         }
+        StandingCards.Show(PageScroll, Side, side);
         Credits.Text = b.Credits ?? "";
         Credits.Visibility = b.Credits is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -134,10 +154,15 @@ public sealed partial class BriefPage : Page
     async Task FilterAsync(string? id)
     {
         if (opening is null) return;
+        var shown = label;
         label = id;
         setAside.Clear();
-        // A read that fails keeps the brief shown.
-        if (await opening.Filter(id) is { } read) brief = read;
+        // A read that fails keeps the brief shown, and the label it's for.
+        choosing++;
+        var read = await opening.Filter(id);
+        choosing--;
+        if (read is not null) brief = read;
+        else if (label == id) label = shown;
         Show();
     }
 
@@ -229,13 +254,15 @@ public sealed partial class BriefPage : Page
             }
             if (d.OffersLater)
             {
-                var later = new Button { Content = d.Later, Style = Look("TafsOutlineButton") };
+                var later = new Button { Content = d.Later, Style = Look("TafsOutlineButton"), IsEnabled = !puttingOff.Contains(d.Id) };
                 AutomationProperties.SetAutomationId(later, "brief.later");
                 later.Click += async (_, _) =>
                 {
+                    if (!puttingOff.Add(d.Id)) return;
                     later.IsEnabled = false;
                     // Set aside only once tafs cloud has moved it; refused, the card stays with tafs cloud's words.
                     var why = await o.Later(d);
+                    puttingOff.Remove(d.Id);
                     if (why is null) setAside.Add(d.Id);
                     Error.Text = why ?? "";
                     Error.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
@@ -311,11 +338,11 @@ public sealed partial class BriefPage : Page
         if (o.StartMove is { } start)
         {
             var b = new Button { Content = move.Start, Style = Look("TafsOutlineButton") };
-            b.Click += (_, _) => { moveDismissed = true; start(move); Show(); };
+            b.Click += (_, _) => { moveDismissed = move.Words; start(move); Show(); };
             row.Children.Add(b);
         }
         var dismiss = new Button { Content = move.Dismiss, Style = Look("TafsOutlineButton") };
-        dismiss.Click += (_, _) => { moveDismissed = true; Show(); };
+        dismiss.Click += (_, _) => { moveDismissed = move.Words; Show(); };
         row.Children.Add(dismiss);
         lines.Children.Add(row);
         var panel = new Border { Background = ThemeBrush("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"), BorderThickness = new Thickness(1),

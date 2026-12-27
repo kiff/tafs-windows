@@ -57,6 +57,14 @@ public sealed partial class MainWindow
         if (taf.Agent is not { } agent || manage?.GetValueOrDefault(agent) != true || cloudRead is null) return null;
         if (App.Sessions.Kept() is not { } session) return null;
         var w = App.Words;
+        // A no is this person's session alone, on any PC of theirs: nothing is signed for it.
+        async Task<ChangeDeclined> Decline(int n)
+        {
+            CloudRead answer;
+            try { answer = await CloudSendAsync(session.AccessToken, ChangeDecline.Path(taf.Id, n), "{}"u8.ToArray()); }
+            catch (TaskCanceledException) { answer = CloudRead.Unreached(w); }
+            return ChangeDecline.Of(w, n, answer);
+        }
         if (AsksPhone(session))
         {
             Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> Ask(int n) => async (service, method, path, body) =>
@@ -67,10 +75,12 @@ public sealed partial class MainWindow
                 return answer;
             };
             return new((_, _, _) => Task.FromResult(new SwitchBegun(null, null)), draft => TafSwitch.CardAsync(w, draft, TrialCallsFor(session)),
-                (n, shown) => shown is null ? Task.FromResult(new SwitchResult(false)) : TafSwitch.AskCardAsync(w, taf.Id, n, shown, Ask(n), TrialCallsFor(session)),
+                (n, shown) => TafSwitch.InstallByPhoneAsync(w, taf.Id, n, shown, Ask(n), TrialCallsFor(session)),
                 () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session)))
             {
                 AskPhone = n => TafSwitch.AskAsync(w, taf.Id, n, Ask(n), TrialCallsFor(session)),
+                Ready = n => TafSwitch.ReadyAsync(w, taf.Id, n, TrialCallsFor(session)),
+                Decline = Decline,
             };
         }
         if (!HaltResume.MayResume(session) || session.PasskeyId is null) return null;
@@ -86,7 +96,7 @@ public sealed partial class MainWindow
                 if (result.Live && cloudRead is { } read) _ = ReadHomeAsync(read);
                 return result;
             },
-            () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session)));
+            () => TafSwitch.CancelAsync(w, taf.Id, TrialCallsFor(session))) { Decline = Decline };
     }
 
     /// <summary>A yes that installing version <paramref name="n"/> needs, asked of the phone in a window named by the act.</summary>

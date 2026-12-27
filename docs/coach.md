@@ -395,6 +395,10 @@ work, where the iPad's decoder fails the thread.
     is made.", why it wasn't, or Preparing the new version… on a button that's off.
 - **A dial card and a door card** (`CoachPanel.Knob.cs`, `CoachPanel.Door.cs`) are drawn in the thread like the kinds above:
   each kind the thread draws is in the panel's `Kinds`, and a kind left out of it is never drawn.
+  A dial card has its yes and its no: **Decline** (`ChangeDecline`, `POST /v1/tafs/{id}/versions/{n}/decline`) ends the version on every
+  device, with nothing signed, and is kept only where tafs cloud names that version among those it ended. Kept or not, the
+  dial is read again. A card says how it ended: "It's on.", tafs cloud's word for the no, or that a newer card replaced it. The
+  dial alone can't tell the last two apart, so the list of versions is read once for it.
 - **An app-event card** (`CoachPanel.AppEvent.cs`, as Android's `AppEventCard`): once a version is live, Coach shows
   `{type: "app_event", taf_id, version, trigger}` for each app event it still waits on. The card is drawn from the live
   dial's stop named by `trigger` (`AppEventCard.Stop`), only while the dial's live version is the card's: the stop's label

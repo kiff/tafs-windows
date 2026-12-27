@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Tafs.Core.Missions;
+using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
 
 namespace Tafs.App;
@@ -15,6 +16,9 @@ public sealed partial class MainWindow
     /// <summary>The brief as last read; none keeps Needs you.</summary>
     Brief? brief;
 
+    /// <summary>Held calls that are over, by KIFF's own list, while a read of the brief may still name them (<see cref="BriefPlace.Without"/>).</summary>
+    readonly HashSet<string> callsOver = new(StringComparer.Ordinal);
+
     /// <summary>The label the brief is narrowed to; none is All.</summary>
     string? briefLabel;
 
@@ -27,9 +31,23 @@ public sealed partial class MainWindow
     /// <summary>The brief, with each read of Home's list; one that lands after another session began is dropped.</summary>
     async Task ReadBriefAsync(Func<string, Task<CloudRead>> read, int reading)
     {
-        var answer = await read(Brief.Path(briefLabel));
-        if (reading != sessions) return;
-        brief = BriefPlace.After(brief, answer);
+        var label = briefLabel;
+        var answer = await read(Brief.Path(label));
+        // Another label was chosen meanwhile, and its own read has the brief.
+        if (reading != sessions || label != briefLabel) return;
+        if (BriefPlace.RanEmpty(label, answer))
+        {
+            briefLabel = null;
+            await ReadBriefAsync(read, reading);
+            return;
+        }
+        ShowBrief(BriefPlace.After(brief, answer));
+    }
+
+    /// <summary>The brief as it is now: on its row, and on its page while that's open.</summary>
+    void ShowBrief(Brief? now)
+    {
+        brief = BriefPlace.Without(now, callsOver);
         if (needsYouRow is { } row) ShowCount(row, App.Words, NeedsYouTitle);
         if (!ReferenceEquals(Nav.SelectedItem, needsYouRow)) return;
         var open = Pages.Content is BriefPage ? BriefPlace.Open.Brief : Pages.Content is NeedsYouPage ? BriefPlace.Open.NeedsYou : BriefPlace.Open.Other;
@@ -38,6 +56,20 @@ public sealed partial class MainWindow
             case BriefPlace.Then.NeedsYouUnderIt: needsYouUnderBrief = true; break;
             case BriefPlace.Then.NeedsYou: ShowNeedsYou(); break;
         }
+        if (Pages.Content is BriefPage page && brief is { } b) page.Take(BriefOpeningOf(b));
+    }
+
+    /// <summary>
+    /// KIFF's held calls, read again: one the brief asks about that's over, answered on the phone, here or run out, leaves the brief at
+    /// once, and the brief is read again for what tafs cloud says now.
+    /// </summary>
+    void HeldCallsInBrief(IReadOnlyList<HeldCall> before, IReadOnlyList<HeldCall> now)
+    {
+        callsOver.ExceptWith(now.Select(h => h.KiffId ?? ""));
+        var over = BriefPlace.Over(brief, before.Select(h => h.KiffId), now.Select(h => h.KiffId), heldUnread);
+        callsOver.UnionWith(over);
+        if (brief is not null) ShowBrief(brief);
+        if (over.Count > 0 && cloudRead is { } read) _ = ReadBriefAsync(read, sessions);
     }
 
     /// <summary>The sidebar row's name: tafs cloud's for the brief once there is one, else Needs you.</summary>
@@ -86,7 +118,8 @@ public sealed partial class MainWindow
                 if (cloudRead is not { } read) return null;
                 var reading = sessions;
                 var answer = (await read(Brief.Path(label))).Answer;
-                if (reading != sessions || answer is not { } json || Brief.Read(json) is not { } narrowed) return null;
+                if (reading != sessions || answer is not { } json || Brief.Read(json) is not { } sent) return null;
+                var narrowed = BriefPlace.Without(sent, callsOver)!;
                 (briefLabel, brief) = (label, narrowed);
                 return narrowed;
             },

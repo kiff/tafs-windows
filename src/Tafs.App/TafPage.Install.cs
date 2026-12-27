@@ -17,9 +17,18 @@ public sealed record TafInstalling(Func<int, bool, bool, Task<SwitchBegun>> Begi
 {
     /// <summary>
     /// On a PC that approves nothing: the version asked of the phone (<see cref="TafSwitch.AskAsync"/>) in place of <see cref="Begin"/>,
-    /// and the switch that waits for its Card, if it brings one. Install then asks the phone for that Card, once it was read here.
+    /// from a card in Coach's chat, which has its lines on it.
     /// </summary>
     public Func<int, Task<(VersionSwitch? Waits, string? Why)>>? AskPhone { get; init; }
+
+    /// <summary>
+    /// On that same PC, from the list of versions: what the yes would be for, read before anybody is asked (<see cref="TafSwitch.ReadyAsync"/>).
+    /// <see cref="Install"/> then asks the phone (<see cref="TafSwitch.InstallByPhoneAsync"/>).
+    /// </summary>
+    public Func<int, Task<(bool Ready, AgentDraft? Card, string? Why)>>? Ready { get; init; }
+
+    /// <summary>Decline on a change's card (<see cref="ChangeDecline"/>).</summary>
+    public required Func<int, Task<ChangeDeclined>> Decline { get; init; }
 }
 
 public sealed partial class TafPage
@@ -39,7 +48,7 @@ public sealed partial class TafPage
     /// </summary>
     Button? InstallButton(WordBook w, TafVersion v)
     {
-        if (v.Live || opening?.Installing is null) return null;
+        if (v.Live || v.Declined || opening?.Installing is null) return null;
         var install = new Button
         {
             Content = w.Get(installing == v.N ? "version.installing" : "version.install_this"), Style = Look("TafsOutlineButton"),
@@ -105,14 +114,16 @@ public sealed partial class TafPage
         ShowVersionsAgain();
         try
         {
-            if (calls.AskPhone is { } ask)
+            // Asked of a phone: what the yes is for is read here first, and nobody is asked for anything before its button.
+            if (calls.Ready is { } read)
             {
-                var (waits, why) = await ask(v.N);
+                var (ready, card, why) = await read(v.N);
                 if (opening != mine) return;
                 installWhy = why;
-                if (waits?.Draft is not { } card) return;
+                if (!ready) return;
                 installing = null;
-                await ReadVersionCardAsync(v, card, null);
+                // Finish comes here too, on a version whose switch is under way: a Not now there drops it, so the taf runs again.
+                await ReadVersionCardAsync(v, null, card, begun: versions?.Switching == v.N);
                 return;
             }
             var begun = await calls.Begin(v.N, redraft, stopBlocking);
@@ -202,12 +213,14 @@ public sealed partial class TafPage
     /// what changed", each Card's lines, and that the taf doesn't run while it switches. Install this version signs exactly what
     /// was shown; Cancel drops the switch, and the taf runs as it was. A Card that changed meanwhile opens again, to read anew.
     /// </summary>
-    async Task ReadVersionCardAsync(TafVersion v, string draftId, AgentDraft? changed)
+    async Task ReadVersionCardAsync(TafVersion v, string? draftId, AgentDraft? read, bool begun = true)
     {
         if (opening?.Installing is not { } calls) return;
         var w = App.Words;
         var n = v.N.ToString(CultureInfo.InvariantCulture);
-        var (draft, why) = changed is not null ? (changed, null) : await calls.Card(draftId);
+        var (draft, why) = draftId is null || read is not null ? (read, null) : await calls.Card(draftId);
+        // It brings no Card: what goes live is the version alone.
+        var plain = draftId is null && draft is null;
         var body = new StackPanel { Spacing = 10 };
         var head = Words(v.Note is { Length: > 0 } note ? w.Get("version.number_note", ("version", n), ("note", note)) : w.Get("version.number", ("version", n)), 17, "TafsInkText");
         head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
@@ -221,20 +234,21 @@ public sealed partial class TafPage
                 : w.Get(removes ? "version.card_note.removes_biometry" : "version.card_note.issues_biometry",
                     ("biometry", Tafs.Core.Coach.CoachScreen.Biometry)), 12, "TafsSoftText"));
         }
+        else if (plain) body.Children.Add(Words(w.Get("version.intro"), 14, "TafsInkText"));
         else body.Children.Add(Words(why ?? w.Get("version.card_unreadable"), 13, "TafsNoText"));
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = w.Get("card.its_card"),
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = plain ? w.Get("version.install_title", ("version", n)) : w.Get("card.its_card"),
             Content = new ScrollViewer { Content = body, MaxHeight = 480 },
             PrimaryButtonText = w.Get("version.install_this"), CloseButtonText = w.Get("common.cancel"),
-            DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = draft?.Cards is not null,
+            DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = plain || draft?.Cards is not null,
         };
         if (calls.AskPhone is null) ApprovalGate.Notice(dialog);
         var mine = opening;
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
         {
-            // Not now: the switch it began is dropped, and the taf runs as it was.
-            installWhy = await calls.Cancel();
+            // Not now: the switch it began is dropped, and the taf runs as it was. Read before a phone was asked, there's none to drop.
+            if (begun) installWhy = await calls.Cancel();
             return;
         }
         if (opening != mine) return;

@@ -14,6 +14,9 @@ The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cl
 - **A page that's open isn't swapped while it's read** (`BriefPlace`): a first brief that comes while Needs you is open
   names the row, and Needs you stays, as if opened from the brief, until another screen is chosen. Needs you comes in the
   place of an open brief only once that has nothing left in it.
+- **An open brief hears what was answered.** KIFF's held calls are read each minute: one the brief asks about that's over,
+  answered on the phone or run out, leaves it with its buttons, and the brief is read again. A brief made before the answer
+  doesn't bring it back. A label with nothing left has the whole brief read. What stays keeps its place under its reader, as on Needs you (`StandingCards`).
 - **What it draws,** every word, count and order tafs cloud's (`BriefPage`): the title and when; the label chips, each
   reading the brief again for that label; the decisions beside Done, then the next move and what needs nothing now under
   Done; the credits line. A recommendation is shown, never acted on.
