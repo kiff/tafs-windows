@@ -185,7 +185,7 @@ public static class TafSwitch
     /// <summary>The Card the switch waits for, as KIFF keeps it, read before Windows Hello; or why not.</summary>
     public static async Task<(AgentDraft? Draft, string? Why)> CardAsync(WordBook w, string draft, TrialCalls calls)
     {
-        var (read, why) = KiffDrafts.Read(w, await calls.KiffGet(KiffDrafts.Path(draft)));
+        var (read, why) = KiffDrafts.ReadVersions(w, await calls.KiffGet(KiffDrafts.Path(draft)));
         return read is not null ? (read, null) : (null, w.Get("version.card_not_read", ("why", why ?? "")));
     }
 

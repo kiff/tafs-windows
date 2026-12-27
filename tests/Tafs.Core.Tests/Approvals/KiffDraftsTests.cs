@@ -69,7 +69,7 @@ public class KiffDraftsTests
 
     /// <summary>
     /// As the iPad's DraftCardsView.shown: the new Cards as one, each Card's lines whole in the draft's order, where the first
-    /// of them is; a revised Card as now and after; one re-issued as it is, its terms once; and each Card removed, by its lines now.
+    /// of them is; a revised Card as now and after; one re-issued as it is, its terms once.
     /// </summary>
     [Fact]
     public void A_draft_s_Cards_show_new_ones_together_and_a_change_as_now_and_after()
@@ -87,14 +87,75 @@ public class KiffDraftsTests
         // limit, never folded into the first's.
         Assert.Equal(new DraftShown(DraftShownKind.New, ["Send an email", "20 calls a day", "Post to Slack", "20 calls a day"], []), shown[1], Same);
         Assert.Equal(new DraftShown(DraftShownKind.Unchanged, ["Keep notes"], []), shown[2], Same);
-        Assert.Equal([["Refund a payment: up to €100 each"], []], d.RetiredLines);
         // Only a whole Card that reads exactly as one already shown is left out.
         var twice = Draft("""{"lines": ["Send an email", "20 calls a day"]}, {"lines": ["Send an email", "20 calls a day"]}, {"lines": ["Send an email"]}""");
         Assert.Equal(["Send an email", "20 calls a day", "Send an email"], Assert.Single(twice.Shown()).Lines);
         // A draft of new Cards only: one "A new Card"; no Cards: nothing.
         Assert.Equal(DraftShownKind.New, Assert.Single(Draft("""{"lines": ["a"]}, {"lines": ["b"]}""").Shown()).Kind);
         Assert.Empty(Read("""{"id": "d", "agent_id": "a", "status": "draft", "version": "v"}""")!.Shown());
-        Assert.Empty(Read("""{"id": "d", "agent_id": "a", "status": "draft", "version": "v"}""")!.RetiredLines);
+    }
+
+    /// <summary>
+    /// A change that takes something away, as KIFF's own code answers for it (tests/fixtures/version-sheet, written by KIFF's test of these
+    /// lines): only its lines by category say what goes, and that a limit is gone is no "can't". They're what the version's sheet draws,
+    /// whole and in KIFF's groups; its Cards' own lines stand there only where KIFF gave none.
+    /// </summary>
+    [Fact]
+    public void A_version_s_sheet_says_what_the_change_takes_away_and_what_stays()
+    {
+        static MayDoShown Sheet(string name) => KiffDrafts.Read(JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "version-sheet", $"kiff-{name}.json"))).RootElement)!.OnSheet(En)!;
+        static IEnumerable<(MayDoGroup, string)> Said(MayDoShown sheet) => sheet.Groups.SelectMany(g => g.Lines.Select(l => (g.Group, l.Words)));
+
+        // The limit goes and the tool stays: KIFF sends no Card for it, and the one it retires reads as if the refund itself went.
+        Assert.Equal([(MayDoGroup.GoesAhead, "No longer: refund charge: up to €80 each; more asks you first")], Said(Sheet("a-figure-for-each-goes")));
+        Assert.Contains((MayDoGroup.Cant, "No longer: read charge"), Said(Sheet("a-tool-with-a-limit-the-look-dropped")));
+        var kept = Sheet("a-tool-with-a-limit-the-look-kept");
+        Assert.Contains((MayDoGroup.GoesAhead, "Stripe: as before"), Said(kept));
+        Assert.Contains("If it can't tell what a step would do, it doesn't do it.", kept.Details);
+        // The one approval is said over a job's Approve in Coach's chat, and not on a version's sheet.
+        Assert.Null(kept.OneApproval);
+        Assert.Null(Draft("""{"lines": ["Read charges"]}""").OnSheet(En));
+        // Every sheet a version is signed on draws the one thing: tried, installed, and installed after a try.
+        var app = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
+        Assert.Contains("if (draft.OnSheet(w) is { } mayDo)", File.ReadAllText(Path.Combine(app, "TafPage.DraftCards.cs")));
+        Assert.Equal(2, File.ReadAllText(Path.Combine(app, "TafPage.Trial.cs")).Split("body.Children.Add(DraftCards(").Length - 1);
+        Assert.Single(File.ReadAllText(Path.Combine(app, "TafPage.Install.cs")).Split("body.Children.Add(DraftCards(").Skip(1));
+    }
+
+    /// <summary>
+    /// The same answer of KIFF's with its line in a group this version doesn't know, as a newer KIFF may send: nothing would say what goes, so
+    /// there's no draft to say yes to on any sheet, and where to answer it is said. The same for one with nothing to draw at all. Signed
+    /// already, it still reads; and new Cards alone, with no lines by category, are still said by their own.
+    /// </summary>
+    [Fact]
+    public void A_sheet_that_would_not_say_what_changes_takes_no_yes()
+    {
+        const string elsewhere = "This needs a newer tafs. Open it on another device, or update the app.";
+        var served = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "version-sheet", "kiff-a-figure-for-each-goes.json"));
+        string With(string json, string from, string to)
+        {
+            var changed = json.Replace(from, to);
+            Assert.NotEqual(json, changed);
+            return changed;
+        }
+        static CloudRead Answer(string json) => CloudRead.Of(JsonDocument.Parse(json).RootElement);
+
+        Assert.NotNull(KiffDrafts.ReadVersions(En, Answer(served)).Draft);
+        var newer = With(served, "\"group\": \"goes_ahead\"", "\"group\": \"a_newer_group\"");
+        Assert.Equal((null, elsewhere), KiffDrafts.ReadVersions(En, Answer(newer)));
+        // Coach's card reads a draft the same way: a Card that goes is said there too, or it takes no yes.
+        Assert.Equal((null, elsewhere), KiffDrafts.Read(En, Answer(newer)));
+        Assert.NotNull(KiffDrafts.ReadVersions(En, Answer(With(newer, "\"status\": \"draft\"", "\"status\": \"confirmed\""))).Draft);
+
+        const string head = "\"id\": \"d_01\", \"agent_id\": \"agt_refunds\", \"status\": \"draft\", \"version\": \"v3\"";
+        Assert.Equal((null, elsewhere), KiffDrafts.ReadVersions(En, Answer($"{{{head}, \"cards\": []}}")));
+        Assert.Equal((null, elsewhere), KiffDrafts.ReadVersions(En, Answer($"{{{head}, \"cards\": [{{\"id\": \"c_1\"}}]}}")));
+        Assert.NotNull(KiffDrafts.ReadVersions(En, Answer($"{{{head}, \"cards\": [{{\"lines\": [\"Read charges\"]}}]}}")).Draft);
+        // Every sheet a version is signed on is drawn from that read, and its button needs the draft.
+        var src = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Taf");
+        Assert.DoesNotContain("(draft, why) = KiffDrafts.Read(", File.ReadAllText(Path.Combine(src, "TafTrials.cs")));
+        Assert.DoesNotContain("KiffDrafts.Read(", File.ReadAllText(Path.Combine(src, "TafSwitch.cs")));
     }
 
     static readonly DraftShownComparer Same = new();
@@ -169,7 +230,9 @@ public class KiffDraftsTests
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(coach, @"card\.Children\.Add\(CardHeading\(draft\)\)"));
         Assert.Contains("draft.Heading(App.Words)", coach);
         Assert.Contains("draft.Heading(w) is { Quoted: true } said", Source("Tafs.App/TafPage.DraftCards.cs"));
-        Assert.Contains("draft.Heading(w) is { Quoted: true } said", Source("Tafs.App/TafPage.Trial.cs"));
+        // Installed after a try, it's the same drawing, its heading with it, and never the lines alone.
+        Assert.Contains("body.Children.Add(DraftCards(draft, w));", Source("Tafs.App/TafPage.Trial.cs"));
+        Assert.DoesNotContain("draft.CardLines", Source("Tafs.App/TafPage.Trial.cs"));
         Assert.Contains("if (draft.Job is not null) return false;", Source("Tafs.Core/NeedsYou/HoldAllow.cs"));
     }
 

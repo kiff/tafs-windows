@@ -6,7 +6,7 @@
                     xmlns:local="using:Tafs.App">
   <DataTemplate x:Key="HeldCallCard" x:DataType="local:HeldCallView">
     <!-- The iPad's Panel with an amber edge: a held call waits for you. -->
-    <Border Background="{ThemeResource TafsPanel}" BorderBrush="{StaticResource TafsAmberEdge}" BorderThickness="1"
+    <Border Background="{ThemeResource TafsPanel}" BorderBrush="{StaticResource TafsAmberEdge}" BorderThickness="1" CanBeScrollAnchor="True"
             CornerRadius="18" Padding="16">
       <StackPanel Spacing="12">
         <Grid ColumnSpacing="10">
@@ -15,71 +15,71 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <Border Width="32" Height="32" CornerRadius="10" Background="{x:Bind Avatar}" Visibility="{x:Bind AvatarShown}">
-            <TextBlock Text="{x:Bind Lines.Initial}" FontSize="16" FontWeight="Bold" Foreground="White"
+          <Border Width="32" Height="32" CornerRadius="10" Background="{x:Bind Avatar, Mode=OneWay}" Visibility="{x:Bind AvatarShown, Mode=OneWay}">
+            <TextBlock Text="{x:Bind Lines.Initial, Mode=OneWay}" FontSize="16" FontWeight="Bold" Foreground="White"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <!-- A long name wraps, never cut short (the design book's page 3). -->
-          <TextBlock Grid.Column="1" Text="{x:Bind Lines.Holder}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
+          <TextBlock Grid.Column="1" Text="{x:Bind Lines.Holder, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
                      VerticalAlignment="Center" Foreground="{ThemeResource TafsInk}" />
           <TextBlock Grid.Column="2" Text="{x:Bind Lines.Left, Mode=OneWay}" FontSize="12" FontFamily="{StaticResource TafsMono}"
                      VerticalAlignment="Center" Foreground="{ThemeResource TafsAmberText}" />
         </Grid>
-        <TextBlock Text="{x:Bind Lines.Amount}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Amount)}"
-                   AutomationProperties.Name="{x:Bind Lines.AmountSpoken}"
+        <TextBlock Text="{x:Bind Lines.Amount, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Amount), Mode=OneWay}"
+                   AutomationProperties.Name="{x:Bind Lines.AmountSpoken, Mode=OneWay}"
                    FontSize="44" FontWeight="Bold" Foreground="{ThemeResource TafsInk}" />
         <!-- A money call KIFF couldn't read in a currency says so in the amount's place (moves.read false): no figure. -->
-        <TextBlock Text="{x:Bind Lines.AmountUnread}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.AmountUnread)}"
+        <TextBlock Text="{x:Bind Lines.AmountUnread, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.AmountUnread), Mode=OneWay}"
                    FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsAmberText}" />
         <!-- The whole summary, wrapped as long as it is. With no money it leads, at an action's size, so an identifier never
              reads as supporting text (the design book's page 3, as the iPad's leadsWithMoney). -->
-        <TextBlock Text="{x:Bind Lines.Summary}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.LeadsWithMoney)}"
+        <TextBlock Text="{x:Bind Lines.Summary, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.LeadsWithMoney), Mode=OneWay}"
                    FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
-        <TextBlock Text="{x:Bind Lines.Summary}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.SummaryLeads)}"
+        <TextBlock Text="{x:Bind Lines.Summary, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.SummaryLeads), Mode=OneWay}"
                    FontSize="22" FontWeight="Bold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
-        <TextBlock Text="{x:Bind Lines.Context}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Context)}"
+        <TextBlock Text="{x:Bind Lines.Context, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.Context), Mode=OneWay}"
                    FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
 
         <!-- A held mail send as it will leave, as the iPad's HeldMailView: drawn in code (HeldCallView.MailBlock). -->
-        <ContentPresenter Content="{x:Bind MailBlock}" Visibility="{x:Bind MailShown}" />
+        <ContentPresenter Content="{x:Bind MailBlock, Mode=OneWay}" Visibility="{x:Bind MailShown, Mode=OneWay}" />
 
         <!-- The taf's own words, under their own heading, drawn as they are: never in place of KIFF's. -->
-        <Border Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafSays)}" CornerRadius="10" Padding="10"
+        <Border Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafSays), Mode=OneWay}" CornerRadius="10" Padding="10"
                 Background="{ThemeResource TafsSoftWash}">
           <StackPanel Spacing="4">
-            <TextBlock Text="{x:Bind Lines.TafSays}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TafsSoft}" />
-            <TextBlock Text="{x:Bind Lines.TafAbout}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafAbout)}"
+            <TextBlock Text="{x:Bind Lines.TafSays, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TafsSoft}" />
+            <TextBlock Text="{x:Bind Lines.TafAbout, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafAbout), Mode=OneWay}"
                        FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
-            <TextBlock Text="{x:Bind Lines.TafReason}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafReason)}"
+            <TextBlock Text="{x:Bind Lines.TafReason, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Seen(Lines.TafReason), Mode=OneWay}"
                        FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
           </StackPanel>
         </Border>
 
         <!-- A held browser step's place on the card, as the iPad's BrowserStepBlock: drawn in code (HeldCallView.BrowserBlock). -->
-        <ContentPresenter Content="{x:Bind BrowserBlock}" Visibility="{x:Bind BrowserShown}" />
+        <ContentPresenter Content="{x:Bind BrowserBlock, Mode=OneWay}" Visibility="{x:Bind BrowserShown, Mode=OneWay}" />
 
         <!-- What it's on, as KIFF keeps the call, folded under Details as the iPad's: ids aren't words for the card's face. -->
-        <Expander Visibility="{x:Bind local:HeldCallView.Seen(DetailsText)}" HorizontalAlignment="Stretch"
+        <Expander IsExpanded="{x:Bind DetailsOpen, Mode=TwoWay}" Visibility="{x:Bind local:HeldCallView.Seen(DetailsText), Mode=OneWay}" HorizontalAlignment="Stretch"
                   HorizontalContentAlignment="Left" Padding="0">
           <Expander.Header>
             <TextBlock Text="{x:Bind DetailsHeading}" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TafsCoach}" />
           </Expander.Header>
-          <TextBlock Text="{x:Bind DetailsText}" FontSize="12" FontFamily="{StaticResource TafsMono}" TextWrapping="Wrap"
+          <TextBlock Text="{x:Bind DetailsText, Mode=OneWay}" FontSize="12" FontFamily="{StaticResource TafsMono}" TextWrapping="Wrap"
                      IsTextSelectionEnabled="True" Foreground="{ThemeResource TafsSoft}" />
         </Expander>
 
         <!-- KIFF's ask, every line of it, in its own amber band above the footer and the answers (the design book's page 3), not up
              with the amount, a purchase too. Narrator reads it here, in the card's order. -->
-        <Border Visibility="{x:Bind local:HeldCallView.Shown(Lines.AsksInBand)}" HorizontalAlignment="Stretch"
+        <Border Visibility="{x:Bind local:HeldCallView.Shown(Lines.AsksInBand), Mode=OneWay}" HorizontalAlignment="Stretch"
                 CornerRadius="12" Padding="12,10" Background="{StaticResource TafsAmberWash}">
-          <TextBlock Text="{x:Bind Lines.Reason}" FontSize="14" FontWeight="Medium" TextWrapping="Wrap"
+          <TextBlock Text="{x:Bind Lines.Reason, Mode=OneWay}" FontSize="14" FontWeight="Medium" TextWrapping="Wrap"
                      Foreground="{ThemeResource TafsAmberText}" />
         </Border>
 
-        <TextBlock Text="{x:Bind Lines.Footer, Mode=OneWay}" Visibility="{x:Bind FooterShown}" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
+        <TextBlock Text="{x:Bind Lines.Footer, Mode=OneWay}" Visibility="{x:Bind FooterShown, Mode=OneWay}" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
 
         <!-- The answers, as the iPad's HeldCallCard.answers: drawn in code for who's answering and how this PC signs. -->
-        <ContentPresenter Content="{x:Bind Answers}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.Answerable), Mode=OneWay}" />
+        <ContentPresenter Content="{x:Bind Answers, Mode=OneWay}" Visibility="{x:Bind local:HeldCallView.Shown(Lines.Answerable), Mode=OneWay}" />
       </StackPanel>
     </Border>
   </DataTemplate>

@@ -190,7 +190,7 @@ public static class TafTrials
         }
         var read = await calls.KiffGet(KiffDrafts.Path(id));
         if (!calls.Current()) return new(null, null, null);
-        var (draft, why) = KiffDrafts.Read(w, read);
+        var (draft, why) = KiffDrafts.ReadVersions(w, read);
         return draft is not null ? new(draft, null, null) : Unread(why ?? "");
     }
 
@@ -218,7 +218,7 @@ public static class TafTrials
     {
         var none = new TrialStart(null, null, null);
         TrialStart Failed(string why) => new(null, null, w.Get("version.trial.not_started", ("n", N(n)), ("why", why)));
-        var (draft, why) = KiffDrafts.Read(w, await calls.KiffGet(KiffDrafts.Path(shown.Id)));
+        var (draft, why) = KiffDrafts.ReadVersions(w, await calls.KiffGet(KiffDrafts.Path(shown.Id)));
         if (!calls.Current()) return none;
         if (draft is null) return new(null, null, w.Get("version.trial.cant_try", ("n", N(n)), ("why", why ?? "")));
         // What the owner read is what's signed: the same draft at the same version, else it's read again.
@@ -267,7 +267,7 @@ public static class TafTrials
     {
         // No Card of its own: nothing in KIFF to read.
         if (open.Draft is not { } id) return (null, null);
-        var (draft, why) = KiffDrafts.Read(w, await calls.KiffGet(KiffDrafts.Path(id)));
+        var (draft, why) = KiffDrafts.ReadVersions(w, await calls.KiffGet(KiffDrafts.Path(id)));
         return draft is not null ? (draft, null) : (null, w.Get("version.trial.card_not_read", ("n", N(open.N)), ("why", why ?? "")));
     }
 
@@ -289,7 +289,7 @@ public static class TafTrials
             return ask is null ? await InstallCardlessAsync(w, taf, open, calls) : new(false, Why: w.Get("approval.device_can_not_approve_approve"));
         var read = await calls.KiffGet(KiffDrafts.Path(id));
         if (!calls.Current()) return none;
-        var (draft, why) = KiffDrafts.Read(w, read);
+        var (draft, why) = KiffDrafts.ReadVersions(w, read);
         if (draft is null) return Unfinished(why ?? "");
         if (!draft.Confirmed)
         {

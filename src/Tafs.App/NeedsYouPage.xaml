@@ -5,7 +5,8 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:local="using:Tafs.App"
       Background="{ThemeResource TafsBackground}">
-  <ScrollViewer>
+  <!-- The card at the top of what's in view stays there when another comes in above it, at the very top of the page too: at 0 Windows holds the page's edge there, and not the card. -->
+  <ScrollViewer x:Name="PageScroll" VerticalAnchorRatio="0.01">
     <local:PageColumn Kind="Reading">
     <!-- The iPad's NeedsYouView: padded 16 by 12, its cards across the page's width. -->
     <Grid Padding="16,12">
