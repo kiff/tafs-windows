@@ -7,7 +7,8 @@ namespace Tafs.App;
 /// <summary>
 /// Your brief, as the iPad's (Missions design v2.1): read with Home's list from tafs cloud's <c>GET /v1/brief</c>; once it
 /// has something in it, it takes Needs you's place in the sidebar under tafs cloud's name for it ("Your brief"), and Needs
-/// you stays one click away under it. A 404, an error, or a brief with nothing in it keeps Needs you as today.
+/// you stays one click away under it. A 404 or a brief with nothing in it keeps Needs you as today, and a page that's open is
+/// never swapped for the other while it's read (<see cref="BriefPlace"/>).
 /// </summary>
 public sealed partial class MainWindow
 {
@@ -17,7 +18,7 @@ public sealed partial class MainWindow
     /// <summary>The label the brief is narrowed to; none is All.</summary>
     string? briefLabel;
 
-    /// <summary>Needs you was opened from the brief: its row shows Needs you until another screen is chosen.</summary>
+    /// <summary>Needs you was opened from the brief, or was open as it came: its row shows Needs you until another screen is chosen.</summary>
     bool needsYouUnderBrief;
 
     /// <summary>KIFF lets this person use Coach: the next move's Start opens it.</summary>
@@ -26,12 +27,17 @@ public sealed partial class MainWindow
     /// <summary>The brief, with each read of Home's list; one that lands after another session began is dropped.</summary>
     async Task ReadBriefAsync(Func<string, Task<CloudRead>> read, int reading)
     {
-        var answer = (await read(Brief.Path(briefLabel))).Answer;
+        var answer = await read(Brief.Path(briefLabel));
         if (reading != sessions) return;
-        brief = answer is { } json && Brief.Read(json) is { Empty: false } read2 ? read2 : null;
+        brief = BriefPlace.After(brief, answer);
         if (needsYouRow is { } row) ShowCount(row, App.Words, NeedsYouTitle);
-        // On the brief: drawn again with what was read; the brief gone, Needs you in its place.
-        if (ReferenceEquals(Nav.SelectedItem, needsYouRow) && !needsYouUnderBrief && (Pages.Content is BriefPage) != (brief is not null)) ShowNeedsYouOrBrief();
+        if (!ReferenceEquals(Nav.SelectedItem, needsYouRow)) return;
+        var open = Pages.Content is BriefPage ? BriefPlace.Open.Brief : Pages.Content is NeedsYouPage ? BriefPlace.Open.NeedsYou : BriefPlace.Open.Other;
+        switch (BriefPlace.On(open, brief is not null))
+        {
+            case BriefPlace.Then.NeedsYouUnderIt: needsYouUnderBrief = true; break;
+            case BriefPlace.Then.NeedsYou: ShowNeedsYou(); break;
+        }
     }
 
     /// <summary>The sidebar row's name: tafs cloud's for the brief once there is one, else Needs you.</summary>
