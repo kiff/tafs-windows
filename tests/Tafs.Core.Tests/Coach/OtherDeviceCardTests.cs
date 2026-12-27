@@ -79,7 +79,7 @@ public class OtherDeviceCardTests
         // Kept and said in the thread, but only the kinds that ask are what the bar waits on.
         var thread = Thread(Unknown);
         Assert.Equal("owner", thread.Shown[0].Card.Waits);
-        Assert.Null(CoachShape.Waiting(thread));
+        Assert.Null(CoachShape.Waiting(thread, []));
     }
 
     [Fact]

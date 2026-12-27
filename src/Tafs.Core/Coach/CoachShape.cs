@@ -9,7 +9,7 @@ public enum ShapeStepState { Done, NeedsYou, Now, ToDo, Failed, Skipped }
 /// <summary>A step of the plan, or what Coach asked of the person, and where it stands.</summary>
 public sealed record ShapeStep(string Label, ShapeStepState State);
 
-public enum ShapeToolState { Connected, SignedIn, Waiting, Failed }
+public enum ShapeToolState { Connected, SignedIn, Waiting, Declined, Failed }
 
 /// <summary>A vendor the conversation connects, from planque's grant: where it stands, planque's words for that once it failed, and its tools once connected.</summary>
 public sealed record ShapeTool(string Id, string Vendor, ShapeToolState State, string? Said, IReadOnlyList<string> Actions);
@@ -29,9 +29,10 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
     /// <summary>The cards that ask the person something, in the order they came: what the plan is when Coach shows none.</summary>
     static readonly string[] Asks = ["approval", "sign_in", "questions", "confirm"];
 
-    /// <summary>The card waiting for the person: the latest that waits on them, not answered nor drawn again since, of a kind that asks something.</summary>
-    public static ShownCard? Waiting(CoachThread thread) =>
-        thread.Shown.LastOrDefault(c => c.Card.Waits == "owner" && c.Answer is null && Asks.Contains(c.Card.Kind) && !ApprovalCard.Replaced(thread, c.Card.Id));
+    /// <summary>The card waiting for the person: the latest that waits on them, not answered nor drawn again since, of a kind that asks something, and whose connection they haven't said no to.</summary>
+    public static ShownCard? Waiting(CoachThread thread, IReadOnlyList<PlanqueGrant> grants) =>
+        thread.Shown.LastOrDefault(c => c.Card.Waits == "owner" && c.Answer is null && Asks.Contains(c.Card.Kind) && !ApprovalCard.Replaced(thread, c.Card.Id)
+            && !grants.Any(g => g.Declined && g.Id == c.Card.Grant));
 
     /// <summary>
     /// The pinned bar's words for that card, as the iPad's <c>NeedsYouBar</c>: approve at its vendor, sign in at it, let Coach
@@ -58,7 +59,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
             && ApprovalCard.State(thread, c, grants.FirstOrDefault(g => g.Id == c.Grant)).State != ApprovalState.Declined);
         var name = made.Card is null || next is null ? made.Card?.Taf?.Name : drafts.GetValueOrDefault(next.Draft!)?.Label;
         // The card waiting for the person: the latest that waits on them, not answered.
-        var waiting = Waiting(thread);
+        var waiting = Waiting(thread, grants);
 
         string? title = null;
         List<ShapeStep> steps;
@@ -126,6 +127,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
         {
             if (c.Grant is not { } id || !seen.Add(id) || grants.FirstOrDefault(g => g.Id == id) is not { } grant) continue;
             var state = grant.Connected ? ShapeToolState.Connected
+                : grant.Declined ? ShapeToolState.Declined
                 : grant.Status is "failed" or "disconnected" ? ShapeToolState.Failed
                 : grant.HoldsSignIn ? ShapeToolState.SignedIn
                 : ShapeToolState.Waiting;

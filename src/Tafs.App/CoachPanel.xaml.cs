@@ -783,7 +783,7 @@ public sealed partial class CoachPanel : UserControl
         // Beside the thread when the panel is wide: what it has made so far, read again with it.
         ShowShape(thread);
         drawnOrder = items.Select(i => i.Id).ToList();
-        (waitingCard, waitingElement) = (CoachShape.Waiting(thread), null);
+        (waitingCard, waitingElement) = (CoachShape.Waiting(thread, grants ?? []), null);
         for (var i = 0; i < items.Count; i++)
         {
             // A header where a day starts, in the account's zone: Today, Yesterday, or the date.
