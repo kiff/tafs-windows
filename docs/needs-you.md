@@ -123,6 +123,7 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
 - **KIFF's lasting refusal** takes the answers away, with its words. `self_review` ("You asked for this…") leaves Refuse
   and the next steps.
 - While an answer is on its way, the card's answers are off. Taken, the call leaves Needs you and Home is read again.
+  A read of what's held that was asked for before the answer doesn't bring it back (`HeldWatch.StillHeld`).
   Not taken, why shows at the top of Needs you, in red.
 - **The paused run goes on at once** (the iPad's `continueHeld`, kiff/tafs#206): once KIFF takes any answer, tafs cloud is
   asked to continue that taf's run (`POST /v1/tafs/{taf}/holds/{hold}/continue`, the taf found by its agent in Home),

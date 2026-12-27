@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
@@ -76,5 +77,26 @@ public class HeldForATafNotListedTests
         Assert.Empty(KiffHeld.Unnamed(Held, "setup-acme", agent => agent == "new-1"));
         Assert.Empty(KiffHeld.Unnamed(Held, "new-1", _ => false));
         Assert.False(KiffHeld.Calls(En, Held, _ => null, "new-1")[0].RefuseOnly);
+    }
+
+    [Fact]
+    public void One_nobody_named_takes_no_yes_whoever_builds_it()
+    {
+        var call = KiffHeld.ToHeldCall(En, Held[0], null, 0);
+        Assert.Equal(("A taf", HeldFor.Unknown, true), (call.Taf, call.For, call.RefuseOnly));
+        Assert.Equal(HeldFor.Unknown, default);
+    }
+
+    [Fact]
+    public void A_read_asked_for_before_the_answer_doesnt_bring_the_call_back()
+    {
+        Assert.Empty(HeldWatch.StillHeld(Held, ["ce_1"]));
+        // Nothing answered since, or another one: what KIFF says is held is held.
+        Assert.Equal(Held, HeldWatch.StillHeld(Held, []));
+        Assert.Equal(Held, HeldWatch.StillHeld(Held, ["ce_2", null]));
+        // The window counts what was answered before it asks, and leaves out only what was answered since.
+        var window = File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("var answeredBefore = answeredHere.Count;\n        var asked = await read(KiffHeld.Path);", window);
+        Assert.Contains("HeldWatch.StillHeld(each.Holds, answeredHere.Skip(answeredBefore)", window);
     }
 }

@@ -928,6 +928,7 @@ public sealed partial class MainWindow : Window
         // The minute's own read uses those already read, and reads them again only every 15 minutes (HeldWatch.ReadsMe).
         var unread = HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow) ? await ReadRightsAsync(read, reading) : null;
         if (reading != sessions) return;
+        var answeredBefore = answeredHere.Count;
         var asked = await read(KiffHeld.Path);
         if (reading != sessions) return;
         // Each hold on its own: one this app can't read is left out and counted, never the list.
@@ -938,7 +939,8 @@ public sealed partial class MainWindow : Window
         }
         // Without the person's rights, the calls stand with no answers, and the page says why, with Try again.
         heldWhy = rights.IsRead ? null : unread ?? App.Words.Get("error.ours");
-        var holds = each.Holds;
+        // One answered here while this read was on its way is over, though KIFF said it's held as it was asked.
+        var holds = HeldWatch.StillHeld(each.Holds, answeredHere.Skip(answeredBefore).Select(h => h.KiffId));
         heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
         // Coach's agent in KIFF (GET /v1/setup's kiff_agent), as Android's: read when a call is held under an

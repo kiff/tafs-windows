@@ -41,6 +41,16 @@ public static class HeldWatch
     }
 
     /// <summary>
+    /// What a read of held calls says is held, without those answered on this PC since it was asked for: its answer is older than
+    /// theirs, and would put a card back with its Approve on it. A later read says what KIFF says.
+    /// </summary>
+    public static IReadOnlyList<KiffHold> StillHeld(IReadOnlyList<KiffHold> read, IEnumerable<string?> answeredSince)
+    {
+        var over = answeredSince.ToHashSet(StringComparer.Ordinal);
+        return over.Count == 0 ? read : read.Where(h => !over.Contains(h.Id)).ToList();
+    }
+
+    /// <summary>
     /// Whether a read of held calls reads the capabilities too: always for a read someone asked for (<paramref name="timed"/>
     /// false), and for a timed one only when none were read yet this session, or the last read was
     /// <see cref="MeEvery"/> ago or more.
