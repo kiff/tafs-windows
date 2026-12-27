@@ -461,9 +461,16 @@ each its own screen with Back.
 - **After an install,** made here or by the phone's yes, the page that's open is brought up to date by itself: its versions and
   this row are read again, and its Cards, the bar over the chat and the side column take what Home's next read says
   (`TafPage.HomeRead`, only where a line changed). An install under way holds to what the page opened with.
+- **One its person said no to** (`declined`) stands in the list with tafs cloud's word for it, and has neither Try it nor Install.
 - **Install this version** (`TafSwitch`, `TafPage.Install.cs`; the iPad's `prepareSwitch`, `VersionCardSheet` and
   `useVersion`), under a version that isn't live, for whoever manages the taf on a PC whose passkey signs; off while
   another switch is under way or a trial is open:
+  - **On a PC that asks a phone,** what the yes is for is read first: `POST /v1/tafs/{id}/versions/{n}/ready`, with nothing in
+    it, answers the draft, KIFF's lines of it are drawn, and only that sheet's button asks (`TafSwitch.ReadyAsync`,
+    `InstallByPhoneAsync`). No switch begins by it, so Not now has nothing to drop, but
+    for Finish on one that's under way, whose switch it drops as before. A phone that takes the version and its Card
+    on one yes ends it; where the Card is still waited for, that very draft is asked for next, and one that changed since is
+    shown again.
   - The switch begins (`POST /v1/tafs/{id}/versions/{n}/switch`): from here the taf doesn't run. A run in the way is said
     in tafs cloud's words, with Stop it and install (`stop_blocking`).
   - **A task Stop it and install stopped while it waited on the owner's answer** (its held call withdrawn, its message

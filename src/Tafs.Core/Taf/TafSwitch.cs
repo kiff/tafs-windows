@@ -165,6 +165,45 @@ public static class TafSwitch
         return new(false, Why: asked?.Why ?? why);
     }
 
+    /// <summary><c>POST</c>, with nothing in it: version n's Card made ready to be read before anybody is asked for a yes to it.</summary>
+    public static string ReadyPath(string taf, int n) => Version(taf, n) + "/ready";
+
+    /// <summary>
+    /// What a version's yes would be for, read before it's asked for: the draft tafs cloud made ready, as KIFF keeps it; none where the
+    /// version brings no Card to confirm. No switch begins by it, so the taf goes on as it is, and there's nothing to drop at a Not now.
+    /// Why, where it can't be: then nothing may be asked for either.
+    /// </summary>
+    public static async Task<(bool Ready, AgentDraft? Draft, string? Why)> ReadyAsync(WordBook w, string taf, int n, TrialCalls calls)
+    {
+        // Nothing goes with it: what a draft says comes from tafs cloud's record and KIFF, and never from a computer.
+        var made = await calls.Cloud(HttpMethod.Post, ReadyPath(taf, n), "{}"u8.ToArray());
+        if (!calls.Current()) return (false, null, null);
+        if (made.Answer is not { ValueKind: JsonValueKind.Object } a)
+            return (false, null, made.Words is { Length: > 0 } words ? words
+                : w.Get("version.cant_go_live", ("n", N(n)), ("why", made.Why ?? w.Get("error.offline"))));
+        if (Lenient.Text(a, "draft") is not { Length: > 0 } draft) return (true, null, null);
+        var (read, why) = await CardAsync(w, draft, calls);
+        return calls.Current() ? (read is not null, read, why) : (false, null, null);
+    }
+
+    /// <summary>
+    /// Install, once its Card was read here (<paramref name="shown"/>; none where it brings none): the switch asked of the phone. A phone
+    /// that takes the version and its Card on one yes ends there. Where it waits for its Card still, that very draft is asked for next,
+    /// with no second sheet; another draft than the one read, or another version of it, is shown first and never asked for.
+    /// </summary>
+    public static async Task<SwitchResult> InstallByPhoneAsync(WordBook w, string taf, int n, AgentDraft? shown,
+        Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> ask, TrialCalls calls, Func<TimeSpan, Task>? wait = null)
+    {
+        var (waits, why) = await AskAsync(w, taf, n, ask, calls, wait);
+        if (!calls.Current()) return new(false);
+        if (waits?.Draft is not { } id) return new(false, Why: why);
+        var (draft, unread) = await CardAsync(w, id, calls);
+        if (!calls.Current()) return new(false);
+        if (draft is null) return new(false, Why: unread);
+        if (shown is null || draft.Id != shown.Id || draft.Version != shown.Version) return new(false, Changed: draft, Why: w.Get("version.out_of_date_card"));
+        return await AskCardAsync(w, taf, n, draft, ask, calls, wait);
+    }
+
     static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>

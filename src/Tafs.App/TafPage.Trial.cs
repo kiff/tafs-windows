@@ -57,7 +57,7 @@ public sealed partial class TafPage
     /// </summary>
     StackPanel? TrialButtons(WordBook w, TafVersion v)
     {
-        if (v.Live || opening?.Trying is not { } trying) return null;
+        if (v.Live || v.Declined || opening?.Trying is not { } trying) return null;
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (openTrial is { } open && open.N == v.N)
         {

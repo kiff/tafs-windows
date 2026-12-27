@@ -9,9 +9,9 @@ namespace Tafs.App;
 
 /// <summary>
 /// Coach's dial card (K4), as the iPad's <c>KnobDraftCard</c>: the dial version Coach drafted for a taf, drawn from tafs cloud's
-/// words for it (<c>GET …/knob</c>'s draft), never Coach's. Live already, it says so; replaced since, it says that. For whoever
-/// manages the taf, the yes for the version it names stands on it (<see cref="ChangeOnCard"/>), beside the way to its Versions and
-/// Change, which goes back to Coach's box.
+/// words for it (<c>GET …/knob</c>'s draft), never Coach's. Live already, it says so; turned down or replaced since, it says which. For
+/// whoever manages the taf, the yes for the version it names stands on it (<see cref="ChangeOnCard"/>) with its no
+/// (<see cref="ChangeDecline"/>), beside the way to its Versions and Change, which goes back to Coach's box.
 /// </summary>
 public sealed partial class CoachPanel
 {
@@ -30,6 +30,12 @@ public sealed partial class CoachPanel
     readonly HashSet<(string Taf, int N)> knobAsked = [];
     readonly HashSet<string> knobReading = [];
     readonly Dictionary<string, string> knobFailed = [];
+
+    /// <summary>
+    /// The versions of a taf with a card here that neither waits nor is live, read once for all of them: which were turned down, and which
+    /// only replaced. None while they're read; why, where they couldn't be.
+    /// </summary>
+    readonly Dictionary<string, (TafVersions? Read, string? Why)> knobEnded = [];
 
     Border KnobCard(CoachCard c)
     {
@@ -91,10 +97,23 @@ public sealed partial class CoachPanel
                 see.Click += (_, _) => SeeVersions(open);
                 var change = Act(w.Get("knob.change"), "TafsOutlineButton", "knob.change");
                 change.Click += (_, _) => CoachDraft.Focus(FocusState.Programmatic);
+                var no = Act(w.Get("coach.answer.decline"), "TafsOutlineButton", "knob.decline");
+                no.Click += (_, _) => _ = DeclineChangeAsync(open, named, install);
                 lines.Children.Add(yes);
-                lines.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { see, change } });
+                lines.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { no, see, change } });
                 if (changeWhy.GetValueOrDefault((open, named)) is { } whyNot) lines.Children.Add(Words(whyNot, 13, "TafsNoText"));
             }
+        }
+        else if (c.TafId is { } ended && c.Version is { } over)
+        {
+            if (!knobEnded.TryGetValue(ended, out var versions))
+            {
+                knobEnded[ended] = default;
+                _ = ReadKnobEndedAsync(ended);
+            }
+            if (versions.Read is { } list) lines.Children.Add(list.DeclinedOf(w, over) is { } said ? Words(said, 14, "TafsSoftText") : Words(w.Get("knob.replaced"), 14, "TafsDimText"));
+            else if (versions.Why is { } unreadWhy) lines.Children.Add(Words(unreadWhy, 13, "TafsNoText"));
+            else lines.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
         }
         else lines.Children.Add(Words(w.Get("knob.replaced"), 14, "TafsDimText"));
         return new Border { Child = lines, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Background = Brush("TafsRaised") };
@@ -104,6 +123,7 @@ public sealed partial class CoachPanel
     {
         // Read again the next time the card draws, so an install made in Versions shows as live.
         knobCards.Remove(taf);
+        knobEnded.Remove(taf);
         VersionsChosen?.Invoke(taf);
     }
 
@@ -146,6 +166,46 @@ public sealed partial class CoachPanel
         Redraw();
     }
 
+    /// <summary>
+    /// Decline: tafs cloud ends the version, on every device. Kept or not, the dial is read again, since a yes may have been given on the
+    /// phone meanwhile, and the card then says what's so.
+    /// </summary>
+    async Task DeclineChangeAsync(string taf, int n, TafInstalling install)
+    {
+        if (changing is not null) return;
+        var gen = generation;
+        changing = (taf, n);
+        changeWhy.Remove((taf, n));
+        Redraw();
+        try
+        {
+            var said = await install.Decline(n);
+            if (gen != generation) return;
+            if (said.Why is { } why) changeWhy[(taf, n)] = why;
+            var since = await FreshKnobAsync(taf);
+            if (gen != generation) return;
+            if (since is not null) knobCards[taf] = since;
+            else if (said.Words is not null) knobCards.Remove(taf);
+            knobEnded.Remove(taf);
+        }
+        finally
+        {
+            changing = null;
+            if (gen == generation) Redraw();
+        }
+    }
+
+    async Task ReadKnobEndedAsync(string taf)
+    {
+        if (Read is not { } read) return;
+        var gen = generation;
+        var answer = await read(TafVersions.Path(taf));
+        if (gen != generation) return;
+        var list = answer.Answer is { } a ? TafVersions.Read(a) : null;
+        knobEnded[taf] = (list, list is null ? answer.Why ?? App.Words.Get("error.ours") : null);
+        Redraw();
+    }
+
     async Task<TafKnob?> FreshKnobAsync(string taf) =>
         Read is { } read && (await read(TafKnob.Path(taf))).Answer is { } a ? TafKnob.Read(a) : null;
 
@@ -168,6 +228,7 @@ public sealed partial class CoachPanel
             if (fresh is null || changing is not null || knobCards.GetValueOrDefault(taf) is { } had && had.DraftVersion is { } n && fresh.StillShows(had, n)) continue;
             if (draftChanges.Took(taf, fresh.DraftVersion, knobCards.GetValueOrDefault(taf), fresh)) _ = LetGoAsync(gen);
             knobCards[taf] = fresh;
+            knobEnded.Remove(taf);
             moved = true;
         }
         if (moved) Redraw();
@@ -182,6 +243,7 @@ public sealed partial class CoachPanel
         // Signed out meanwhile: another account's cards aren't given this one's.
         if (gen != generation) return;
         knobReading.Remove(taf);
+        knobEnded.Remove(taf);
         knobCards[taf] = answer.Answer is { } a ? TafKnob.Read(a) : null;
         if (knobCards[taf] is null) knobFailed[taf] = answer.Why ?? App.Words.Get("error.ours");
         Redraw();

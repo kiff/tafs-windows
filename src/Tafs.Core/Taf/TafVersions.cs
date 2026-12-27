@@ -11,7 +11,14 @@ public sealed record TrialSummary(DateTimeOffset Started, string Why, int Calls,
 /// One version of a taf, like an app build: its number, what changed, who made it in tafs cloud's words,
 /// when, whether it's live, whether it brings a new Card (a KIFF draft), and its trials that ended.
 /// </summary>
-public sealed record TafVersion(int N, string? Note, string? ByWords, DateTimeOffset Created, bool Live, string? Draft, IReadOnlyList<TrialSummary> Trials);
+public sealed record TafVersion(int N, string? Note, string? ByWords, DateTimeOffset Created, bool Live, string? Draft, IReadOnlyList<TrialSummary> Trials)
+{
+    /// <summary>Its person said no to it (<see cref="ChangeDecline"/>): it's listed, and never tried or installed.</summary>
+    public bool Declined { get; init; }
+
+    /// <summary>tafs cloud's word for that no, when it sends one.</summary>
+    public string? DeclinedWords { get; init; }
+}
 
 /// <summary>
 /// A taf's versions (<c>GET /v1/tafs/{id}/versions</c>), as the iPad's <c>VersionsPanel</c> lists them: newest first, the live
@@ -40,8 +47,15 @@ public sealed record TafVersions(IReadOnlyList<TafVersion> Versions, int? Switch
         var trials = Lenient.Array(v, "trials").Where(t => t.ValueKind == JsonValueKind.Object && Lenient.At(t, "started") is not null)
             .Select(t => new TrialSummary(Lenient.At(t, "started")!.Value, Lenient.Text(t, "why") ?? "", Lenient.Int(t, "calls") ?? 0,
                 Lenient.Int(t, "held") ?? 0, Lenient.Int(t, "refused") ?? 0)).ToList();
-        return new(n, Lenient.Text(v, "note"), Lenient.Text(v, "by_words"), created, Lenient.Bool(v, "live"), Lenient.Text(v, "draft"), trials);
+        return new(n, Lenient.Text(v, "note"), Lenient.Text(v, "by_words"), created, Lenient.Bool(v, "live"), Lenient.Text(v, "draft"), trials)
+        {
+            Declined = Lenient.Bool(v, "declined"), DeclinedWords = Lenient.Text(v, "declined_words"),
+        };
     }
+
+    /// <summary>What a card for version <paramref name="n"/> says of its person's no; none where they didn't turn it down.</summary>
+    public string? DeclinedOf(WordBook w, int n) =>
+        Versions.FirstOrDefault(v => v.N == n) is { Declined: true } v ? v.DeclinedWords ?? w.Get("coach.answer.declined_short") : null;
 
     /// <summary>"By you · 15 Nov 2026, 14:30 · brings a new Card": who, when (in the person's zone and language), and a new Card.</summary>
     public static string Byline(WordBook w, TafVersion v, TimeZoneInfo zone) =>

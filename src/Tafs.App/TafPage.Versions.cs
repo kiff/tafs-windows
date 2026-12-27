@@ -174,6 +174,8 @@ public sealed partial class TafPage
                     Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) } });
         else if (openTrial?.N == v.N) head.Children.Add(Capsule(w.Get("version.trying"), (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsAmber"]));
         row.Children.Add(head);
+        // Said no to: the word, and nothing to press.
+        if (versions?.DeclinedOf(w, v.N) is { } declined) row.Children.Add(Words(declined, 13, "TafsSoftText"));
         if (v.Note is { Length: > 0 } note) row.Children.Add(Words(note, 14, "TafsInkText"));
         row.Children.Add(Words(TafVersions.Byline(w, v, TimeZoneInfo.Local), 12, "TafsDimText"));
         foreach (var t in v.Trials) row.Children.Add(Words(TafVersions.Tried(w, t, TimeZoneInfo.Local), 12, "TafsSoftText"));
