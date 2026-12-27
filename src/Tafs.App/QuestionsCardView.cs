@@ -95,6 +95,7 @@ sealed class QuestionsCardView : StackPanel
         chat.Children.Add(new FontIcon { Glyph = "\uE8BD", FontSize = 15, Foreground = brush("TafsCoach") });
         chat.Children.Add(new TextBlock { Text = w.Get("coach.questions.chat_about"), FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = brush("TafsCoach") });
         var talk = new Button { Content = chat, Style = Look("TafsQuietButton"), MinHeight = 44, Padding = new Thickness(4, 0, 4, 0) };
+        AutomationProperties.SetName(talk, w.Get("coach.questions.chat_about"));
         talk.Click += (_, _) => { state.Chatting = true; Build(); };
         actions.Children.Add(sending);
         actions.Children.Add(talk);
@@ -146,6 +147,8 @@ sealed class QuestionsCardView : StackPanel
         var more = detail is { Length: > 0 } ? new TextBlock { Text = detail, FontSize = 12, Opacity = 0.8, TextWrapping = TextWrapping.Wrap } : null;
         if (more is not null) content.Children.Add(more);
         var button = new ToggleButton { Content = content, Style = Look("TafsChoice"), IsEnabled = !busy };
+        // Its content is a panel, which has no name of its own for a screen reader.
+        AutomationProperties.SetName(button, detail is { Length: > 0 } ? $"{label}, {detail}" : label);
         button.Click += (_, _) => { pick(); Refresh(); };
         refresh.Add(() =>
         {

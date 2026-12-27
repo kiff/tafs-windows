@@ -16,6 +16,19 @@ public class CoachCardsTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
 
+    /// <summary>
+    /// A button whose content is a panel has no name of its own, and a screen reader said "button" for each answer of a question card.
+    /// Drawn by the app, which no test here opens: that each such button of Coach's is named is held by its code.
+    /// </summary>
+    [Fact]
+    public void A_button_with_a_panel_in_it_is_read_out()
+    {
+        static string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        Assert.Contains("AutomationProperties.SetName(button, detail is { Length: > 0 } ? $\"{label}, {detail}\" : label);", App("QuestionsCardView.cs"));
+        Assert.Contains("AutomationProperties.SetName(talk, w.Get(\"coach.questions.chat_about\"));", App("QuestionsCardView.cs"));
+        Assert.Contains("AutomationProperties.SetName(toggle, $\"{progress}, {at.Text}\");", App("CoachPanel.xaml.cs"));
+    }
+
     static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
 
     const string Questions = """
