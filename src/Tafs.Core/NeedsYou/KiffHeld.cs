@@ -562,21 +562,22 @@ public static class KiffHeld
     /// its entity when KIFF kept no arguments), the amount, why, when it lapses (ten minutes after it was held when KIFF
     /// doesn't say), its next steps, what it's on, and the taf's own words.
     /// </summary>
-    public static HeldCall ToHeldCall(WordBook w, KiffHold e, string taf, int tafColor, string? coach = null)
+    /// <param name="taf">Its name on the account's own list, or Coach's; none is "A taf", whose call takes no yes (<see cref="HeldCall.For"/>).</param>
+    public static HeldCall ToHeldCall(WordBook w, KiffHold e, string? taf, int tafColor, string? coach = null)
     {
         var name = Says(e.Action, e.Title);
         var summary = e.Arguments is null ? $"{name} {e.EntityId}" : name;
         // A money call's amount is KIFF's own (moves, as Android's and the iPhone's): its text when KIFF read it in a currency,
         // none when it couldn't (the card says so in its place), never a figure worked out here; with no moves, as before.
         var amount = e.Moves is { } moves ? (moves.Read ? moves.Text : null) : Amount(e)?.Formatted(w);
-        return new(taf, tafColor, summary, amount, "", Reason(w, e), e.ExpiresAt ?? e.CreatedAt.AddMinutes(10),
+        return new(taf ?? w.Get("needs_you.a_taf"), tafColor, summary, amount, "", Reason(w, e), e.ExpiresAt ?? e.CreatedAt.AddMinutes(10),
             e.NextSteps ?? [], TafWords(e.TafAbout, 120), TafWords(e.TafReason, 280))
         {
             ReasonLines = ReasonLines(w, e),
             Details = Details(e), KiffId = e.Id, ProposalId = e.ProposalId, AccountingVersion = e.AccountingVersion, ApprovableOnce = (e.CanApproveOnce ?? true) && !e.PartlyRead,
             PartlyRead = e.PartlyRead, Action = e.Action, Agent = e.Subject, Allowable = e.Allowable == true && !e.PartlyRead,
             Install = InstallOf(e, coach), NeedsRelease = e.NeedsRelease, Browser = e.Browser, Mail = e.Mail, Purchase = e.Purchase, Askable = e.Askable == true,
-            Moves = e.Moves,
+            Moves = e.Moves, For = taf is null ? HeldFor.Unknown : HeldFor.Named,
         };
     }
 
@@ -589,22 +590,31 @@ public static class KiffHeld
     /// iPad's <c>holderName(…) ?? aTaf</c>: the taf on Home's list by its agent in KIFF, with its avatar; Coach for Setup's
     /// agent; else "A taf", with no avatar. Only a taf's calls are listed in the sidebar (the iPad's HomeSplitView).
     /// </summary>
+    /// <param name="reading">Whether the account's list is being read again for an agent it has no taf for (<see cref="Unnamed"/>).</param>
     public static IReadOnlyList<HeldCall> Calls(WordBook w, IReadOnlyList<KiffHold> holds, Func<string, (string Name, int Colour)?> taf,
-        string? coach = null) =>
+        string? coach = null, bool reading = false) =>
         holds.Where(h => h.Kind != "card_unit").Select(h => taf(h.Subject) is { } t
             ? ToHeldCall(w, h, t.Name, t.Colour, coach)
-            : ToHeldCall(w, h, w.Get(IsCoach(h.Subject, coach) ? "coach.title" : "needs_you.a_taf"), 0, coach) with { Listed = false, Avatar = IsCoach(h.Subject, coach) }).ToList();
+            : IsCoach(h.Subject, coach) ? ToHeldCall(w, h, w.Get("coach.title"), 0, coach) with { Listed = false, Avatar = true }
+            : ToHeldCall(w, h, null, 0, coach) with { Listed = false, Avatar = false, For = reading ? HeldFor.BeingRead : HeldFor.Unknown }).ToList();
+
+    /// <summary>
+    /// The agents these holds are for that no taf on the account's list has, nor Coach: a taf made on another device since the list was
+    /// read. Their calls take no yes until the list names them.
+    /// </summary>
+    public static IReadOnlyList<string> Unnamed(IEnumerable<KiffHold> holds, string? coach, Func<string, bool> listed) =>
+        holds.Where(h => h.Kind != "card_unit" && !IsCoach(h.Subject, coach) && !listed(h.Subject)).Select(h => h.Subject).Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>Whether a hold is Coach's: Setup's own agent, or Coach's agent as tafs cloud names it, when read.</summary>
     public static bool IsCoach(string subject, string? coach) => subject == SetupAgent || (!string.IsNullOrWhiteSpace(coach) && subject == coach);
 
     /// <summary>
-    /// Whether Coach's agent is to be read (again) for these holds: one asks to install a version under an agent that is
+    /// Whether Coach's agent is to be read (again) for these holds: one is for an agent that is
     /// neither Coach's as known (<paramref name="coach"/>, or Setup's own) nor a listed taf's (<paramref name="listed"/>), so it
     /// may be Coach's under an agent not read yet, as after Coach is started again. Otherwise it isn't read.
     /// </summary>
     public static bool NeedsCoachAgent(IEnumerable<KiffHold> holds, string? coach, Func<string, bool> listed) =>
-        holds.Any(h => h.Action == "version_install" && !IsCoach(h.Subject, coach) && !listed(h.Subject));
+        Unnamed(holds, coach, listed).Count > 0;
 
     /// <summary>Coach's agent in KIFF (the iPad's <c>setupAgent</c>).</summary>
     public const string SetupAgent = "setup";

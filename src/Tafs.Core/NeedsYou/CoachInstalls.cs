@@ -25,5 +25,5 @@ public static class CoachInstalls
     /// cref="HeldCall.Install"/>) that KIFF can be answered on, and never one read only in part (Refuse only).
     /// </summary>
     public static HeldCall? HeldFor(IEnumerable<HeldCall> held, string taf, int n) =>
-        held.FirstOrDefault(h => h.KiffId is not null && !h.PartlyRead && h.Install is { } i && string.Equals(i.Taf, taf, StringComparison.Ordinal) && i.N == n);
+        held.FirstOrDefault(h => h.KiffId is not null && !h.RefuseOnly && h.Install is { } i && string.Equals(i.Taf, taf, StringComparison.Ordinal) && i.N == n);
 }

@@ -134,11 +134,11 @@ public static class HeldAskScreen
     /// <summary>
     /// Whether a held call's Approve sends it to the phone as an ask: only when KIFF says it may (<c>askable</c>, by the rule
     /// KIFF holds the ask to: a purchase, a sealed fill, a hold past its time or one approving once can't pass is never offered,
-    /// and a new version of a taf is where the phone draws one), and the hold reads whole here, with KIFF's id and accounting version for the ask to name. This PC keeps no
+    /// and a new version of a taf is where the phone draws one), and the hold and its taf's name read here, with KIFF's id and accounting version for the ask to name. This PC keeps no
     /// copy of KIFF's rule. The card and the ask itself both go by it.
     /// </summary>
     public static bool Offers(Tafs.Core.NeedsYou.HeldCall call) =>
-        call is { KiffId: not null, AccountingVersion: not null, Askable: true, PartlyRead: false };
+        call is { KiffId: not null, AccountingVersion: not null, Askable: true, RefuseOnly: false };
 
     /// <summary>
     /// Whether <paramref name="asked"/> is past its end with its last read failed: how it ended isn't known here, and it's never

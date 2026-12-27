@@ -23,7 +23,7 @@ public class HeldAnswerTests
 
     static HeldCall Call(string? id = "ce_1", int? version = 3) =>
         new("Refunds", 0, "Refund a payment", "€150.00", "", "Over €100.00 each", DateTimeOffset.UtcNow.AddMinutes(9), ["return first"])
-        { KiffId = id, AccountingVersion = version };
+        { KiffId = id, AccountingVersion = version, For = HeldFor.Named };
 
     static readonly string Nl = ((char)10).ToString();
 
@@ -411,11 +411,12 @@ public class HeldAnswerTests
     }
 
     /// <summary>
-    /// Coach's agent is read (again) only when a version's install is held under an agent that's neither Coach's as known
-    /// nor a listed taf's: never for another call, Coach's known agent, Setup's own, or a listed taf's.
+    /// Coach's agent is read (again) only when a call is held under an agent that's neither Coach's as known
+    /// nor a listed taf's, whatever the call is, since one with no name takes no yes: never for Coach's known agent, Setup's own, or a
+    /// listed taf's.
     /// </summary>
     [Fact]
-    public void Coach_s_agent_is_read_only_for_an_install_under_an_agent_not_known()
+    public void Coach_s_agent_is_read_only_for_a_call_under_an_agent_not_known()
     {
         KiffHold Hold(string subject, string action) => KiffHeld.Read(JsonDocument.Parse($$"""
             {"exceptions":[{"id":"ce_1","subject":"{{subject}}","action":"{{action}}","entity_id":"e","status":"held","breaches":[],
@@ -427,7 +428,8 @@ public class HeldAnswerTests
         Assert.False(KiffHeld.NeedsCoachAgent([Hold("setup-acme", "version_install")], "setup-acme", Listed));
         Assert.False(KiffHeld.NeedsCoachAgent([Hold("setup", "version_install")], null, Listed));
         Assert.False(KiffHeld.NeedsCoachAgent([Hold("refunds-1", "version_install")], null, Listed));
-        Assert.False(KiffHeld.NeedsCoachAgent([Hold("setup-acme", "create_refund")], null, Listed));
+        Assert.True(KiffHeld.NeedsCoachAgent([Hold("setup-acme", "create_refund")], null, Listed));
+        Assert.False(KiffHeld.NeedsCoachAgent([Hold("refunds-1", "create_refund")], null, Listed));
     }
 
     /// <summary>

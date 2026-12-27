@@ -272,8 +272,18 @@ public sealed partial class NeedsYouPage : Page
         refresh.Invoked += (_, e) => { e.Handled = true; RefreshChosen?.Invoke(); };
         KeyboardAccelerators.Add(refresh);
         Calls.ItemsSource = views;
+        PageScroll.AnchorRequested += (_, e) => e.Anchor = Read(e.AnchorCandidates) ?? e.Anchor;
         clock.Tick += (_, _) => views.Tick(DateTimeOffset.UtcNow);
         Unloaded += (_, _) => clock.Stop();
+    }
+
+    /// <summary>The card somebody reads, of those the page can hold on to (<see cref="ReadersPlace"/>); none with none in sight.</summary>
+    UIElement? Read(IList<UIElement> cards)
+    {
+        var seen = cards.OfType<FrameworkElement>().ToList();
+        var stand = seen.Select(card => new CardInSight(card.TransformToVisual(PageScroll).TransformPoint(default).Y, card.ActualHeight,
+            () => KeptFocus.In(card) is not null, () => KeptFocus.Opened(card))).ToList();
+        return ReadersPlace.Holds(stand, PageScroll.ViewportHeight) is { } at ? seen[at] : null;
     }
 
     /// <summary>What Needs you opens with: KIFF's held calls as read, how many it couldn't read, and whether the list itself was read.</summary>
@@ -358,7 +368,7 @@ public sealed partial class NeedsYouPage : Page
         if (refuseOnly) panel.Children.Add(Line(YourSteps.RefusalWords(w, code!) ?? "", 14, "TafsSoftText"));
         // KIFF takes only this person's refusal: over a total, the lasting change is still theirs to make in Coach. Not on a
         // call read only in part: it's off approving once because it can't be shown, not because it's over a total.
-        if (refuseOnly && a.MayAnswerHolds == true && a.CanAnswer(call) && !call.ApprovableOnce && !call.PartlyRead && a.MayImprove?.Invoke(call) == true)
+        if (refuseOnly && a.MayAnswerHolds == true && a.CanAnswer(call) && !call.ApprovableOnce && !call.RefuseOnly && a.MayImprove?.Invoke(call) == true)
             panel.Children.Add(ChangeLimit(w, call, call.KiffId is { } held && a.Sending.Contains(held)));
         var sending = call.KiffId is { } sent && a.Sending.Contains(sent);
         // Not read yet: neither an answer nor who gives one is known, and the page says why.
@@ -380,8 +390,8 @@ public sealed partial class NeedsYouPage : Page
             }
             return panel;
         }
-        // Read only in part (KiffHeld.PartlyRead): it says so, and Refuse is its only answer, with no next step either.
-        if (!refuseOnly && call.PartlyRead) panel.Children.Add(Line(w.Get("needs_you.held_unreadable"), 13, "TafsSoftText"));
+        // Read only in part, or its taf has no name here (HeldCall.RefuseOnly): it says so, and Refuse is its only answer, with no next step either.
+        if (!refuseOnly && call.RefuseOnly) panel.Children.Add(Line(NeedsYouScreen.RefuseOnlyWhy(w, call), 13, "TafsSoftText"));
         // A sealed fill: only the paired phone's release allows it, so no Approve once or Extra room here; Refuse stays.
         else if (!refuseOnly && call.NeedsRelease) panel.Children.Add(Line(w.Get("approval.security_key.on_phone"), 13, "TafsSoftText"));
         else if (!refuseOnly)
@@ -409,7 +419,7 @@ public sealed partial class NeedsYouPage : Page
         }
         // The other answers side by side at equal width across the card, Refuse last, as the iPad's.
         var answers = new List<Button>();
-        foreach (var step in call.PartlyRead ? Array.Empty<string>() : call.NextSteps)
+        foreach (var step in call.RefuseOnly ? Array.Empty<string>() : call.NextSteps)
         {
             var next = Button(step, "TafsOutlineButton", sending);
             next.Click += (_, _) => HeldAnswerChosen?.Invoke(call, new HeldAnswer.NextStep(step));

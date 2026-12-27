@@ -22,10 +22,10 @@ public static class HoldAllow
     /// <summary>
     /// KIFF says a Card change can lift this hold (its served <c>allowable</c>: every breach one a Card change lifts, never a
     /// unit count, a sealed fill only the phone's release answers, or Coach's install), and every field this PC would show
-    /// read whole (<see cref="HeldCall.PartlyRead"/>): what it would allow can't be shown otherwise. A KIFF that says
+    /// read whole (<see cref="HeldCall.RefuseOnly"/>): what it would allow can't be shown otherwise. A KIFF that says
     /// nothing: no. The app keeps no copy of KIFF's rule.
     /// </summary>
-    public static bool Allowable(HeldCall call) => call.Allowable && !call.PartlyRead;
+    public static bool Allowable(HeldCall call) => call.Allowable && !call.RefuseOnly;
 
     /// <summary>
     /// Whether "Allow this from now on" is live, as the iPad's <c>AppModel.allowIsLive</c>: the account's capabilities name

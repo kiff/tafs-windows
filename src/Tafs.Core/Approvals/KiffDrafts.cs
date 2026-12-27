@@ -229,9 +229,14 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// </summary>
     public MayDoShown? OnSheet(WordBook w) => MayDo.Shown(w, MayDoLines) is { } shown ? shown with { OneApproval = null } : null;
 
-    /// <summary>"Refunds assistant's Card": the name it was submitted with, never its agent id; else "The taf's Card".</summary>
+    /// <summary>
+    /// "Refunds assistant's Card", as KIFF heads it (<c>card_title</c>): with the name it keeps for that taf, and only what a name may hold.
+    /// With a job, KIFF's title quotes it after the name, so the name alone is made here, as it is where KIFF sent no title that can be drawn as it
+    /// stands. Never the agent's id; without a name, "The taf's Card".
+    /// </summary>
     public string CardTitle(WordBook w) =>
-        Label?.Trim() is { Length: > 0 } name ? w.Get("coach.card_of", ("owner", name)) : w.Get("card.the_tafs_card");
+        Job is null && ServedTitle is { } title && ServedWords.Shows(title) && Tafs.Core.NeedsYou.KiffHeld.Visible(title) == title ? title.Trim()
+        : Label?.Trim() is { Length: > 0 } name ? w.Get("coach.card_of", ("owner", name)) : w.Get("card.the_tafs_card");
 
     /// <summary>What the taf is for (<c>job</c>), which the draft's version holds, so whoever signs it signs these words too. None on most drafts.</summary>
     public string? Job { get; init; }

@@ -156,6 +156,9 @@ public sealed partial class MainWindow : Window
     string? coachAgent;
     /// <summary>When Coach's agent was last read, so it's read again at most once in 15 minutes.</summary>
     DateTimeOffset? coachAgentReadAt;
+
+    /// <summary>When Home's list was read again for each agent it had no taf for (<see cref="HeldWatch.ReadsHomeFor"/>).</summary>
+    readonly Dictionary<string, DateTimeOffset> namesAsked = [];
     /// <summary>The same read with planque's proof, and the proof for a taf's Setup: the session's, none for a screenshot.</summary>
     Func<string, string?, Task<CloudRead>>? cloudReadWithProof;
     Func<Task<string?>>? setupProof;
@@ -548,9 +551,11 @@ public sealed partial class MainWindow : Window
         {
             // The Record from a stand-in for KIFF's activity beside the Home contract (kiff-activity.json), if there is one.
             var activity = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(homeFile))!, "kiff-activity.json");
-            // Nothing is held there: KIFF's own empty list.
+            // What's held, from a stand-in for KIFF's list beside it (kiff-held.json), read anew each time; nothing where there's none, as KIFF's own
+            // empty list.
+            var heldFile = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-held.json");
             var none = System.Text.Json.JsonDocument.Parse("{\"exceptions\": []}").RootElement.Clone();
-            kiffRead = path => Task.FromResult(path == KiffHeld.Path ? CloudRead.Of(none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
+            kiffRead = path => Task.FromResult(path == KiffHeld.Path ? CloudRead.Of(File.Exists(heldFile) ? Tafs.Core.Contracts.ContractFile.Answer(heldFile) : none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
             // And a line's receipt from kiff-receipt.json, as KIFF writes it.
             var receipt = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-receipt.json");
             ReceiptSheet.Read = _ => Task.FromResult<(byte[]?, string?)>(File.Exists(receipt) ? (File.ReadAllBytes(receipt), null) : (null, CloudRead.Unreached(w).Why));
@@ -923,6 +928,7 @@ public sealed partial class MainWindow : Window
         // The minute's own read uses those already read, and reads them again only every 15 minutes (HeldWatch.ReadsMe).
         var unread = HeldWatch.ReadsMe(timed, meReadAt, DateTimeOffset.UtcNow) ? await ReadRightsAsync(read, reading) : null;
         if (reading != sessions) return;
+        var answeredBefore = answeredHere.Count;
         var asked = await read(KiffHeld.Path);
         if (reading != sessions) return;
         // Each hold on its own: one this app can't read is left out and counted, never the list.
@@ -933,10 +939,11 @@ public sealed partial class MainWindow : Window
         }
         // Without the person's rights, the calls stand with no answers, and the page says why, with Try again.
         heldWhy = rights.IsRead ? null : unread ?? App.Words.Get("error.ours");
-        var holds = each.Holds;
+        // One answered here while this read was on its way is over, though KIFF said it's held as it was asked.
+        var holds = HeldWatch.StillHeld(each.Holds, answeredHere.Skip(answeredBefore).Select(h => h.KiffId));
         heldUnread = each.Unread;
         var tafs = listed.Tafs.Where(t => t.Agent is not null).GroupBy(t => t.Agent!).ToDictionary(g => g.Key, g => (g.First().Name, g.First().Colour));
-        // Coach's agent in KIFF (GET /v1/setup's kiff_agent), as Android's: read when a version's install is held under an
+        // Coach's agent in KIFF (GET /v1/setup's kiff_agent), as Android's: read when a call is held under an
         // agent that's neither Coach's as known nor a listed taf's (Coach started again included), at most once in 15 minutes,
         // so a hold that stays never reads it each minute. Only Coach's install is answered from its card or by a live version.
         if (KiffHeld.NeedsCoachAgent(holds, coachAgent, tafs.ContainsKey) && cloudRead is { } cloud
@@ -947,7 +954,11 @@ public sealed partial class MainWindow : Window
             if (reading != sessions) return;
             if (setup is { } s && Tafs.Core.Coach.CoachStart.AgentOf(s) is { } agent) coachAgent = agent;
         }
-        var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent);
+        // A call of a taf this list hasn't, made on another device since: it takes no yes, and the list is read again for its name, which
+        // draws the calls again.
+        var again = HeldWatch.ReadsHomeFor(KiffHeld.Unnamed(holds, coachAgent, tafs.ContainsKey), namesAsked, DateTimeOffset.UtcNow);
+        if (again && cloudRead is { } readAgain) _ = ReadHomeAsync(readAgain);
+        var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent, reading: again);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
         ShowHeld(calls);
@@ -1787,6 +1798,7 @@ public sealed partial class MainWindow : Window
         if (needsYouRow is { } briefRow) ShowCount(briefRow, App.Words, NeedsYouTitle);
         (rights, meReadAt) = (Tafs.Core.Account.Rights.NotRead, null);
         (coachAgent, coachAgentReadAt) = (null, null);
+        namesAsked.Clear();
         AllowDialog.Close();
         lastingRefusals.Clear();
         sendingHolds.Clear();

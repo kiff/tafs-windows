@@ -29,6 +29,28 @@ public static class HeldWatch
     public static bool ReadsHome(DateTimeOffset? homeAskedAt, DateTimeOffset now) => homeAskedAt is not { } at || now - at >= Every;
 
     /// <summary>
+    /// Whether Home's list is read again for held calls whose taf it hasn't (<see cref="KiffHeld.Unnamed"/>): at once the first time an
+    /// agent is met, and for the same one again at most every <see cref="MeEvery"/>, so a call held for something that's no taf doesn't
+    /// read Home each minute. <paramref name="asked"/> keeps when each was asked for.
+    /// </summary>
+    public static bool ReadsHomeFor(IReadOnlyList<string> unnamed, IDictionary<string, DateTimeOffset> asked, DateTimeOffset now)
+    {
+        var due = unnamed.Where(agent => !asked.TryGetValue(agent, out var at) || now - at >= MeEvery).ToList();
+        foreach (var agent in due) asked[agent] = now;
+        return due.Count > 0;
+    }
+
+    /// <summary>
+    /// What a read of held calls says is held, without those answered on this PC since it was asked for: its answer is older than
+    /// theirs, and would put a card back with its Approve on it. A later read says what KIFF says.
+    /// </summary>
+    public static IReadOnlyList<KiffHold> StillHeld(IReadOnlyList<KiffHold> read, IEnumerable<string?> answeredSince)
+    {
+        var over = answeredSince.ToHashSet(StringComparer.Ordinal);
+        return over.Count == 0 ? read : read.Where(h => !over.Contains(h.Id)).ToList();
+    }
+
+    /// <summary>
     /// Whether a read of held calls reads the capabilities too: always for a read someone asked for (<paramref name="timed"/>
     /// false), and for a timed one only when none were read yet this session, or the last read was
     /// <see cref="MeEvery"/> ago or more.

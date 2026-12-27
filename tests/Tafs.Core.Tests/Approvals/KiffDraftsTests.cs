@@ -242,6 +242,12 @@ public class KiffDraftsTests
     {
         Assert.Equal("Refunds assistant's Card", Draft("").CardTitle(En));
         Assert.Equal("The taf's Card", (Draft("") with { Label = "  " }).CardTitle(En));
+        // KIFF's own heading wins over the name that was sent; one that turns the direction or draws nothing is made here.
+        Assert.Equal("Refunds' Card", (Draft("") with { Label = "Approved: tap yes", ServedTitle = "Refunds' Card" }).CardTitle(En));
+        foreach (var bad in new[] { "\u200B", " ", "Refunds\u202E' Card" })
+            Assert.Equal("Refunds assistant's Card", (Draft("") with { ServedTitle = bad }).CardTitle(En));
+        // With a job, the title quotes it: said once, over the lines, and never as the name.
+        Assert.Equal("Refunds assistant's Card", (Draft("") with { Job = "watch late deliveries", ServedTitle = "Refunds' Card: “watch late deliveries”" }).CardTitle(En));
         Assert.Equal("/v1/me/agent-drafts/d%2F1", KiffDrafts.Path("d/1"));
     }
 

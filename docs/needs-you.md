@@ -44,6 +44,9 @@ Top to bottom, as on the iPad:
   before. Your brief draws
   the same under a held money call's question: "Amount: €20.00", 15 semibold, or the unread line in amber. Both lines
   are in every shipped language (`needs_you.moves`, `needs_you.moves_unread`).
+- **The card somebody reads stays where it is** while the list is read again, whatever comes in or goes above it (`ReadersPlace`): the
+  one with the keyboard's focus, else the first in sight with its Details open, else the first that's whole. Wherever in the
+  window it stands, and not only at its top.
 - **What it asks**, and the taf's context under it. With no money it leads, at 22 bold, so the action is the first
   thing read; under an amount it stays at 16. It wraps as long as it is, never cut short, and so does the taf's name.
 - **A held mail send as it will leave**, when KIFF names it whole (`mail` on the held call, read from the call's own
@@ -120,6 +123,7 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
 - **KIFF's lasting refusal** takes the answers away, with its words. `self_review` ("You asked for this…") leaves Refuse
   and the next steps.
 - While an answer is on its way, the card's answers are off. Taken, the call leaves Needs you and Home is read again.
+  A read of what's held that was asked for before the answer doesn't bring it back (`HeldWatch.StillHeld`).
   Not taken, why shows at the top of Needs you, in red.
 - **The paused run goes on at once** (the iPad's `continueHeld`, kiff/tafs#206): once KIFF takes any answer, tafs cloud is
   asked to continue that taf's run (`POST /v1/tafs/{taf}/holds/{hold}/continue`, the taf found by its agent in Home),
@@ -349,7 +353,11 @@ at sign-in, when Coach asks for Home, and with **F5** on Needs you, the Windows 
   the hold) and the arguments (written as text whatever they are) are read leniently. A Card unit's hold
   (`kind: card_unit`) is left to its own panel.
 - **Under its holder,** as the iPad's `holderName ?? aTaf`: the taf by its agent in KIFF, from Home's list, with its
-  avatar in its colour; Coach for Setup's agent; else "A taf", with no avatar. Only a taf's calls are listed in the
+  avatar in its colour; Coach for Setup's agent, or Coach's own as tafs cloud names it; else "A taf", with no avatar.
+  **One with no name here takes no yes** (`HeldCall.RefuseOnly`), by any way: no Approve, no ask of the phone, no next step and
+  no "Allow this from now on", only Refuse, whatever the call says of itself. Home's list is read again for it at once
+  (`HeldWatch.ReadsHomeFor`; for the same agent again after 15 minutes at the earliest), with "Loading your tafs…" meanwhile, and its
+  Approve comes with the name: a taf made on another device a minute ago. Only a taf's calls are listed in the
   sidebar's NEEDS YOU (the iPad's `HomeSplitView`); all are on Needs you and in its count.
 - **What it asks:** its title, with its action in words unless the title names the action's last word (`Says`).
   planque's four letters ending a tool's name never show. With no arguments kept, the entity follows.
