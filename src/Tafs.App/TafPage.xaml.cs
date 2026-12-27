@@ -1308,7 +1308,7 @@ public sealed partial class TafPage : Page
         // "Want more?" comes once it has been read, when the taf wrote more.
         if (lines.ReadAloud is { } aloud && ReadAloud.Available)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var row = new WrapRow();
             var play = new Button { Content = new SymbolIcon(Symbol.Play), Style = Look("TafsOutlineButton") };
             ToolTipService.SetToolTip(play, aloud.Words);
             AutomationProperties.SetName(play, aloud.Words);

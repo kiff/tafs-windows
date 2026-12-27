@@ -75,7 +75,7 @@ static class StepCard
         var line = Line(notReady.Line, 14, "TafsInkText");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(line, "approvalNotReady");
         box.Children.Add(line);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var buttons = new WrapRow { Spacing = 10 };
         if (notReady.OpensSettings)
         {
             var open = new Button { Content = w.Get("voice.open_settings"), Style = Look("TafsPrimary") };

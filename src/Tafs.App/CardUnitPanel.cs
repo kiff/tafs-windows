@@ -20,7 +20,7 @@ static class CardUnitPanel
         inside.Children.Add(Text(ask.Title, 16, "TafsInkText", semibold: true));
         inside.Children.Add(Text(ask.Words, 14, "TafsSoftText"));
         if (ask.History.Length > 0) inside.Children.Add(Text(ask.History, 12, "TafsDimText"));
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buttons = new WrapRow();
         if (discuss is not null && ask.ActionTitle.Length > 0)
         {
             var talk = new Button { Content = ask.ActionTitle, Style = Look("TafsOutlineButton") };
