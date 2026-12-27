@@ -301,7 +301,9 @@ public sealed partial class MainWindow : Window
         {
             // Each wait jittered, so windows don't read KIFF in step (HeldWatch).
             heldClock.Interval = HeldWatch.Wait(Random.Shared.NextDouble());
-            if (home is { } listed && kiffRead is not null && HoldToast.Reads(minimisedSince, DateTimeOffset.UtcNow)) _ = ReadHeldAsync(listed, sessions, timed: true);
+            if (!HoldToast.Reads(minimisedSince, DateTimeOffset.UtcNow)) return;
+            if (HeldWatch.ReadsHomeAgain(unreachable is not null, retryingRefresh)) ReadHomeWhereItWasnt();
+            if (home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions, timed: true);
         };
         // Minimised for more than ten minutes, the minute's read stops; the window coming back reads once.
         AppWindow.Changed += (window, change) =>
@@ -963,8 +965,8 @@ public sealed partial class MainWindow : Window
         // draws the calls again.
         namesAsked = HeldWatch.ReadsHomeFor(KiffHeld.Unnamed(holds, coachAgent, tafs.ContainsKey), namesAnswered, DateTimeOffset.UtcNow);
         var again = namesAsked.Count > 0;
-        // A read that failed a moment ago is tried again by itself already.
-        if (again && !retryingRefresh && cloudRead is { } readAgain) _ = ReadHomeAsync(readAgain);
+        // One that failed is tried again by itself already.
+        if (again && unreachable is null && cloudRead is { } readAgain) _ = ReadHomeAsync(readAgain);
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent, reading: again);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;

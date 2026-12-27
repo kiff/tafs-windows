@@ -163,7 +163,7 @@ public sealed partial class TafPage
 
         if (manages)
         {
-            var acts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var acts = new WrapRow();
             if (o.Improve is { } improve)
             {
                 var add = new Button { Content = w.Get("taf.app.add_actions"), Style = Look("TafsOutlineButton") };

@@ -106,7 +106,7 @@ public sealed partial class TafPage
         if (list.Switching is { } n && list.Versions.FirstOrDefault(x => x.N == n) is { } under)
         {
             inside.Children.Add(Words(w.Get("version.doesnt_run_until"), 13, "TafsSoftText"));
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            var row = new WrapRow();
             var finish = new Button { Content = w.Get(installing == n ? "version.installing" : "version.finish"), Style = Look("TafsOutlineButton"), IsEnabled = installing is null };
             finish.Click += (_, _) => _ = UseVersionAsync(under);
             var cancel = new Button { Content = w.Get("common.cancel"), Style = Look("TafsOutlineNo"), IsEnabled = installing is null };

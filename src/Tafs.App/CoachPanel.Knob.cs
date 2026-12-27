@@ -104,7 +104,7 @@ public sealed partial class CoachPanel
                 change.Click += (_, _) => CoachDraft.Focus(FocusState.Programmatic);
                 var no = DeclineButton(open, named, install);
                 lines.Children.Add(yes);
-                lines.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { no, see, change } });
+                lines.Children.Add(new WrapRow { Children = { no, see, change } });
                 if (changeWhy.GetValueOrDefault((open, named)) is { } whyNot) lines.Children.Add(Words(whyNot, 13, "TafsNoText"));
             }
         }

@@ -418,7 +418,7 @@ public sealed partial class TafPage
         var first = Words(lines[0], 14, "TafsInkText");
         first.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         card.Children.Add(first);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buttons = new WrapRow();
         if (knock.IsLine)
         {
             var ok = new Button { Content = w.Get("common.ok"), Style = Look("TafsOutlineButton"), IsEnabled = !doorsBusy };

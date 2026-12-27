@@ -179,8 +179,9 @@ public sealed partial class TafPage
         if (v.Note is { Length: > 0 } note) row.Children.Add(Words(note, 14, "TafsInkText"));
         row.Children.Add(Words(TafVersions.Byline(w, v, TimeZoneInfo.Local), 12, "TafsDimText"));
         foreach (var t in v.Trials) row.Children.Add(Words(TafVersions.Tried(w, t, TimeZoneInfo.Local), 12, "TafsSoftText"));
-        // Try it, or Resume the trial: the version beside the live one, under a Card of its own; and Install this version.
-        var actions = TrialButtons(w, v) ?? new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        // Try it, or Resume the trial: the version beside the live one, under a Card of its own; Install this version; and Decline.
+        // They wrap: in the smallest window three of them are wider than the page in some languages, and the last was cut off.
+        var actions = TrialButtons(w, v) ?? new WrapRow();
         if (InstallButton(w, v) is { } install) actions.Children.Add(install);
         if (DeclineButton(v) is { } no) actions.Children.Add(no);
         if (actions.Children.Count > 0) row.Children.Add(actions);

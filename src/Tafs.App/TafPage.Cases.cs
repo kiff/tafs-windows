@@ -266,7 +266,7 @@ public sealed partial class TafPage
         caseSend = null;
         var drawn = DoorCases.Drawn(c.Actions, canSign: opening?.DoorSigning is not null, opensConnectApps: opening?.OpenConnectApps is not null);
         if (drawn.SignsElsewhere) inside.Add(Words(w.Get("approval.device_can_not_approve_approve"), 13, "TafsDimText"));
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buttons = new WrapRow();
         foreach (var action in drawn.Buttons)
             if (CaseButton(w, c, draft, action) is { } b) buttons.Children.Add(b);
         if (buttons.Children.Count > 0) inside.Add(buttons);

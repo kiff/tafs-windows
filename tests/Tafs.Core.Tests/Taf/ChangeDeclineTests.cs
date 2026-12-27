@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using Tafs.Core.Contracts;
 using Tafs.Core.Tests.Ci;
@@ -143,5 +144,51 @@ public class ChangeDeclineTests
         Assert.Contains("if (v.Live || v.Declined || opening?.Trying is not { } trying) return null;", App("TafPage.Trial.cs"));
         Assert.Contains("versions?.DeclinedOf(w, v.N) is { } declined", App("TafPage.Versions.cs"));
         Assert.Contains("list.DeclinedOf(w, over) is { } said ?", App("CoachPanel.Knob.cs"));
+    }
+
+    /// <summary>What stands beside Decline, in the list of versions and on a change's card, wraps, so that the last button isn't cut off in a narrow window.</summary>
+    [Fact]
+    public void A_versions_buttons_wrap_where_they_do_not_fit()
+    {
+        string Page(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file));
+        Assert.Contains("var actions = TrialButtons(w, v) ?? new WrapRow();", Page("TafPage.Versions.cs"));
+        Assert.Contains("WrapRow? TrialButtons(", Page("TafPage.Trial.cs"));
+        Assert.Contains("new WrapRow { Children = { no, see, change } }", Page("CoachPanel.Knob.cs"));
+    }
+
+    /// <summary>No page puts two buttons in a row that can't wrap: a horizontal panel cuts off what doesn't fit.</summary>
+    [Fact]
+    public void Two_buttons_side_by_side_always_wrap()
+    {
+        var cut = new List<string>();
+        foreach (var file in Directory.GetFiles(Path.Combine(RepoFiles.Root, "src", "Tafs.App"), "*.cs"))
+        {
+            var text = File.ReadAllText(file);
+            foreach (Match row in Regex.Matches(text, @"var (\w+) = new StackPanel \{ Orientation = Orientation\.Horizontal"))
+            {
+                var name = row.Groups[1].Value;
+                var rest = text[(row.Index + row.Length)..];
+                if (Regex.Match(rest, $@"var {name} = ") is { Success: true } next) rest = rest[..next.Index];
+                rest = rest[..Math.Min(rest.Length, 4000)];
+                var buttons = Regex.Matches(rest, $@"\b{name}\.Children\.Add\((\w+)\)").Select(m => m.Groups[1].Value).Distinct()
+                    .Count(b => Regex.IsMatch(rest, $@"\b{b} = new Button\b|var {b} = Button\("));
+                if (buttons > 1) cut.Add($"{Path.GetFileName(file)}: {name}, {buttons} buttons");
+            }
+        }
+        // A photo that waits to be sent, and the small cross beside it: never wider than 300, and one thing.
+        Assert.Equal(["AttachTray.cs: row, 2 buttons"], cut);
+    }
+
+    /// <summary>A worded button's own words go on to a second line where the button is narrower than they are, and lose no letter.</summary>
+    [Theory]
+    [InlineData("TafsOutlineButton")]
+    [InlineData("TafsBox")] // the coloured button is drawn by it, on and off
+    public void A_buttons_own_words_wrap(string style)
+    {
+        var theme = File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", "Theme.xaml"));
+        var from = theme.IndexOf($"<Style x:Key=\"{style}\"", StringComparison.Ordinal);
+        Assert.True(from >= 0);
+        var look = theme[from..theme.IndexOf("</Style>", from, StringComparison.Ordinal)];
+        Assert.Contains("<ContentPresenter TextWrapping=\"Wrap\"", look);
     }
 }

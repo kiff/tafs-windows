@@ -29,6 +29,13 @@ public static class HeldWatch
     public static bool ReadsHome(DateTimeOffset? homeAskedAt, DateTimeOffset now) => homeAskedAt is not { } at || now - at >= Every;
 
     /// <summary>
+    /// Whether the minute's read asks for Home again: where it <paramref name="wasntRead"/>, and the few tries that follow a failure at
+    /// once are over (<paramref name="retrying"/> false). So a PC started while the server was down shows everything by itself once it's
+    /// back. While they go on, or once Home was read, the minute's read leaves it alone.
+    /// </summary>
+    public static bool ReadsHomeAgain(bool wasntRead, bool retrying) => wasntRead && !retrying;
+
+    /// <summary>
     /// Whether Home's list is read again for held calls whose taf it hasn't (<see cref="KiffHeld.Unnamed"/>): at once the first time an
     /// agent is met, and for the same one again at most every <see cref="MeEvery"/>, so a call held for something that's no taf doesn't
     /// read Home each minute. Those it's read for: <paramref name="answered"/> keeps when Home last answered for each, and a read that

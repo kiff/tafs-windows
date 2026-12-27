@@ -55,10 +55,10 @@ public sealed partial class TafPage
     /// Under a version that isn't live, as the iPad's row: Resume the trial when it's the one being tried, else Try it, off
     /// while another trial is open. None for the live one, or for anyone who can't try one on this PC.
     /// </summary>
-    StackPanel? TrialButtons(WordBook w, TafVersion v)
+    WrapRow? TrialButtons(WordBook w, TafVersion v)
     {
         if (v.Live || v.Declined || opening?.Trying is not { } trying) return null;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var row = new WrapRow();
         if (openTrial is { } open && open.N == v.N)
         {
             var resume = new Button { Content = w.Get("version.resume_trial"), Style = Look("TafsOutlineButton") };
@@ -191,7 +191,7 @@ public sealed partial class TafPage
         head.Children.Add(title);
         head.Children.Add(Capsule(w.Get("version.not_live_tag"), (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TafsAmber"]));
         TrialBar.Children.Add(head);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buttons = new WrapRow();
         var back = new Button { Content = w.Get("version.go_back"), Style = Look("TafsOutlineNo"), IsEnabled = !trialBusy };
         back.Click += async (_, _) =>
         {

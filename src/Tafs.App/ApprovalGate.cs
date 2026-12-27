@@ -184,7 +184,7 @@ public static class ApprovalGate
         var line = new TextBlock { Text = notReady.Line, FontSize = 14, TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["TafsInkText"] };
         AutomationProperties.SetAutomationId(line, "approvalNotReady");
         box.Children.Add(line);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var buttons = new WrapRow { Spacing = 10 };
         if (notReady.OpensSettings)
         {
             var open = new Button { Content = w.Get("voice.open_settings"), Style = (Style)Application.Current.Resources["TafsPrimary"] };

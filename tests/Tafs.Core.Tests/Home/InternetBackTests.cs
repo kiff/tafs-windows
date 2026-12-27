@@ -25,7 +25,7 @@ public class InternetBackTests
 
     [Fact]
     public void Home_begins_to_try_again() =>
-        Assert.Contains("if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } again)\n        {\n            retries = 0;\n            _ = ReadHomeAsync(again);", Source("MainWindow.Waiting.cs"));
+        Assert.Contains("retries = 0;\n        ReadHomeWhereItWasnt();", Source("MainWindow.Waiting.cs"));
 
     /// <summary>Who this is couldn't be read, which isn't an account that lists no rights: Buying says so, and never that only people who manage billing may see it and nothing more.</summary>
     [Fact]

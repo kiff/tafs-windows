@@ -1,4 +1,5 @@
 using Tafs.Core.NeedsYou;
+using Tafs.Core.Tests.Ci;
 
 namespace Tafs.Core.Tests.NeedsYou;
 
@@ -23,6 +24,28 @@ public class HeldWatchTests
         Assert.True(HeldWatch.ReadsHome(null, Now));
         Assert.False(HeldWatch.ReadsHome(Now, Now.AddSeconds(59)));
         Assert.True(HeldWatch.ReadsHome(Now, Now.AddMinutes(1)));
+    }
+
+    /// <summary>A PC started while the server was down: once its quick tries are over, the minute's read asks for Home, and only until it was read.</summary>
+    [Theory]
+    [InlineData(true, true, false)] // the quick tries go on
+    [InlineData(true, false, true)] // they're over, and it still isn't read
+    [InlineData(false, false, false)] // read: the minute's read leaves Home alone
+    public void AfterTheQuickTriesTheMinutesReadAsksForHomeUntilItWasRead(bool wasntRead, bool retrying, bool asks) =>
+        Assert.Equal(asks, HeldWatch.ReadsHomeAgain(wasntRead, retrying));
+
+    /// <summary>The window asks it whether or not a Home was ever read; one that comes back to the front does too.</summary>
+    [Fact]
+    public void AWindowWithNoHomeYetAsksForItToo()
+    {
+        string Window(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        var tick = Window("MainWindow.xaml.cs");
+        tick = tick[tick.IndexOf("heldClock.Tick +=", StringComparison.Ordinal)..];
+        tick = tick[..tick.IndexOf("};", StringComparison.Ordinal)];
+        var asks = tick.IndexOf("if (HeldWatch.ReadsHomeAgain(unreachable is not null, retryingRefresh)) ReadHomeWhereItWasnt();", StringComparison.Ordinal);
+        Assert.InRange(asks, 0, tick.IndexOf("if (home is { } listed", StringComparison.Ordinal));
+        Assert.Contains("if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } read) _ = ReadHomeAsync(read);", Window("MainWindow.Waiting.cs"));
+        Assert.Contains("if ((cloudRead ?? homeAskedBy) is { } read && HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);", Window("MainWindow.Order.cs"));
     }
 
     /// <summary>At once for a taf the list hasn't, and never each minute for something that's no taf.</summary>

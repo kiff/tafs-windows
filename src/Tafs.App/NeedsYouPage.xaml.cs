@@ -427,6 +427,7 @@ public sealed partial class NeedsYouPage : Page
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(answer, at);
+            answer.VerticalAlignment = VerticalAlignment.Stretch; // as tall as the one beside it, whose words may take two lines
             row.Children.Add(answer);
         }
         panel.Children.Add(row);
@@ -618,7 +619,7 @@ public sealed partial class NeedsYouPage : Page
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(signIn, "needs-you.sign-in." + need.Id);
                 lines.Children.Add(signIn);
             }
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            var row = new WrapRow { Spacing = 10 };
             var other = Button(words.Other, "TafsOutlineButton", sending: busy.Contains(need.Id));
             other.HorizontalAlignment = HorizontalAlignment.Left;
             other.Click += (_, _) => PutOffChosen?.Invoke(need);
@@ -701,7 +702,7 @@ public sealed partial class NeedsYouPage : Page
             lines.Children.Add(new Border { Height = 1, Background = ChatViews.Themed("TafsLine") });
             lines.Children.Add(Words(said.Times, 12, "TafsDim"));
             if (problems.TryGetValue(r.Id, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            var row = new WrapRow { Spacing = 10 };
             Button Act(string text, string style, Tafs.Core.NeedsYou.RanOutPress press, string id)
             {
                 var b = Button(text, style, sending: sending.Contains(r.Id));
@@ -785,6 +786,7 @@ public sealed partial class NeedsYouPage : Page
                 yes.Click += (_, _) => HandOpenChosen?.Invoke(grant, hand, send);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(yes, id + ".open");
                 Grid.SetColumn(yes, 1);
+                yes.VerticalAlignment = no.VerticalAlignment = VerticalAlignment.Stretch;
                 row.Children.Add(yes);
             }
             lines.Children.Add(row);

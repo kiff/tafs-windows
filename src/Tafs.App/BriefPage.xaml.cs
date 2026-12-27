@@ -244,7 +244,7 @@ public sealed partial class BriefPage : Page
         }
         if (others.Count > 0 || d.OffersLater)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            var row = new WrapRow { Spacing = 10 };
             foreach (var a in others)
             {
                 var b = new Button { Content = a.Words, Style = Look(a.Decline ? "TafsOutlineNo" : "TafsOutlineButton") };
@@ -334,7 +334,7 @@ public sealed partial class BriefPage : Page
         lines.Children.Add(new TextBlock { Text = words.NextMove.ToUpper(CultureInfo.CurrentCulture), FontSize = 12,
             FontFamily = Monospace.Face, Foreground = ThemeBrush("TafsAmberText") });
         lines.Children.Add(Line(move.Words, 15, "TafsInkText", semibold: true));
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var row = new WrapRow { Spacing = 10 };
         if (o.StartMove is { } start)
         {
             var b = new Button { Content = move.Start, Style = Look("TafsOutlineButton") };

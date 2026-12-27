@@ -74,7 +74,7 @@ public sealed partial class CoachPanel
             {
                 var shown = thread.CardFor(c.Id);
                 var busy = approvingEvent is not null || (shown is not null && answered.Contains(shown.Ref));
-                var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                var buttons = new WrapRow();
                 // Only for whoever manages the taf, on a PC that signs; where it doesn't, they read where it's done on the phone.
                 if (EventApprover?.Invoke(tafId) is { } approve && knob!.Version is not null)
                 {
