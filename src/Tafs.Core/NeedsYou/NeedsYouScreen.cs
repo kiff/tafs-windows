@@ -281,9 +281,9 @@ public static class NeedsYouScreen
             : new(w.Get(managesCards ? "needs_you.over_total_manager" : "needs_you.over_total"), managesCards && gate);
     }
 
-    /// <summary>Why a call has Refuse alone (<see cref="HeldCall.RefuseOnly"/>): its taf's name is on its way, or it can't be read.</summary>
+    /// <summary>Why a call has Refuse alone (<see cref="HeldCall.RefuseOnly"/>): it can't be read, its taf's name is on its way, or its taf has no name here.</summary>
     public static string RefuseOnlyWhy(WordBook w, HeldCall call) =>
-        w.Get(!call.PartlyRead && call.For == HeldFor.BeingRead ? "home.loading" : "needs_you.held_unreadable");
+        w.Get(call.PartlyRead ? "needs_you.held_unreadable" : call.For == HeldFor.BeingRead ? "home.loading" : "needs_you.held_unnamed");
 
     /// <summary>The letter on a taf's avatar: its name's first, in capitals.</summary>
     public static string Initial(string name) =>

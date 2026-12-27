@@ -147,28 +147,23 @@ public class SiteSignInTests
     }
 
     /// <summary>
-    /// planque's refusals as its contract writes them (sign-in-view-refused.json), each by its status: its <c>error</c> is
-    /// for the log, never shown, so each reads as the plain line by what happened.
+    /// planque's refusals as its contract writes them (sign-in-view-refused.json), every one of them: each reads in the words it
+    /// brings for the person. Its <c>error</c> is for the log, and is never what's shown where the two differ.
     /// </summary>
-    [Theory]
-    [InlineData("off_the_sites", 400, "error.ours")]
-    [InlineData("no_such_browser_connection", 404, "error.ours")]
-    [InlineData("no_worker_that_holds_a_view", 503, "error.down")]
-    public void The_contracts_refusals_read_as_the_plain_line_never_planques_error(string name, int status, string key)
-    {
-        var refusal = JsonDocument.Parse(Contract("sign-in-view-refused.json")).RootElement.GetProperty(name);
-        Assert.Equal(status, refusal.GetProperty("status").GetInt32());
-        var answer = refusal.GetProperty("answer");
-        var (view, why) = SiteSignIn.Read(En, status, answer.GetRawText());
-        Assert.Null(view);
-        Assert.Equal(En.Get(key), why);
-        Assert.NotEqual(answer.GetProperty("error").GetString(), why);
-    }
-
     [Fact]
-    public void The_contract_has_no_refusal_this_reader_doesnt_test() =>
-        Assert.Equal(["no_such_browser_connection", "no_worker_that_holds_a_view", "off_the_sites"],
-            JsonDocument.Parse(Contract("sign-in-view-refused.json")).RootElement.EnumerateObject().Select(p => p.Name).Order());
+    public void The_contracts_refusals_read_in_their_own_words_never_planques_error()
+    {
+        var refusals = JsonDocument.Parse(Contract("sign-in-view-refused.json")).RootElement.EnumerateObject().ToList();
+        Assert.Contains(refusals, r => r.Name == "a_taf_is_using_the_browser");
+        Assert.All(refusals, r =>
+        {
+            var answer = r.Value.GetProperty("answer");
+            var (view, why) = SiteSignIn.Read(En, r.Value.GetProperty("status").GetInt32(), answer.GetRawText());
+            Assert.Null(view);
+            Assert.Equal(answer.GetProperty("words").GetString(), why);
+        });
+        Assert.Contains(refusals, r => r.Value.GetProperty("answer").GetProperty("error").GetString() != r.Value.GetProperty("answer").GetProperty("words").GetString());
+    }
 
     /// <summary>A refusal is planque's words when it sends them, else the plain line by status.</summary>
     [Theory]

@@ -43,13 +43,16 @@ public class HeldForATafNotListedTests
         Assert.Equal(new HeldAnswerLines(null, true), NeedsYouScreen.Answers(En, named, true, true, approves: false));
     }
 
-    /// <summary>"Not read yet" and "not there" each have their own words.</summary>
+    /// <summary>"Not read yet", "not there" and a call that can't be read each have their own words.</summary>
     [Fact]
-    public void It_says_which_of_the_two_it_is()
+    public void It_says_which_of_the_three_it_is()
     {
         Assert.Equal(new HeldAnswerLines("Loading your tafs…", false), NeedsYouScreen.Answers(En, Call(false, reading: true), true, true, approves: true));
-        Assert.Equal(new HeldAnswerLines("This held call can't be read, so it can't be approved. You can still refuse it.", false),
+        Assert.Equal(new HeldAnswerLines("This held call's taf isn't named here yet, so it can't be approved. You can still refuse it.", false),
             NeedsYouScreen.Answers(En, Call(false), true, true, approves: true));
+        foreach (var partly in new[] { Call(true), Call(false), Call(false, reading: true) })
+            Assert.Equal(new HeldAnswerLines("This held call can't be read, so it can't be approved. You can still refuse it.", false),
+                NeedsYouScreen.Answers(En, partly with { PartlyRead = true }, true, true, approves: true));
     }
 
     /// <summary>Whatever the card shows, nothing but a no is signed or sent.</summary>
