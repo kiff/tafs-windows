@@ -509,6 +509,7 @@ public sealed partial class CoachPanel : UserControl
         knobFailed.Clear();
         changeWhy.Clear();
         knobEnded.Clear();
+        declinedHere.Clear();
         knobAsked.Clear();
         ThreadItems.Children.Clear();
         IntroError.Visibility = Visibility.Collapsed;
@@ -981,8 +982,19 @@ public sealed partial class CoachPanel : UserControl
                 // Its Versions, as the iPad's: where the new version is tried or installed; the line when the taf isn't listed.
                 case ImprovementState.Made:
                     if (improved is not null)
+                    {
+                        var listed = ListedVersions(improved.Id, version);
+                        if ((declinedHere.GetValueOrDefault((improved.Id, version)) ?? listed?.DeclinedOf(w, version)) is { } no)
+                        {
+                            Line(no, 14, "TafsSoftText");
+                            break;
+                        }
                         Wide(w.Get("coach.result.see_version", ("version", version.ToString(System.Globalization.CultureInfo.InvariantCulture))), "TafsPrimary")
-                            .Click += (_, _) => VersionsChosen?.Invoke(improved.Id);
+                            .Click += (_, _) => SeeVersions(improved.Id);
+                        // Its yes is on its Versions, where its Card is read; its no is here as well, as on every card of a change.
+                        if (listed?.Waits(version) == true && Installing?.Invoke(improved.Id) is { } install) panel.Children.Add(DeclineButton(improved.Id, version, install));
+                        if (changeWhy.GetValueOrDefault((improved.Id, version)) is { } whyNot) Line(whyNot, 13, "TafsNoText");
+                    }
                     else Line(w.Get("coach.result.version_made", ("version", version.ToString())), 13, "TafsDimText");
                     break;
                 case ImprovementState.Failed:

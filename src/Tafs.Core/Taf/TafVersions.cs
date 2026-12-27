@@ -57,6 +57,17 @@ public sealed record TafVersions(IReadOnlyList<TafVersion> Versions, int? Switch
     public string? DeclinedOf(WordBook w, int n) =>
         Versions.FirstOrDefault(v => v.N == n) is { Declined: true } v ? v.DeclinedWords ?? w.Get("coach.answer.declined_short") : null;
 
+    /// <summary>The same versions with <paramref name="n"/> turned down, as tafs cloud has just answered: said at once, before they're read again.</summary>
+    public TafVersions TurnedDown(int n, string words) =>
+        this with { Versions = Versions.Select(v => v.N == n ? v with { Declined = true, DeclinedWords = words } : v).ToList() };
+
+    /// <summary>
+    /// Whether version <paramref name="n"/> is a change that still waits for its yes or its no: newer than the live one, not turned down, and
+    /// not on its way to live. An older one is a way back, and no change.
+    /// </summary>
+    public bool Waits(int n) =>
+        Switching != n && Versions.Any(v => v.N == n && !v.Live && !v.Declined) && Versions.All(v => !v.Live || v.N < n);
+
     /// <summary>"By you · 15 Nov 2026, 14:30 · brings a new Card": who, when (in the person's zone and language), and a new Card.</summary>
     public static string Byline(WordBook w, TafVersion v, TimeZoneInfo zone) =>
         string.Join(" · ", new[]

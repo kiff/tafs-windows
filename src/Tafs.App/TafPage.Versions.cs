@@ -182,6 +182,7 @@ public sealed partial class TafPage
         // Try it, or Resume the trial: the version beside the live one, under a Card of its own; and Install this version.
         var actions = TrialButtons(w, v) ?? new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         if (InstallButton(w, v) is { } install) actions.Children.Add(install);
+        if (DeclineButton(v) is { } no) actions.Children.Add(no);
         if (actions.Children.Count > 0) row.Children.Add(actions);
         return row;
     }

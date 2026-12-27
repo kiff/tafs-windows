@@ -62,6 +62,36 @@ public class ChangeDeclineTests
     public void A_no_that_is_not_kept_says_why(int status, string body, string why) =>
         Assert.Equal(new ChangeDeclined(null, why), ChangeDecline.Of(En, 3, Said(status, body)));
 
+    /// <summary>
+    /// A change that has a Card of its own to sign comes as a "New version" card, whose yes is on the taf's Versions: its no stands on it all the
+    /// same, while that version waits. Not over a version that's live, going live, turned down or older than the live one.
+    /// </summary>
+    [Fact]
+    public void A_no_stands_on_a_change_for_as_long_as_it_waits()
+    {
+        static TafVersions List(string more = "") => TafVersions.Read(JsonDocument.Parse($$"""
+            {"versions":[
+              {"n":1,"created":"2026-12-20T08:00:00Z"},
+              {"n":2,"created":"2026-12-21T08:00:00Z","live":true},
+              {"n":3,"created":"2026-12-26T08:00:00Z","declined":true},
+              {"n":4,"created":"2026-12-26T09:00:00Z"}]{{more}}}
+            """).RootElement)!;
+        Assert.Equal([4], Enumerable.Range(1, 5).Where(List().Waits));
+        Assert.Equal(4, List(",\"switching\":{\"n\":4}").Switching);
+        Assert.False(List(",\"switching\":{\"n\":4}").Waits(4));
+        // Said at once from the answer to the no, before the list is read again.
+        var after = List().TurnedDown(4, "Abgelehnt");
+        Assert.False(after.Waits(4));
+        Assert.Equal("Abgelehnt", after.DeclinedOf(En, 4));
+        Assert.Equal([false, false, true, true], after.Versions.Select(v => v.Declined));
+        // Drawn by the app, which no test here opens: that both cards of a change and its row have the one button is held by their code.
+        string App(string file) => File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", file));
+        Assert.Contains("listed?.Waits(version) == true && Installing?.Invoke(improved.Id) is { } install) panel.Children.Add(DeclineButton(", App("CoachPanel.xaml.cs"));
+        Assert.Contains("var no = DeclineButton(open, named, install);", App("CoachPanel.Knob.cs"));
+        Assert.Contains("versions?.Waits(v.N) != true ? null : ChangeNo.Button(", App("TafPage.Install.cs"));
+        Assert.Contains("if (DeclineButton(v) is { } no) actions.Children.Add(no);", App("TafPage.Versions.cs"));
+    }
+
     [Fact]
     public void Turned_down_and_replaced_are_two_ends()
     {

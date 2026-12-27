@@ -189,9 +189,10 @@ public static class TafSwitch
     /// <summary>
     /// Install, once its Card was read here (<paramref name="shown"/>; none where it brings none): the switch asked of the phone. A phone
     /// that takes the version and its Card on one yes ends there. Where it waits for its Card still, that very draft is asked for next,
-    /// with no second sheet; another draft than the one read, or another version of it, is shown first and never asked for.
+    /// with no second sheet, and only while the page that asked is <paramref name="open"/>: once it's left nothing more is asked, and the
+    /// version waits for Finish. Another draft than the one read, or another version of it, is shown first and never asked for.
     /// </summary>
-    public static async Task<SwitchResult> InstallByPhoneAsync(WordBook w, string taf, int n, AgentDraft? shown,
+    public static async Task<SwitchResult> InstallByPhoneAsync(WordBook w, string taf, int n, AgentDraft? shown, Func<bool> open,
         Func<AskService, HttpMethod, string, byte[], Task<CloudRead?>> ask, TrialCalls calls, Func<TimeSpan, Task>? wait = null)
     {
         var (waits, why) = await AskAsync(w, taf, n, ask, calls, wait);
@@ -201,6 +202,7 @@ public static class TafSwitch
         if (!calls.Current()) return new(false);
         if (draft is null) return new(false, Why: unread);
         if (shown is null || draft.Id != shown.Id || draft.Version != shown.Version) return new(false, Changed: draft, Why: w.Get("version.out_of_date_card"));
+        if (!open()) return new(false);
         return await AskCardAsync(w, taf, n, draft, ask, calls, wait);
     }
 

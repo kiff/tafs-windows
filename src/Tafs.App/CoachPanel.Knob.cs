@@ -37,6 +37,9 @@ public sealed partial class CoachPanel
     /// </summary>
     readonly Dictionary<string, (TafVersions? Read, string? Why)> knobEnded = [];
 
+    /// <summary>Changes turned down here, with tafs cloud's word for it: the card says so from that answer, whatever a read after it does.</summary>
+    readonly Dictionary<(string Taf, int N), string> declinedHere = [];
+
     Border KnobCard(CoachCard c)
     {
         var w = App.Words;
@@ -47,7 +50,9 @@ public sealed partial class CoachPanel
         if (c.TafId is { } tafId && (!knobCards.TryGetValue(tafId, out var had) || had is not null && c.Version is { } v && !had.Knows(v) && knobAsked.Add((tafId, v))) && knobReading.Add(tafId))
             _ = ReadKnobCardAsync(tafId);
         var knob = c.TafId is { } k && !knobReading.Contains(k) && knobCards.TryGetValue(k, out var read) ? read : null;
-        if (knob is null && c.TafId is { } failedTaf && knobFailed.TryGetValue(failedTaf, out var why))
+        if (c.TafId is { } saidTo && c.Version is { } saidOf && declinedHere.TryGetValue((saidTo, saidOf), out var noted))
+            lines.Children.Add(Words(noted, 14, "TafsSoftText"));
+        else if (knob is null && c.TafId is { } failedTaf && knobFailed.TryGetValue(failedTaf, out var why))
             lines.Children.Add(Words(w.Get("common.could_not_read_why", ("what", w.Get("setup.starts_when")), ("why", why)), 13, "TafsNoText"));
         else if (knob is null)
             lines.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
@@ -97,8 +102,7 @@ public sealed partial class CoachPanel
                 see.Click += (_, _) => SeeVersions(open);
                 var change = Act(w.Get("knob.change"), "TafsOutlineButton", "knob.change");
                 change.Click += (_, _) => CoachDraft.Focus(FocusState.Programmatic);
-                var no = Act(w.Get("coach.answer.decline"), "TafsOutlineButton", "knob.decline");
-                no.Click += (_, _) => _ = DeclineChangeAsync(open, named, install);
+                var no = DeclineButton(open, named, install);
                 lines.Children.Add(yes);
                 lines.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { no, see, change } });
                 if (changeWhy.GetValueOrDefault((open, named)) is { } whyNot) lines.Children.Add(Words(whyNot, 13, "TafsNoText"));
@@ -117,6 +121,21 @@ public sealed partial class CoachPanel
         }
         else lines.Children.Add(Words(w.Get("knob.replaced"), 14, "TafsDimText"));
         return new Border { Child = lines, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Background = Brush("TafsRaised") };
+    }
+
+    /// <summary>A change's no, the same on each card that has one.</summary>
+    Button DeclineButton(string taf, int n, TafInstalling install) => ChangeNo.Button(changing is null, () => DeclineChangeAsync(taf, n, install));
+
+    /// <summary>The versions of a taf whose change is on a card here, read once for each version a card names; none while they're read, or where they couldn't be.</summary>
+    TafVersions? ListedVersions(string taf, int n)
+    {
+        var known = knobEnded.TryGetValue(taf, out var had);
+        if (!known || had.Read is { } list && list.Versions.All(v => v.N != n) && knobAsked.Add((taf, n)))
+        {
+            if (!known) knobEnded[taf] = default;
+            _ = ReadKnobEndedAsync(taf);
+        }
+        return had.Read;
     }
 
     void SeeVersions(string taf)
@@ -151,7 +170,7 @@ public sealed partial class CoachPanel
                 }
                 return;
             }
-            came = await ChangeOnCard.InstallAsync(n, install.AskPhone, install.Begin, install.Install, async v => await FreshKnobAsync(taf) is { } fresh && fresh.IsLive(v));
+            came = await ChangeOnCard.InstallAsync(n, install.AskPhone, install.Begin, (v, card) => install.Install(v, card, () => gen == generation), async v => await FreshKnobAsync(taf) is { } fresh && fresh.IsLive(v));
         }
         finally
         {
@@ -182,6 +201,7 @@ public sealed partial class CoachPanel
             var said = await install.Decline(n);
             if (gen != generation) return;
             if (said.Why is { } why) changeWhy[(taf, n)] = why;
+            if (said.Words is { } words) declinedHere[(taf, n)] = words;
             var since = await FreshKnobAsync(taf);
             if (gen != generation) return;
             if (since is not null) knobCards[taf] = since;
