@@ -475,7 +475,9 @@ each its own screen with Back.
   - **With a Card:** Its Card, KIFF's draft as read, and that the taf doesn't run while it switches. What it
     changes is KIFF's own lines, what goes and what stays among them, drawn as on the card in Coach's chat
     (`TafPage.DraftCards.cs`, `AgentDraft.OnSheet`, `MayDoView`), here, on the try sheet and where a version is installed
-    after a try. Where KIFF gave none, the draft's Cards each by their own lines (`AgentDraft.Shown`):
+    after a try. A draft that takes a Card away with no such lines this app reads, or that would draw nothing at all, takes no
+    yes: the sheet says that it needs a newer tafs, and where to answer it (`AgentDraft.GoesUnsaid`, `Blank`,
+    `KiffDrafts.ReadVersions`). New and changed Cards with none stand each by their own lines (`AgentDraft.Shown`):
     - its new Cards as one panel, "A new Card", each new Card's lines whole, in the draft's order. Only a whole Card that
       reads exactly as one already shown is left out, never a line: a Card's totals can be bare ("20 calls a day"), and
       the owner never sees less than they sign;

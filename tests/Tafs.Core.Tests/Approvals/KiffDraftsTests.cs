@@ -123,6 +123,41 @@ public class KiffDraftsTests
         Assert.Single(File.ReadAllText(Path.Combine(app, "TafPage.Install.cs")).Split("body.Children.Add(DraftCards(").Skip(1));
     }
 
+    /// <summary>
+    /// The same answer of KIFF's with its line in a group this version doesn't know, as a newer KIFF may send: nothing would say what goes, so
+    /// there's no draft to say yes to on any sheet, and where to answer it is said. The same for one with nothing to draw at all. Signed
+    /// already, it still reads; and new Cards alone, with no lines by category, are still said by their own.
+    /// </summary>
+    [Fact]
+    public void A_sheet_that_would_not_say_what_changes_takes_no_yes()
+    {
+        const string elsewhere = "This needs a newer tafs. Open it on another device, or update the app.";
+        var served = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "tests", "fixtures", "version-sheet", "kiff-a-figure-for-each-goes.json"));
+        string With(string json, string from, string to)
+        {
+            var changed = json.Replace(from, to);
+            Assert.NotEqual(json, changed);
+            return changed;
+        }
+        static CloudRead Answer(string json) => CloudRead.Of(JsonDocument.Parse(json).RootElement);
+
+        Assert.NotNull(KiffDrafts.ReadVersions(En, Answer(served)).Draft);
+        var newer = With(served, "\"group\": \"goes_ahead\"", "\"group\": \"a_newer_group\"");
+        Assert.Equal((null, elsewhere), KiffDrafts.ReadVersions(En, Answer(newer)));
+        // Coach's card reads a draft the same way: a Card that goes is said there too, or it takes no yes.
+        Assert.Equal((null, elsewhere), KiffDrafts.Read(En, Answer(newer)));
+        Assert.NotNull(KiffDrafts.ReadVersions(En, Answer(With(newer, "\"status\": \"draft\"", "\"status\": \"confirmed\""))).Draft);
+
+        const string head = "\"id\": \"d_01\", \"agent_id\": \"agt_refunds\", \"status\": \"draft\", \"version\": \"v3\"";
+        Assert.Equal((null, elsewhere), KiffDrafts.ReadVersions(En, Answer($"{{{head}, \"cards\": []}}")));
+        Assert.Equal((null, elsewhere), KiffDrafts.ReadVersions(En, Answer($"{{{head}, \"cards\": [{{\"id\": \"c_1\"}}]}}")));
+        Assert.NotNull(KiffDrafts.ReadVersions(En, Answer($"{{{head}, \"cards\": [{{\"lines\": [\"Read charges\"]}}]}}")).Draft);
+        // Every sheet a version is signed on is drawn from that read, and its button needs the draft.
+        var src = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Taf");
+        Assert.DoesNotContain("(draft, why) = KiffDrafts.Read(", File.ReadAllText(Path.Combine(src, "TafTrials.cs")));
+        Assert.DoesNotContain("KiffDrafts.Read(", File.ReadAllText(Path.Combine(src, "TafSwitch.cs")));
+    }
+
     static readonly DraftShownComparer Same = new();
 
     sealed class DraftShownComparer : IEqualityComparer<DraftShown>

@@ -175,6 +175,15 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     }
 
     /// <summary>
+    /// A draft that takes a Card away, with none of KIFF's lines by category that this app reads (<see cref="MayDo.Read"/> keeps them whole
+    /// or not at all, so one kind of line newer than this app leaves none): what goes is said nowhere, so it takes no yes here.
+    /// </summary>
+    public bool GoesUnsaid => Retires is { Count: > 0 } && MayDoLines.Count == 0;
+
+    /// <summary>Its Cards were read, and not one line of it would be drawn: a sheet of it would be blank.</summary>
+    public bool Blank => Cards is not null && MayDoLines.Count == 0 && !Shown().Any(s => s.Lines.Concat(s.Now).Any(ServedWords.Shows));
+
+    /// <summary>
     /// Whether it has anything to show: a Card, a line by category, or a Card it retires. One with none draws no box, since an
     /// empty "…'s Card" would say there is one. A Card with no line of its own still shows: only no Card at all is nothing.
     /// </summary>
@@ -310,11 +319,23 @@ public static class KiffDrafts
     /// answer it can't read.
     /// </summary>
     /// A draft with a Card KIFF sent no words for is refused with "KIFF's words for this Card are missing", unless it's signed
-    /// already (<see cref="AgentDraft.Unworded"/>).
+    /// already (<see cref="AgentDraft.Unworded"/>); one that doesn't say what goes, with where it can be answered (<see cref="AgentDraft.GoesUnsaid"/>).
     public static (AgentDraft? Draft, string? Why) Read(WordBook w, CloudRead read) =>
         read.Answer is { } d && Read(d) is { } draft
-            ? (!draft.Signed && draft.Unworded ? (null, w.Get("approval.card_words_missing")) : (draft, null))
+            ? (draft.Signed ? (draft, null)
+                : draft.Unworded ? (null, w.Get("approval.card_words_missing"))
+                : draft.GoesUnsaid ? (null, w.Get("coach.card_other_device")) : (draft, null))
             : (null, read.Answer is null && read.Why is { } why ? why : w.Get("kiff.kiff_did_not_answer_expected"));
+
+    /// <summary>
+    /// The draft a version's sheet is drawn from, where it's tried or installed: as <see cref="Read(WordBook, CloudRead)"/>, and never one whose
+    /// sheet would be blank (<see cref="AgentDraft.Blank"/>), since a yes there would be to nothing its person has read.
+    /// </summary>
+    public static (AgentDraft? Draft, string? Why) ReadVersions(WordBook w, CloudRead read)
+    {
+        var (draft, why) = Read(w, read);
+        return draft is { Signed: false, Blank: true } ? (null, w.Get("coach.card_other_device")) : (draft, why);
+    }
 
     /// <summary>A quantity that adds an amount up (<c>sum(amount_cents)</c>), not a count.</summary>
     public static bool IsSum(string quantity) => quantity.StartsWith("sum(", StringComparison.OrdinalIgnoreCase);
