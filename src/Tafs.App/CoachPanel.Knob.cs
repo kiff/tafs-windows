@@ -124,7 +124,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>A change's no, the same on each card that has one.</summary>
-    Button DeclineButton(string taf, int n, TafInstalling install) => ChangeNo.Button(changing is null, () => DeclineChangeAsync(taf, n, install));
+    Button DeclineButton(string taf, int n, TafInstalling install) => ChangeNo.Button(n, changing is null, () => DeclineChangeAsync(taf, n, install));
 
     /// <summary>The versions of a taf whose change is on a card here, read once for each version a card names; none while they're read, or where they couldn't be.</summary>
     TafVersions? ListedVersions(string taf, int n)

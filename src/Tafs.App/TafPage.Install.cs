@@ -47,7 +47,7 @@ public sealed partial class TafPage
 
     /// <summary>Decline, beside Install, for a change that still waits; an older version is a way back, and has none.</summary>
     Button? DeclineButton(TafVersion v) =>
-        opening?.Installing is null || versions?.Waits(v.N) != true ? null : ChangeNo.Button(installing is null && !declining, () => DeclineVersionAsync(v.N));
+        opening?.Installing is null || versions?.Waits(v.N) != true ? null : ChangeNo.Button(v.N, installing is null && !declining, () => DeclineVersionAsync(v.N));
 
     /// <summary>The no goes to tafs cloud, and the row says what came of it from that answer; then the versions are read again.</summary>
     async Task DeclineVersionAsync(int n)

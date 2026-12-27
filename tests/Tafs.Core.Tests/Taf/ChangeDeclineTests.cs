@@ -90,6 +90,8 @@ public class ChangeDeclineTests
         Assert.Contains("var no = DeclineButton(open, named, install);", App("CoachPanel.Knob.cs"));
         Assert.Contains("versions?.Waits(v.N) != true ? null : ChangeNo.Button(", App("TafPage.Install.cs"));
         Assert.Contains("if (DeclineButton(v) is { } no) actions.Children.Add(no);", App("TafPage.Versions.cs"));
+        // Read out with its version, as Install is: several can wait on one page.
+        Assert.Contains("AutomationProperties.SetName(no, App.Words.Get(\"coach.answer.decline\") + \", \" + App.Words.Get(\"version.number\"", App("ChangeNo.cs"));
     }
 
     [Fact]

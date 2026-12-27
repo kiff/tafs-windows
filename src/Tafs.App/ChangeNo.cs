@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -10,7 +11,8 @@ namespace Tafs.App;
 /// </summary>
 internal static class ChangeNo
 {
-    public static Button Button(bool enabled, Func<Task> decline)
+    /// <param name="n">The version it turns down: read out with it, as Install's is.</param>
+    public static Button Button(int n, bool enabled, Func<Task> decline)
     {
         var no = new Button
         {
@@ -18,6 +20,7 @@ internal static class ChangeNo
             Padding = new Thickness(18, 8, 18, 8), IsEnabled = enabled,
         };
         AutomationProperties.SetAutomationId(no, "knob.decline");
+        AutomationProperties.SetName(no, App.Words.Get("coach.answer.decline") + ", " + App.Words.Get("version.number", ("version", n.ToString(CultureInfo.InvariantCulture))));
         no.Click += (_, _) => _ = decline();
         return no;
     }
