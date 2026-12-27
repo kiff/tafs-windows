@@ -214,9 +214,11 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
         return shown;
     }
 
-    /// <summary>Each Card it removes, by what it allows now (struck through on the sheet); a Card KIFF sent no terms for has none.</summary>
-    public IReadOnlyList<IReadOnlyList<string>> RetiredLines =>
-        (Retires ?? []).Select(r => r.Current?.Lines ?? (IReadOnlyList<string>)[]).ToList();
+    /// <summary>
+    /// KIFF's lines on the sheet where a version is tried or installed, by the draft's own words alone: what a change takes away has
+    /// a line there, and no Card's own lines say it. None: KIFF gave no lines, and each Card is drawn by its own.
+    /// </summary>
+    public MayDoShown? OnSheet(WordBook w) => MayDo.Shown(w, MayDoLines) is { } shown ? shown with { OneApproval = null } : null;
 
     /// <summary>"Refunds assistant's Card": the name it was submitted with, never its agent id; else "The taf's Card".</summary>
     public string CardTitle(WordBook w) =>

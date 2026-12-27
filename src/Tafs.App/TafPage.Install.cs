@@ -214,7 +214,6 @@ public sealed partial class TafPage
         body.Children.Add(head);
         if (draft is { Cards: not null })
         {
-            // The new Cards as one, each changed Card as now and after, each removed one struck through (DraftCardsView).
             body.Children.Add(DraftCards(draft, w));
             // Asked of the phone, no Windows Hello is named.
             var removes = draft.Retires is { Count: > 0 };

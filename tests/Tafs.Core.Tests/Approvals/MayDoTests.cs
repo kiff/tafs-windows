@@ -90,7 +90,7 @@ public class MayDoTests
         Assert.Equal(unclear, m.Groups.Single().Lines.Single().Words);
         Assert.Empty(m.Details);
         string Source(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
-        Assert.Contains("foreach (var line in m.Details) lines.Children.Add(Words(line, 13, \"TafsSoftText\"));", Source("CoachPanel.xaml.cs"));
+        Assert.Contains("foreach (var line in m.Details) lines.Children.Add(Words(line, 13, \"TafsSoftText\"));", Source("MayDoView.cs"));
         // Beside the open card, its lines aren't said twice.
         Assert.Contains("foreach (var line in !card.Signed ? [] : card.Lines.Count > 0", Source("CoachPanel.Shape.cs"));
     }
@@ -137,7 +137,7 @@ public class MayDoTests
         // Only KIFF's own true folds a term.
         m = Drawn($",\"terms\":[{Term(buys)},{Term(fills, ",\"folded\":\"true\"")},{Term(week)},{Term(to)}]");
         Assert.Equal([buys, fills, week, to], m.Groups.Single().Lines.Single().Parts);
-        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MayDoView.cs"));
         Assert.Contains("foreach (var part in line.Parts) said.Children.Add(Words(part, 14, \"TafsInkText\"));", panel);
     }
 

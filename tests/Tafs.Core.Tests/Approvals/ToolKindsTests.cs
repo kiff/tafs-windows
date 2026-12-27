@@ -466,7 +466,7 @@ public class ToolKindsTests
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         Assert.Contains("var kindsFold = mayDo is not null && byKind is { Folds: true };", page);
         Assert.Contains("MayDoSection(mayDo, next, draft.Id, kindsFold ? KindsSection(byKind!, draft.Id) : null)", page);
-        Assert.Contains("if (kinds is not null) lines.Children.Add(kinds);", page);
+        Assert.Contains("if (kinds is not null) lines.Children.Add(kinds);", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MayDoView.cs")));
     }
 
     [Fact]

@@ -232,14 +232,8 @@ public sealed partial class TafPage
         else body.Children.Add(Words(w.Get("version.install_body", ("version", n)), 14, "TafsInkText"));
         if (draft is { Confirmed: false, Cards: not null })
         {
-            body.Children.Add(draft.Heading(w) is { Quoted: true } said ? Words(said.Text, 14, "TafsInkText")
-                : new TextBlock { Text = w.Get("card.its_card"), Style = Look("TafsEyebrow") });
-            foreach (var line in draft.CardLines.SelectMany(l => l))
-            {
-                var mono = Words(line, 12, "TafsInkText");
-                mono.FontFamily = Monospace.Face;
-                body.Children.Add(mono);
-            }
+            if (draft.Heading(w) is { Quoted: false }) body.Children.Add(new TextBlock { Text = w.Get("card.its_card"), Style = Look("TafsEyebrow") });
+            body.Children.Add(DraftCards(draft, w));
         }
         if (changed is not null) body.Children.Add(Words(w.Get("version.out_of_date_card"), 13, "TafsNoText"));
         if (draft is null && !cardless) body.Children.Add(Words(why ?? w.Get("version.trial_card_unreadable"), 13, "TafsNoText"));
