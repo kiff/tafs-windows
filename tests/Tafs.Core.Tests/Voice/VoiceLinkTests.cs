@@ -417,7 +417,8 @@ public class VoiceLinkTests
 
     /// <summary>
     /// Opens with a fake relay's answers, in order: each dial's start (time since the first) and how long its window was, and
-    /// the log's lines. <paramref name="clock"/> is added to the time since the first dial.
+    /// the log's lines. <paramref name="clock"/> is the time since the first dial as it begins. The clock is the test's own: it
+    /// moves by the wait between the dials and by what a dial took, so a busy machine never uses up the open's 30 s.
     /// </summary>
     static async Task<(WebSocket? Got, List<(TimeSpan At, TimeSpan Window)> Dials, List<string> Lines)> DialsAsync(
         Queue<Func<CancellationToken, Task<(WebSocket?, int)>>> answers, TimeSpan clock = default,
@@ -427,18 +428,25 @@ public class VoiceLinkTests
         var lines = new List<string>();
         var log = VoiceLink.Log;
         VoiceLink.Log = line => { lock (lines) lines.Add(line); };
-        var since = System.Diagnostics.Stopwatch.StartNew();
+        var now = clock;
         try
         {
             var got = await VoiceLink.ConnectAsync(ContractStart(), async (url, within) =>
             {
                 Assert.Equal("wss", url.Scheme);
-                var at = since.Elapsed;
+                var at = now - clock;
                 var answer = answers.Count > 0 ? answers.Dequeue() : throw new Xunit.Sdk.XunitException("dialled more than it was answered");
+                var took = System.Diagnostics.Stopwatch.StartNew();
                 var r = await answer(within);
-                dials.Add((at, since.Elapsed - at));
+                now += took.Elapsed;
+                dials.Add((at, took.Elapsed));
                 return r;
-            }, () => since.Elapsed + clock, cancel).WaitAsync(Within + VoiceSocket.OpenWithin);
+            }, () => now, (time, stop) =>
+            {
+                if (stop.IsCancellationRequested) return Task.FromCanceled(stop);
+                now += time;
+                return Task.CompletedTask;
+            }, cancel).WaitAsync(Within + VoiceSocket.OpenWithin);
             return (got, dials, lines);
         }
         finally { VoiceLink.Log = log; }
@@ -467,8 +475,7 @@ public class VoiceLinkTests
         var (got, dials, lines) = await DialsAsync(new([Fails(503), Opens(app)]));
         Assert.Same(app, got);
         Assert.Equal(2, dials.Count);
-        // Timers may fire a tick early against the stopwatch.
-        Assert.True(dials[1].At >= VoiceSocket.RedialAfter - TimeSpan.FromMilliseconds(50), $"redialled after {dials[1].At}");
+        Assert.True(dials[1].At >= VoiceSocket.RedialAfter, $"redialled after {dials[1].At}");
         var line = Assert.Single(lines);
         Assert.Matches(@"^voice_socket_failed status=503 opened=false after_ms=\d+$", line);
         Assert.True(long.Parse(line[(line.LastIndexOf('=') + 1)..]) < 1000, line);

@@ -37,7 +37,7 @@ public static class VoiceLink
     public static Task<WebSocket?> ConnectAsync(VoiceStart start, CancellationToken cancel = default)
     {
         var dialled = System.Diagnostics.Stopwatch.StartNew();
-        return ConnectAsync(start, DialAsync, () => dialled.Elapsed, cancel);
+        return ConnectAsync(start, DialAsync, () => dialled.Elapsed, Task.Delay, cancel);
     }
 
     /// <summary>One dial, within <paramref name="within"/>: the socket, or the relay's HTTP status (0 where none came).</summary>
@@ -59,19 +59,20 @@ public static class VoiceLink
     }
 
     /// <summary>
-    /// The opening with its dial and clock given: <paramref name="dialled"/> is the time since the first dial. Each dial has at
-    /// most <see cref="VoiceSocket.HandshakeWithin"/>, and never more than the open has left.
+    /// The opening with its dial, clock and wait given: <paramref name="dialled"/> is the time since the first dial, and
+    /// <paramref name="wait"/> what stands between the two. Each dial has at most <see cref="VoiceSocket.HandshakeWithin"/>, and
+    /// never more than the open has left.
     /// </summary>
     internal static async Task<WebSocket?> ConnectAsync(VoiceStart start,
         Func<Uri, CancellationToken, Task<(WebSocket? Socket, int Status)>> dial, Func<TimeSpan> dialled,
-        CancellationToken cancel)
+        Func<TimeSpan, CancellationToken, Task> wait, CancellationToken cancel)
     {
         if (!Uri.TryCreate(start.Url, UriKind.Absolute, out var url) || url.Scheme != "wss") return null;
         for (var redial = false; ; redial = true)
         {
             if (redial)
             {
-                try { await Task.Delay(VoiceSocket.RedialAfter, cancel); }
+                try { await wait(VoiceSocket.RedialAfter, cancel); }
                 catch (OperationCanceledException) { return null; }
             }
             if (cancel.IsCancellationRequested) return null;
