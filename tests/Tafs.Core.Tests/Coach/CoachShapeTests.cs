@@ -35,6 +35,27 @@ public class CoachShapeTests
         Assert.False(shape.IsEmpty);
     }
 
+    /// <summary>
+    /// A second taf begun in the chat that made one: from its card on, the panel says KIFF's name for that one, and never the first one's over
+    /// it. None until its draft is read; and the first one's again once its person said no.
+    /// </summary>
+    [Fact]
+    public void A_taf_begun_after_another_isnt_named_as_the_one_before_it()
+    {
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("coach-conversation.json")).GetRawText())!;
+        var next = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"at": "2026-10-16T12:05:00.000Z", "session": "sess1", "run": "run3", "seq": 1, "key": "sess1#invoices",
+             "component": {"type": "approval", "id": "invoices", "draft": "drf_2", "title": "Invoices", "waits": "owner"}}
+            """)!.AsObject();
+        answer["components"]!.AsArray().Add(next);
+        CoachShape Shape(params AgentDraft[] drafts) => CoachShape.Of(En, CoachThread.Read(JsonDocument.Parse(answer.ToJsonString()).RootElement)!, [], drafts.ToDictionary(d => d.Id));
+        var draft = new AgentDraft("drf_2", "invoices-x", "draft", "v1", Label: "Invoices");
+        Assert.Equal("Invoices", Shape(draft).Name);
+        Assert.Null(Shape().Name);
+        next["answer"] = System.Text.Json.Nodes.JsonNode.Parse("""{"state": "answered", "words": "Declined", "at": "2026-10-16T12:06:00.000Z"}""");
+        Assert.Equal("Refunds", Shape(draft).Name);
+    }
+
     [Theory]
     [InlineData("failed", ShapeToolState.Failed)]
     [InlineData("listed", ShapeToolState.SignedIn)]
