@@ -16,8 +16,9 @@ public static class ApprovalCard
 {
     /// <summary>
     /// Where it stands, as the iPad's <c>setupCardState</c>: done only by its answer in the thread (approved, or already
-    /// approved), never by planque's state alone, unless planque failed the grant since; declined; failed, with why; a grant
-    /// planque failed or disconnected, with planque's words for that; else it needs the person.
+    /// approved), never by planque's state alone, unless planque failed the grant since; declined, here or wherever the person
+    /// said no to its connection (<see cref="PlanqueGrant.Declined"/>); failed, with why; a grant planque failed or
+    /// disconnected, with planque's words for that; else it needs the person.
     /// </summary>
     public static (ApprovalState State, string? Why) State(CoachThread thread, CoachCard c, PlanqueGrant? grant)
     {
@@ -25,7 +26,7 @@ public static class ApprovalCard
         var grantFailed = grant is { Status: "failed" or "disconnected" };
         if (!grantFailed && answer is { Failed: false } a && (a.Text.StartsWith("approved", StringComparison.Ordinal) || a.Text.StartsWith("already approved", StringComparison.Ordinal)))
             return (ApprovalState.Done, null);
-        if (answer?.Text is "declined" or "not now") return (ApprovalState.Declined, null);
+        if (answer?.Text is "declined" or "not now" || grant is { Declined: true }) return (ApprovalState.Declined, null);
         if (answer?.Text == CardReply.Noted) return (ApprovalState.Noted, null);
         if (answer is { Failed: true } f) return (ApprovalState.Failed, f.Text.StartsWith("failed: ", StringComparison.Ordinal) ? f.Text["failed: ".Length..] : null);
         if (grantFailed) return (ApprovalState.Failed, grant!.Said);

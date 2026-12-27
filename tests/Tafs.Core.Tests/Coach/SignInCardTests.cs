@@ -32,6 +32,9 @@ public class SignInCardTests
         Assert.Equal(ApprovalState.Done, SignInCard.State(waiting, Card(waiting), Grant("connected")).State);
         Assert.Equal(ApprovalState.Done, SignInCard.State(waiting, Card(waiting), Grant("listed")).State);
         Assert.Equal((ApprovalState.Failed, "Nicht verbunden"), SignInCard.State(waiting, Card(waiting), Grant("failed", """, "status_words": "Nicht verbunden", "reason": "expired" """)));
+        // Its person's no to the request, wherever they said it; a cause this PC doesn't know stays a failure.
+        Assert.Equal((ApprovalState.Declined, null), SignInCard.State(waiting, Card(waiting), Grant("failed", """, "status_words": "Abgelehnt", "failed_cause": "declined" """)));
+        Assert.Equal((ApprovalState.Failed, "Nicht verbunden"), SignInCard.State(waiting, Card(waiting), Grant("failed", """, "status_words": "Nicht verbunden", "failed_cause": "another" """)));
 
         var signedIn = Thread(answer: """, "answer": {"state": "answered", "words": "Signed in"}""");
         Assert.Equal(ApprovalState.Done, SignInCard.State(signedIn, Card(signedIn), null).State);

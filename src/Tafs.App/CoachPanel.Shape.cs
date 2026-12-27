@@ -121,6 +121,7 @@ public sealed partial class CoachPanel
                 ShapeToolState.Connected => (w.Get("connect.status.connected"), "TafsOk"),
                 ShapeToolState.SignedIn => (w.Get("coach.answer.signed_in"), "TafsAmberText"),
                 ShapeToolState.Waiting => (w.Get("chat.waiting_for_you"), "TafsAmberText"),
+                ShapeToolState.Declined => (w.Get("coach.answer.declined_short"), "TafsSoft"),
                 _ => (tool.Said ?? w.Get("coach.shape.not_connected"), "TafsNo"),
             };
             var box = new StackPanel { Spacing = 3 };

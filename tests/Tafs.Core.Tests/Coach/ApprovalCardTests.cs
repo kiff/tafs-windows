@@ -77,6 +77,46 @@ public class ApprovalCardTests
     }
 
     /// <summary>
+    /// As planque sends a no: <c>failed</c>, and <c>declined</c> beside it. Said in the chat, on a phone or anywhere, it reads as the
+    /// person's own, whatever this PC heard before; a cause it doesn't know, or one beside another status, reads as it did.
+    /// </summary>
+    [Theory]
+    [InlineData("", "failed", "declined", ApprovalState.Declined)]
+    [InlineData("Approved", "failed", "declined", ApprovalState.Declined)]
+    [InlineData("Approve · it didn't go through: the vendor refused", "failed", "declined", ApprovalState.Declined)]
+    [InlineData("", "failed", "another", ApprovalState.Failed)]
+    [InlineData("", "failed", "Declined", ApprovalState.Failed)]
+    [InlineData("", "pending", "declined", ApprovalState.NeedsYou)]
+    [InlineData("Approved", "connected", "declined", ApprovalState.Done)]
+    public void A_no_to_its_connection_reads_as_a_no(string words, string status, string cause, ApprovalState state)
+    {
+        var thread = Thread(Approval(answer: words.Length == 0 ? "" : Answered(words)));
+        var grant = PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "g_01", "status": "{{status}}", "failed_cause": "{{cause}}", "text": "t", "digest": "d", "reason": "declined: the owner said no to this request", "status_words": "Declined", "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": []}, "vendor": "Stripe", "events": []}]}"""))![0];
+        Assert.Equal((state, state == ApprovalState.Failed ? "Declined" : null), ApprovalCard.State(thread, thread.Shown[0].Card, grant));
+    }
+
+    /// <summary>
+    /// A person's no to a connection, as planque sends it: <c>failed</c>, with its cause beside it. The card is over, so nothing says that
+    /// it needs them, and its app reads as declined. The same connection that broke, or ended for a cause this PC doesn't know, stays a fault.
+    /// </summary>
+    [Theory]
+    [InlineData(""", "failed_cause": "declined" """, true)]
+    [InlineData(""", "failed_cause": "a_cause_of_next_year" """, false)]
+    [InlineData("", false)]
+    public void A_no_to_its_connection_ends_the_card(string cause, bool no)
+    {
+        var thread = Thread(Approval(more: """, "waits": "owner" """));
+        var card = thread.Shown[0].Card;
+        var grant = PlanqueGrants.Read(Encoding.UTF8.GetBytes($$"""{"grants": [{"id": "{{card.Grant}}", "status": "failed"{{cause}}, "text": "t", "digest": "d", "status_words": "Declined", "request": {"server": "https://mcp.stripe.com", "agent": "refunds", "tools": []}, "vendor": "Stripe", "events": []}]}"""))![0];
+        Assert.Equal(no, grant.Declined);
+        Assert.Equal(card.Id, CoachShape.Waiting(thread, [])?.Card.Id);
+        Assert.Equal(no ? null : card.Id, CoachShape.Waiting(thread, [grant])?.Card.Id);
+        var shape = CoachShape.Of(En, thread, [grant], new Dictionary<string, AgentDraft>());
+        Assert.Equal(no ? ShapeToolState.Declined : ShapeToolState.Failed, Assert.Single(shape.Tools).State);
+        Assert.Equal(no ? ShapeStepState.Skipped : ShapeStepState.NeedsYou, Assert.Single(shape.Steps).State);
+    }
+
+    /// <summary>
     /// A refused or failed approval never reads as approved (the owner's test: "Approved · signed in to Stripe" after Reject, in
     /// French): from tafs cloud's language-free answer when it sends one; without it, from its words, approved only for exactly
     /// tafs cloud's English "Approved", never by default.

@@ -783,7 +783,7 @@ public sealed partial class CoachPanel : UserControl
         // Beside the thread when the panel is wide: what it has made so far, read again with it.
         ShowShape(thread);
         drawnOrder = items.Select(i => i.Id).ToList();
-        (waitingCard, waitingElement) = (CoachShape.Waiting(thread), null);
+        (waitingCard, waitingElement) = (CoachShape.Waiting(thread, grants ?? []), null);
         for (var i = 0; i < items.Count; i++)
         {
             // A header where a day starts, in the account's zone: Today, Yesterday, or the date.
@@ -1119,8 +1119,8 @@ public sealed partial class CoachPanel : UserControl
         var mark = now is null ? null : StepMark(now.Status);
         if (mark is not null) head.Children.Add(mark);
         var words = new StackPanel { Spacing = 2 };
-        words.Children.Add(new TextBlock { Style = (Style)Application.Current.Resources["TafsEyebrow"], Text = w.Get("coach.plan.progress",
-            ("done", steps.Count(s => s.Status == "done").ToString()), ("total", steps.Count.ToString())).ToUpper(new System.Globalization.CultureInfo(w.Language)) });
+        var progress = w.Get("coach.plan.progress", ("done", steps.Count(s => s.Status == "done").ToString()), ("total", steps.Count.ToString()));
+        words.Children.Add(new TextBlock { Style = (Style)Application.Current.Resources["TafsEyebrow"], Text = progress.ToUpper(new System.Globalization.CultureInfo(w.Language)) });
         var at = Words(now?.Label ?? plan.Card.Title ?? w.Get("coach.plan_title"), 14, "TafsInkText");
         at.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         at.TextWrapping = TextWrapping.NoWrap;
@@ -1133,6 +1133,7 @@ public sealed partial class CoachPanel : UserControl
         head.Children.Add(chevron);
         var toggle = new Button { Content = head, Style = (Style)Application.Current.Resources["TafsQuietButton"], Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(toggle, $"{progress}, {at.Text}");
         var all = new StackPanel { Spacing = 8 };
         foreach (var step in steps)
         {

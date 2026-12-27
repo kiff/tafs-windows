@@ -79,6 +79,11 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// <c>reason</c> is English, for its log, so it isn't kept here and no screen can draw it.
     /// </summary>
     public string? Said => StatusWords?.Trim() is { Length: > 0 } said ? said : null;
+    /// <summary>
+    /// Its person said no to the request, on any device or in the chat (planque's <c>failed_cause</c>, <c>declined</c>): a no, and
+    /// nothing that broke. planque keeps the status <c>failed</c> beside it; a cause this PC doesn't know leaves it failed.
+    /// </summary>
+    public bool Declined { get; init; }
     /// <summary>Where this connection's browser runs (<see cref="GrantBrowser"/>), whatever else <c>request.browser</c> carries.</summary>
     public GrantBrowser Browser { get; init; }
     /// <summary>
@@ -270,6 +275,7 @@ public static class PlanqueGrants
             g.GetProperty("events").EnumerateArray().Select(e => (T(e, "at")!, T(e, "what")!)).ToList())
         {
             StatusWords = T(g, "status_words"),
+            Declined = T(g, "status") == "failed" && T(g, "failed_cause") == "declined",
             Browser = BrowserOf(Lenient.Field(r, "browser")),
             Chrome = Lenient.Field(r, "browser") is { ValueKind: JsonValueKind.Object } b && T(b, "driver") == "extension" && T(b, "chrome") is { Length: > 0 } chromeId
                 ? new ChromeConnection(chromeId, T(b, "chrome_name"),
