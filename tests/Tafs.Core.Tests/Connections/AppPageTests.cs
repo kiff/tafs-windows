@@ -1,6 +1,7 @@
 using Tafs.Core.Connections;
 using Tafs.Core.Contracts;
 using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
 
 namespace Tafs.Core.Tests.Connections;
 
@@ -98,6 +99,35 @@ public class AppPageTests
         Assert.Equal(["g4", "g8"], row.Unfinished.Select(u => u.Grant).Order());
         Assert.Equal(2, row.Needs!.Count);
         Assert.Null(Assert.Single(ConnectAppsScreen.Merged([App("\"title\":\"Gmail\"")], [App("\"title\":\"Gmail\"", "gmail@1")])).Connections);
+    }
+
+    static readonly WordBook English = WordBook.Load(SharedFiles.Strings, "en");
+
+    /// <summary>The row says one thing: who needs you before who uses it, and how it connects only while nobody uses it.</summary>
+    [Theory]
+    [InlineData("""{"entry":"e","state":"needs_reconnect","used_by":[{"name":"Rae"},{"name":"Bo"}],"needs":{"n":2,"words":"2 tafs need you to sign in"}}""", "2 tafs need you to sign in", true)]
+    [InlineData("""{"entry":"e","state":"connected","used_by":[{"name":"Rae"},{"name":"Bo"}],"needs":{"n":1,"words":"Rae needs you to sign in"}}""", "Rae needs you to sign in", true)]
+    [InlineData("""{"entry":"e","state":"needs_reconnect","used_by":[{"name":"Rae"}]}""", "Sign in again", true)]
+    [InlineData("""{"entry":"e","state":"connected","used_by":[{"name":"Rae"},{"name":"Bo"}]}""", "Used by Rae and Bo", false)]
+    [InlineData("""{"entry":"e","state":"connected"}""", "Connected", false)]
+    [InlineData("""{"entry":"e","state":"available","how":"oauth","line":"Sign in"}""", "Sign in", false)]
+    [InlineData("""{"entry":"e","state":"available","how":"key"}""", "Key", false)]
+    [InlineData("""{"entry":"e","state":"needs_setup","words":"We're setting this one up."}""", "We're setting this one up.", false)]
+    public void A_row_says_one_thing(string app, string words, bool needsYou) =>
+        Assert.Equal(new AppLine(words, needsYou), AppPage.RowLine(English, ConnectAppsScreen.Read("{\"apps\":[" + app + "]}").Apps[0]));
+
+    /// <summary>A taf with two accounts is one taf, and how they connect is said once for all that connect the same way.</summary>
+    [Fact]
+    public void Its_page_counts_a_taf_once_and_says_each_way_once()
+    {
+        string One(string grant, string taf, string how, string holder) =>
+            $$$"""{"grant":"{{{grant}}}","taf":{"id":"{{{taf}}}","name":"{{{taf}}}"},"route":{"how":"{{{how}}}","holder_words":"{{{holder}}}"}}""";
+        var app = App("\"connections\":[" + string.Join(",", One("g1", "Rae", "oauth", "Composio holds it"), One("g2", "Rae", "oauth", "Composio holds it"),
+            One("g3", "Bo", "key", "tafs keeps it encrypted")) + "]");
+        Assert.Equal(new AppLine("Used by 2 tafs", false), AppPage.Head(English, app));
+        Assert.Equal(["Sign-in · Composio holds it", "Key · tafs keeps it encrypted"], AppPage.Ways(English, app));
+        Assert.Equal(new AppLine("2 tafs need you to sign in", true), AppPage.Head(English, App(Four)));
+        Assert.Empty(AppPage.Ways(English, App("\"title\":\"Gmail\"")));
     }
 
     /// <summary>By tafs cloud's own sample: each site once, with its tafs and their own sign-in's health.</summary>

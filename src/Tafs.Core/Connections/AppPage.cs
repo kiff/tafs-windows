@@ -30,6 +30,9 @@ public sealed record UnfinishedRequest(string Grant, string TafId, string Taf, s
 /// <summary>A taf on an app's page, over its own connections.</summary>
 public sealed record AppPageTaf(string Id, string Name, IReadOnlyList<AppConnection> Connections);
 
+/// <summary>An app's one line under its name, in the list and at the head of its page; <paramref name="NeedsYou"/>: somebody has to sign in.</summary>
+public sealed record AppLine(string Words, bool NeedsYou);
+
 /// <summary>
 /// An app's own page (tafs' docs/api.md, <c>GET /v1/connect/apps</c>): its tafs, each over its connections, in tafs cloud's order, which
 /// has those that need their person first; and at the end what nobody finished.
@@ -46,6 +49,26 @@ public static class AppPage
         return (app.Connections ?? []).Where(c => !unfinished.Contains(c.Grant)).GroupBy(c => c.TafId, StringComparer.Ordinal)
             .Select(g => new AppPageTaf(g.Key, g.First().Taf, g.ToList())).ToList();
     }
+
+    /// <summary>
+    /// What the row says: who needs their person, in tafs cloud's words; else who uses it; else, for one that nobody has connected, how it
+    /// connects, or tafs cloud's words where it has to be set up first. The row is the one thing to press, so it has no button and no status.
+    /// </summary>
+    public static AppLine RowLine(WordBook w, ConnectApp app) =>
+        app.Needs is { } needs ? new(needs.Words, true)
+        : app.NeedsReconnect ? new(w.Get("connect.sign_in_again"), true)
+        : app.NeedsSetup ? new(app.SetupWords ?? "", false)
+        : app.Yours && app.UsedBy is { Count: > 0 } names ? new(w.Get("connect.apps.used_by", ("tafs", Lists.And(w.Language, names))), false)
+        : app.Connected ? new(w.Get("connect.status.connected"), false)
+        : new(w.Get(app.TakesKey ? "connect.v2.key" : "connect.how.sign_in"), false);
+
+    /// <summary>What stands under the app's name on its own page: who needs their person, else how many tafs use it, each counted once.</summary>
+    public static AppLine Head(WordBook w, ConnectApp app) =>
+        app.Needs is { } needs ? new(needs.Words, true) : Tafs(app).Count is > 0 and var n ? new(w.Count("connect.v2.used_by_count", n), false) : RowLine(w, app);
+
+    /// <summary>How its tafs connect, said once at the page's end and not on every row: each way with who keeps it, in the order it's met.</summary>
+    public static IReadOnlyList<string> Ways(WordBook w, ConnectApp app) => Tafs(app).SelectMany(t => t.Connections).Where(c => c.Holder is not null)
+        .Select(c => w.Get(c.Key ? "connect.v2.key" : "connect.custom.sign_in") + " · " + c.Holder).Distinct().ToList();
 
     /// <summary>An app's <c>needs</c>, or a site's; none without words: a number alone says nothing to a person.</summary>
     internal static AppNeeds? Needs(JsonElement of) =>
