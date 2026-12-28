@@ -7,7 +7,7 @@
       Background="{ThemeResource TafsBackground}">
   <!-- The card somebody reads stays where it is when another comes in above it (ReadersPlace says which), at the very top of the page too: at 0 Windows holds the page's edge there, and not the card. -->
   <ScrollViewer x:Name="PageScroll" VerticalAnchorRatio="0.01">
-    <local:PageColumn Kind="Reading">
+    <local:PageColumn Kind="List">
     <!-- The iPad's NeedsYouView: padded 16 by 12, its cards across the page's width. -->
     <Grid Padding="16,12">
       <StackPanel Spacing="14">
@@ -35,7 +35,7 @@
           <StackPanel Spacing="8">
             <TextBlock x:Name="AlertsLead" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
             <TextBlock x:Name="AlertsLine" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
-            <Button x:Name="AlertsOn" Click="OnTurnOnAlerts" Style="{StaticResource TafsPrimary}" HorizontalAlignment="Stretch"
+            <Button x:Name="AlertsOn" Click="OnTurnOnAlerts" Style="{StaticResource TafsPrimary}" HorizontalAlignment="Left" Padding="24,8"
                     AutomationProperties.AutomationId="needsYou.turnOnAlerts" />
             <StackPanel x:Name="AlertsBlocked" Visibility="Collapsed" Spacing="4">
               <TextBlock x:Name="AlertsBlockedText" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" />

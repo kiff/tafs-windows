@@ -79,13 +79,15 @@ small template: WinUI's header draws its text in a fixed style.
 Today across the tafs, one line each, each line opening its taf:
 
 - the title at 30 bold, and the subtitle at 14 in the dim colour;
-- four equal columns (TAF, NOW, CARD, LAST RESULT), headed at 11 bold, with a line between rows. They
-  sit on the ground, not in a card;
+- four columns (TAF, NOW, CARD, LAST RESULT), headed at 11 bold, with a line between rows. They sit on
+  the ground, not in a card. TAF is as wide as the longest name, up to 400, and the others share the rest;
+  where they'd be narrower than 150, LAST RESULT goes first, and a name is cut only after that
+  (`OverviewColumns`);
 - "Each line opens the taf." under the table;
 - **NEEDS YOU** above the table when calls are held: the amber label, then one raised row per call
   (corners of 12), an amber dot, "Deploys · Run migration…" in 14 semibold and "answer by 00:27" at its
   end. A row opens Needs you. Times are this PC's, 24-hour, as the iPad shows them;
-- up to 980 wide with its padding of 24, from the leading edge.
+- as wide as the window, up to 1680, with its padding of 24, from the leading edge.
 
 **A taf's line** (`OverviewScreen.SampleRows` for the sample), as the iPad's grid. The whole line opens its taf's
 page, and Narrator reads it as one:

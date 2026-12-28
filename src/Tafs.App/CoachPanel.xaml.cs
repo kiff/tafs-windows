@@ -1234,6 +1234,7 @@ public sealed partial class CoachPanel : UserControl
             again.Children.Add(tell);
             return Framed(again, false);
         }
+        if (EndedAsk.Of(thread, c, grant) is { } over) return EndedLine(over);
         if (state == ApprovalState.Noted) return QuestionsCardView.Outcome(thread.AnswerTo(c.Id)!.NotedLine(w), Brush, "\uE74B", "TafsDim");
         if (state is ApprovalState.Done or ApprovalState.Declined)
             return QuestionsCardView.Outcome(SignInCard.Outcome(w, c, grant, state), Brush,
@@ -1406,6 +1407,35 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>
+    /// A request that's over: tafs cloud's line in the place of the whole card, never in red, and Ask again where its person may still want it,
+    /// which goes into this chat as their own words (<see cref="EndedAsk"/>).
+    /// </summary>
+    UIElement EndedLine(EndedAsk over)
+    {
+        var line = QuestionsCardView.Outcome(over.Words, Brush, "\uE74B", "TafsDim");
+        if (over is not { Again: { } again, Ask: { } ask }) return line;
+        var box = new StackPanel { Spacing = 10 };
+        box.Children.Add(line);
+        var b = new Button
+        {
+            Content = again, HorizontalAlignment = HorizontalAlignment.Left, IsEnabled = !coachSending && !CoachBusy,
+            Style = (Style)Application.Current.Resources["TafsOutlineButton"], Padding = new Thickness(16, 0, 16, 0),
+        };
+        AutomationProperties.SetAutomationId(b, "coach.ended.again");
+        b.Click += async (_, _) =>
+        {
+            b.IsEnabled = false;
+            Pinner.Next(ask);
+            // Not tried at all: it can be pressed again, and what's typed in the box was never touched.
+            if (await SendCoachAsync(Box, ask) is not null) return;
+            Pinner.Clear();
+            b.IsEnabled = true;
+        };
+        box.Children.Add(b);
+        return box;
+    }
+
+    /// <summary>
     /// An approval, as the iPad's <c>SetupApproval</c>: planque's own words for the connection (its exact terms under
     /// Details), KIFF's draft of the taf's Card as its lines, and where it stands. Answered, one line; a newer request for
     /// the same connection makes it history. Approving comes in its own change: until then Decline and Approve are off.
@@ -1416,6 +1446,7 @@ public sealed partial class CoachPanel : UserControl
         var grant = grantReads.For(thread, c);
         var draft = c.Draft is { } id ? drafts.GetValueOrDefault(id) : null;
         var (state, why) = ApprovalCard.State(thread, c, grant);
+        if (EndedAsk.Of(thread, c, grant) is { } over) return EndedLine(over);
         if (ApprovalCard.Replaced(thread, c.Id))
             return QuestionsCardView.Outcome(ApprovalCard.ReplacedLine(w, thread, c.Id), Brush, "\uE74B", "TafsDim");
         if (state is ApprovalState.Done or ApprovalState.Declined or ApprovalState.Noted)

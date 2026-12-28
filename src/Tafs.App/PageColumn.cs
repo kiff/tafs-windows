@@ -6,13 +6,13 @@ using Windows.Foundation;
 namespace Tafs.App;
 
 /// <summary>
-/// A page's column (<see cref="PageWidths"/>): capped at its kind's width and centred in the page, the same rule on every app.
+/// A page's column (<see cref="PageWidths"/>): capped at its kind's width, beside the sidebar for a list and centred for the rest.
 /// It asks for no more than the page's own width, so a child that wants to be wider is laid out inside the column and never
 /// pushes the column past the window's edge.
 /// </summary>
 public sealed partial class PageColumn : Panel
 {
-    /// <summary>The page's kind by name, as XAML gives it (<c>Reading</c>, <c>List</c>, <c>Gallery</c>, <c>Brief</c>, <c>Calendar</c>).</summary>
+    /// <summary>The page's kind by name, as XAML gives it (<c>Reading</c>, <c>List</c>, <c>Cards</c>, <c>Gallery</c>, <c>Brief</c>, <c>Calendar</c>).</summary>
     public string Kind { get; set; } = nameof(PageKind.Reading);
 
     PageKind Is => Enum.TryParse<PageKind>(Kind, out var kind) ? kind : PageKind.Reading;

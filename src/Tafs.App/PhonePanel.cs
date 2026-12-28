@@ -21,11 +21,14 @@ static class PhonePanel
     /// <summary>What a card offers around its ask. None of <see cref="Ask"/>: nothing here can be sent, and the button is off.</summary>
     /// <param name="Now">Its lines read again each second, for the time left.</param>
     /// <param name="Decline">The card's own Decline: beside Approve, and under the panel once its ask is over (<see cref="AskShown.Declinable"/>).</param>
-    public sealed record Acts(Func<AskShown> Now, Action? Ask, Action? Cancel, Action? AddPhone, Button? Decline, ElementTheme Theme);
+    /// <param name="Others">A held call's other answers, Refuse last: beside Approve, and under the panel for as long as it stands.</param>
+    public sealed record Acts(Func<AskShown> Now, Action? Ask, Action? Cancel, Action? AddPhone, Button? Decline, ElementTheme Theme,
+        IReadOnlyList<Button>? Others = null);
 
     public static FrameworkElement Draw(AskShown shown, Acts acts)
     {
-        if (shown.Line is null) return Buttons(Approve(shown, acts), acts.Decline);
+        if (shown.Line is null)
+            return acts.Others is { } beside ? ApprovalGate.Wrap(Yes(Approve(shown, acts)), hello: false, host => Row(host, beside)) : Buttons(Approve(shown, acts), acts.Decline);
         var w = App.Words;
         var (words, id, act) = shown switch
         {
@@ -36,6 +39,7 @@ static class PhonePanel
         };
         var link = act is null ? null : Link(words, id, act, acts.Theme);
         var said = Said(shown, acts.Now, acts.Theme, link);
+        if (acts.Others is { } others) return new StackPanel { Spacing = 10, Children = { said, Row(null, others) } };
         if (!shown.Declinable || acts.Decline is not { } decline) return said;
         return new StackPanel { Spacing = 10, Children = { said, Sized(decline) } };
     }
@@ -47,19 +51,29 @@ static class PhonePanel
     /// <param name="hello">Windows Hello confirms it here, so "Why?" stands under it.</param>
     public static FrameworkElement Buttons(Button? approve, Button? decline, bool hello = false)
     {
-        var row = new WrapRow { Spacing = 12, MinHeight = Height };
-        FrameworkElement Row(FrameworkElement? first)
-        {
-            if (first is not null) row.Children.Add(first);
-            if (decline is not null) row.Children.Add(Sized(decline));
-            return row;
-        }
-        if (approve is null) return Row(null);
-        approve.MinWidth = 132;
-        return ApprovalGate.Wrap(Sized(approve), hello: false, Row, why: hello);
+        Button[] others = decline is null ? [] : [decline];
+        return approve is null ? Row(null, others, Height) : ApprovalGate.Wrap(Yes(approve), hello: false, host => Row(host, others, Height), why: hello);
     }
 
-    static Button Sized(Button b)
+    /// <summary>Buttons together at the row's start, each as wide as its words; what doesn't fit goes under them.</summary>
+    /// <param name="least">How high it is at the least: the panel's height where the panel alone takes its place.</param>
+    public static FrameworkElement Row(FrameworkElement? first, IEnumerable<Button> others, double least = 0)
+    {
+        var row = new WrapRow { Spacing = 12, MinHeight = least };
+        if (first is not null) row.Children.Add(first);
+        foreach (var other in others) row.Children.Add(Sized(other));
+        return row;
+    }
+
+    /// <summary>The yes itself: 132 across at the least, so a short word is no small target.</summary>
+    public static Button Yes(Button approve)
+    {
+        approve.MinWidth = 132;
+        return Sized(approve);
+    }
+
+    /// <summary>A card's button, as drawn (design/card-on-a-computer): as wide as its words with 24 clear on each side, whatever the card's width.</summary>
+    public static Button Sized(Button b)
     {
         (b.MinHeight, b.CornerRadius, b.Padding) = (Button, new CornerRadius(14), new Thickness(24, 8, 24, 8));
         (b.HorizontalAlignment, b.VerticalAlignment) = (HorizontalAlignment.Left, VerticalAlignment.Center);

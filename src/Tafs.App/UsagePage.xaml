@@ -6,7 +6,7 @@
       xmlns:local="using:Tafs.App"
       Background="{ThemeResource TafsBackground}">
   <ScrollViewer>
-    <local:PageColumn Kind="Reading">
+    <local:PageColumn Kind="List">
     <StackPanel Padding="24,16,24,24" Spacing="16">
       <TextBlock x:Name="NavTitle" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TafsInk}"
                  AutomationProperties.HeadingLevel="Level1" />

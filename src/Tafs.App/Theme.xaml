@@ -136,6 +136,11 @@
     <Setter Property="Foreground" Value="{ThemeResource TafsDim}" />
   </Style>
 
+  <!-- A list that's only drawn is no stop for the Tab key: what can be pressed in it is. -->
+  <Style TargetType="ItemsControl">
+    <Setter Property="IsTabStop" Value="False" />
+  </Style>
+
   <!-- A sidebar section's label: the eyebrow, lined up with the rows' icons. WinUI's own header draws its
        text in a fixed style, so it gets this template (the pane never folds: PaneDisplayMode Left). -->
   <Style x:Key="TafsSidebarHeader" TargetType="NavigationViewItemHeader">

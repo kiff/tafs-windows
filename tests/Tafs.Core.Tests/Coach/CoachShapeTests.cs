@@ -148,6 +148,31 @@ public class CoachShapeTests
         Assert.All(steps, s => Assert.Equal("Approve Stripe", s.Label));
     }
 
+    /// <summary>A card whose yes signs a taf's Card is named as the job's, though it connects an app too; one that only connects is the app's.</summary>
+    [Theory]
+    [InlineData(""", "draft": "d1", "title": "Weekly invoices" """, "Weekly invoices")]
+    [InlineData(""", "draft": "d1" """, "First's Card")]
+    [InlineData(""", "draft": "d2" """, "Approve")]
+    [InlineData("", "Approve Stripe")]
+    public void A_step_that_signs_a_tafs_Card_is_named_as_the_jobs(string more, string label)
+    {
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{"at": "2026-12-28T14:00:00Z", "component": {"type": "approval", "id": "a1", "grant": "grt_1", "waits": "owner"{{more}}}, "session": "s1", "run": "r1"}]}""").RootElement)!;
+        var draft = KiffDrafts.Read(JsonDocument.Parse("""{"id": "d1", "agent_id": "a", "status": "pending", "version": "v1", "label": "First", "cards": [{"lines": ["Read"], "grants": [{"action": "read"}]}]}""").RootElement)!;
+        Assert.Equal([label], CoachShape.Of(En, thread, [Grant("grt_1", "pending")], new Dictionary<string, AgentDraft> { ["d1"] = draft }).Steps.Select(s => s.Label));
+    }
+
+    /// <summary>A request that ran out loses its row once Coach asked again; the last one stands, though it failed, and so does a connection that's on.</summary>
+    [Theory]
+    [InlineData("failed", "connected", new[] { "grt_2" })]
+    [InlineData("failed", "failed", new[] { "grt_2" })]
+    [InlineData("connected", "pending", new[] { "grt_1", "grt_2" })]
+    public void A_request_that_another_took_the_place_of_has_no_row(string first, string second, string[] rows)
+    {
+        static string Card(string grant, string at) => $$"""{"at": "2026-12-28T14:0{{at}}:00Z", "component": {"type": "approval", "id": "c{{at}}", "grant": "{{grant}}", "waits": "owner"}, "session": "s1", "run": "r{{at}}"}""";
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("grt_1", "1")}}, {{Card("grt_2", "2")}}]}""").RootElement)!;
+        Assert.Equal(rows, CoachShape.Of(En, thread, [Grant("grt_1", first), Grant("grt_2", second)], new Dictionary<string, AgentDraft>()).Tools.Select(t => t.Id));
+    }
+
     /// <summary>
     /// A no is sent only for a card that still asks, by the thread read as it's pressed: not over a yes given on the phone meanwhile, nor
     /// for one Coach drew again. One that didn't go through can be declined.

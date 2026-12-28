@@ -7,7 +7,7 @@
       xmlns:local="using:Tafs.App"
       Background="{ThemeResource TafsBackground}">
   <ScrollViewer>
-    <local:PageColumn Kind="List">
+    <local:PageColumn Kind="Cards">
     <StackPanel Padding="24,16,24,24" Spacing="16">
       <Button x:Name="BackButton" Click="OnBack" Style="{StaticResource TafsQuietButton}" FontSize="15" Foreground="{ThemeResource TafsCoach}"
               Padding="0" AutomationProperties.AutomationId="back" />

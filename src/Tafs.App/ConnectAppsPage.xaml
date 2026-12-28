@@ -104,7 +104,7 @@
   </Page.Resources>
 
   <ScrollViewer>
-    <local:PageColumn Kind="Reading">
+    <local:PageColumn Kind="List">
     <StackPanel Padding="24" Spacing="10">
       <!-- Back to Account, when opened from it. -->
       <Button x:Name="BackToAccount" Click="OnBackToAccount" Style="{StaticResource TafsQuietButton}" FontSize="15" Foreground="{ThemeResource TafsCoach}"

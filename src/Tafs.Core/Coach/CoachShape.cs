@@ -95,8 +95,10 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                 var vendor = grant?.Vendor ?? c.Service;
                 var label = c.Kind switch
                 {
-                    // A taf with no app has no connection to name: the card's own title, or Approve alone.
-                    "approval" when c.IsNoApp => c.Title is { Length: > 0 } named ? named : w.Get("coach.answer.approve"),
+                    // Its yes signs a taf's Card, with an app's connection or none: it's the job's, by the card's own title, else KIFF's
+                    // for the draft, and never one app's.
+                    "approval" when !string.IsNullOrWhiteSpace(c.Draft) => c.Title is { Length: > 0 } named ? named
+                        : drafts.GetValueOrDefault(c.Draft)?.CardTitle(w) ?? w.Get("coach.answer.approve"),
                     "approval" => w.Get("coach.shape.approve_named", ("vendor", vendor ?? w.Get("coach.shape.the_connection"))),
                     "sign_in" => vendor is not null ? w.Get("coach.sign_in.at", ("vendor", vendor)) : w.Get("coach.sign_in.at_vendor"),
                     _ => c.Text ?? c.Title ?? w.Get("needs_you.answer"),
@@ -108,6 +110,8 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                 if (c.Kind is "approval" or "sign_in")
                 {
                     var (state, _) = c.Kind == "approval" ? ApprovalCard.State(thread, c, grant) : SignInCard.State(thread, c, grant);
+                    // Over with no answer: nobody has anything left to do on it.
+                    if (EndedAsk.Of(thread, c, grant) is not null) return new ShapeStep(label, ShapeStepState.Skipped);
                     return new ShapeStep(label, state switch
                     {
                         ApprovalState.Done => ShapeStepState.Done,
@@ -120,18 +124,19 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
             }).ToList();
         }
 
-        // The grants the conversation's cards name, in the order they came, each once.
-        var seen = new HashSet<string>();
+        // The grants the conversation's cards name, in the order they came, each once. One that ran out or failed, and that Coach asked
+        // for again, is history: the newer request for the same app and the same taf stands for both.
+        var named = shown.Select(s => s.Card.Grant).OfType<string>().Distinct().Select(id => grants.FirstOrDefault(g => g.Id == id)).OfType<PlanqueGrant>().ToList();
         var tools = new List<ShapeTool>();
-        foreach (var c in shown.Select(s => s.Card))
+        foreach (var (grant, i) in named.Select((g, i) => (g, i)))
         {
-            if (c.Grant is not { } id || !seen.Add(id) || grants.FirstOrDefault(g => g.Id == id) is not { } grant) continue;
+            if (grant.Status is "failed" or "disconnected" && named.Skip(i + 1).Any(g => g.Vendor == grant.Vendor && g.Request.Agent == grant.Request.Agent)) continue;
             var state = grant.Connected ? ShapeToolState.Connected
                 : grant.Declined ? ShapeToolState.Declined
                 : grant.Status is "failed" or "disconnected" ? ShapeToolState.Failed
                 : grant.HoldsSignIn ? ShapeToolState.SignedIn
                 : ShapeToolState.Waiting;
-            tools.Add(new ShapeTool(id, grant.Vendor, state, state == ShapeToolState.Failed ? grant.Said : null,
+            tools.Add(new ShapeTool(grant.Id, grant.Vendor, state, state == ShapeToolState.Failed ? grant.Said : null,
                 grant.Connected ? grant.Request.Tools.Select(t => t.Title ?? t.Name ?? t.Tool).ToList() : []));
         }
 

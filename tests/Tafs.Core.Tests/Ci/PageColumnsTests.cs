@@ -4,7 +4,7 @@ using Tafs.Core.Home;
 namespace Tafs.Core.Tests.Ci;
 
 /// <summary>
-/// One layout on every app: each page's content sits in a <c>PageColumn</c> of its kind, capped and centred, and no page keeps
+/// One layout on every app: each page's content sits in a <c>PageColumn</c> of its kind, which places it, and no page keeps
 /// a cap of its own on its root that would push it to one side or past the window's edge (Plan &amp; usage and Calendar did).
 /// </summary>
 [Part("ci")]
@@ -17,12 +17,12 @@ public class PageColumnsTests
         { "DevicesPage", PageKind.Reading },
         { "PeoplePage", PageKind.Reading },
         { "HaltPage", PageKind.Reading },
-        { "NeedsYouPage", PageKind.Reading },
-        { "ConnectAppsPage", PageKind.Reading },
-        { "UsagePage", PageKind.Reading },
+        { "NeedsYouPage", PageKind.List },
+        { "ConnectAppsPage", PageKind.List },
+        { "UsagePage", PageKind.List },
         { "OverviewPage", PageKind.List },
         { "AppConnectionsPage", PageKind.List },
-        { "PlansPage", PageKind.List },
+        { "PlansPage", PageKind.Cards },
         { "GalleryPage", PageKind.Gallery },
         { "BriefPage", PageKind.Brief },
         { "CalendarPage", PageKind.Calendar },
@@ -30,7 +30,7 @@ public class PageColumnsTests
 
     [Theory]
     [MemberData(nameof(Pages))]
-    public void Each_page_is_in_its_kind_s_centred_column(string page, PageKind kind)
+    public void Each_page_is_in_its_kind_s_column(string page, PageKind kind)
     {
         var xaml = RepoFiles.Read($"src/Tafs.App/{page}.xaml");
         // The page's scroller holds the column directly.

@@ -374,7 +374,7 @@ public class GateOnPhoneTests
 
         string Source(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var page = Source("NeedsYouPage.xaml.cs");
-        Assert.Contains("return Gate(NeedsYouScreen.Gate(w, Answering.Added));", page);
+        Assert.Contains("return Gate(NeedsYouScreen.Gate(w, Answering.Added), others);", page);
         Assert.Contains("NeedsYouScreen.Gate(w, session?.Mode.AsksPhone() == true);", page);
         Assert.DoesNotContain("approval.on-phone", page);
         Assert.Contains("NeedsYouScreen.Gate(w, calls.Added);", Source("AllowDialog.cs"));

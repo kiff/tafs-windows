@@ -115,7 +115,8 @@ public class HeldAskScreenTests
         Assert.True(AskShown.NoPhoneYet.Declinable && AskShown.NotYet.Declinable);
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PhonePanel.cs"));
         // Approve and Decline wrap in a narrow panel, whatever an app's name does to the first one's words.
-        Assert.Contains("var row = new WrapRow { Spacing = 12, MinHeight = Height };", panel);
+        Assert.Contains("var row = new WrapRow { Spacing = 12, MinHeight = least };", panel);
+        Assert.Contains("ApprovalGate.Wrap(Yes(approve), hello: false, host => Row(host, others, Height), why: hello);", panel);
         Assert.Contains("if (!shown.Declinable || acts.Decline is not { } decline) return said;", panel);
     }
 

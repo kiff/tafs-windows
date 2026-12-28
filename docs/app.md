@@ -44,10 +44,11 @@ Built so far:
 
 Signing in is the only screen that reaches KIFF so far. Other screens show only their title until they're built, in the order of the desktop spec. 
 
-**Each page's width, the same rule on every app:** its content sits in a column capped by what the page is, and centred in
-the window (`PageColumn`, `Tafs.Core/Home/PageWidths.cs`): 720 for reading pages (Account, Devices, People, Alerts,
-Needs you, Connect apps, Plan & usage, Block all), 980 for list pages (Overview, an app's connections), 640 for the gallery,
-1100 for the Brief and 1180 for Calendar. A window narrower than the cap gives the column all of its width.
+**Each page's width:** its content sits in a column placed by what the page is (`PageColumn`, `Tafs.Core/Home/PageWidths.cs`).
+A list or a table (Overview, Needs you, Connect apps, an app's connections, Plan & usage, the purchases, Calendar) begins beside the
+sidebar and takes the window's width, up to 1680, as on the web. The rest is centred and capped, so its lines can be read: 720 for
+Account, Devices, People, Alerts and Block all, 980 for cards side by side (Choose a plan), 640 for the gallery and 1100 for the
+Brief. A window narrower than the cap gives the column all of its width.
 
 ## Illustrations
 

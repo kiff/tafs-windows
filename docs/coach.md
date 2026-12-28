@@ -263,6 +263,9 @@ work, where the iPad's decoder fails the thread.
       conversation read sends it (`CoachChat.SignsRead`), as the iPad's and the Mac's: signed with the session's TPM key,
       which asks no one, since it only reads. Its chats list and `/v1/setup` go without it; with no proof (a key gone),
       the conversation reads unmarked.
+  - **A request that's over** (`EndedAsk`, tafs cloud's `ended`): nobody answered it in time, it was turned down elsewhere, or a newer one
+    took its place. tafs cloud's line stands in the card's place, not in red, and the card waits on nobody. Where its person may still
+    want it, **Ask again** sends tafs cloud's words for it into the same chat as their own, and Coach asks anew. It connects nothing.
   - **A sign-in card** (`SignInCard`, the iPad's `SetupChatView.signIn`): "Needs you · sign in" (in red, "Didn't go
     through · sign in", after a failure, with why), "Sign in at Gmail" (the card's service, else planque's name for the
     app, else "the vendor"; a signed-out connection, planque's words), "The vendor's own page opens. No taf sees your
