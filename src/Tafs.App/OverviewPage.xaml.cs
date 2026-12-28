@@ -189,7 +189,7 @@ public sealed partial class OverviewPage : Page
         if (waiting) content.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = ChatViews.Themed("TafsAmber"), VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock { Text = words, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
         if (count is { } n) content.Children.Add(new TextBlock { Text = n.ToString(System.Globalization.CultureInfo.CurrentCulture), FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
-        var chip = new Button { Content = content, MinHeight = 32, Style = Look(selected ? "TafsChipChosen" : "TafsChip") };
+        var chip = new ChoiceButton { Content = content, MinHeight = 32, Chosen = selected, Style = Look(selected ? "TafsChipChosen" : "TafsChip") };
         AutomationProperties.SetName(chip, count is { } c ? $"{words}, {c}" : words);
         if (id is not null) AutomationProperties.SetAutomationId(chip, id);
         chip.Click += (_, _) => choose();

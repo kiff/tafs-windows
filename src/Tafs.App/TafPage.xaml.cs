@@ -1616,8 +1616,7 @@ public sealed partial class TafPage : Page
         {
             var (each, title) = tabs[i];
             Tabs.ColumnDefinitions.Add(new ColumnDefinition());
-            var b = new Button { Content = title, Style = Look(each == tab ? "TafsSegmentChosen" : "TafsSegment") };
-            if (each == tab) AutomationProperties.SetItemStatus(b, "selected");
+            var b = new ChoiceButton { Content = title, Chosen = each == tab, Style = Look(each == tab ? "TafsSegmentChosen" : "TafsSegment") };
             if (Built(each))
                 b.Click += (_, _) =>
                 {
@@ -2515,9 +2514,8 @@ public sealed partial class TafPage : Page
     /// <summary>A filter chip, as the Record's: 13, in a capsule; the chosen one inverts.</summary>
     Button Chip(ActivityFilter f, bool chosen)
     {
-        var chip = new Button { Content = f.Title, FontSize = 13, Style = Look(chosen ? "TafsChipChosen" : "TafsChip") };
+        var chip = new ChoiceButton { Content = f.Title, FontSize = 13, Chosen = chosen, Style = Look(chosen ? "TafsChipChosen" : "TafsChip") };
         AutomationProperties.SetName(chip, f.Title);
-        if (chosen) AutomationProperties.SetItemStatus(chip, "selected");
         // A cloud taf reads the filter's newest page when the filter changes, as the iPad's .task(id: filter).
         chip.Click += (_, _) =>
         {

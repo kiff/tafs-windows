@@ -83,8 +83,9 @@ public sealed partial class GalleryPage : Page
     {
         var on = picked == category.Id;
         var tint = Tint(category);
-        var chip = new Button
+        var chip = new ChoiceButton
         {
+            Chosen = on,
             Content = category.Title, FontSize = 13, MinHeight = 32, Padding = new Thickness(12, 4, 12, 4), CornerRadius = new CornerRadius(16),
             BorderThickness = new Thickness(1),
             Background = on ? tint ?? Look("TafsInk") : Look("TafsPanel"),
@@ -92,7 +93,6 @@ public sealed partial class GalleryPage : Page
             BorderBrush = on ? tint ?? Look("TafsInk") : tint ?? Look("TafsLine"),
         };
         AutomationProperties.SetName(chip, category.Title);
-        if (on) AutomationProperties.SetItemStatus(chip, "selected");
         chip.Click += (_, _) =>
         {
             picked = on ? null : category.Id;

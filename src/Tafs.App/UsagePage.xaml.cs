@@ -76,6 +76,8 @@ public sealed partial class UsagePage : Page, IReadsAgain
         var c = previous ? reads.Previous : reads.This;
         // Shown with a period read, or to say why this period's read didn't come; not when tafs cloud says to leave it out.
         CreditsPanel.Visibility = Seen(((reads.This ?? reads.Previous) is not null || creditsWhy is not null) && reads.Balance?.CreditsPanel != false);
+        LastPeriod.Chosen = previous;
+        ThisPeriod.Chosen = !previous;
         LastPeriod.Style = Look(previous ? "TafsSegmentChosen" : "TafsSegment");
         ThisPeriod.Style = Look(previous ? "TafsSegment" : "TafsSegmentChosen");
         CreditsWords.Text = c?.Words ?? "";
