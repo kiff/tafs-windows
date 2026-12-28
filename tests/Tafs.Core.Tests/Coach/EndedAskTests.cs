@@ -35,6 +35,8 @@ public class EndedAskTests
         Assert.Equal(ShapeStepState.Skipped, Assert.Single(CoachShape.Of(en, over, [], new Dictionary<string, AgentDraft>()).Steps).State);
         // And the open chat is drawn again as it ends.
         Assert.NotEqual(ChatFollow.Signature(open, 0), ChatFollow.Signature(over, 0));
+        // As when a newer request takes its place later: Ask again goes, and only its end says so.
+        Assert.NotEqual(ChatFollow.Signature(over, 0), ChatFollow.Signature(Thread(kind, End()), 0));
     }
 
     /// <summary>Its line, and the button with what it sends; one that a newer request took the place of, or that was turned down, has the line alone.</summary>
