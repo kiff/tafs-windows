@@ -691,15 +691,28 @@ public sealed partial class MainWindow : Window
                 });
             // Connect apps from connect-apps.json beside the Home contract, as tafs cloud's list.
             // With planque-grants.json beside it, the account's connections too, ended with nothing confirmed.
-            if (page is "connect-apps" or "connect-connections")
+            if (page is "connect-apps" or "connect-connections" or "connect-browsers" or "connect-new")
             {
                 var grantsFile = Path.Combine(beside, "planque-grants.json");
                 var calls = File.Exists(grantsFile) ? new ConnectionsCalls(
                     () => Task.FromResult(PlanqueGrants.Read(File.ReadAllBytes(grantsFile))),
                     g => home?.Tafs.FirstOrDefault(t => t.Agent == g.Request.Agent)?.Name, Manages: true,
                     (ids, _) => Task.FromResult((ids.Count, (string?)w.Get("common.not_done_unconfirmed"), false))) : null;
+                // Its sign-ins and connecting too, each ending with nothing confirmed: the buttons stand as they do on a PC that approves.
+                var connecting = calls is null ? null : new ConnectAppsConnecting((home?.Tafs ?? []).Select(t => (t.Id, t.Name)).ToList(),
+                    (_, _) => Task.FromResult<((string Grant, bool NeedsKey)?, string?)>((null, w.Get("common.not_done_unconfirmed"))),
+                    _ => Task.FromResult<(PlanqueGrant?, ProfileWords?, string?)>((null, null, w.Get("common.not_done_unconfirmed"))),
+                    (_, _, _, _, _) => Task.FromResult(new ConnectResult(false, Why: w.Get("common.not_done_unconfirmed"))));
                 Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(null, (path, _) => Task.FromResult(ContractRead(w, homeFile, path)), null,
-                    calls, OpenFirst: page == "connect-connections"));
+                    calls, OpenFirst: page is "connect-connections" or "connect-new", Connecting: connecting, SigningAgain: connecting)
+                {
+                    // planque's Chromes from chromes.json beside the Home file; with none, none are offered.
+                    Chromes = File.Exists(Path.Combine(beside, "chromes.json")) ? new(
+                        () => Task.FromResult((200, PlanqueChromes.Read(System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(beside, "chromes.json"))).RootElement), (string?)null, false)),
+                        _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), (_, _) => Task.FromResult(((string?)null, false)), _ => Task.FromResult(((string?)null, false)), () => null) : null,
+                    PairChrome = () => { }, SignIn = _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), Watch = _ => { },
+                    OpensNew = page == "connect-new", Tab = page == "connect-browsers" ? ConnectTab.Browsers : ConnectTab.Apps,
+                });
             }
         }
         else if (screenshot is null && !sample && App.Sessions.Kept() is { } session)
@@ -3028,8 +3041,8 @@ public sealed partial class MainWindow : Window
                 SignIn = sample ? null : grant => OpenSiteSignInAsync(grant, "connect|" + grant),
                 // Watch the run on a saved sign-in: its hosted browser run, view only.
                 Watch = sample ? null : grant => OpenRunWatch(grant),
-                // No Chrome paired: Account › Chrome, where Account offers it, to pair one.
-                ChromesOffered = ChromesCallsFor() is { } offered ? async () => (await offered.Load()).Status is >= 200 and <= 299 : null,
+                // Its paired Chromes, and Account › Chrome to pair one.
+                Chromes = ChromesCallsFor(),
                 PairChrome = () => { if (ChromesCallsFor() is { } chromes) _ = ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); },
             });
         }

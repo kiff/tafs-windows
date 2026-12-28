@@ -177,18 +177,6 @@ public static class BrowserWays
     }
 
     /// <summary>
-    /// Where Connect apps' saved sign-ins go in Browsers: under the cloud browser's way, the one way whose connections sign in
-    /// to sites (<c>saved_sign_ins</c> lists only <c>cloud</c> connections). The way's index; none when tafs cloud sent no cloud
-    /// way, and then they go after the ways, never dropped.
-    /// </summary>
-    public static int? SignInsAfter(IReadOnlyList<BrowserWay> ways)
-    {
-        for (var i = 0; i < ways.Count; i++)
-            if (ways[i].Way == "cloud") return i;
-        return null;
-    }
-
-    /// <summary>
     /// Connect apps' <c>saved_sign_ins</c>: each read on its own, and none without its connection and site. <c>used_by</c> is
     /// all or nothing, as the iPad decodes it: one name that isn't text lists none.
     /// </summary>
@@ -200,6 +188,10 @@ public static class BrowserWays
         Text(s, "site") is { } site && Lenient.Array(s, "tafs").Select(t => Text(t, "id") is { } id && Text(t, "name") is { } name && Text(t, "grant") is { } grant
             ? new SiteTaf(id, name, grant, Health(Lenient.Field(t, "health"))) : null).OfType<SiteTaf>().ToList() is { Count: > 0 } tafs
             ? new CloudSite(site, tafs, Text(s, "tafs_words"), Connections.AppPage.Needs(s)) : null).OfType<CloudSite>().ToList();
+
+    /// <summary>Connect apps' <c>cloud_sign_in</c>: its title, else the first saved sign-in's that has one, from a tafs cloud before it.</summary>
+    public static string? CloudSignIn(JsonElement answer) =>
+        Action(Lenient.Field(answer, "cloud_sign_in"), "title") ?? SavedSignIns(answer).Select(s => s.SignIn).FirstOrDefault(t => t is not null);
 
     static SavedSignIn? SavedSignIn(JsonElement s)
     {

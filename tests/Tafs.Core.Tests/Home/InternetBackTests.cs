@@ -16,7 +16,7 @@ public class InternetBackTests
     public void Every_page_that_reads_for_itself_hears_that_the_internet_is_back()
     {
         // Drawn from what the window reads (Home), or heard by a way of its own.
-        string[] others = ["AlertsPage", "AppConnectionsPage", "BriefPage", "ComingPage", "GalleryPage", "NeedsYouPage", "OverviewPage", "PairingPage", "SignedOutPage", "TafPage"];
+        string[] others = ["AlertsPage", "AppConnectionsPage", "BriefPage", "BrowserPage", "ComingPage", "ConnectScreenPage", "GalleryPage", "NeedsYouPage", "OverviewPage", "PairingPage", "SignedOutPage", "TafPage"];
         var pages = Directory.GetFiles(App, "*Page.xaml.cs").Select(f => Path.GetFileName(f)!.Split('.')[0]).ToList();
         Assert.Equal(pages.Except(others).Order(),
             pages.Where(p => Directory.GetFiles(App, p + "*.cs").Any(f => File.ReadAllText(f).Contains("void IReadsAgain.InternetBack()", StringComparison.Ordinal))).Order());

@@ -40,7 +40,7 @@ public class AppPageTests
     {
         var all = App(Four).Connections!;
         Assert.Equal(new AppConnection("g1", "t1", "Follow-ups") { Account = "sales@acme.example", Holder = "Composio holds it", Standing = "Signed out on 27 Dec", NeedsYou = true }, all[0]);
-        Assert.Equal(new AppConnection("g3", "t3", "Inbox") { Account = "ana@acme.example", Key = true, Standing = "Working", Since = new(2026, 12, 2) }, all[2]);
+        Assert.Equal(new AppConnection("g3", "t3", "Inbox") { Account = "ana@acme.example", Key = true, Standing = "Working", Since = new(2026, 12, 2), Works = true }, all[2]);
     }
 
     /// <summary>Signed out isn't "needs you": one that somebody else manages comes with no mark, and asks this person nothing.</summary>

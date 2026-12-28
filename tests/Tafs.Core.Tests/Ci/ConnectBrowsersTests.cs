@@ -1,9 +1,8 @@
 namespace Tafs.Core.Tests.Ci;
 
 /// <summary>
-/// Connect apps' Browsers section, as the Connect apps mockup groups it and Linux draws it: its heading and line, the two ways,
-/// and each saved sign-in set in under the cloud browser's way, before Yours. The page draws it in code
-/// (<c>ConnectAppsPage.ShowBrowsers</c>), so its source is read here; CI's <c>connect-browsers</c> screenshots show it.
+/// Connect apps' tabs and what stands beside the list, which the page draws in code (<c>ConnectAppsPage</c>), so its source is read here;
+/// CI's <c>connect-browsers</c> screenshots show it.
 /// </summary>
 [Part("ci")]
 public class ConnectBrowsersTests
@@ -25,40 +24,35 @@ public class ConnectBrowsersTests
         throw new InvalidOperationException(signature);
     }
 
+    /// <summary>Each tab holds one thing: the apps stand in theirs, the browsers in theirs, and All has both, each under its heading.</summary>
     [Fact]
-    public void Browsers_comes_first_with_its_heading_and_line_then_yours()
+    public void Each_tab_shows_its_own_part()
     {
-        var title = Xaml.IndexOf("x:Name=\"BrowsersTitle\"", StringComparison.Ordinal);
-        var line = Xaml.IndexOf("x:Name=\"BrowsersLine\"", StringComparison.Ordinal);
-        var ways = Xaml.IndexOf("x:Name=\"WaysPanel\"", StringComparison.Ordinal);
-        var yours = Xaml.IndexOf("x:Name=\"YoursTitle\"", StringComparison.Ordinal);
-        Assert.True(title >= 0 && title < line && line < ways && ways < yours, "Browsers' heading, its line, its panel, then Yours");
-        // No second panel of sites: they're in the browsers' panel.
-        Assert.DoesNotContain("x:Name=\"SavedPanel\"", Xaml);
-        Assert.Contains("BrowsersTitle.Text = w.Get(\"connect.v2.browsers\");", Code);
-        Assert.Contains("BrowsersLine.Text = w.Get(\"connect.v2.browsers_subtitle\");", Code);
+        var browsers = Xaml.IndexOf("x:Name=\"Browsers\"", StringComparison.Ordinal);
+        var apps = Xaml.IndexOf("x:Name=\"Apps\"", StringComparison.Ordinal);
+        Assert.True(browsers >= 0 && browsers < apps);
+        Assert.Contains("ConnectTab tab = ConnectTab.Apps;", Code);
+        var tabs = Body(Code, "void ShowTabs()");
+        Assert.Contains("Apps.Visibility = Seen(ConnectLayout.HasApps(tab));", tabs);
+        Assert.Contains("ShowBrowsers();", tabs);
+        Assert.Contains("HeadingLine.Text = ConnectLayout.Line(w, tab);", tabs);
     }
 
+    /// <summary>The live view of a run is reached from the cloud browser's page alone: it can't go with a redraw.</summary>
     [Fact]
-    public void Each_saved_sign_in_sits_once_under_the_cloud_browser_set_in_and_none_is_dropped()
+    public void Watch_the_run_stays_in_reach()
     {
-        var show = Body(Code, "void ShowBrowsers()");
-        // The sites go in the ways' panel, under the cloud way, or after the ways when none was sent.
-        Assert.Contains("var after = Tafs.Core.Taf.BrowserWays.SignInsAfter(ways);", show);
-        Assert.Contains("foreach (var sign in saved) Ways.Children.Add(SavedSignInRow(sign));", show);
-        var row = show.IndexOf("Ways.Children.Add(row);", StringComparison.Ordinal);
-        var under = show.IndexOf("if (after == i) SignedIn();", StringComparison.Ordinal);
-        var loopEnd = show.IndexOf("if (after is null) SignedIn();", StringComparison.Ordinal);
-        Assert.True(row >= 0 && row < under && under < loopEnd, "each sign-in under its way, then after the ways when no cloud way came");
-        Assert.Equal(2, show.Split("SignedIn();").Length - 1);
-        // Browsers shows for a way or a site alone.
-        Assert.Contains("BrowsersTitle.Visibility = BrowsersLine.Visibility = WaysPanel.Visibility = Seen(ways.Count > 0 || saved.Count > 0);", show);
-        // Set in under its browser, as Linux's 40.
-        var sign = Body(Code, "FrameworkElement SavedSignInRow(Tafs.Core.Taf.SavedSignIn sign)");
-        Assert.Contains("row.Margin = new Thickness(40, 0, 0, 0);\n        return row;", sign.Replace("\r\n", "\n"));
-        // Every redraw is the whole section, so a site is never drawn twice or left behind.
-        Assert.DoesNotContain("ShowSavedSignIns", Code);
-        Assert.DoesNotContain("ShowWays", Code);
+        Assert.Contains("watch(taf.Grant)", RepoFiles.Read("src/Tafs.App/BrowserPage.xaml.cs"));
+        Assert.Contains("opening?.SignIn, opening?.Watch,", Body(Code, "void OpenBrowser(string key, bool byPerson = true)"));
+        Assert.Contains("Watch = sample ? null : grant => OpenRunWatch(grant),", RepoFiles.Read("src/Tafs.App/MainWindow.xaml.cs"));
+    }
+
+    /// <summary>A Chrome that was unpaired meanwhile has no page any more, and a list of Chromes that didn't come isn't "no Chrome".</summary>
+    [Fact]
+    public void A_chrome_thats_gone_has_no_page_and_an_unread_list_says_nothing()
+    {
+        Assert.Contains("if (chrome is null && key != Cloud)", Body(Code, "void OpenBrowser(string key, bool byPerson = true)"));
+        Assert.Contains("if (opening != mine || read is null) return;", Body(Code, "async Task ReadChromesAsync()"));
     }
 
     /// <summary>The list and the account's connections are on their way together, and each is drawn as it comes: neither waits for the other.</summary>

@@ -13,7 +13,11 @@ namespace Tafs.Core.Kiff;
 /// person paired it, as planque lists them; both false from a planque that doesn't say.
 /// </remarks>
 public sealed record PairedChrome(string Id, string Name, string? Browser, string? Os, IReadOnlyList<ChromeUse>? Connections = null,
-    bool KeepPictures = false, bool Yours = false);
+    bool KeepPictures = false, bool Yours = false)
+{
+    /// <summary>When it was paired (<c>paired_at</c>); none from a planque that doesn't say, or a time that isn't one.</summary>
+    public DateTimeOffset? PairedAt { get; init; }
+}
 
 /// <summary>A connection that runs in a Chrome, as planque lists it: its grant, the taf's name, and the sites it reaches.</summary>
 public sealed record ChromeUse(string Grant, string Name, IReadOnlyList<string> Sites);
@@ -43,7 +47,11 @@ public static class PlanqueChromes
                 .Where(c => c.ValueKind == JsonValueKind.Object && Lenient.Text(c, "chrome_id") is { Length: > 0 } && Lenient.Text(c, "name") is not null)
                 .Select(c => new PairedChrome(Lenient.Text(c, "chrome_id")!, Lenient.Text(c, "name")!, Lenient.Text(c, "browser"), Lenient.Text(c, "os"),
                     Lenient.Field(c, "connections") is { ValueKind: JsonValueKind.Array } on ? Uses(on) : null,
-                    KeepPictures: Lenient.Bool(c, "keep_pictures"), Yours: Lenient.Bool(c, "yours")))
+                    KeepPictures: Lenient.Bool(c, "keep_pictures"), Yours: Lenient.Bool(c, "yours"))
+                {
+                    PairedAt = Lenient.Text(c, "paired_at") is { } at && Asks.IsTime(at)
+                        && DateTimeOffset.TryParse(at, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var paired) ? paired : null,
+                })
                 .ToList()
             : null;
 

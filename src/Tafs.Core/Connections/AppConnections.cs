@@ -6,9 +6,6 @@ using Tafs.Core.Words;
 
 namespace Tafs.Core.Connections;
 
-/// <summary>An app's connections for one taf, under its name: the agent that asked for them, and planque's grants in its order.</summary>
-public sealed record ConnectionGroup(string Agent, string Taf, IReadOnlyList<PlanqueGrant> Grants);
-
 /// <summary>
 /// An app's connections in Connect apps, as the iPad's <c>AppConnectionsView</c> and its model (<c>connections(of:)</c>,
 /// <c>opensConnections</c>, <c>connectionGroups</c>, <c>clearPlan</c>, <c>disconnect</c>): the account's planque grants
@@ -52,22 +49,6 @@ public static class AppConnections
         return grants.Where(g => (g.Entry is { } e && entries.Contains(e) || ids.Contains(g.Id)) && g.Status is not ("disconnected" or "failed")).ToList();
     }
 
-    /// <summary>
-    /// Whether an app's row opens its connections, as Android's and the iPad's <c>opensConnections</c>: a
-    /// connected app always does, and so does one this PC holds a connection to that isn't connected (a sign-in kept after its
-    /// card was declined, planque's <c>listed</c>), so its Remove access is in reach. <c>connected</c> keeps its meaning.
-    /// </summary>
-    public static bool Opens(ConnectApp app, IReadOnlyList<PlanqueGrant> grants) => app.Connected || Of(app, grants).Count > 0;
-
-    /// <summary>
-    /// Whether an app's own Sign in again opens its connections in place of starting one: the app signed out some that this PC holds.
-    /// They stand first there, each with its taf and its own button, so nobody picks a taf blind and no other's connection is started.
-    /// Not for somebody who doesn't <paramref name="manages">manage</paramref> the account's Cards, who has no button there, nor for a removed
-    /// taf's alone, which can only be cleared: a taf of theirs is asked for, as for Connect.
-    /// </summary>
-    public static bool OpensToSignIn(ConnectApp app, IReadOnlyList<PlanqueGrant> grants, bool manages, IReadOnlyCollection<string> removedAgents) =>
-        manages && app.NeedsReconnect && Of(app, grants).Any(g => g.NeedsReconnect && !removedAgents.Contains(g.Request.Agent));
-
     /// <summary>Approved, and waiting on a sign-in at the vendor that hasn't come back: it's cancelled, not removed.</summary>
     public static bool WaitingSignIn(PlanqueGrant g) => g.Status == "approved" && g.SignedIn != true && !g.Connected;
 
@@ -83,12 +64,6 @@ public static class AppConnections
         g.Status == "pending" && !g.Connected && (!g.HoldsSignIn || g.Request.Tools.Count > 0);
 
     public static bool Cancellable(PlanqueGrant g) => WaitingSignIn(g) || PendingRequest(g);
-
-    /// <summary>
-    /// The row planque draws, as the iPad's <c>rowFromPlanque</c>: when it sends actions for the connection, the row shows its
-    /// name, the tafs that use it and its health, and opens the connection's page, where its actions are.
-    /// </summary>
-    public static bool RowFromPlanque(PlanqueGrant g) => g.Actions is not null;
 
     /// <summary>
     /// The actions this app knows, in planque's order, as the iPad's <c>Action.known</c>: Sign in again, by approve or by a key,
@@ -109,47 +84,12 @@ public static class AppConnections
     /// <summary>An action that ends the connection (<c>delete</c>): asked first, in planque's words, naming what stops.</summary>
     public static bool Removes(GrantAction a) => a.How == "delete";
 
-    /// <summary>The row's word for ending it: "Cancel the request", Cancel for a sign-in that waits, else Remove access.</summary>
-    public static string EndWord(WordBook w, PlanqueGrant g) =>
-        PendingRequest(g) ? w.Get("connect.cancel_request.button") : WaitingSignIn(g) ? w.Get("common.cancel") : w.Get("connect.disconnect_button");
-
     /// <summary>What's cancelled, asked first: the request nobody answered, or the sign-in that never came back.</summary>
     public static string CancelTitle(WordBook w, PlanqueGrant g) =>
         w.Get(PendingRequest(g) ? "connect.cancel_request.title" : "connect.cancel_sign_in.title", ("vendor", g.Vendor));
 
     public static string CancelWord(WordBook w, PlanqueGrant g) =>
         w.Get(PendingRequest(g) ? "connect.cancel_request.button" : "connect.cancel_sign_in.button");
-
-    /// <summary>
-    /// The connections grouped by the taf each was made for: tafs with one needing attention first (waiting on its sign-in,
-    /// or to sign in again), then the rest by name; then the removed tafs', only those whose agent tafs cloud names as
-    /// removed; then those no taf here can name, which aren't proof of a removed taf.
-    /// </summary>
-    public static (IReadOnlyList<ConnectionGroup> Tafs, IReadOnlyList<PlanqueGrant> Removed, IReadOnlyList<PlanqueGrant> Others) Groups(
-        IReadOnlyList<PlanqueGrant> grants, Func<PlanqueGrant, string?> tafOf, IReadOnlyCollection<string> removedAgents)
-    {
-        var groups = new List<(string Agent, string Taf, List<PlanqueGrant> Grants)>();
-        var removed = new List<PlanqueGrant>();
-        var others = new List<PlanqueGrant>();
-        foreach (var g in grants)
-        {
-            if (tafOf(g) is not { } name)
-            {
-                (removedAgents.Contains(g.Request.Agent) ? removed : others).Add(g);
-                continue;
-            }
-            var i = groups.FindIndex(x => x.Agent == g.Request.Agent);
-            if (i >= 0) groups[i].Grants.Add(g);
-            else groups.Add((g.Request.Agent, name, [g]));
-        }
-        var needs = groups.Where(x => x.Grants.Any(g => WaitingSignIn(g) || g.NeedsReconnect)).Select(x => x.Agent).ToHashSet();
-        var sorted = groups
-            .OrderBy(x => needs.Contains(x.Agent) ? 0 : 1)
-            .ThenBy(x => x.Taf, StringComparer.CurrentCultureIgnoreCase)
-            .ThenBy(x => x.Agent, StringComparer.Ordinal)
-            .Select(x => new ConnectionGroup(x.Agent, x.Taf, x.Grants)).ToList();
-        return (sorted, removed, others);
-    }
 
     /// <summary>What tafs cloud says of each removed taf's connection, by grant; one it doesn't list is never cleared.</summary>
     public static IReadOnlyDictionary<string, RemovedGrant> RemovedListed(IReadOnlyList<RemovedTaf> removed)

@@ -1,18 +1,30 @@
-<!-- An app's connections, as the iPad's AppConnectionsView: a section per taf, then the removed tafs', then the others;
-     each ended with Remove access (or Cancel while its sign-in waits). Drawn in code. -->
+<!-- An app's own page: who needs their person, its tafs each over their connections, what nobody finished, and how they
+     connect. Drawn in code. -->
 <Page x:Class="Tafs.App.AppConnectionsPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:local="using:Tafs.App"
-      Background="{ThemeResource TafsBackground}">
+      Background="{ThemeResource TafsPanel}">
   <ScrollViewer>
     <local:PageColumn Kind="List">
     <Grid Padding="24">
       <StackPanel Spacing="12" AutomationProperties.AutomationId="connect.connections">
         <Button x:Name="BackButton" Click="OnBack" Style="{StaticResource TafsQuietButton}" FontSize="15"
                 Foreground="{ThemeResource TafsCoach}" Padding="0" />
-        <TextBlock x:Name="Heading" FontSize="28" FontWeight="Bold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}"
-                   AutomationProperties.HeadingLevel="Level1" />
+        <!-- The app's logo, from tafs cloud alone, beside its name and its line; with none, no gap. -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Image x:Name="Logo" Width="44" Height="44" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="Heading" FontSize="28" FontWeight="Bold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock x:Name="Line" FontSize="15" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}"
+                       AutomationProperties.AutomationId="connect.app-line" />
+          </StackPanel>
+        </Grid>
         <StackPanel x:Name="Body" Spacing="12" />
       </StackPanel>
     </Grid>

@@ -62,16 +62,4 @@ public class ConnectHolderTests
         Assert.Equal("tafs keeps it encrypted", AppConnections.Holder(row, "g2"));
     }
 
-    /// <summary>Both of a connection's rows draw it, under the name and before its status, as the iPad's.</summary>
-    [Fact]
-    public void BothRowsDrawIt()
-    {
-        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "AppConnectionsPage.xaml.cs"));
-        Assert.Equal(2, page.Split("AddHolder(lines, ").Length - 1);
-        Assert.Contains("AutomationProperties.SetAutomationId(said, \"connect.holder.\" + g.Id);", page);
-        var row = page.IndexOf("AddHolder(lines, opening.App, g);", StringComparison.Ordinal);
-        Assert.True(row > 0 && row < page.IndexOf("if (g.StatusWords is { Length: > 0 } status)", row, StringComparison.Ordinal));
-        var planque = page.IndexOf("AddHolder(lines, app, g);", StringComparison.Ordinal);
-        Assert.True(planque > 0 && planque < page.IndexOf("if (g.Health is { } health)", planque, StringComparison.Ordinal));
-    }
 }

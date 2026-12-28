@@ -4,78 +4,40 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Tafs.Core.Connections;
+using Tafs.Core.Kiff;
 
 namespace Tafs.App;
 
-/// <summary>The table's four widths, shared by every row of a page so the columns line up (the iPad's ConnectColumns).</summary>
-public sealed class ConnectColumnsView : INotifyPropertyChanged
+/// <summary>An app's or a browser's row as drawn: one thing to press, with its one line.</summary>
+public sealed class ConnectRowView : INotifyPropertyChanged
 {
-    public GridLength App { get; private set; } = new(1, GridUnitType.Star);
-    public GridLength How { get; private set; } = new(150);
-    public GridLength Whose { get; private set; } = new(130);
-    public GridLength Status { get; private set; } = new(230);
-    /// <summary>The table, or, too narrow for its columns, each row as its name over one line (the iPad's compact rows).</summary>
-    public Visibility Table { get; private set; } = Visibility.Visible;
-    public Visibility Narrow { get; private set; } = Visibility.Collapsed;
+    bool chosen;
+
+    /// <summary>What it opens, by a key of its own: an app's, a Chrome's or the cloud browser's.</summary>
+    public required string Key { get; init; }
+    public required Action Press { get; init; }
+    public Thickness Divider { get; init; }
+    public string Name { get; init; } = "";
+    public string Line { get; init; } = "";
+    /// <summary>The whole row as Narrator says it.</summary>
+    public string Said => Line.Length == 0 ? Name : Name + ", " + Line;
+    public string Id => "connect.row." + Key;
+    public string Initials { get; init; } = "";
+    public Visibility LineSoft { get; init; }
+    public Visibility LineNeeds { get; init; }
+    public Microsoft.UI.Xaml.Media.ImageSource? Logo { get; init; }
+    public Visibility HasLogo => Logo is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility NoLogo => Logo is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ChosenShown => chosen ? Visibility.Visible : Visibility.Collapsed;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public void Fit(double width)
+    public void Choose(bool on)
     {
-        var w = ConnectAppsScreen.Widths(width);
-        (App, How, Whose, Status) = (new(w[0]), new(w[1]), new(w[2]), new(w[3]));
-        var narrow = ConnectAppsScreen.Narrow(width);
-        (Table, Narrow) = (narrow ? Visibility.Collapsed : Visibility.Visible, narrow ? Visibility.Visible : Visibility.Collapsed);
-        PropertyChanged?.Invoke(this, new(null)); // all of them
+        if (chosen == on) return;
+        chosen = on;
+        PropertyChanged?.Invoke(this, new(nameof(ChosenShown)));
     }
-}
-
-/// <summary>One row of the table as drawn: the column names, or an app.</summary>
-public sealed class ConnectRowView
-{
-    public required ConnectColumnsView Columns { get; init; }
-    public Thickness Divider { get; init; }
-    /// <summary>The first app under the column names: its line over it only while the table shows them.</summary>
-    public Visibility UnderHeader { get; init; } = Visibility.Collapsed;
-    public Visibility IsHeader { get; init; } = Visibility.Collapsed;
-    public Visibility IsApp { get; init; } = Visibility.Visible;
-    public string HeadApp { get; init; } = "";
-    public string HeadHow { get; init; } = "";
-    public string HeadWhose { get; init; } = "";
-    public string HeadStatus { get; init; } = "";
-    public string Name { get; init; } = "";
-    public string Subtitle { get; init; } = "";
-    public string How { get; init; } = "";
-    public string Whose { get; init; } = "";
-    public string Status { get; init; } = "";
-    public string UsedBy { get; init; } = "";
-    public string Setup { get; init; } = "";
-    /// <summary>A narrow row's one line under the name (<see cref="ConnectRow.Second"/>), amber for an app to sign in to again.</summary>
-    public string Second { get; init; } = "";
-    public Visibility SecondDim { get; init; } = Visibility.Visible;
-    public Visibility SecondAmber { get; init; } = Visibility.Collapsed;
-    public string Button { get; init; } = "";
-    /// <summary>An app that needs setting up has its name in the soft colour, as on the iPad.</summary>
-    public Visibility NameInk { get; init; } = Visibility.Visible;
-    public Visibility NameSoft { get; init; } = Visibility.Collapsed;
-    public Visibility HasUsedBy { get; init; } = Visibility.Collapsed;
-    public Visibility HasSetup { get; init; } = Visibility.Collapsed;
-    public double MinHeight { get; init; } = 52;
-    public Visibility IsConnected { get; init; } = Visibility.Collapsed;
-    public Visibility IsReconnect { get; init; } = Visibility.Collapsed;
-    public Visibility HasButton { get; init; } = Visibility.Collapsed;
-    /// <summary>The table's button beside the Status words, or under them when both are there (<see cref="ConnectAppsScreen.ButtonUnder"/>).</summary>
-    public Visibility ButtonBeside { get; init; } = Visibility.Collapsed;
-    public Visibility ButtonUnder { get; init; } = Visibility.Collapsed;
-    /// <summary>Connect works: on a PC that approves, for an app connected by its sign-in, with a taf that needs it.</summary>
-    public bool CanConnect { get; init; }
-    public string ConnectName { get; init; } = "";
-    public Microsoft.UI.Xaml.Media.ImageSource? Logo { get; init; }
-    public Visibility HasLogo { get; init; } = Visibility.Collapsed;
-    /// <summary>Its connections open (<see cref="AppConnections.Opens"/>), named "Your Stripe connections".</summary>
-    public Visibility Opens { get; init; } = Visibility.Collapsed;
-    public string OpensName { get; init; } = "";
-    public ConnectApp? App { get; init; }
 }
 
 /// <summary>
@@ -107,11 +69,14 @@ public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, st
     /// </summary>
     public Action<string>? Watch { get; init; }
 
-    /// <summary>
-    /// Whether Account offers Chrome: only once planque lists the account's Chromes (its switch decides, never the app). With
-    /// none, or false, the Chrome way's card offers no pairing.
-    /// </summary>
-    public Func<Task<bool>>? ChromesOffered { get; init; }
+    /// <summary>The account's paired Chromes and unpairing one, as this PC reads them; none over the sample or signed out.</summary>
+    internal ChromesCalls? Chromes { get; init; }
+
+    /// <summary>For a screenshot: the first app that nobody has connected, in place of the first they have.</summary>
+    public bool OpensNew { get; init; }
+
+    /// <summary>The tab it opens on: Apps, but for a screenshot of another.</summary>
+    public ConnectTab Tab { get; init; }
 
     /// <summary>No Chrome paired (tafs cloud's <c>paired: false</c>): Account › Chrome, to pair one. Pairing is the person's own touch.</summary>
     public Action? PairChrome { get; init; }
@@ -119,11 +84,14 @@ public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, st
 
 /// <summary>
 /// Connect apps: tafs cloud's list read as the session, searched as the person types, More apps for its next page; or the
-/// iPad's sample. Connect stays dimmed until connecting is ported.
+/// iPad's sample. A row opens the app's page beside the list, or the way to connect it where nobody has.
 /// </summary>
 public sealed partial class ConnectAppsPage : Page, IReadsAgain
 {
-    readonly ConnectColumnsView columns = new();
+    ConnectTab tab = ConnectTab.Apps;
+    /// <summary>The app whose page is open, by its key, and whether the person opened it: one opened for them never stands in the list's place.</summary>
+    string? chosen;
+    bool picked;
     ConnectAppsOpening? opening;
     ConnectAppsList? shown;
     /// <summary>The search shown, for its next page; only the newest read may replace the list, as the iPad's connectAppsRequest.</summary>
@@ -158,14 +126,19 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     {
         var w = App.Words;
         Heading.Text = w.Get("connect.apps.title");
-        YoursTitle.Text = w.Get("connect.apps.yours");
-        DiscoverTitle.Text = w.Get("connect.apps.discover");
-        BrowsersTitle.Text = w.Get("connect.v2.browsers");
-        BrowsersLine.Text = w.Get("connect.v2.browsers_subtitle");
+        YoursTitle.Text = Tafs.Core.Home.Sidebar.Eyebrow(w, "connect.apps.yours");
+        DiscoverTitle.Text = Tafs.Core.Home.Sidebar.Eyebrow(w, "connect.apps.discover");
+        AddTitle.Text = Tafs.Core.Home.Sidebar.Eyebrow(w, "door.add_short");
+        Add.Content = "+ " + w.Get("door.add_short");
+        AddApp.Text = w.Get("connect.connect_an_app");
+        AddChrome.Text = w.Get("chrome.pair");
+        Pick.Text = w.Get("connect.v2.pick");
+        NoneFound.Text = w.Get("connect.apps.none");
         AskCoach.Content = w.Get("connect.apps.not_listed");
         More.Content = w.Get("connect.more_apps");
         Search.PlaceholderText = w.Get("connect.apps.search");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Search, w.Get("connect.apps.search"));
+        ShowTabs();
         // Kept in memory (the page is cached): back from an app's connections, the list is as it was, never read again
         // from the top; an ending there reads it itself.
         if (e.NavigationMode == NavigationMode.Back && shown is not null && seen == forgotten) return;
@@ -180,29 +153,35 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         seen = forgotten;
         if (!same)
         {
-            (grants, grantsRead, query, chromesOffered) = ([], false, "", false);
+            (grants, grantsRead, query, chromes) = ([], false, "", null);
             Search.Text = "";
+            tab = opening?.Tab ?? ConnectTab.Apps;
+            ShowTabs();
+            Close();
             Show(opening?.Sample);
         }
         if (opening?.Read is not null)
         {
-            SearchRow.Visibility = Visibility.Visible;
+            Search.Visibility = Visibility.Visible;
             _ = ReadAsync("");
         }
-        _ = ReadChromesOfferedAsync();
+        _ = ReadChromesAsync();
     }
 
-    /// <summary>Whether Chromes are offered on this account, as Account reads it, for the Chrome way's "Pair a Chrome".</summary>
-    bool chromesOffered;
+    /// <summary>The account's paired Chromes, as planque lists them; none until read, or where Chromes aren't offered on this account.</summary>
+    IReadOnlyList<PairedChrome>? chromes;
 
-    async Task ReadChromesOfferedAsync()
+    async Task ReadChromesAsync()
     {
-        if (opening?.ChromesOffered is not { } offered || opening.PairChrome is null) return;
+        if (opening?.Chromes is not { } calls) return;
         var mine = opening;
-        var on = await offered();
-        if (opening != mine || on == chromesOffered) return;
-        chromesOffered = on;
+        var (_, read, _, _) = await calls.Load();
+        // Unread, what was read before stays: a list that didn't come isn't "no Chrome".
+        if (opening != mine || read is null) return;
+        chromes = read;
         ShowBrowsers();
+        OpenFirst();
+        Mark();
     }
 
     /// <summary>
@@ -232,8 +211,8 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         // Whoever reads again after an ending gets both.
         await connections;
         // For a screenshot (--page connect-connections): the first app whose connections open.
-        if (mine == request && opening is { OpenFirst: true, Connections: { } calls } && shown?.Apps.FirstOrDefault(a => AppConnections.Opens(a, grants)) is { } first)
-            DispatcherQueue.TryEnqueue(() => Open(first, calls));
+        if (mine == request && opening is { OpenFirst: true } && shown?.Apps.FirstOrDefault(a => AppPage.Has(a, grants) != opening.OpensNew) is { } first)
+            DispatcherQueue.TryEnqueue(() => Open(first, byPerson: true));
     }
 
     /// <summary>The account's connections, as this PC reads them, so a row opens its connections where it has any.</summary>
@@ -249,74 +228,140 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant> grants = [];
     bool grantsRead;
 
-    /// <summary>An app's connections, in this frame, with Back, as the iPad's NavigationLink.</summary>
-    void OnOpenConnections(object sender, RoutedEventArgs e)
+    void OnRow(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is ConnectRowView { App: { } app } && opening?.Connections is { } calls) Open(app, calls);
+        if ((sender as FrameworkElement)?.DataContext is ConnectRowView row) row.Press();
     }
 
-    /// <summary>Whether this app's Sign in again opens its connections (<see cref="AppConnections.OpensToSignIn"/>).</summary>
-    bool OpensToSignIn(ConnectApp app) => opening?.Connections is { } calls &&
-        AppConnections.OpensToSignIn(app, grants, calls.Manages, (shown?.RemovedTafs ?? []).Select(t => t.Agent).ToHashSet());
+    /// <summary>
+    /// The app's own page where it has a connection or a request nobody finished, else the way to connect it. It stands beside the list, or,
+    /// too narrow for both and opened by the person, in its place.
+    /// </summary>
+    void Open(ConnectApp app, bool byPerson)
+    {
+        (chosen, picked) = (app.Key, byPerson);
+        Mark();
+        if (opening?.Connections is { } calls && AppPage.Has(app, grants))
+            Turn(typeof(AppConnectionsPage), new AppConnectionsOpening(app, shown?.RemovedTafs ?? [], grants, grantsRead, calls, async () =>
+            {
+                // Ended or signed in again: the connections and the list are read again, as the iPad's disconnect does.
+                await ReadAsync(query);
+                return (shown?.Apps.FirstOrDefault(a => a.Key == app.Key), grants, shown?.RemovedTafs ?? []);
+            }, opening?.SigningAgain, Close, ConnectsAnother(app) ? () => Connect(app) : null));
+        else Connect(app);
+        Fit();
+    }
+
+    /// <summary>Whether an app's page offers to connect it for one more taf: on a PC that approves, where a taf can have it and there's a way to.</summary>
+    bool ConnectsAnother(ConnectApp app) => opening?.Connecting is { } c && ConnectWays.Of(app).Count > 0 && ConnectAppsScreen.ConnectableTafs(c.Tafs, app).Count > 0;
+
+    /// <summary>The way to connect an app: its taf first, then the sign-in or the key (<see cref="ConnectScreenPage"/>).</summary>
+    void Connect(ConnectApp app) => Turn(typeof(ConnectScreenPage), new ConnectScreenOpening(app,
+        opening?.Connecting is { } c ? ConnectAppsScreen.ConnectableTafs(c.Tafs, app) : [], ApprovesHere: opening?.SigningAgain is not null,
+        GivesKeys: opening?.Connecting?.GiveKey is not null, (way, taf) => StartAsync(app, way, taf),
+        () => AskCoachAnew?.Invoke(ConnectAppsScreen.AskCoachFirstMessage(App.Words, app)), Close));
 
     /// <summary>
-    /// Connect, as the iPad's: "Which taf is this for?" among the tafs that need the app (asked only when there's more than one),
-    /// tafs cloud starts the connection for it, then its approval sheet. Connected, the list is read again. Sign in again opens the app's
-    /// connections instead, the signed-out ones first, each with its own button (<see cref="AppConnections.OpensToSignIn"/>).
+    /// tafs cloud starts the connection by this way for this taf, then its approval or its key's sheet. Connected, the list is read again and the
+    /// app's page opens; else why it isn't, none when the person closed it.
     /// </summary>
-    async void OnConnect(object sender, RoutedEventArgs e)
+    async Task<string?> StartAsync(ConnectApp app, ConnectWay way, string taf)
     {
-        if ((sender as FrameworkElement)?.DataContext is ConnectRowView { App: { } signedOut } && opening?.Connections is { } calls && OpensToSignIn(signedOut))
-        {
-            Open(signedOut, calls);
-            return;
-        }
-        if ((sender as FrameworkElement)?.DataContext is not ConnectRowView { App: { } app } || opening?.Connecting is not { } connecting) return;
-        var w = App.Words;
-        var tafs = ConnectAppsScreen.ConnectableTafs(connecting.Tafs, app);
-        if (ConnectAppsScreen.Route(app, tafs) == ConnectRoute.AskCoach)
-        {
-            AskCoachAnew?.Invoke(ConnectAppsScreen.AskCoachFirstMessage(w, app));
-            return;
-        }
-        if (tafs.Count == 0) return;
-        var taf = tafs[0].Id;
-        if (tafs.Count > 1)
-        {
-            var choices = new RadioButtons { SelectedIndex = 0 };
-            foreach (var (_, name) in tafs) choices.Items.Add(name);
-            var which = new ContentDialog
-            {
-                XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = w.Get("connect.which_taf"), Content = choices,
-                PrimaryButtonText = w.Get("connect.apps.connect"), CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Primary,
-            };
-            if (await which.ShowAsync() != ContentDialogResult.Primary || choices.SelectedIndex < 0) return;
-            taf = tafs[choices.SelectedIndex].Id;
-        }
-        Problem.Visibility = Visibility.Collapsed;
-        var (started, why) = await connecting.Start(app, taf);
-        if (started is not { } start)
-        {
-            if (why is not null) (Problem.Text, Problem.Visibility) = (why, Visibility.Visible);
-            return;
-        }
+        if (opening?.Connecting is not { } connecting) return null;
+        var (started, why) = await connecting.Start(app with { Entry = way.Entry }, taf);
+        if (started is not { } start) return why;
         // A key-based app: its own sheet, in tafs cloud's words, with Paste.
         var connected = start.NeedsKey
             ? connecting.GiveKey is not null && await KeyDialog.ShowAsync(XamlRoot, ActualTheme, app, start.Grant, connecting)
             : await ConnectDialog.ShowAsync(XamlRoot, ActualTheme, app, start.Grant, connecting);
-        if (connected) await ReadAsync(query);
+        if (!connected) return null;
+        await ReadAsync(query);
+        if (chosen == app.Key && shown?.Apps.FirstOrDefault(a => a.Key == app.Key) is { } now) Open(now, byPerson: true);
+        return null;
     }
 
-    void Open(ConnectApp app, ConnectionsCalls calls)
+    /// <summary>One page at a time beside the list: where it goes back to is the list, so none is kept.</summary>
+    void Turn(Type page, object with)
     {
-        if (shown is { } list)
-            Frame.Navigate(typeof(AppConnectionsPage), new AppConnectionsOpening(app, list.RemovedTafs, grants, grantsRead, calls, async () =>
-            {
-                // Ended or signed in again: the connections and the list are read again, as the iPad's disconnect does.
-                await ReadAsync(query);
-                return (grants, shown?.RemovedTafs ?? []);
-            }, opening?.SigningAgain));
+        Page.Navigate(page, with);
+        Page.BackStack.Clear();
+        Pick.Visibility = Visibility.Collapsed;
     }
+
+    /// <summary>Back to the list, with nothing chosen.</summary>
+    void Close()
+    {
+        (chosen, picked) = (null, false);
+        Page.Content = null;
+        Page.BackStack.Clear();
+        Pick.Visibility = Visibility.Visible;
+        Mark();
+        Fit();
+    }
+
+    /// <summary>The chosen app's row is marked while its page stands beside the list.</summary>
+    void Mark()
+    {
+        foreach (var row in new[] { YourBrowsers, Yours, Discover }.SelectMany(l => l.ItemsSource as IEnumerable<ConnectRowView> ?? [])) row.Choose(row.Key == chosen);
+    }
+
+    void OnSized(object sender, SizeChangedEventArgs e)
+    {
+        OpenFirst();
+        Fit();
+    }
+
+    /// <summary>The list and the page beside each other where both fit; else the list, or the page that the person opened, with its Back.</summary>
+    void Fit()
+    {
+        if (ActualWidth <= 0) return;
+        var beside = ConnectLayout.ListBeside(ActualWidth);
+        var page = beside is null && chosen is not null && picked;
+        ListColumn.Width = beside is { } wide ? new GridLength(wide) : new GridLength(page ? 0 : 1, GridUnitType.Star);
+        SideColumn.Width = new GridLength(beside is not null || page ? 1 : 0, GridUnitType.Star);
+        List.Visibility = Seen(!page);
+        Side.Visibility = Seen(beside is not null || page);
+        (Page.Content as IBesideAList)?.Alone(page);
+    }
+
+    void ShowTabs()
+    {
+        var w = App.Words;
+        HeadingLine.Text = ConnectLayout.Line(w, tab);
+        Tabs.Children.Clear();
+        Tabs.ColumnDefinitions.Clear();
+        foreach (var t in Enum.GetValues<ConnectTab>())
+        {
+            Tabs.ColumnDefinitions.Add(new ColumnDefinition());
+            var segment = new ChoiceButton { Content = ConnectLayout.Title(w, t), Chosen = t == tab, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources[t == tab ? "TafsSegmentChosen" : "TafsSegment"] };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(segment, "connect.tab." + t.ToString().ToLowerInvariant());
+            segment.Click += (_, _) =>
+            {
+                if (tab == t) return;
+                tab = t;
+                ShowTabs();
+                OpenFirst();
+                Mark();
+            };
+            Grid.SetColumn(segment, Tabs.Children.Count);
+            Tabs.Children.Add(segment);
+        }
+        Apps.Visibility = Seen(ConnectLayout.HasApps(tab));
+        // Theirs, in the browsers' own tab; beside the apps, under All, what they are.
+        BrowsersTitle.Text = Tafs.Core.Home.Sidebar.Eyebrow(w, tab == ConnectTab.All ? "connect.v2.browsers" : "connect.apps.yours");
+        ShowBrowsers();
+    }
+
+    /// <summary>Connect an app: the apps, with the search ready to type in.</summary>
+    void OnAddApp(object sender, RoutedEventArgs e)
+    {
+        if (tab == ConnectTab.Browsers) tab = ConnectTab.Apps;
+        ShowTabs();
+        if (picked && ConnectLayout.ListBeside(ActualWidth) is null) Close();
+        Search.Focus(FocusState.Programmatic);
+    }
+
+    void OnAddChrome(object sender, RoutedEventArgs e) => opening?.PairChrome?.Invoke();
 
     /// <summary>More apps, as the iPad's <c>loadMoreConnectApps</c>: the same search's next page, added only if nothing changed meanwhile.</summary>
     async void OnMore(object sender, RoutedEventArgs e)
@@ -351,141 +396,68 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
 
     void Show(ConnectAppsList? list)
     {
-        var w = App.Words;
         shown = list;
         var (yours, discover) = list is null ? ([], []) : ConnectAppsScreen.Split(list.Apps);
-        // The column names head the first table shown, as on the iPad.
-        Yours.ItemsSource = Rows(yours, header: true);
-        Discover.ItemsSource = Rows(discover, header: yours.Count == 0);
-        YoursTitle.Visibility = YoursPanel.Visibility = Seen(yours.Count > 0);
-        DiscoverTitle.Visibility = DiscoverPanel.Visibility = Seen(discover.Count > 0);
-        WhyThroughCoach.Text = w.Get("connect.apps.why_through_coach");
-        WhyThroughCoach.Visibility = Seen(ConnectAppsScreen.SaysWhyThroughCoach(discover.Count, Search.Text));
-        MakeOneText.Text = w.Get("connect.apps_connect_taf_make_one");
-        MakeOne.Visibility = Seen(ConnectAppsScreen.SaysMakeATaf(discover.Count, connectableTafs: opening?.Connecting?.Tafs.Count ?? 0));
-        AskCoachPanel.Visibility = Seen(list?.ByKey == true);
-        MorePanel.Visibility = Seen(list?.NextCursor is not null);
+        Yours.ItemsSource = Rows(yours);
+        Discover.ItemsSource = Rows(discover);
+        YoursPart.Visibility = Seen(yours.Count > 0);
+        DiscoverPanel.Visibility = Seen(discover.Count > 0);
+        NoneFound.Visibility = Seen(list is { Apps.Count: 0 } && !string.IsNullOrWhiteSpace(query));
+        AskCoach.Visibility = Seen(list?.ByKey == true);
+        More.Visibility = Seen(list?.NextCursor is not null);
         ShowBrowsers();
+        OpenFirst();
+        Mark();
     }
 
-    /// <summary>Why Sign in again didn't open, by saved sign-in, shown under its row until it's asked again.</summary>
-    readonly Dictionary<string, string> signInProblem = [];
-
-    /// <summary>Why? opened, by saved sign-in.</summary>
-    readonly HashSet<string> whyOpen = [];
-
     /// <summary>
-    /// A saved sign-in (the iPad's <c>SavedSignInRow</c>), set in under its browser's way: the site's initials and name, its
-    /// health line and who uses it, toned by the health, Why? when tafs cloud says why, and Sign in again when tafs cloud
-    /// offers it, in the accent when the sign-in needs the person.
+    /// With room for a page beside the list, one of the tab's own is open: the one that was chosen where the tab has it, else the first of
+    /// theirs, which are those that need their person. In a narrow window nothing opens by itself.
     /// </summary>
-    FrameworkElement SavedSignInRow(Tafs.Core.Taf.SavedSignIn sign)
+    void OpenFirst()
     {
-        var row = new StackPanel { Spacing = 6 };
-        var top = new Grid { ColumnSpacing = 10 };
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var initials = new Border
-        {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center,
-            Background = Look("TafsSoftWash"),
-            Child = new TextBlock
-            {
-                Text = sign.Initials, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Foreground = Look("TafsSoft"),
-            },
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(initials, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        top.Children.Add(initials);
+        if (ConnectLayout.ListBeside(ActualWidth) is null || shown is null) return;
+        var browser = chosen?.StartsWith("browser:", StringComparison.Ordinal) == true;
+        if (chosen is not null && (browser ? ConnectLayout.HasBrowsers(tab) : ConnectLayout.HasApps(tab))) return;
+        if (ConnectLayout.HasApps(tab) && grantsRead && ConnectAppsScreen.Split(shown.Apps).Yours is { Count: > 0 } yours) Open(yours[0], byPerson: false);
+        else if (ConnectLayout.HasBrowsers(tab) && YourBrowsers.ItemsSource is List<ConnectRowView> { Count: > 0 } theirs) OpenBrowser(theirs[0].Key, byPerson: false);
+        else if (chosen is not null) Close();
+    }
 
-        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        var site = Text(sign.Site, 14, "TafsInk");
-        site.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
-        words.Children.Add(site);
-        if (sign.StatusLine is { } status)
-        {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            var health = Text(status, 12.5, sign.Health?.Tone switch
-            {
-                Tafs.Core.Taf.SignInTone.Soon => "TafsAmberText",
-                Tafs.Core.Taf.SignInTone.Stopped => "TafsNo",
-                _ => "TafsSoft",
-            });
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(health, "connect.site.health");
-            line.Children.Add(health);
-            if (sign.Health?.Why is { } why)
-            {
-                var info = new HyperlinkButton
-                {
-                    Padding = new Thickness(2, 0, 2, 0), MinWidth = 0, MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
-                    Content = new FontIcon { Glyph = "\uE946", FontSize = 12 },
-                    Foreground = Look("TafsDim"),
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(info, why);
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(info, "connect.site.why");
-                info.Click += (_, _) =>
-                {
-                    if (!whyOpen.Remove(sign.Id)) whyOpen.Add(sign.Id);
-                    ShowBrowsers();
-                };
-                line.Children.Add(info);
-            }
-            words.Children.Add(line);
-        }
-        Grid.SetColumn(words, 1);
-        top.Children.Add(words);
+    /// <summary>The cloud browser's page, by the list's key for it.</summary>
+    const string Cloud = "browser:cloud";
 
-        // Its buttons, at the row's end: Watch the run, then Sign in again.
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(actions, 2);
-        top.Children.Add(actions);
-        // Watch the run: a saved sign-in is a hosted browser connection's, and planque answers its owner alone.
-        if (opening?.Watch is { } watch)
-        {
-            var watching = new HyperlinkButton { Content = App.Words.Get("watch_run.open"), VerticalAlignment = VerticalAlignment.Center };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(watching, "connect.site.watch");
-            watching.Click += (_, _) => watch(sign.Grant);
-            actions.Children.Add(watching);
-        }
-        if (sign.SignIn is { } title && opening?.SignIn is { } signIn)
-        {
-            var button = new Button { Content = title, VerticalAlignment = VerticalAlignment.Center };
-            if (sign.Health?.AsksToSignIn == true) button.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
-            else button.Style = (Style)Application.Current.Resources["TafsOutlineButton"];
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "connect.site.sign-in");
-            button.Click += async (_, _) =>
-            {
-                button.IsEnabled = false;
-                signInProblem.Remove(sign.Id);
-                var problem = await signIn(sign.Grant);
-                if (problem is not null) signInProblem[sign.Id] = problem;
-                ShowBrowsers();
-            };
-            actions.Children.Add(button);
-        }
-        row.Children.Add(top);
+    static string KeyOf(PairedChrome chrome) => "browser:chrome:" + chrome.Id;
 
-        if (whyOpen.Contains(sign.Id) && sign.Health?.Why is { } open)
+    /// <summary>A browser's page, beside the list or in its place, as an app's.</summary>
+    void OpenBrowser(string key, bool byPerson = true)
+    {
+        var chrome = chromes?.FirstOrDefault(c => KeyOf(c) == key);
+        if (chrome is null && key != Cloud)
         {
-            var whyText = Text(open, 12.5, "TafsDim");
-            whyText.Margin = new Thickness(38, 0, 0, 0);
-            row.Children.Add(whyText);
+            // Unpaired meanwhile: there's no page of it any more.
+            Close();
+            return;
         }
-        if (signInProblem.TryGetValue(sign.Id, out var said))
-        {
-            var problemText = Text(said, 12.5, "TafsNo");
-            problemText.Margin = new Thickness(38, 0, 0, 0);
-            row.Children.Add(problemText);
-        }
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.saved-sign-in");
-        row.Margin = new Thickness(40, 0, 0, 0);
-        return row;
+        (chosen, picked) = (key, byPerson);
+        Mark();
+        Turn(typeof(BrowserPage), new BrowserOpening(chrome, chrome is null ? shown?.Ways.FirstOrDefault(way => way.Way == "cloud") : null,
+            chrome is null && shown is { } list ? BrowserPages.Sites(list) : [], SignsIn: shown?.CloudSignIn is not null, grants, opening?.Connections,
+            opening?.Chromes?.Remove, chromes is null ? null : opening?.PairChrome, opening?.SignIn, opening?.Watch,
+            async () =>
+            {
+                await Task.WhenAll(ReadAsync(query), ReadChromesAsync());
+                if (chosen == key) OpenBrowser(key, picked);
+            }, Close));
+        Fit();
     }
 
     /// <summary>Reads the list again as it's searched now: after the live sign-in view closes, its health may have changed.</summary>
-    internal Task ReadAgainAsync() => ReadAsync(query);
+    internal async Task ReadAgainAsync()
+    {
+        await ReadAsync(query);
+        if (chosen is { } key && key.StartsWith("browser:", StringComparison.Ordinal)) OpenBrowser(key, picked);
+    }
 
     void IReadsAgain.InternetBack()
     {
@@ -493,63 +465,56 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     }
 
     /// <summary>
-    /// Browsers (the Connect apps mockup's first section): where tafs browse, then the two ways (the iPad's
-    /// <c>BrowserWayRow</c>), each with its title, its state on this account when tafs cloud has one, its line, and its facts,
-    /// and each saved sign-in set in under the cloud browser's way (<see cref="Tafs.Core.Taf.BrowserWays.SignInsAfter"/>). The cloud browser not offered on this account says tafs cloud's reason, where Connect
-    /// would be; with no Chrome paired, the Chrome way offers "Pair a Chrome" (Account › Chrome), only where Chromes are offered.
+    /// Where tafs browse: each paired Chrome and, once a taf opens a site in it, the cloud browser, each a row; and under Add what they don't have
+    /// yet: the cloud browser, which Coach sets a taf up in, and a first Chrome where Chromes are offered.
     /// </summary>
     void ShowBrowsers()
     {
-        var ways = shown?.Ways ?? [];
-        var saved = shown?.SavedSignIns ?? [];
-        Ways.Children.Clear();
-        // Each saved sign-in once, under the cloud browser's way; with no cloud way sent, after the ways, never dropped.
-        var after = Tafs.Core.Taf.BrowserWays.SignInsAfter(ways);
-        void SignedIn()
+        var w = App.Words;
+        var sites = shown is { } list ? BrowserPages.Sites(list) : [];
+        var cloud = shown?.Ways.FirstOrDefault(way => way.Way == "cloud");
+        var rows = new List<ConnectRowView>();
+        void Row(string key, string name, AppLine line) => rows.Add(new ConnectRowView
         {
-            foreach (var sign in saved) Ways.Children.Add(SavedSignInRow(sign));
-        }
-        for (var i = 0; i < ways.Count; i++)
+            Key = key, Press = () => OpenBrowser(key), Divider = new Thickness(0, rows.Count > 0 ? 1 : 0, 0, 0), Name = App.Drawn(name), Line = App.Drawn(line.Words),
+            Initials = Letter(name), LineSoft = Seen(!line.NeedsYou && line.Words.Length > 0), LineNeeds = Seen(line.NeedsYou),
+        });
+        foreach (var chrome in chromes ?? []) Row(KeyOf(chrome), chrome.Name, new(BrowserPages.ChromeLine(w, chrome), false));
+        if (sites.Count > 0) Row(Cloud, cloud?.Title ?? w.Get("connect.v2.cloud_browser"), BrowserPages.CloudLine(w, sites));
+        YourBrowsers.ItemsSource = rows;
+        YourBrowsersPart.Visibility = Seen(rows.Count > 0);
+
+        AddWays.Children.Clear();
+        void Way(string name, string line, Button? button)
         {
-            var way = ways[i];
-            var row = new StackPanel { Spacing = 4 };
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            head.Children.Add(Text(way.Title, 15, "TafsInk", semibold: true));
-            if (way.Status is { } status)
-                head.Children.Add(new Border
-                {
-                    CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 2), VerticalAlignment = VerticalAlignment.Center,
-                    Background = Look("TafsSoftWash"),
-                    Child = Text(status, 11, "TafsSoft", semibold: true),
-                });
-            row.Children.Add(head);
-            row.Children.Add(Text(way.Line, 13, "TafsSoft"));
-            foreach (var fact in way.Facts) row.Children.Add(Text("· " + fact, 12, "TafsDim"));
-            if (way.NotOffered is { } reason)
+            var lines = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { Text(name, 16, "TafsInk", semibold: true), Text(line, 13, "TafsSoft") } };
+            AddWays.Children.Add(new Border
             {
-                var said = Text(reason, 13, "TafsSoft", semibold: true);
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(said, "connect.way.reason." + way.Way);
-                row.Children.Add(said);
-            }
-            if (way.UnpairedChrome && chromesOffered && opening?.PairChrome is { } pair)
-            {
-                var button = new Button
-                {
-                    Content = App.Words.Get("chrome.pair"), Margin = new Thickness(0, 4, 0, 0),
-                    Style = (Style)Application.Current.Resources["TafsOutlineButton"],
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(button, "connect.way.pair_chrome");
-                button.Click += (_, _) => pair();
-                row.Children.Add(button);
-            }
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(row, "connect.way." + way.Way);
-            Ways.Children.Add(row);
-            if (after == i) SignedIn();
+                Child = AppConnectionsPage.Beside(lines, button is null ? [] : [button], from: 240), Padding = new Thickness(14, 12, 14, 12),
+                BorderBrush = Look("TafsLine"), BorderThickness = new Thickness(0, AddWays.Children.Count > 0 ? 1 : 0, 0, 0),
+            });
         }
-        if (after is null) SignedIn();
-        // Browsers whenever tafs cloud sends a way or a saved sign-in.
-        BrowsersTitle.Visibility = BrowsersLine.Visibility = WaysPanel.Visibility = Seen(ways.Count > 0 || saved.Count > 0);
+        Button Press(string word, string id, Action press)
+        {
+            var b = PhonePanel.Sized(new Button { Content = word, Style = (Style)Application.Current.Resources["TafsOutlineButton"] });
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(b, id);
+            b.Click += (_, _) => press();
+            return b;
+        }
+        // The cloud browser where nobody uses it yet; not offered on this account, tafs cloud's reason, and no button that does nothing.
+        if (shown is { } all && BrowserPages.AddsCloud(all))
+            Way(cloud!.Title, w.Get("connect.v2.cloud_browser_body"), Press(w.Get("connect.v2.use_it"), "connect.browser.use-cloud", () => AskCoachChosen?.Invoke()));
+        else if (cloud?.NotOffered is { } reason) Way(cloud.Title, reason, null);
+        if (chromes is { Count: 0 } && opening?.PairChrome is { } pair) Way(w.Get("chrome.title"), w.Get("chrome.none"), Press(w.Get("chrome.pair"), "connect.browser.pair-chrome", pair));
+        AddPart.Visibility = Seen(AddWays.Children.Count > 0);
+        AddChrome.Visibility = Seen(chromes is not null && opening?.PairChrome is not null);
+        Browsers.Visibility = Seen(ConnectLayout.HasBrowsers(tab) && (rows.Count > 0 || AddWays.Children.Count > 0));
+        // Drawn anew, the rows take the mark of the page that's open again.
+        Mark();
     }
+
+    /// <summary>A tile's letter, for one with no logo: the name's first.</summary>
+    static string Letter(string name) => System.Globalization.StringInfo.GetNextTextElement(name.Trim()).ToUpperInvariant();
 
     /// <summary>
     /// A brush of the page's theme as it shows (Light or Dark, the window's choice): the app-level entry is the default theme's,
@@ -566,57 +531,16 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
 
     static Visibility Seen(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
-    List<ConnectRowView> Rows(IReadOnlyList<ConnectApp> apps, bool header)
+    List<ConnectRowView> Rows(IReadOnlyList<ConnectApp> apps) => apps.Select((app, i) =>
     {
-        var w = App.Words;
-        var rows = new List<ConnectRowView>();
-        if (header && apps.Count > 0)
-            rows.Add(new ConnectRowView
-            {
-                Columns = columns, IsHeader = Visibility.Visible, IsApp = Visibility.Collapsed, MinHeight = 0,
-                HeadApp = w.Get("connect.apps.column_app"), HeadHow = w.Get("connect.apps.column_how"),
-                HeadWhose = w.Get("connect.apps.column_whose"), HeadStatus = w.Get("connect.apps.column_status"),
-            });
-        foreach (var app in apps)
+        var line = AppPage.RowLine(App.Words, app);
+        return new ConnectRowView
         {
-            var said = ConnectAppsScreen.Row(w, app);
-            var route = opening?.Connecting is { } c ? ConnectAppsScreen.Route(app, ConnectAppsScreen.ConnectableTafs(c.Tafs, app)) : ConnectRoute.NoTaf;
-            // No taf needs it: Ask Coach, which sets one up.
-            var toSignIn = OpensToSignIn(app);
-            var button = ConnectAppsScreen.Button(w, app) is { } b && route == ConnectRoute.AskCoach && !toSignIn ? w.Get("coach.ask") : ConnectAppsScreen.Button(w, app);
-            rows.Add(new ConnectRowView
-            {
-                Columns = columns,
-                Divider = new Thickness(0, rows.Count > 0 && !(header && rows.Count == 1) ? 1 : 0, 0, 0),
-                UnderHeader = Seen(header && rows.Count == 1),
-                Name = app.DisplayName, Subtitle = app.Subtitle ?? "",
-                How = said.How, Whose = said.Whose ?? "",
-                Status = said.Setup is null ? said.Status ?? "" : "", Setup = said.Setup ?? "", HasSetup = Seen(!string.IsNullOrEmpty(said.Setup)),
-                NameInk = Seen(!ConnectAppsScreen.NameIsSoft(app)), NameSoft = Seen(ConnectAppsScreen.NameIsSoft(app)),
-                IsConnected = Seen(app.Connected && said.Setup is null), IsReconnect = Seen(app.NeedsReconnect && said.Setup is null),
-                UsedBy = said.Setup is null ? said.UsedBy ?? "" : "", HasUsedBy = Seen(said.Setup is null && said.UsedBy is not null),
-                Second = said.Second, SecondDim = Seen(!app.NeedsReconnect), SecondAmber = Seen(app.NeedsReconnect),
-                Button = button ?? "", HasButton = Seen(button is not null),
-                ButtonBeside = Seen(button is not null && !ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
-                ButtonUnder = Seen(ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
-                // Connecting by a key comes with its own change; by a sign-in, for a taf that needs the app.
-                CanConnect = toSignIn || route == ConnectRoute.AskCoach || (route == ConnectRoute.Ask && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
-                ConnectName = (button ?? "") + ", " + app.DisplayName,
-                Logo = ConnectAppsScreen.LogoUrl(app.Logo) is { } logo ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(logo) : null,
-                HasLogo = Seen(ConnectAppsScreen.LogoUrl(app.Logo) is not null),
-                Opens = Seen(opening?.Connections is not null && AppConnections.Opens(app, grants)),
-                OpensName = w.Get("connect.apps.your_connections", ("app", app.DisplayName)),
-                App = app,
-            });
-        }
-        return rows;
-    }
-
-    void OnPanelSized(object sender, SizeChangedEventArgs e)
-    {
-        var border = (Border)sender;
-        columns.Fit(e.NewSize.Width - border.Padding.Left - border.Padding.Right);
-    }
+            Key = app.Key, Press = () => Open(app, byPerson: true), Divider = new Thickness(0, i > 0 ? 1 : 0, 0, 0), Name = App.Drawn(app.DisplayName), Line = App.Drawn(line.Words),
+            Initials = Letter(app.DisplayName), LineSoft = Seen(!line.NeedsYou && line.Words.Length > 0), LineNeeds = Seen(line.NeedsYou),
+            Logo = ConnectAppsScreen.LogoUrl(app.Logo) is { } logo ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(logo) : null,
+        };
+    }).ToList();
 
     void OnAskCoach(object sender, RoutedEventArgs e) => AskCoachChosen?.Invoke();
 }

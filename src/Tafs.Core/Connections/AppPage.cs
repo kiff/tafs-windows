@@ -23,6 +23,8 @@ public sealed record AppConnection(string Grant, string TafId, string Taf)
     public string? Standing { get; init; }
     public DateOnly? Since { get; init; }
     public bool NeedsYou { get; init; }
+    /// <summary>It's connected, by its <c>health.status</c>: its words are said in the colour of what works.</summary>
+    public bool Works { get; init; }
 }
 
 /// <summary>A request for a connection that nobody finished (<c>unfinished</c>): the taf it was for, and planque's words for where it stands.</summary>
@@ -57,6 +59,13 @@ public sealed record RowActs(RowSignIn SignIn, bool ReplaceKey, bool Ends, Grant
 public static class AppPage
 {
     /// <summary>
+    /// Whether a row opens the app's own page, and not the way to connect it: it's theirs, signed out or not, somebody began it, or this PC
+    /// holds a connection of it (a sign-in kept after its card was declined). So one signed out for several tafs opens them all, each with its
+    /// own button, and starts none by a guess.
+    /// </summary>
+    public static bool Has(ConnectApp app, IReadOnlyList<PlanqueGrant> grants) => app.Yours || app.Unfinished.Count > 0 || AppConnections.Of(app, grants).Count > 0;
+
+    /// <summary>
     /// The page's tafs. One that's approved and not signed in stands in both lists, for the apps from before <c>unfinished</c>: here it's
     /// under what isn't finished alone. A taf stands where its first connection does.
     /// </summary>
@@ -83,7 +92,7 @@ public static class AppPage
                     .Select(x => new AppConnection(x.Grant.Id, x.Grant.Request.Agent, x.Taf!)
                     {
                         Account = x.Grant.Account, Holder = AppConnections.Holder(app, x.Grant.Id), Key = x.Grant.TakesKey,
-                        Standing = x.Grant.Health?.Words ?? x.Grant.Said, NeedsYou = x.Grant.NeedsReconnect,
+                        Standing = x.Grant.Health?.Words ?? x.Grant.Said, NeedsYou = x.Grant.NeedsReconnect, Works = x.Grant.Connected,
                     }).ToList(),
                 Unfinished = named.Where(x => AppConnections.Cancellable(x.Grant)).Select(x => new UnfinishedRequest(x.Grant.Id, x.Grant.Request.Agent, x.Taf!, x.Grant.Said)).ToList(),
             };
@@ -112,6 +121,13 @@ public static class AppPage
     /// <summary>How its tafs connect, said once at the page's end and not on every row: each way with who keeps it, in the order it's met.</summary>
     public static IReadOnlyList<string> Ways(WordBook w, ConnectApp app) => Tafs(app).SelectMany(t => t.Connections).Where(c => c.Holder is not null)
         .Select(c => w.Get(c.Key ? "connect.v2.key" : "connect.custom.sign_in") + " · " + c.Holder).Distinct().ToList();
+
+    /// <summary>How wide a row is at the least for its buttons to stand at its end; narrower, they go under its words.</summary>
+    public const double ButtonsBesideFrom = 560;
+
+    /// <summary>The day a connection was made, as the app writes a short day in its person's language; none when tafs cloud sent none.</summary>
+    public static string? Since(WordBook w, AppConnection c) =>
+        c.Since is { } day ? w.Get("connect.v2.since", ("date", day.ToString("d MMM", Locale.Culture(w.Language)))) : null;
 
     /// <summary>
     /// What this person can do on a connection, <paramref name="held"/> being planque's own of the same grant as this PC read it. Signing in is
@@ -146,6 +162,7 @@ public static class AppPage
             {
                 Account = Shown(c, "account"), Holder = Shown(route, "holder_words"), Key = Lenient.Text(route, "how") == "key",
                 Standing = Shown(Lenient.Field(c, "health") ?? default, "words"), NeedsYou = Lenient.Bool(c, "needs_you"),
+                Works = Lenient.Text(Lenient.Field(c, "health") ?? default, "status") == "connected",
                 Since = DateOnly.TryParseExact(Lenient.Text(c, "since"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
             });
         }
