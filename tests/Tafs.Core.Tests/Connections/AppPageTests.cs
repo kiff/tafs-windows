@@ -1,5 +1,6 @@
 using Tafs.Core.Connections;
 using Tafs.Core.Contracts;
+using Tafs.Core.Kiff;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -99,6 +100,46 @@ public class AppPageTests
         Assert.Equal(["g4", "g8"], row.Unfinished.Select(u => u.Grant).Order());
         Assert.Equal(2, row.Needs!.Count);
         Assert.Null(Assert.Single(ConnectAppsScreen.Merged([App("\"title\":\"Gmail\"")], [App("\"title\":\"Gmail\"", "gmail@1")])).Connections);
+    }
+
+    static PlanqueGrant Held(string id, string kind = "oauth", params GrantAction[] actions) =>
+        new(id, "needs_reconnect", "", "", new GrantRequest("gmail", "ag_rae", [], Kind: kind), []) { Actions = actions.Length > 0 ? actions : null };
+
+    static AppConnection Row(bool needsYou) => new("g1", "t1", "Rae") { NeedsYou = needsYou };
+
+    /// <summary>Sign in again stands where its person is needed, on a PC that can; on another the row says that the phone does it.</summary>
+    [Fact]
+    public void Sign_in_again_stands_only_where_its_person_is_needed()
+    {
+        Assert.Equal(RowSignIn.AtVendor, AppPage.Acts(Row(true), Held("g1"), true, true).SignIn);
+        Assert.Equal(RowSignIn.ByKey, AppPage.Acts(Row(true), Held("g1", "api_key"), true, true).SignIn);
+        Assert.Equal(RowSignIn.OnThePhone, AppPage.Acts(Row(true), Held("g1"), true, false).SignIn);
+        // Signed out by planque's word, and somebody else's to sign in by tafs cloud's: no button.
+        Assert.Equal(RowSignIn.None, AppPage.Acts(Row(false), Held("g1"), true, true).SignIn);
+        Assert.False(AppPage.Acts(Row(true), Held("g1", "api_key"), true, true).ReplaceKey);
+        Assert.True(AppPage.Acts(Row(false), Held("g1", "api_key"), true, true).ReplaceKey);
+        Assert.False(AppPage.Acts(Row(false), Held("g1"), true, true).ReplaceKey);
+    }
+
+    /// <summary>Leaving an app never needs a sign-in, nor a PC that approves; planque's own words for it are taken when it sent them.</summary>
+    [Fact]
+    public void Access_can_be_removed_from_every_row()
+    {
+        foreach (var needs in new[] { true, false })
+            foreach (var here in new[] { true, false }) Assert.True(AppPage.Acts(Row(needs), Held("g1"), true, here).Ends);
+        var remove = new GrantAction("remove", "Remove Gmail", "delete", "Rae's Gmail tools stop working.");
+        Assert.Equal(remove, AppPage.Acts(Row(true), Held("g1", "oauth", new GrantAction("sign_in_again", "Sign in again", "approve", null), remove), true, true).Ending);
+        Assert.Null(AppPage.Acts(Row(true), Held("g1"), true, true).Ending);
+    }
+
+    /// <summary>Nothing is offered to somebody who doesn't manage it, nor on one that this PC didn't read, or read as another.</summary>
+    [Fact]
+    public void A_row_that_isnt_theirs_or_wasnt_read_offers_nothing()
+    {
+        var nothing = new RowActs(RowSignIn.None, false, false, null);
+        Assert.Equal(nothing, AppPage.Acts(Row(true), Held("g1"), false, true));
+        Assert.Equal(nothing, AppPage.Acts(Row(true), null, true, true));
+        Assert.Equal(nothing, AppPage.Acts(Row(true), Held("g2"), true, true));
     }
 
     static readonly WordBook English = WordBook.Load(SharedFiles.Strings, "en");

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Tafs.Core.Kiff;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Taf;
 using Tafs.Core.Words;
@@ -32,6 +33,15 @@ public sealed record AppPageTaf(string Id, string Name, IReadOnlyList<AppConnect
 
 /// <summary>An app's one line under its name, in the list and at the head of its page; <paramref name="NeedsYou"/>: somebody has to sign in.</summary>
 public sealed record AppLine(string Words, bool NeedsYou);
+
+/// <summary>How a connection is signed in from its row: not at all, at the vendor, by its key, or on the phone, which the row says in a line.</summary>
+public enum RowSignIn { None, AtVendor, ByKey, OnThePhone }
+
+/// <summary>
+/// What a connection's row offers: signing in again, replacing a key that works, and ending it. <paramref name="Ending"/> is planque's own
+/// action when it sent one, whose words name what stops.
+/// </summary>
+public sealed record RowActs(RowSignIn SignIn, bool ReplaceKey, bool Ends, GrantAction? Ending);
 
 /// <summary>
 /// An app's own page (tafs' docs/api.md, <c>GET /v1/connect/apps</c>): its tafs, each over its connections, in tafs cloud's order, which
@@ -69,6 +79,18 @@ public static class AppPage
     /// <summary>How its tafs connect, said once at the page's end and not on every row: each way with who keeps it, in the order it's met.</summary>
     public static IReadOnlyList<string> Ways(WordBook w, ConnectApp app) => Tafs(app).SelectMany(t => t.Connections).Where(c => c.Holder is not null)
         .Select(c => w.Get(c.Key ? "connect.v2.key" : "connect.custom.sign_in") + " · " + c.Holder).Distinct().ToList();
+
+    /// <summary>
+    /// What this person can do on a connection, <paramref name="held"/> being planque's own of the same grant as this PC read it. Signing in is
+    /// offered where tafs cloud says that this person is needed, and nowhere else. Ending it is offered on every row, signed out or not:
+    /// leaving an app never needs a sign-in. Nothing for somebody who doesn't manage the taf's Card, or on one that this PC didn't read.
+    /// </summary>
+    public static RowActs Acts(AppConnection c, PlanqueGrant? held, bool manages, bool signsInHere)
+    {
+        if (!manages || held is null || held.Id != c.Grant) return new(RowSignIn.None, false, false, null);
+        var signIn = !c.NeedsYou ? RowSignIn.None : !signsInHere ? RowSignIn.OnThePhone : held.TakesKey ? RowSignIn.ByKey : RowSignIn.AtVendor;
+        return new(signIn, held.TakesKey && !c.NeedsYou && signsInHere, true, AppConnections.KnownActions(held).FirstOrDefault(AppConnections.Removes));
+    }
 
     /// <summary>An app's <c>needs</c>, or a site's; none without words: a number alone says nothing to a person.</summary>
     internal static AppNeeds? Needs(JsonElement of) =>
