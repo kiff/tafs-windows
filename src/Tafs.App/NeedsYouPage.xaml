@@ -35,7 +35,7 @@
           <StackPanel Spacing="8">
             <TextBlock x:Name="AlertsLead" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{ThemeResource TafsInk}" />
             <TextBlock x:Name="AlertsLine" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsSoft}" />
-            <Button x:Name="AlertsOn" Click="OnTurnOnAlerts" Style="{StaticResource TafsPrimary}" HorizontalAlignment="Stretch"
+            <Button x:Name="AlertsOn" Click="OnTurnOnAlerts" Style="{StaticResource TafsPrimary}" HorizontalAlignment="Left" Padding="24,8"
                     AutomationProperties.AutomationId="needsYou.turnOnAlerts" />
             <StackPanel x:Name="AlertsBlocked" Visibility="Collapsed" Spacing="4">
               <TextBlock x:Name="AlertsBlockedText" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" />

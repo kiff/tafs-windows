@@ -119,8 +119,11 @@ As the iPad's `HeldCallCard.answers`, for how Windows signs (`HeldAnswers`, belo
 - **Change the limit in Coach mode** (the iPad's `changeLimit`), outlined: on a call over a total, after Extra room, and
   on one KIFF takes only this person's refusal for and approving once can't pass. Only for someone who may improve the
   call's taf in Coach (they manage it and may use Coach). Coach opens improving that taf: a lasting change is Coach's.
-- **The Card's next steps and Refuse**, in a row, outlined, Refuse in red. Windows Hello asks for the person first (the
+- **The Card's next steps and Refuse**, outlined, Refuse in red and last. Windows Hello asks for the person first (the
   iPad's Face ID or passcode for the device key), then the device key signs.
+- **All of a call's answers stand in one row, together at its start**, each as wide as its words with 24 clear on each side, the yes 132 at
+  the least (`PhonePanel.Row`), however wide the card is; what doesn't fit goes under them. While the phone is asked, its panel stands
+  where the yes was and the others under it. Every other card on the page has the same buttons (`PhonePanel.Sized`).
 - **A PC that doesn't approve** hands Approve once to the phone, for a call KIFF lets a phone answer (`HeldAskScreen.Offers`): the one
   button and panel of every card ([coach](coach.md), `PhonePanel`), which with no phone yet adds one. For any other answer it keeps the
   gate where Approve would be: why it can't, and **Add this Windows PC**. Only a

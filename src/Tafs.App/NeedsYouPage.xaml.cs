@@ -349,6 +349,9 @@ public sealed partial class NeedsYouPage : Page
     {
         var a = Answering;
         var panel = new StackPanel { Spacing = 8 };
+        // Its answers stand together, the yes first and Refuse last (PhonePanel.Row).
+        var others = new List<Button>();
+        Func<FrameworkElement>? yes = null;
         var code = call.KiffId is { } id && a.Lasting.TryGetValue(id, out var c) ? c : null;
         if (code is not null && !HeldAnswers.RefusesOnly(code))
         {
@@ -360,7 +363,7 @@ public sealed partial class NeedsYouPage : Page
         // KIFF takes only this person's refusal: over a total, the lasting change is still theirs to make in Coach. Not on a
         // call read only in part: it's off approving once because it can't be shown, not because it's over a total.
         if (refuseOnly && a.MayAnswerHolds == true && a.CanAnswer(call) && !call.ApprovableOnce && !call.RefuseOnly && a.MayImprove?.Invoke(call) == true)
-            panel.Children.Add(ChangeLimit(w, call, call.KiffId is { } held && a.Sending.Contains(held)));
+            others.Add(ChangeLimit(w, call, call.KiffId is { } held && a.Sending.Contains(held)));
         var sending = call.KiffId is { } sent && a.Sending.Contains(sent);
         // Not read yet: neither an answer nor who gives one is known, and the page says why.
         if (a.MayAnswerHolds is not { } may) return panel;
@@ -390,14 +393,14 @@ public sealed partial class NeedsYouPage : Page
             // Coach's held install is installed, whatever KIFF says of approving it once: never Extra room on it.
             // An install whose taf or version doesn't read: nothing to install from here, and never an ordinary Approve once.
             if (call.IsInstall && call.Install is null) panel.Children.Add(Line(w.Get("needs_you.install_from_card"), 13, "TafsSoftText"));
-            else if (call.ApprovableOnce || call.Install is not null) panel.Children.Add(Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending));
+            else if (call.ApprovableOnce || call.Install is not null) yes = () => Approve(w, call, new HeldAnswer.ApproveOnce(), "needs_you.approve_once_with", sending, others);
             else
             {
                 // Over a total the Card keeps across calls: approving once can't pass it; extra room can, for this call.
                 panel.Children.Add(Line(w.Get(a.ManagesCards ? "needs_you.over_total_manager" : "needs_you.over_total"), 13, "TafsSoftText"));
-                if (a.ManagesCards) panel.Children.Add(Approve(w, call, new HeldAnswer.ExtraRoom(), "needs_you.extra_room_with", sending));
+                if (a.ManagesCards) yes = () => Approve(w, call, new HeldAnswer.ExtraRoom(), "needs_you.extra_room_with", sending, others);
                 // A lasting change is Coach's.
-                if (a.MayImprove?.Invoke(call) == true) panel.Children.Add(ChangeLimit(w, call, sending));
+                if (a.MayImprove?.Invoke(call) == true) others.Add(ChangeLimit(w, call, sending));
             }
             // A third answer, for someone who manages Cards: change the Card so calls like this go on their own. Shown from
             // the held call itself, as the iPad's offersAllow.
@@ -405,58 +408,50 @@ public sealed partial class NeedsYouPage : Page
             {
                 var allow = Button(w.Get("needs_you.allow_from_now_on"), "TafsOutlineButton", sending);
                 allow.Click += (_, _) => AllowChosen?.Invoke(call);
-                panel.Children.Add(allow);
+                others.Add(allow);
             }
         }
-        // The other answers side by side at equal width across the card, Refuse last, as the iPad's.
-        var answers = new List<Button>();
         foreach (var step in call.RefuseOnly ? Array.Empty<string>() : call.NextSteps)
         {
             var next = Button(step, "TafsOutlineButton", sending);
             next.Click += (_, _) => HeldAnswerChosen?.Invoke(call, new HeldAnswer.NextStep(step));
-            answers.Add(next);
+            others.Add(next);
         }
         var refuse = Button(w.Get("needs_you.refuse"), "TafsOutlineButton", sending);
         refuse.Foreground = ChatViews.Themed("TafsNo");
         // Its outline in its own colour, at 40%, as the iPad's OutlineButtonStyle(color:).
         if (refuse.Foreground is SolidColorBrush no) refuse.BorderBrush = new SolidColorBrush(no.Color) { Opacity = 0.4 };
         refuse.Click += (_, _) => HeldAnswerChosen?.Invoke(call, new HeldAnswer.Refuse());
-        answers.Add(refuse);
-        var row = new Grid { ColumnSpacing = 8 };
-        foreach (var (answer, at) in answers.Select((b, i) => (b, i)))
-        {
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(answer, at);
-            answer.VerticalAlignment = VerticalAlignment.Stretch; // as tall as the one beside it, whose words may take two lines
-            row.Children.Add(answer);
-        }
-        panel.Children.Add(row);
+        others.Add(refuse);
+        panel.Children.Add(yes?.Invoke() ?? PhonePanel.Row(null, others));
         return panel;
     }
 
     /// <summary>Why this PC can't sign an answer, and the way on: Add this Windows PC, or nothing to press where the phone does it.</summary>
-    static StackPanel Gate(GateLines gate)
+    static StackPanel Gate(GateLines gate, IReadOnlyList<Button> others)
     {
-        var panel = new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText") } };
-        if (gate.Add is null) return panel;
-        var add = Button(gate.Add, "TafsOutlineButton", sending: false);
-        add.Click += (_, _) => AddThisDeviceChosen?.Invoke();
-        panel.Children.Add(add);
-        return panel;
+        Button? add = null;
+        if (gate.Add is { } words)
+        {
+            add = Button(words, "TafsOutlineButton", sending: false);
+            add.Click += (_, _) => AddThisDeviceChosen?.Invoke();
+        }
+        return new StackPanel { Spacing = 8, Children = { Line(gate.Lead, 13, "TafsSoftText"), PhonePanel.Row(add, others) } };
     }
 
     /// <summary>Approve once or Extra room "with Windows Hello" when this PC approves; else the gate, as the iPad's ApprovalGate.</summary>
-    static UIElement Approve(WordBook w, HeldCall call, HeldAnswer answer, string key, bool sending)
+    /// <param name="others">The call's other answers, which stand beside it.</param>
+    static FrameworkElement Approve(WordBook w, HeldCall call, HeldAnswer answer, string key, bool sending, IReadOnlyList<Button> others)
     {
         if (!Answering.Approves)
         {
             // Approve once of a call KIFF lets a phone answer: the one button, which hands it to the phone, or, with no phone yet, adds one.
             // The phone reads the call itself and signs its own answer.
             if (answer is HeldAnswer.ApproveOnce && Tafs.Core.Kiff.HeldAskScreen.Offers(call) && Answering.CanAnswer(call))
-                return Answering.AskOf is { } askOf ? AskPanel(w, call, askOf(call))
-                    : PhonePanel.Draw(Tafs.Core.Kiff.AskShown.NoPhoneYet, new(() => Tafs.Core.Kiff.AskShown.NoPhoneYet, null, null, () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme));
+                return Answering.AskOf is { } askOf ? AskPanel(w, call, askOf(call), others)
+                    : PhonePanel.Draw(Tafs.Core.Kiff.AskShown.NoPhoneYet, new(() => Tafs.Core.Kiff.AskShown.NoPhoneYet, null, null, () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme, others));
             // Any other is answered on the phone itself: KIFF lets no computer ask for it.
-            return Gate(NeedsYouScreen.Gate(w, Answering.Added));
+            return Gate(NeedsYouScreen.Gate(w, Answering.Added), others);
         }
         // Coach's held install is installing it (the iPad's install()): "Install with Windows Hello", never Approve once.
         var installs = answer is HeldAnswer.ApproveOnce && call.Install is not null;
@@ -464,18 +459,18 @@ public sealed partial class NeedsYouPage : Page
         if (installs) b.Click += (_, _) => InstallChosen?.Invoke(call);
         else b.Click += (_, _) => HeldAnswerChosen?.Invoke(call, answer);
         // Windows Hello not ready here: why and what to do, in the button's place.
-        return ApprovalGate.Wrap(b);
+        return ApprovalGate.Wrap(PhonePanel.Yes(b), around: host => PhonePanel.Row(host, others));
     }
 
     /// <summary>
     /// The phone asked (design/card-on-a-computer), as <see cref="Tafs.Core.Kiff.HeldAskScreen.Shown"/> says and <see cref="PhonePanel"/>
-    /// draws it. Refuse keeps its own place among the call's other answers.
+    /// draws it, with Refuse and the call's other answers beside the button and under the panel.
     /// </summary>
-    static UIElement AskPanel(WordBook w, HeldCall call, Tafs.Core.Kiff.HeldAsk? ask)
+    static FrameworkElement AskPanel(WordBook w, HeldCall call, Tafs.Core.Kiff.HeldAsk? ask, IReadOnlyList<Button> others)
     {
         Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow, Tafs.Core.Kiff.HeldAskScreen.InNeedsYou, ChatViews.Zone);
         return PhonePanel.Draw(Now(), new(Now, () => AskPhoneChosen?.Invoke(call), () => AskCancelChosen?.Invoke(call),
-            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme));
+            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme, others));
     }
 
     /// <summary>Approve handed to the phone, or Ask again: this PC can't approve, so its phone is asked.</summary>
@@ -484,16 +479,16 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Cancel on an open ask of the phone.</summary>
     public static event Action<HeldCall>? AskCancelChosen;
 
-    /// <summary>An answer's button, across the card's width, as the iPad's PrimaryButtonStyle and OutlineButtonStyle.</summary>
+    /// <summary>A card's button: as wide as its words, whatever the card's width (<see cref="PhonePanel.Sized"/>).</summary>
     static Button Button(string text, string style, bool sending)
     {
         var b = new Button
         {
-            Content = text, IsEnabled = !sending, HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = text, IsEnabled = !sending,
             Style = (Style)Application.Current.Resources[sending && style == "TafsPrimary" ? "TafsPrimaryOff" : style],
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, text);
-        return b;
+        return PhonePanel.Sized(b);
     }
 
     void Stand(StackPanel section, IReadOnlyList<(string Key, UIElement Card)> cards) => StandingCards.Show(PageScroll, section, cards);
@@ -531,7 +526,6 @@ public sealed partial class NeedsYouPage : Page
         if (setAll is { } clear)
         {
             var all = Button(clear.Button, "TafsOutlineButton", sending: busy);
-            all.HorizontalAlignment = HorizontalAlignment.Stretch;
             all.Foreground = ChatViews.Themed("TafsAmberText");
             if (all.Foreground is SolidColorBrush amber) all.BorderBrush = new SolidColorBrush(amber.Color) { Opacity = 0.4 };
             all.Click += (_, _) => SetAsideChosen?.Invoke(null);
@@ -553,24 +547,24 @@ public sealed partial class NeedsYouPage : Page
             line.Children.Add(sparkle);
             line.Children.Add(words);
             lines.Children.Add(line);
+            var acts = new List<Button>();
             // Its way in only for someone who may use Coach: else the line alone, never a button that does nothing.
             if (mayUseCoach)
             {
                 var open = Button(waiting.Words.Open, "TafsPrimary", sending: false);
-                open.HorizontalAlignment = HorizontalAlignment.Stretch;
                 open.Click += (_, _) => CoachWaitingOpenChosen?.Invoke(waiting);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(open, "needs-you.coach-waiting." + waiting.Session);
-                lines.Children.Add(open);
+                acts.Add(open);
             }
             if (CoachWaitings.CanSetAside(waiting, signedIn))
             {
                 var aside = Button(waiting.Words.SetAside, "TafsOutlineButton", sending: busy);
-                aside.HorizontalAlignment = HorizontalAlignment.Stretch;
                 aside.Foreground = ChatViews.Themed("TafsSoft");
                 aside.Click += (_, _) => SetAsideChosen?.Invoke(waiting.Session);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(aside, "needs-you.coach-waiting.set-aside." + waiting.Session);
-                lines.Children.Add(aside);
+                acts.Add(aside);
             }
+            if (acts.Count > 0) lines.Children.Add(PhonePanel.Row(null, acts));
             cards.Add((waiting.Session, new Border
             {
                 Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
@@ -611,24 +605,22 @@ public sealed partial class NeedsYouPage : Page
                 lines.Children.Add(Words(eyebrow, 12, need.Stopped ? "TafsNo" : "TafsAmberText", semibold: true));
             lines.Children.Add(Words(words.Title, 15, "TafsInk", semibold: true));
             lines.Children.Add(Words(words.Line, 14, "TafsSoft"));
+            var row = new WrapRow { Spacing = 12 };
             // Sign in once this app can open planque's live view: never a button that does nothing.
             if (canSignIn)
             {
                 var signIn = Button(words.SignIn, "TafsPrimary", sending: busy.Contains(need.Id));
                 signIn.Click += (_, _) => SignInChosen?.Invoke(need);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(signIn, "needs-you.sign-in." + need.Id);
-                lines.Children.Add(signIn);
+                row.Children.Add(signIn);
             }
-            var row = new WrapRow { Spacing = 10 };
             var other = Button(words.Other, "TafsOutlineButton", sending: busy.Contains(need.Id));
-            other.HorizontalAlignment = HorizontalAlignment.Left;
             other.Click += (_, _) => PutOffChosen?.Invoke(need);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(other, need.Stopped ? "needs-you.sign-in.skip" : "needs-you.sign-in.later");
             row.Children.Add(other);
             if (words.Why is not null && words.WhyTitle is { } whyTitle)
             {
                 var why = Button(whyTitle, "TafsOutlineButton", sending: false);
-                why.HorizontalAlignment = HorizontalAlignment.Left;
                 why.Click += (_, _) =>
                 {
                     if (!signInWhyOpen.Remove(need.Id)) signInWhyOpen.Add(need.Id);
@@ -742,11 +734,10 @@ public sealed partial class NeedsYouPage : Page
             lines.Children.Add(new Border { Height = 1, Background = ChatViews.Themed("TafsLine") });
             lines.Children.Add(Words(said.Times, 12, "TafsDim"));
             if (problems.TryGetValue(r.Id, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));
-            var row = new WrapRow { Spacing = 10 };
+            var row = new WrapRow { Spacing = 12 };
             Button Act(string text, string style, Tafs.Core.NeedsYou.RanOutPress press, string id)
             {
                 var b = Button(text, style, sending: sending.Contains(r.Id));
-                (b.HorizontalAlignment, b.VerticalAlignment, b.Padding) = (HorizontalAlignment.Left, VerticalAlignment.Stretch, new Thickness(18, 8, 18, 8));
                 b.Click += (_, _) => RanOutChosen?.Invoke(r, press);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(b, id);
                 return b;
@@ -813,20 +804,16 @@ public sealed partial class NeedsYouPage : Page
         if (until is { Length: > 0 }) lines.Children.Add(Words(until, 13, "TafsDim"));
         if (canAsk && decline is { } declineWords)
         {
-            var row = new Grid { ColumnSpacing = 10 };
-            row.ColumnDefinitions.Add(new ColumnDefinition());
+            var row = new WrapRow { Spacing = 12 };
             var no = Button(declineWords, "TafsOutlineButton", sending: busy.Contains(key));
             no.Click += (_, _) => HandDeclineChosen?.Invoke(grant, hand);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(no, id + (open is null ? ".ok" : ".not-now"));
             row.Children.Add(no);
             if (open is { } openWords)
             {
-                row.ColumnDefinitions.Add(new ColumnDefinition());
                 var yes = Button(openWords, "TafsPrimary", sending: busy.Contains(key));
                 yes.Click += (_, _) => HandOpenChosen?.Invoke(grant, hand, send);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(yes, id + ".open");
-                Grid.SetColumn(yes, 1);
-                yes.VerticalAlignment = no.VerticalAlignment = VerticalAlignment.Stretch;
                 row.Children.Add(yes);
             }
             lines.Children.Add(row);
@@ -1012,7 +999,6 @@ public sealed partial class NeedsYouPage : Page
             cards.Add(("open|" + id + "|" + reply.Run, button));
             if (!canSetAside || !reply.CanSetAside) continue;
             var put = Button(reply.SetAside!, "TafsOutlineButton", sending: false);
-            put.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetAutomationId(put, "needs-you.reply-set-aside." + reply.Run);
             AutomationProperties.SetHelpText(put, taf.Name + ", " + reply.Line);
             put.Click += (_, _) => aside(id, reply);
@@ -1076,7 +1062,7 @@ public sealed partial class NeedsYouPage : Page
             if (amount is not null) lines.Children.Add(Line(amount, 15, "TafsInkText"));
             if (why is not null) lines.Children.Add(Line(why, 13, "TafsSoftText"));
             if (DidThisHappen.Gate(mayAnswerHolds, session?.Mode ?? Tafs.Core.Kiff.ApprovalMode.View))
-                lines.Children.Add(Gate(gate));
+                lines.Children.Add(Gate(gate, []));
             var card = new Border
             {
                 Background = ThemeBrush("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
