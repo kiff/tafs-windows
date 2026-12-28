@@ -29,6 +29,21 @@ public class ReconnectsTests
         Assert.Equal(("Stripe needs you to sign in again", "Rae can't reach Stripe until then.", "Sign in again"), (rows[0].Title, rows[0].Line, rows[0].SignIn));
     }
 
+    /// <summary>
+    /// tafs cloud's own answers for two tafs signed out of one app (<c>contracts/home-reconnects.json</c>): each decision of the brief opens the
+    /// row of its own taf, and the one with no connection named has none to open.
+    /// </summary>
+    [Fact]
+    public void Tafs_clouds_own_rows_and_the_briefs_decisions_name_one_another()
+    {
+        var answer = Tafs.Core.Contracts.ContractFile.Answer(Strings.SharedFiles.Contract("home-reconnects.json"));
+        var rows = Reconnect.Read(answer);
+        Assert.Equal(new[] { ("Rae", "grt_rae0000001"), ("Bo", null) }, rows.Select(r => (r.TafName, r.Grant)).ToArray());
+        Assert.Equal(new[] { "Rae can't reach Outlook until then.", "Bo can't reach Outlook until then." }, rows.Select(r => r.Line).ToArray());
+        var brief = Brief.Read(answer)!;
+        Assert.Equal(rows.Select(r => new BriefDestination(BriefGoes.Reconnect, r.Id)).ToArray(), brief.Decisions.Select(Brief.Destination).ToArray());
+    }
+
     [Fact]
     public void One_that_doesnt_read_whole_is_left_out_and_the_rest_stay()
     {
