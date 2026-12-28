@@ -419,7 +419,8 @@ public sealed record OtherPhone(string Id, string Name, DateTimeOffset AddedAt, 
 {
     /// <summary>
     /// The list as KIFF gives it, in KIFF's order, each once and read by itself: one with no id, no name or no day isn't a phone that a person
-    /// could tell from another, and isn't offered. One that doesn't say whether it's new is marked as new.
+    /// could tell from another, and isn't offered. KIFF says <c>new</c> of a new one
+    /// alone, so one without it isn't; a word there that this PC can't read marks it, since its owner may not know of it.
     /// </summary>
     internal static IReadOnlyList<OtherPhone> ReadAll(JsonElement ask)
     {
@@ -429,7 +430,7 @@ public sealed record OtherPhone(string Id, string Name, DateTimeOffset AddedAt, 
             if (p.ValueKind == JsonValueKind.Object && Lenient.Text(p, "id") is { } id && Asks.IsId(id) && Asked.Phone(Lenient.Text(p, "name")) is { Length: > 0 } name
                 && Lenient.Text(p, "added_at") is { } added && Asks.IsTime(added)
                 && DateTimeOffset.TryParse(added, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && all.All(o => o.Id != id))
-                all.Add(new(id, name, at, Lenient.Field(p, "new") is not { ValueKind: JsonValueKind.False }));
+                all.Add(new(id, name, at, Lenient.Field(p, "new") is not (null or { ValueKind: JsonValueKind.False or JsonValueKind.Null })));
         return all.Count > 0 ? all : [];
     }
 }
@@ -439,6 +440,9 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string
 {
     /// <summary>The person's other phones, for an ask that ran out and no other: none is chosen for them, or marked as likely.</summary>
     public IReadOnlyList<OtherPhone> Others { get; init; } = [];
+
+    /// <summary>Whether a phone took the alert (<c>told</c>): false is that no phone was told, and none that KIFF doesn't know, which says nothing.</summary>
+    public bool? Told { get; init; }
 
     /// <summary>The most of the phone's name drawn, in code points (a device name's limit), then an ellipsis.</summary>
     public const int PhoneNameLimit = Tafs.Core.Pairing.PairingScreen.NameLimit;
@@ -454,7 +458,10 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string
             string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
             return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends && Asks.IsTime(ends)
                 ? new Asked(id, Asks.CameTo(Asks.StatusOf(status), Text("came_to")), ends, Phone(Text("phone_name")))
-                    { Others = Asks.StatusOf(status) == AskStatus.Expired ? OtherPhone.ReadAll(r) : [] }
+                    {
+                        Others = Asks.StatusOf(status) == AskStatus.Expired ? OtherPhone.ReadAll(r) : [],
+                        Told = Lenient.Field(r, "told") switch { { ValueKind: JsonValueKind.True } => true, { ValueKind: JsonValueKind.False } => false, _ => null },
+                    }
                 : null;
         }
         catch (JsonException)
