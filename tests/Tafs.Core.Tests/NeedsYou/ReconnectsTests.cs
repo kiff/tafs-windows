@@ -56,6 +56,8 @@ public class ReconnectsTests
         Assert.Contains("NeedsYouPage.ReconnectChosen += r => _ = ReconnectAsync(r);", window);
         Assert.Contains("signInsShown + reconnectsShown + ranOutShown", page);
         Assert.Contains("ShowReconnects();", brief);
+        // Counted by this app too, for when tafs cloud sends no count.
+        Assert.Contains("+ reconnects.Count +", App("MainWindow.NeedsYouTotal.cs"));
         Assert.Contains("if (to.Goes == BriefGoes.Reconnect && to.Id is { } signedOut) OpenReconnect(signedOut);", brief);
         // A PC that can't approve says where it's done; one whose person's rights aren't read yet never says that it can't.
         Assert.Contains("else lines.Children.Add(Words(App.Words.Get(\"approval.device_can_not_approve_phone\"), 13, \"TafsSoft\"));", page);

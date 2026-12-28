@@ -36,11 +36,6 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
 
 ## planque's live sign-in view (`SiteSignIn`, `SiteSignInSheet`, `MainWindow.SiteSignIn.cs`)
 
-An app that signed a taf out has its own row on Needs you (Home's `reconnects`, asked for with `can=reconnect`), as the iPad's
-`ReconnectCard`: its Sign in again, and the brief's, open that taf's own connection, never another taf's on the same app
-(`MainWindow.Reconnects.cs`). On a PC that can't approve, that row, the taf's Setup and the app's sheet say what happened and that it's
-done on the phone, with no button.
-
 Sign in again on a saved sign-in, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
 - **Asked for fresh each time** as this device: `POST https://planque.kiff.dev/v1/accounts/{tenant}/grants/{grant}/sign-in`
   with `{}`, signed with `Planque-Device-Signature` by the TPM key, which asks no one. KIFF's token doesn't go with it.

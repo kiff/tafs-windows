@@ -258,6 +258,16 @@ Home's `needs_you` items `sign_in_soon` and `sign_in_stopped`, as the iPad's `Si
   planque. Why it didn't open shows on the card.
 - Signed out, no need, problem or put-off is kept.
 
+## An app that signed a taf out (`Reconnect`, `MainWindow.Reconnects.cs`)
+
+Home's `reconnects`, asked for with `can=reconnect`, as the iPad's `ReconnectCard`, after the saved sign-ins: one row for each taf and
+app, in tafs cloud's words, and never two for one.
+- **Sign in again,** the row's and the brief's, opens that taf's own connection, never another taf's on the same app. With none named,
+  Connect apps opens and nothing is started. One signed in elsewhere by now reads Home again, so its row goes.
+- **Why it didn't go** stands on the row, or on the sheet that asked. No press ends without a word.
+- **On a PC that can't approve,** the row, the taf's Setup, the app's sheet and the connection's own page say that it's done on the
+  phone, with no button.
+
 ## What a taf handed the person in planque's hosted browser (`HeldSends`, `YourTurns`, `MainWindow.Hands.cs`)
 
 Home's `held_sends` and `your_turns` (tafs cloud's `heldSendsOf` and `handsOf`), after the sign-ins: held sends first,
