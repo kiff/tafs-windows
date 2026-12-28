@@ -71,8 +71,8 @@
         <StackPanel x:Name="Chips" Orientation="Horizontal" Spacing="6" AutomationProperties.AutomationId="labels" />
       </ScrollViewer>
 
-      <!-- One grid, so each heading sits over its column: four equal columns, a line between rows, on the ground. -->
-      <Grid x:Name="Table" ColumnSpacing="16" RowSpacing="12">
+      <!-- One grid, so each heading sits over its column (OverviewColumns says how wide), a line between rows, on the ground. -->
+      <Grid x:Name="Table" ColumnSpacing="16" RowSpacing="12" SizeChanged="OnTableSize">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="*" />

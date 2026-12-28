@@ -211,6 +211,8 @@ public sealed partial class OverviewPage : Page
         // Drawn again when tafs cloud answers: the lines under the headings go first.
         foreach (var old in Table.Children.OfType<FrameworkElement>().Where(c => Grid.GetRow(c) >= 2).ToList()) Table.Children.Remove(old);
         while (Table.RowDefinitions.Count > 2) Table.RowDefinitions.RemoveAt(2);
+        lineCells.Clear();
+        longestName = 0;
         var w = App.Words;
         foreach (var row in rows)
         {
@@ -224,7 +226,15 @@ public sealed partial class OverviewPage : Page
 
             var cells = new Grid { ColumnSpacing = 16 };
             for (var i = 0; i < 4; i++) cells.ColumnDefinitions.Add(new ColumnDefinition());
-            var name = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+            // A grid, so the name knows its column's width: in a row of things it was cut at the edge with no "…".
+            var name = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new() { Width = GridLength.Auto }, new() } };
+            void Beside(FrameworkElement words) { Grid.SetColumn(words, 1); name.Children.Add(words); }
+            // The name and its labels ask for the column's width, beside the face; who uses it wraps inside it.
+            void Asks(FrameworkElement words)
+            {
+                words.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+                longestName = Math.Max(longestName, Math.Ceiling(words.DesiredSize.Width) + 30 + name.ColumnSpacing);
+            }
             // The mascot's still for its state, bare, as Your tafs and the validated frame (TafRowFace).
             name.Children.Add(TafRowFace.Of(row.Face, 30));
             // A name or an email reads in its own direction (DetectFromContent): in Arabic, a Latin "Unpaid Qonto invoices" was
@@ -254,11 +264,14 @@ public sealed partial class OverviewPage : Page
                 var lines = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Children = { title } };
                 if (usedBy is not null) lines.Children.Add(usedBy);
                 lines.Children.Add(under);
-                name.Children.Add(lines);
+                Beside(lines);
+                Asks(under);
             }
-            else if (usedBy is not null) name.Children.Add(new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { title, usedBy } });
-            else name.Children.Add(title);
+            else if (usedBy is not null) Beside(new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { title, usedBy } });
+            else Beside(title);
+            Asks(title);
             cells.Children.Add(name);
+            lineCells.Add(cells);
             foreach (var (text, column, style) in new[] { (row.Now, 1, "TafsInkText"), (row.Card, 2, "TafsInkText"), (row.LastResult, 3, "TafsSoftText") })
             {
                 var cell = new TextBlock { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap, MaxLines = column == 3 ? 2 : 0, Style = Look(style) };
@@ -274,6 +287,31 @@ public sealed partial class OverviewPage : Page
             Grid.SetRow(open, at + 1);
             Grid.SetColumnSpan(open, 4);
             Table.Children.Add(open);
+        }
+        PlaceColumns(Table.ActualWidth);
+    }
+
+    /// <summary>The drawn lines' cells, and what the longest name among them asks for: the columns are placed by both.</summary>
+    readonly List<Grid> lineCells = [];
+    double longestName;
+
+    void OnTableSize(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width != e.PreviousSize.Width) PlaceColumns(e.NewSize.Width);
+    }
+
+    /// <summary>The headings and every line take the same columns (<see cref="OverviewColumns"/>); with no taf drawn there are none to place.</summary>
+    void PlaceColumns(double width)
+    {
+        if (width <= 0 || lineCells.Count == 0) return;
+        var columns = OverviewColumns.Of(width, longestName);
+        var last = columns.ShowsLast ? Visibility.Visible : Visibility.Collapsed;
+        ColumnLast.Visibility = last;
+        foreach (var grid in lineCells.Prepend(Table))
+        {
+            grid.ColumnDefinitions[0].Width = new GridLength(columns.Taf);
+            grid.ColumnDefinitions[3].Width = columns.ShowsLast ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            if (grid != Table) grid.Children[3].Visibility = last;
         }
     }
 
