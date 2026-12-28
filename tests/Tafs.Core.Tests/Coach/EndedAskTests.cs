@@ -48,6 +48,24 @@ public class EndedAskTests
         Assert.Equal(new EndedAsk(Over, null, null), Thread("sign_in", End(""", "again": {"words": {"button": "Ask again"}}""")).Shown[0].Card.Ended);
     }
 
+    /// <summary>
+    /// tafs cloud's own answer (<c>contracts/conversation-ended.json</c>): an approval, a sign-in that can be asked anew and one that was turned
+    /// down. None of the three waits, though each still says that it does, and Ask again sends what each one says.
+    /// </summary>
+    [Fact]
+    public void Tafs_clouds_own_ended_cards_wait_on_nobody_and_ask_again_in_their_own_words()
+    {
+        // The sample is the conversation's cards alone, so its messages are put beside them.
+        var cards = Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract("conversation-ended.json")).GetProperty("components").GetRawText();
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": {{cards}}}""").RootElement)!;
+        Assert.Equal(new[] { ("approval", "a1"), ("sign_in", "s2"), ("sign_in", "s3") }, thread.Shown.Select(s => (s.Card.Kind, s.Card.Id)).ToArray());
+        Assert.Equal(new[] { new EndedAsk(Over, "Ask again", "I still want to connect Stripe."), new EndedAsk(Over, "Ask again", "I still want to connect Gmail."),
+            new EndedAsk(Over, null, null) }, thread.Shown.Select(s => s.Card.Ended!).ToArray());
+        Assert.All(thread.Shown, s => Assert.Null(s.Card.Waits));
+        Assert.Null(CoachShape.Waiting(thread, []));
+        Assert.False(ChatFollow.CardWaits(thread));
+    }
+
     /// <summary>An end that can't be read isn't one: the card stays as it was, and still waits.</summary>
     [Theory]
     [InlineData("null")]
