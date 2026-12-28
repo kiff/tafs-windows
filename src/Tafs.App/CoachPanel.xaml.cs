@@ -627,6 +627,7 @@ public sealed partial class CoachPanel : UserControl
         }
         lookedFor = true;
         var served = FirstStart.Read(answer);
+        threadReadAt = DateTimeOffset.UtcNow;
         ShowFirstStart(served);
         // Coach's tools still to give: its row over the box (P8).
         ShowTools(answer);

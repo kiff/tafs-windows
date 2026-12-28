@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         if (!homeMark.Moved(then, answer.Answer) || homesAsked > 0) return;
         _ = ReadHomeAsync(read);
         // A chat that stands open is read once too: what ended in it on the phone.
-        if (Pages.Content is TafPage taf) taf.CameBack();
-        CoachMode.CameBack();
+        if (Pages.Content is TafPage taf) taf.CameBack(changed: true);
+        CoachMode.CameBack(changed: true);
     }
 }

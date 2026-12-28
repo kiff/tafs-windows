@@ -36,19 +36,25 @@ public sealed partial class CoachPanel
     /// <summary>Each New conversation or reopening moves it on, so a read or send for the one before is dropped.</summary>
     int conversationGen;
 
-    /// <summary>The thread read again while Coach works, a sent message waits, or a card waits that the phone may answer, only while the panel is open.</summary>
+    /// <summary>The thread read again while the panel is open: soon where something in it is awaited, and seldom where nothing is (<see cref="ChatFollow.Wait"/>).</summary>
     DispatcherTimer coachClock = null!;
     readonly ChatFollow coachFollow = new();
 
     /// <summary>
-    /// The window came back: Coach's thread, open, whose following stopped while Coach still works, is read once. One where a card
-    /// waits is read at once, however soon its next read is: the person may just have said yes on their phone.
+    /// The window came back: Coach's thread, open, is read once (<see cref="ChatFollow.ReadsOnReturn"/>), as a taf's chat is. One where a
+    /// card waits, and any where something is known to have <paramref name="changed"/> on another device, is read however short ago the
+    /// last read was: the person may just have said yes on their phone.
     /// </summary>
-    internal void CameBack()
+    internal void CameBack(bool changed = false)
     {
-        if (IsOpen && !coachSending && !AtWork && ChatFollow.CardWaits(thread)) { _ = LookAgainAsync(); return; }
-        if (IsOpen && !coachSending && !coachClock.IsEnabled && (Moving || ChatFollow.Follows(thread, DateTimeOffset.UtcNow))) _ = LoadThreadAsync();
+        if (!IsOpen || coachSending || thread is null) return;
+        if (!changed && !ChatFollow.CardWaits(thread) && !ChatFollow.ReadsOnReturn(threadReadAt, DateTimeOffset.UtcNow)) return;
+        coachFollow.Reset();
+        _ = LookAgainAsync();
     }
+
+    /// <summary>When the thread shown was last read.</summary>
+    DateTimeOffset? threadReadAt;
 
     /// <summary>The thread's items as drawn, by id, so a read again keeps their order; none for a conversation not drawn yet.</summary>
     List<string>? drawnOrder;
@@ -72,7 +78,7 @@ public sealed partial class CoachPanel
         AutomationProperties.SetHelpText(Handle, w.Get("coach.drag_make_wider_narrower"));
         ToolTipService.SetToolTip(Handle, w.Get("coach.drag_make_wider_narrower"));
         ChatsBack.Content = w.Get("coach.chats.back");
-        // Read again while Coach's thread moves: fast, then slower, then not at all (ChatFollow). Minimised, it waits.
+        // Read again while Coach's thread moves: fast, then slower, then seldom, as one with nothing awaited (ChatFollow). Minimised, it waits.
         coachClock = new DispatcherTimer { Interval = ChatFollow.Fast };
         coachClock.Tick += (_, _) =>
         {
@@ -128,6 +134,7 @@ public sealed partial class CoachPanel
         // Left, a card that was to go on is asked by its own button.
         goesOn = null;
         wentOn = null;
+        coachFollow.Forget();
         // A card's id is its own chat's: what wasn't read in the last one says nothing of this one's.
         ReadAnew();
         folds.Clear();
@@ -146,7 +153,7 @@ public sealed partial class CoachPanel
         shownBox = null;
         ShowBox();
         coachClock.Stop();
-        coachFollow.Reset();
+        coachFollow.Forget();
         ChatsView.Visibility = Visibility.Collapsed;
         ChatTools.Visibility = Visibility.Collapsed;
     }
@@ -311,15 +318,16 @@ public sealed partial class CoachPanel
     bool Moving => AtWork || thread?.AwaitsResult(DateTimeOffset.UtcNow) == true;
 
     /// <summary>
-    /// The next read, while the thread moves or a card waits that the phone may answer. Each says how long until the next
-    /// (<see cref="ChatFollow"/>): none once it has been quiet half an hour.
+    /// The next read of a thread that stands open: soon while it moves or a card waits that the phone may answer, and seldom with nothing
+    /// awaited (<see cref="ChatFollow.Wait"/>). A new conversation has nothing to read.
     /// </summary>
     void Follow()
     {
-        if ((Moving || ChatFollow.Follows(thread, DateTimeOffset.UtcNow))
-            && coachFollow.Next(ChatFollow.Signature(thread, coachSent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble(), ChatFollow.CardWaits(thread)) is { } wait)
+        var now = DateTimeOffset.UtcNow;
+        var awaited = Moving || coachFollow.FollowsSeen(thread, now);
+        if (awaited || thread is not null)
         {
-            coachClock.Interval = wait;
+            coachClock.Interval = coachFollow.Wait(awaited, ChatFollow.Signature(thread, coachSent.Count), now, Random.Shared.NextDouble(), ChatFollow.CardWaits(thread));
             coachClock.Start();
         }
         else
@@ -330,7 +338,7 @@ public sealed partial class CoachPanel
     }
 
     /// <summary>
-    /// While only a card waits, the thread is read and drawn again just when it changed: what the person has open on the card, its
+    /// While Coach isn't at work, the thread is read and drawn again just when it changed: what the person has open on the card, its
     /// Details or a button under the pointer, stays as it is. planque's grants are read again too while they're behind what the thread
     /// says (<see cref="GrantReads.Behind"/>): a read that failed, or one made before the card came or the phone's yes was through.
     /// </summary>
@@ -341,6 +349,7 @@ public sealed partial class CoachPanel
         var (gen, mine) = (generation, conversationGen);
         var loaded = await CoachChat.LoadAsync(App.Words, reader, conversation);
         if (gen != generation || mine != conversationGen || !IsOpen) return;
+        threadReadAt = DateTimeOffset.UtcNow;
         if (loaded.Thread is { } now && ChatFollow.Signature(now, coachSent.Count) != ChatFollow.Signature(thread, coachSent.Count)) await LoadThreadAsync();
         else
         {

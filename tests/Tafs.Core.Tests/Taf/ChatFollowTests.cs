@@ -183,9 +183,40 @@ public class ChatFollowTests
         Assert.Null(follow.Next("a", now + ChatFollow.StopAfter + ChatFollow.Quiet(0.5), 0.5));
         Assert.Equal(ChatFollow.Fast, follow.Next("b", now + ChatFollow.StopAfter + ChatFollow.Quiet(0.5), 0.5));
         var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        Assert.Contains("if (!awaited) chatFollow.Reset(); chatClock.Stop(); if (thread is not null) { chatClock.Interval = ChatFollow.Quiet(Random.Shared.NextDouble()); chatClock.Start(); }", page);
-        Assert.Contains("if (tab != TafTab.Chat || !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;", page);
+        Assert.Contains("else if (awaited || thread is not null) { chatClock.Interval = chatFollow.Wait(awaited, ", page);
+        Assert.Contains("if (tab != TafTab.Chat || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;", page);
         Assert.Contains("if (MainWindow.Hidden) return;", page);
+    }
+
+    /// <summary>One place says when an open chat is read again, for a taf's and for Coach's: soon what's awaited, seldom what isn't, and never not at all.</summary>
+    [Fact]
+    public void An_open_chat_always_has_a_next_read()
+    {
+        var (follow, now) = (new ChatFollow(), DateTimeOffset.Parse("2026-12-28T12:00:00Z"));
+        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: false, "a", now, 0.5));
+        Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "a", now, 0.5));
+        // Awaited and quiet for half an hour: seldom, and not fast again until it moves.
+        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: true, "a", now + ChatFollow.StopAfter, 0.5));
+        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: true, "a", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
+        Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
+        // Nothing awaited any more, and then something: from the start.
+        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: false, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
+        Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
+    }
+
+    /// <summary>In the panel: Coach's open chat is read seldom with nothing awaited, once as its window comes back, and at once where the mark says that something changed.</summary>
+    [Fact]
+    public void Coachs_open_chat_is_read_as_a_tafs_is()
+    {
+        static string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var (chats, panel) = (App("CoachPanel.Chats.cs"), App("CoachPanel.xaml.cs"));
+        Assert.Contains("var awaited = Moving || coachFollow.FollowsSeen(thread, now); if (awaited || thread is not null) { coachClock.Interval = coachFollow.Wait(awaited, ", chats);
+        Assert.Contains("if (!changed && !ChatFollow.CardWaits(thread) && !ChatFollow.ReadsOnReturn(threadReadAt, DateTimeOffset.UtcNow)) return; coachFollow.Reset(); _ = LookAgainAsync();", chats);
+        Assert.Contains("threadReadAt = DateTimeOffset.UtcNow; if (loaded.Thread is { } now && ", chats);
+        Assert.Contains("var served = FirstStart.Read(answer); threadReadAt = DateTimeOffset.UtcNow;", panel);
+        Assert.Equal(3, chats.Split("coachFollow.Forget();").Length);
+        // The mark moved: read now, though the chat was read a moment ago.
+        Assert.Contains("taf.CameBack(changed: true); CoachMode.CameBack(changed: true);", App("MainWindow.Changed.cs"));
     }
 
     /// <summary>

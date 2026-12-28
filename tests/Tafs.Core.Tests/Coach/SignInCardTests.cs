@@ -245,8 +245,9 @@ public class SignInCardTests
         Assert.InRange(from.IndexOf("var before = grants?.FirstOrDefault(g => g.Id == shown.Card.Grant);", StringComparison.Ordinal), 0, from.IndexOf("await CoachChat.LoadAsync(", StringComparison.Ordinal));
         Assert.Contains("ApprovalCard.ConnectedSince(before, await readGrants());", from[..reads]);
         var chats = Source("CoachPanel.Chats.cs");
-        Assert.Contains("if (IsOpen && !coachSending && !AtWork && ChatFollow.CardWaits(thread)) { _ = LookAgainAsync(); return; }", chats);
-        Assert.Contains("Random.Shared.NextDouble(), ChatFollow.CardWaits(thread)) is { } wait)", chats);
+        // The window came back: a thread where a card waits is read however short ago its last read was, and read soon after.
+        Assert.Contains("if (!changed && !ChatFollow.CardWaits(thread) && !ChatFollow.ReadsOnReturn(threadReadAt, DateTimeOffset.UtcNow)) return;\n        coachFollow.Reset();\n        _ = LookAgainAsync();", chats);
+        Assert.Contains("Random.Shared.NextDouble(), ChatFollow.CardWaits(thread));", chats);
     }
 
     /// <summary>An empty conversation draws nothing of the one before: not what it made beside it, nor the pill for its waiting card.</summary>

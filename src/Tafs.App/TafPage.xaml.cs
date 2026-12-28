@@ -389,21 +389,15 @@ public sealed partial class TafPage : Page
             chatClock.Interval = soon;
             chatClock.Start();
         }
-        else if (awaited && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
+        else if (awaited || thread is not null)
         {
-            chatClock.Interval = wait;
+            chatClock.Interval = chatFollow.Wait(awaited, ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble());
             chatClock.Start();
         }
         else
         {
-            // Nothing awaited, or quiet for half an hour (what it was is kept, so it isn't read fast again until it moves).
-            if (!awaited) chatFollow.Reset();
+            chatFollow.Reset();
             chatClock.Stop();
-            if (thread is not null)
-            {
-                chatClock.Interval = ChatFollow.Quiet(Random.Shared.NextDouble());
-                chatClock.Start();
-            }
         }
         if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();
         // The chat is read whatever tab shows, and nothing else tells this page that a run began or ended.
@@ -516,11 +510,12 @@ public sealed partial class TafPage : Page
     readonly ChatFollow chatFollow = new();
 
     /// <summary>
-    /// The window came back: its open chat is read once (<see cref="ChatFollow.ReadsOnReturn"/>), and followed again from there.
+    /// The window came back: its open chat is read once (<see cref="ChatFollow.ReadsOnReturn"/>), and followed again from there. Where
+    /// something is known to have <paramref name="changed"/> on another device, it's read however short ago the last read was.
     /// </summary>
-    internal void CameBack()
+    internal void CameBack(bool changed = false)
     {
-        if (tab != TafTab.Chat || !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
+        if (tab != TafTab.Chat || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
         chatFollow.Reset();
         _ = LoadChatAsync();
     }
