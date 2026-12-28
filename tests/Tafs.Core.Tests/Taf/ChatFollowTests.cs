@@ -222,4 +222,49 @@ public class ChatFollowTests
         Assert.InRange(was, 0, page.IndexOf("            chat = thread;", StringComparison.Ordinal));
         Assert.Contains("answered?.GetRawText()", page);
     }
+
+    /// <summary>Two reads of a taf's chat: a run that no chat started begins, writes, and ends, and one that a message started does.</summary>
+    [Fact]
+    public void A_run_that_began_or_ended_is_told_from_the_words_it_writes()
+    {
+        static CoachThread Read(string working, string results, string messages = "") => CoachThread.Read(System.Text.Json.JsonDocument.Parse(
+            $$"""{"messages": [{{messages}}], "working": {{working}}, "results": [{{results}}]}""").RootElement)!;
+        const string old = """{"id": "result.run_0", "at": "2026-12-28T07:00:00Z", "state": "done", "answer": "None."}""";
+        var still = Read("null", old);
+        var began = Read("null", old + """, {"id": "result.run_1", "at": "2026-12-28T08:00:00Z", "state": "working"}""");
+        var waits = Read("null", old + """, {"id": "result.run_1", "at": "2026-12-28T08:00:00Z", "state": "waiting"}""");
+        var ended = Read("null", old + """, {"id": "result.run_1", "at": "2026-12-28T08:00:00Z", "state": "done", "answer": "Two."}""");
+        Assert.True(ChatFollow.RunMoved(still, began));
+        Assert.True(ChatFollow.RunMoved(began, waits));
+        Assert.True(ChatFollow.RunMoved(waits, ended));
+        Assert.False(ChatFollow.RunMoved(ended, ended));
+        // One that somebody's message started: at work, then not; what it writes meanwhile is no change of it.
+        const string at = """{"session": "s1", "run": "run_2"}""";
+        const string said = """{"id": "m1", "from": "taf", "text": "Two so far", "at": "2026-12-28T08:01:00Z", "session": "s1"}""";
+        Assert.True(ChatFollow.RunMoved(ended, Read(at, old)));
+        Assert.False(ChatFollow.RunMoved(Read(at, old), Read(at, old, said)));
+        Assert.True(ChatFollow.RunMoved(Read(at, old), Read("null", old, said)));
+        // The page's own first read, and one that didn't come, say nothing of a change.
+        Assert.False(ChatFollow.RunMoved(null, began));
+        Assert.False(ChatFollow.RunMoved(began, null));
+    }
+
+    /// <summary>
+    /// In the page: a run that ended while the Activity shows is read there too, from the one read that goes on whatever tab shows, and
+    /// Run now begins that read. The lists somebody opened further stay.
+    /// </summary>
+    [Fact]
+    public void The_activity_hears_from_the_chats_read_that_a_run_ended()
+    {
+        static string Page(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        var (page, work) = (Page("TafPage.xaml.cs"), Page("TafPage.Work.cs"));
+        var compared = page.IndexOf("ChatFollow.RunMoved(chat, thread)", StringComparison.Ordinal);
+        Assert.InRange(compared, 0, page.IndexOf("            chat = thread;", StringComparison.Ordinal));
+        Assert.Contains("\n        if (runMoved) _ = LoadWorkAsync(byItself: true);\n", page);
+        Assert.Contains("if (!byItself || runPages.Count < 2) _ = LoadRunsAsync(", work);
+        Assert.Contains("if (!byItself || !itemsFurther) _ = LoadItemsAsync();", work);
+        Assert.Contains("chatFollow.Reset();\n                _ = LoadChatAsync();", work[work.IndexOf("\"/run\"", StringComparison.Ordinal)..]);
+        // Drawn again, the button that the keyboard stands on is the same one.
+        Assert.Contains("void ShowWork() => KeptFocus.Around(PageScroll, WorkHost, DrawWork);", work);
+    }
 }

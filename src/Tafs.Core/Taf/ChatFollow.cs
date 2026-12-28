@@ -98,6 +98,16 @@ public sealed class ChatFollow
     }
 
     /// <summary>
+    /// Whether a run of the taf began or ended between two reads of its chat: the run at work, and each result card's state, never the words
+    /// that come meanwhile. Its Activity is read again then: that has no read of its own, and went on saying that a run works long after
+    /// its end. The page's first read says nothing of a change.
+    /// </summary>
+    public static bool RunMoved(CoachThread? was, CoachThread? now) => was is not null && now is not null && Runs(was) != Runs(now);
+
+    static string Runs(CoachThread thread) =>
+        $"{thread.WorkingRun ?? thread.Working}|{string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}"))}";
+
+    /// <summary>
     /// Whether an approval or a sign-in waits on the person: it can be answered on their phone, and nothing tells this PC. Questions
     /// aren't followed: they're answered where they're written.
     /// </summary>

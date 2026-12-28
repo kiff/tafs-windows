@@ -363,6 +363,7 @@ public sealed partial class TafPage : Page
         // page is never brought back from history, so an answer landing after it reaches a page nobody sees.
         if (opening != mine) return;
         var was = chatRead with { Error = chatError, Sent = sent.Count };
+        var runMoved = mine.InTrial is null && ChatFollow.RunMoved(chat, thread);
         if (thread is not null)
         {
             chat = thread;
@@ -371,7 +372,7 @@ public sealed partial class TafPage : Page
         }
         chatError = error;
         // A read that didn't come keeps the thread there was, and what it was.
-        chatRead = new(thread is null ? chatRead.Answer : answered?.GetRawText(), error, sent.Count, DateOnly.FromDateTime(DateTime.Now));
+        chatRead = new(thread is null ? chatRead.Answer : answered?.GetRawText(), error, sent.Count, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ChatViews.Zone).DateTime));
         chatMissed = thread is null ? chatMissed + 1 : 0;
         chatReadAt = DateTimeOffset.UtcNow;
         // Read afresh each time: no answer, no Talk.
@@ -405,6 +406,8 @@ public sealed partial class TafPage : Page
             }
         }
         if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();
+        // The chat is read whatever tab shows, and nothing else tells this page that a run began or ended.
+        if (runMoved) _ = LoadWorkAsync(byItself: true);
     }
 
     /// <summary>
