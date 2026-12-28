@@ -202,6 +202,11 @@ public class ChatFollowTests
         // Nothing awaited any more, and then something: from the start.
         Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: false, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
         Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
+        // Another chat that reads the same is another chat: from the start too, however long this one was quiet.
+        var later = now + ChatFollow.StopAfter * 3;
+        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: true, "b", later, 0.5));
+        follow.Forget();
+        Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", later, 0.5));
     }
 
     /// <summary>In the panel: Coach's open chat is read seldom with nothing awaited, once as its window comes back, and at once where the mark says that something changed.</summary>
