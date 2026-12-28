@@ -187,6 +187,16 @@ An answer that can't be read, or isn't a 200, leaves the Overview as it was. A s
 `--home shared/contracts/home.json` reads the contracts instead: Home's from that file, and each taf's runs and report
 from `taf-runs.json` and `taf-run-report.json` beside it (CI's `overview-home`).
 
+## What was done on another device (`HomeMark`, `MainWindow.Changed.cs`)
+
+A PC gets no push, so an open window asks tafs cloud for one mark, `GET /v1/home/changed`, and reads Home again only where it isn't the
+one that Home's own answer carried (`changed`). The mark says that something changed and never what: it's only compared.
+- **When:** with the minute's read, only while the window is in front. A window that comes back reads Home, since KIFF's Record, the
+  signed-out connections and the balance move without the mark; within a minute of Home's last read it asks for the mark alone.
+- **Where it moved,** Home is read, and once too the chat that stands open, a taf's or Coach's.
+- **No answer, a `changed_unread`, or a Home with no mark** (an older tafs cloud) says neither that something changed nor that nothing
+  did: the next minute asks again, or Home is read as it was before.
+
 ## The jobs' gallery (`Gallery`, `GalleryPage`)
 
 The iPad's `RecipeGallerySheet`, `RecipeStrip`, `RecipeRow` and `RecipeSheet`, read with Home's list from tafs cloud's
