@@ -59,10 +59,11 @@ public class ReconnectsTests
         // Counted by this app too, for when tafs cloud sends no count.
         Assert.Contains("+ reconnects.Count +", App("MainWindow.NeedsYouTotal.cs"));
         Assert.Contains("if (to.Goes == BriefGoes.Reconnect && to.Id is { } signedOut) OpenReconnect(signedOut);", brief);
-        // A PC that can't approve says where it's done; one whose person's rights aren't read yet never says that it can't.
+        // A PC that can't approve says where it's done; on one that can, the button stands off only while a row is being signed in.
         Assert.Contains("else lines.Children.Add(Words(App.Words.Get(\"approval.device_can_not_approve_phone\"), 13, \"TafsSoft\"));", page);
-        Assert.Contains("ready: ConnectingFor() is not null, signsHere: App.Sessions.Kept() is { PasskeyId: not null } session && HaltResume.MayResume(session));", row);
-        Assert.Contains("manage = Tafs.Core.Coach.CoachAccess.Manage(access) ?? manage; ShowReconnects();", window);
+        Assert.Contains("reconnecting, signsHere: ConnectingFor(again: true) is not null);", row);
+        Assert.Contains("signIn.IsEnabled = busy is null;", page);
+        Assert.Contains("if (reconnecting is not null || ConnectingFor(again: true) is not { } connecting) return;", row);
         // This taf's own connection, only while it still needs it.
         Assert.Contains("if (grant is null) reconnectProblem[r.Id] = why ?? w.Get(\"error.ours\");", row);
         Assert.Contains("else if (!grant.NeedsReconnect) home = true;", row);

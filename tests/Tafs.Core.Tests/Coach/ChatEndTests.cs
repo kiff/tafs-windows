@@ -59,8 +59,8 @@ public class ChatEndTests
         string App(string f) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", f)).ReplaceLineEndings("\n");
         var panel = App("CoachPanel.xaml.cs");
         Assert.Contains("ThreadScroll.ViewChanged += (_, _) => chatEnd.Moved(ThreadScroll.VerticalOffset, ThreadScroll.ScrollableHeight, ours: Pinner.Holding);", panel);
-        Assert.Matches(@"chatEnd\.Again\(\);\s+_ = LoadThreadAsync\(\);", panel);
-        var load = panel[panel.IndexOf("async Task LoadThreadAsync()", StringComparison.Ordinal)..];
+        Assert.Matches(@"chatEnd\.Again\(\);\s+_ = LoadThreadAsync\(opens: true\);", panel);
+        var load = panel[panel.IndexOf("async Task LoadThreadAsync(", StringComparison.Ordinal)..];
         load = load[..load.IndexOf("\n    }\n", StringComparison.Ordinal)];
         Assert.Contains("ShowConversation(toEnd: chatEnd.Follows);", load);
         Assert.DoesNotContain("ShowConversation();", load);

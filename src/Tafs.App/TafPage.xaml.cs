@@ -227,12 +227,12 @@ public sealed partial class TafPage : Page
             };
             KeyboardAccelerators.Add(refresh);
         }
-        // The thread read again while the taf works or a sent message waits for it, only while Chat shows: fast while it
-        // moves, then slower, then not at all (ChatFollow). Minimised, it waits; the next tick after reads.
+        // The thread read again while Chat or Activity shows: fast while it moves, then slower, then seldom (ChatFollow). Activity
+        // hears from it that a run began or ended. Minimised, it waits; the next tick after reads.
         chatClock = new DispatcherTimer { Interval = ChatFollow.Fast };
         chatClock.Tick += (_, _) =>
         {
-            if (tab != TafTab.Chat) { chatClock.Stop(); return; }
+            if (!ChatFollow.ReadsFor(tab)) { chatClock.Stop(); return; }
             if (MainWindow.Hidden) return;
             _ = LoadChatAsync(byClock: true);
         };
@@ -341,7 +341,7 @@ public sealed partial class TafPage : Page
         _ = LoadDoorsAsync();
         // Activity's record sections (for whoever manages it).
         _ = LoadSectionsAsync();
-        if (tab == TafTab.Chat) _ = LoadChatAsync();
+        if (ChatFollow.ReadsFor(tab)) _ = LoadChatAsync();
         // A door's own screen, opened on that door (a screenshot of it).
         if (opening.DoorOn is { } doorOn) doorShown = doorOn;
         if (opening.SetupOn != SetupScreen.Main) OpenSetupScreen(opening.SetupOn);
@@ -515,9 +515,10 @@ public sealed partial class TafPage : Page
     /// </summary>
     internal void CameBack(bool changed = false)
     {
-        if (tab != TafTab.Chat || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
+        if (!ChatFollow.ReadsFor(tab) || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
         chatFollow.Reset();
-        _ = LoadChatAsync();
+        // Nobody pressed anything: a chat that says what it said stays as it stands, with what its person selected in it.
+        _ = LoadChatAsync(byClock: true);
     }
 
     DateTimeOffset? chatReadAt;
@@ -1626,7 +1627,7 @@ public sealed partial class TafPage : Page
                 {
                     tab = each;
                     ShowTab();
-                    if (each == TafTab.Chat) _ = LoadChatAsync();
+                    if (ChatFollow.ReadsFor(each)) _ = LoadChatAsync();
                 };
             else
             {

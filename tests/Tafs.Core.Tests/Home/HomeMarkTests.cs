@@ -73,9 +73,9 @@ public class HomeMarkTests
         Assert.False(mark.Moved(then, Json("""{"changed": "c.none"}""")));
     }
 
-    /// <summary>In the window, which no test here opens: asked each minute only in front, first of all on coming back, and never beside a Home on its way.</summary>
+    /// <summary>In the window, which no test here opens: asked each minute only in front, and never beside a Home on its way. Coming back, Home first: KIFF's and planque's own changes don't move the mark, and a Home that failed is tried again.</summary>
     [Fact]
-    public void The_window_asks_in_front_alone_and_first_as_it_comes_back()
+    public void The_window_asks_in_front_alone_and_reads_Home_as_it_comes_back()
     {
         static string Window(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
         var (window, changed) = (Window("MainWindow.xaml.cs"), Window("MainWindow.Changed.cs"));
@@ -83,7 +83,7 @@ public class HomeMarkTests
         Assert.Contains("        homeMark.Forget();\n", window);
         var took = window.IndexOf("        homeMark.Took(answer);\n", StringComparison.Ordinal);
         Assert.InRange(took, window.IndexOf("if (homeRead.Answer is not { } answer)", StringComparison.Ordinal), window.Length);
-        Assert.Contains("        if (homeMark.Asks) _ = ReadChangedAsync();\n        else if (", changed);
+        Assert.Contains("HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);\n        else if (homeMark.Asks) _ = ReadChangedAsync();\n", changed);
         Assert.Contains("if (cloudRead is not { } read || markAsked || homesAsked > 0) return;", changed);
         Assert.Contains("if (!homeMark.Moved(then, answer.Answer) || homesAsked > 0) return;", changed);
         Assert.True(changed.IndexOf("if (reading != sessions) return;", StringComparison.Ordinal) < changed.IndexOf("answer.Status == 401", StringComparison.Ordinal));

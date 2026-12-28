@@ -30,7 +30,13 @@ public sealed partial class TafPage
         runsLoading = true;
         var answer = await read(RunPage.Path(id, all ? 20 : 3, more ? runPages[^1].NextCursor : null));
         runsLoading = false;
-        if (opening?.CloudId != id || all != runsAll) return;
+        // For another taf, or for the three where somebody has pressed to see them all: that press found this read on its way and
+        // asked for nothing, so what's shown now is read instead.
+        if (opening?.CloudId != id || all != runsAll)
+        {
+            _ = LoadRunsAsync(runsAll, more: false);
+            return;
+        }
         if (answer.Answer is { } a && RunPage.Read(a) is { } page)
         {
             if (!more) runPages.Clear();

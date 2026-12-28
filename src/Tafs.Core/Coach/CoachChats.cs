@@ -17,6 +17,12 @@ public sealed record CoachConversation(string? Session, bool Fresh)
     public static readonly CoachConversation New = new(null, true);
     public static CoachConversation Of(string session) => new(session, false);
 
+    /// <summary>
+    /// The conversation to read again for one that stands open: by the name tafs cloud gave it (<paramref name="session"/>). As at launch it was only
+    /// "the newest", and that's another one as soon as somebody writes elsewhere: it took this one's place, with the words being typed in it.
+    /// </summary>
+    public CoachConversation Standing(string? session, bool shown) => shown && session is { } named ? Of(named) : this;
+
     /// <summary>The conversation with Coach a box is in, for a message that goes from there with nothing on screen.</summary>
     public static CoachConversation At(ChatPlace place) => place.Session is { } named ? Of(named) : place.Newest ? Newest : New;
 

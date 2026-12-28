@@ -667,7 +667,7 @@ public sealed partial class NeedsYouPage : Page
     /// The apps that signed a taf out, as the iPad's <c>ReconnectCard</c>, in tafs cloud's words: the title, the line, and Sign in again;
     /// on a PC that can't approve, where it's done in its place; then why the last try didn't go through.
     /// </summary>
-    internal void ShowReconnects(IReadOnlyList<Tafs.Core.NeedsYou.Reconnect> rows, IReadOnlyDictionary<string, string> problems, string? busy, bool ready, bool signsHere)
+    internal void ShowReconnects(IReadOnlyList<Tafs.Core.NeedsYou.Reconnect> rows, IReadOnlyDictionary<string, string> problems, string? busy, bool signsHere)
     {
         reconnectsShown = rows.Count;
         var cards = new List<(string Key, UIElement Card)>();
@@ -679,7 +679,7 @@ public sealed partial class NeedsYouPage : Page
             if (signsHere)
             {
                 var signIn = Button(r.SignIn, "TafsPrimary", sending: busy == r.Id);
-                signIn.IsEnabled = ready && busy is null;
+                signIn.IsEnabled = busy is null;
                 signIn.Click += (_, _) => ReconnectChosen?.Invoke(r);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(signIn, "needs-you.reconnect." + r.Id);
                 lines.Children.Add(signIn);

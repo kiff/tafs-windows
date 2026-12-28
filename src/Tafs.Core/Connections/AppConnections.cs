@@ -62,8 +62,11 @@ public static class AppConnections
     /// <summary>
     /// Whether an app's own Sign in again opens its connections in place of starting one: the app signed out some that this PC holds.
     /// They stand first there, each with its taf and its own button, so nobody picks a taf blind and no other's connection is started.
+    /// Not for somebody who doesn't <paramref name="manages">manage</paramref> the account's Cards, who has no button there, nor for a removed
+    /// taf's alone, which can only be cleared: a taf of theirs is asked for, as for Connect.
     /// </summary>
-    public static bool OpensToSignIn(ConnectApp app, IReadOnlyList<PlanqueGrant> grants) => app.NeedsReconnect && Of(app, grants).Any(g => g.NeedsReconnect);
+    public static bool OpensToSignIn(ConnectApp app, IReadOnlyList<PlanqueGrant> grants, bool manages, IReadOnlyCollection<string> removedAgents) =>
+        manages && app.NeedsReconnect && Of(app, grants).Any(g => g.NeedsReconnect && !removedAgents.Contains(g.Request.Agent));
 
     /// <summary>Approved, and waiting on a sign-in at the vendor that hasn't come back: it's cancelled, not removed.</summary>
     public static bool WaitingSignIn(PlanqueGrant g) => g.Status == "approved" && g.SignedIn != true && !g.Connected;

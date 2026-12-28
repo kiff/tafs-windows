@@ -2050,7 +2050,6 @@ public sealed partial class MainWindow : Window
         var setup = Tafs.Core.Coach.CoachAccess.SetupUse(access);
         // Kept as it was when it can't be read, as the iPad's refreshAccess.
         manage = Tafs.Core.Coach.CoachAccess.Manage(access) ?? manage;
-        ShowReconnects();
         // Who uses each taf they manage, on the Overview, now that it's known which.
         if (home is { } managed) _ = ReadUsedByAsync(managed, reading);
         // Which tafs are shared with this person to use: "Shared with you".
@@ -3023,7 +3022,7 @@ public sealed partial class MainWindow : Window
             var keep = beforeAccount;
             var back = connectAppsFromAccount ? () => { OnAccount(this, new RoutedEventArgs()); beforeAccount = keep; } : (Action?)null;
             connectAppsFromAccount = false;
-            Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(connectApps, cloudReadWithProof, setupProof, ConnectionsFor(), Back: back, Connecting: ConnectingFor())
+            Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(connectApps, cloudReadWithProof, setupProof, ConnectionsFor(), Back: back, Connecting: ConnectingFor(), SigningAgain: ConnectingFor(again: true))
             {
                 // Sign in again on a saved sign-in: planque's live view, as from Needs you.
                 SignIn = sample ? null : grant => OpenSiteSignInAsync(grant, "connect|" + grant),

@@ -89,7 +89,8 @@ Watch, on a saved sign-in's row, as the Mac's `RunWatchSheet`: the cloud browser
     what to set up), the button goes under them instead (`ConnectAppsScreen.ButtonUnder`): side by side, a button as wide
     as "Ask Coach" left the words no room and cut them.
   - **Sign in again** starts nothing by itself: it opens the app's connections (`AppConnections.OpensToSignIn`), the signed-out ones
-    first, each with its taf and its own Sign in again, on a PC that can't approve too, which says there that it's done on the phone.
+    first, each with its taf and its own Sign in again, on a PC that can't approve too, which says there that it's done on the phone. For
+    somebody who doesn't manage Cards, or where only a removed taf's is signed out, it asks for the taf, as Connect does.
   - `needs_setup` shows tafs cloud's `words` and no button.
 - **"Apps connect for a taf. Make one first"** heads Discover, in 13 dim, while no taf can have an app (this PC reads
   no tafs yet), as the iPad says it (`SaysMakeATaf`). It's why Connect is dimmed.

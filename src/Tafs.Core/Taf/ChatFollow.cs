@@ -43,6 +43,12 @@ public sealed class ChatFollow
     /// </summary>
     public static TimeSpan Quiet(double unit) => Waiting * (1 - Jitter + 2 * Jitter * Math.Clamp(unit, 0, 1));
 
+    /// <summary>
+    /// The tabs of a taf's page that its chat goes on being read for: the Chat, and the Activity, whose own words come only when it's
+    /// read again and which has nothing else to tell it that a run began or ended (<see cref="RunMoved"/>).
+    /// </summary>
+    public static bool ReadsFor(TafTab tab) => tab is TafTab.Chat or TafTab.Activity;
+
     /// <summary>Whether a window that comes back to the front reads its open chat: once, and not within a minute of the last read.</summary>
     public static bool ReadsOnReturn(DateTimeOffset? readAt, DateTimeOffset now) => readAt is not { } at || now - at >= Slowest;
 

@@ -5,7 +5,7 @@ namespace Tafs.Core.Home;
 /// <summary>
 /// Whether anything changed since the Home that this window holds: a taf made, renamed or removed on the phone, a card answered
 /// there. A PC gets no push, so it asks tafs cloud for one small mark (<c>GET /v1/home/changed</c>) with its minute's read, only
-/// while the window is in front, and first of all as it comes back; Home is read again only where the mark is another one than
+/// while the window is in front, and as it comes back within a minute of Home's last read; Home is read again only where the mark is another one than
 /// Home's own answer carried. The mark says that something changed and never what, and is only ever compared.
 /// </summary>
 public sealed class HomeMark

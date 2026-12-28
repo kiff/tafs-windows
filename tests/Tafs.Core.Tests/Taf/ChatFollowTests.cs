@@ -184,7 +184,7 @@ public class ChatFollowTests
         Assert.Equal(ChatFollow.Fast, follow.Next("b", now + ChatFollow.StopAfter + ChatFollow.Quiet(0.5), 0.5));
         var page = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         Assert.Contains("else if (awaited || thread is not null) { chatClock.Interval = chatFollow.Wait(awaited, ", page);
-        Assert.Contains("if (tab != TafTab.Chat || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;", page);
+        Assert.Contains("if (!ChatFollow.ReadsFor(tab) || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;", page);
         Assert.Contains("if (MainWindow.Hidden) return;", page);
     }
 
@@ -210,6 +210,17 @@ public class ChatFollowTests
         Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", later, 0.5));
     }
 
+    /// <summary>The chat with Coach that stands open is read again by its own name, and never as "the newest", which is another once somebody writes elsewhere.</summary>
+    [Fact]
+    public void An_open_chat_with_Coach_is_read_again_by_its_own_name()
+    {
+        Assert.Equal(CoachConversation.Of("s1"), CoachConversation.Newest.Standing("s1", shown: true));
+        Assert.Equal(CoachConversation.Of("s2"), CoachConversation.Of("s2").Standing("s2", shown: true));
+        // Nothing shown yet, or a new one that has no name: as it was asked for.
+        Assert.Equal(CoachConversation.Newest, CoachConversation.Newest.Standing("s1", shown: false));
+        Assert.Equal(CoachConversation.New, CoachConversation.New.Standing(null, shown: true));
+    }
+
     /// <summary>In the panel: Coach's open chat is read seldom with nothing awaited, once as its window comes back, and at once where the mark says that something changed.</summary>
     [Fact]
     public void Coachs_open_chat_is_read_as_a_tafs_is()
@@ -221,6 +232,11 @@ public class ChatFollowTests
         Assert.Contains("threadReadAt = DateTimeOffset.UtcNow; if (loaded.Thread is { } now && ", chats);
         Assert.Contains("var served = FirstStart.Read(answer); threadReadAt = DateTimeOffset.UtcNow;", panel);
         Assert.Equal(3, chats.Split("coachFollow.Forget();").Length);
+        // By its own name, so what's written elsewhere never takes its place; and a read that failed has a next one.
+        Assert.Contains("CoachChat.LoadAsync(App.Words, reader, conversation.Standing(session, thread is not null));", chats);
+        Assert.Contains("}, opens ? conversation : conversation.Standing(session, thread is not null));", panel);
+        Assert.Equal(2, (chats + panel).Split("LoadThreadAsync(opens: true)").Length);
+        Assert.Contains("if (thread is not null && IsOpen) Follow(); return;", panel);
         // The mark moved: read now, though the chat was read a moment ago.
         Assert.Contains("taf.CameBack(changed: true); CoachMode.CameBack(changed: true);", App("MainWindow.Changed.cs"));
     }
@@ -252,8 +268,11 @@ public class ChatFollowTests
     {
         var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).ReplaceLineEndings("\n");
         var all = string.Concat(Directory.GetFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "TafPage*.cs").Select(File.ReadAllText));
-        Assert.Equal(2, all.Split("LoadChatAsync(byClock: true)").Length);
+        // And what a window that comes back reads, or another device's change: nobody pressed anything there either.
+        Assert.Equal(3, all.Split("LoadChatAsync(byClock: true)").Length);
         Assert.Contains("if (MainWindow.Hidden) return;\n            _ = LoadChatAsync(byClock: true);", page);
+        var back = page[page.IndexOf("internal void CameBack(", StringComparison.Ordinal)..];
+        Assert.Contains("        _ = LoadChatAsync(byClock: true);", back[..back.IndexOf("\n    }", StringComparison.Ordinal)]);
         Assert.Contains("if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();", page);
         var was = page.IndexOf("var was = chatRead with { Error = chatError, Sent = sent.Count };", StringComparison.Ordinal);
         Assert.InRange(was, 0, page.IndexOf("            chat = thread;", StringComparison.Ordinal));
@@ -298,6 +317,14 @@ public class ChatFollowTests
         var compared = page.IndexOf("ChatFollow.RunMoved(chat, thread)", StringComparison.Ordinal);
         Assert.InRange(compared, 0, page.IndexOf("            chat = thread;", StringComparison.Ordinal));
         Assert.Contains("\n        if (runMoved) _ = LoadWorkAsync(byItself: true);\n", page);
+        // The clock goes on while Activity shows, and begins as the page or the tab opens on it: it stopped there, and nothing was heard.
+        Assert.Equal([TafTab.Chat, TafTab.Activity], Enum.GetValues<TafTab>().Where(ChatFollow.ReadsFor).Order());
+        Assert.Contains("if (!ChatFollow.ReadsFor(tab)) { chatClock.Stop(); return; }", page);
+        Assert.Contains("\n        if (ChatFollow.ReadsFor(tab)) _ = LoadChatAsync();\n", page);
+        Assert.Contains("if (ChatFollow.ReadsFor(each)) _ = LoadChatAsync();", page);
+        Assert.Contains("if (!ChatFollow.ReadsFor(tab) || !changed && ", page);
+        // Seeing them all pressed while the three are on their way: all are read once those come, and the panel stays.
+        Assert.Contains("if (opening?.CloudId != id || all != runsAll)\n        {\n            _ = LoadRunsAsync(runsAll, more: false);\n            return;", Page("TafPage.Runs.cs"));
         Assert.Contains("if (!byItself || runPages.Count < 2) _ = LoadRunsAsync(", work);
         Assert.Contains("if (!byItself || !itemsFurther) _ = LoadItemsAsync();", work);
         Assert.Contains("chatFollow.Reset();\n                _ = LoadChatAsync();", work[work.IndexOf("\"/run\"", StringComparison.Ordinal)..]);

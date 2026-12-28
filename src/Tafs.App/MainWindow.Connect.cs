@@ -17,12 +17,15 @@ public sealed partial class MainWindow
     /// <summary>How long the vendor's sign-in may take in the browser before the sheet stops waiting: planque's own 15 minutes.</summary>
     static readonly TimeSpan SignInWait = TimeSpan.FromMinutes(15);
 
-    /// <summary>None for anyone who can't connect here: no session, no passkey of this PC's, or no taf this person manages.</summary>
-    ConnectAppsConnecting? ConnectingFor()
+    /// <summary>
+    /// None for anyone who can't connect here: no session, no passkey of this PC's, or no taf this person manages. Signing one in
+    /// <paramref name="again"/> names its connection and no taf, so only a PC that can't approve has none.
+    /// </summary>
+    ConnectAppsConnecting? ConnectingFor(bool again = false)
     {
-        if (App.Sessions.Kept() is not { } session || session.PasskeyId is not { } passkeyId || !HaltResume.MayResume(session) || home is not { } listed) return null;
-        var tafs = listed.Tafs.Where(t => !t.Revoked && t.Agent is { } agent && manage?.GetValueOrDefault(agent) == true).Select(t => (t.Id, t.Name)).ToList();
-        if (tafs.Count == 0) return null;
+        if (App.Sessions.Kept() is not { } session || session.PasskeyId is not { } passkeyId || !HaltResume.MayResume(session)) return null;
+        var tafs = (home?.Tafs ?? []).Where(t => !t.Revoked && t.Agent is { } agent && manage?.GetValueOrDefault(agent) == true).Select(t => (t.Id, t.Name)).ToList();
+        if (tafs.Count == 0 && !again) return null;
         var w = App.Words;
         var bearer = session.AccessToken;
         var reading = sessions;

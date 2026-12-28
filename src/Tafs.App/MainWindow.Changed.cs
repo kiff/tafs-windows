@@ -17,11 +17,14 @@ public sealed partial class MainWindow
 
     void OnFrontChanged(object sender, WindowActivatedEventArgs e) => inFront = e.WindowActivationState != WindowActivationState.Deactivated;
 
-    /// <summary>The window came back: the mark first, so Home isn't read where nothing moved; where there's no mark, Home after a while, as before.</summary>
+    /// <summary>
+    /// The window came back: Home, unless it was asked for a moment ago, and then the mark alone. The mark speaks for tafs cloud: with Home
+    /// come KIFF's Record, planque's signed-out connections and the plan's balance, which move without it, and a Home that failed is tried again.
+    /// </summary>
     void LookAgain()
     {
-        if (homeMark.Asks) _ = ReadChangedAsync();
-        else if ((cloudRead ?? homeAskedBy) is { } read && HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);
+        if ((cloudRead ?? homeAskedBy) is { } read && HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);
+        else if (homeMark.Asks) _ = ReadChangedAsync();
     }
 
     async Task ReadChangedAsync()

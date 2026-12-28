@@ -30,14 +30,13 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Drawn on Needs you when it shows. A PC that can't approve has the words, and where it's done in the button's place; one that can,
-    /// whose person's rights aren't read yet, its button off until they are, and never that it can't.
+    /// Drawn on Needs you when it shows, with its button; a PC that can't approve has where it's done in the button's place. tafs cloud lists
+    /// only what this person may sign in again, so no right is asked for here.
     /// </summary>
     void ShowReconnects()
     {
         if (Pages.Content is NeedsYouPage page)
-            page.ShowReconnects(reconnects, reconnectProblem, reconnecting, ready: ConnectingFor() is not null,
-                signsHere: App.Sessions.Kept() is { PasskeyId: not null } session && HaltResume.MayResume(session));
+            page.ShowReconnects(reconnects, reconnectProblem, reconnecting, signsHere: ConnectingFor(again: true) is not null);
     }
 
     /// <summary>The brief's own decision on one, by the id both carry: Needs you with its row, and its sign-in over it where this PC can.</summary>
@@ -52,7 +51,7 @@ public sealed partial class MainWindow
     /// </summary>
     async Task ReconnectAsync(Reconnect r)
     {
-        if (reconnecting is not null || ConnectingFor() is not { } connecting) return;
+        if (reconnecting is not null || ConnectingFor(again: true) is not { } connecting) return;
         if (r.Grant is not { } id)
         {
             Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(i => i.Tag is Screen.ConnectApps);

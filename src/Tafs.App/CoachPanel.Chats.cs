@@ -347,7 +347,7 @@ public sealed partial class CoachPanel
         if (read is not { } reader) return;
         coachClock.Stop();
         var (gen, mine) = (generation, conversationGen);
-        var loaded = await CoachChat.LoadAsync(App.Words, reader, conversation);
+        var loaded = await CoachChat.LoadAsync(App.Words, reader, conversation.Standing(session, thread is not null));
         if (gen != generation || mine != conversationGen || !IsOpen) return;
         threadReadAt = DateTimeOffset.UtcNow;
         if (loaded.Thread is { } now && ChatFollow.Signature(now, coachSent.Count) != ChatFollow.Signature(thread, coachSent.Count)) await LoadThreadAsync();
