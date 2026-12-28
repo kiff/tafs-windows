@@ -183,6 +183,9 @@ public sealed partial class TafPage : Page
     Tafs.Core.Coach.CoachThread? chat;
     string? chatError;
 
+    /// <summary>What the last read of this taf's thread came to: the clock's next one draws the chat only when it says something else.</summary>
+    ChatRead chatRead;
+
     /// <summary>How many reads in a row of this taf's thread didn't come (<see cref="ChatFollow.AfterMissed"/>).</summary>
     int chatMissed;
     TafTab tab;
@@ -231,7 +234,7 @@ public sealed partial class TafPage : Page
         {
             if (tab != TafTab.Chat) { chatClock.Stop(); return; }
             if (MainWindow.Hidden) return;
-            _ = LoadChatAsync();
+            _ = LoadChatAsync(byClock: true);
         };
         Unloaded += (_, _) =>
         {
@@ -349,7 +352,7 @@ public sealed partial class TafPage : Page
     /// Its thread, read each time the Chat shows, as the iPad's <c>.task(id: tafID)</c> on its chat: a sample taf's is its
     /// greeting, kept here. A read that doesn't come keeps the thread there was and says why under it.
     /// </summary>
-    async Task LoadChatAsync()
+    async Task LoadChatAsync(bool byClock = false)
     {
         if (opening is not { CloudId: { } id, Read: { } read } mine) return;
         // Its answer kept as it came, for tafs cloud's per-taf voice flag beside the messages (Talk).
@@ -359,6 +362,7 @@ public sealed partial class TafPage : Page
         // An answer for a page since opened on another taf is dropped. A sign-out leaves for the sign-in page, and a taf's
         // page is never brought back from history, so an answer landing after it reaches a page nobody sees.
         if (opening != mine) return;
+        var was = chatRead with { Error = chatError, Sent = sent.Count };
         if (thread is not null)
         {
             chat = thread;
@@ -366,6 +370,8 @@ public sealed partial class TafPage : Page
             sent = TafChatSend.Merge(thread.Messages, sent, thread.Steering, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
+        // A read that didn't come keeps the thread there was, and what it was.
+        chatRead = new(thread is null ? chatRead.Answer : answered?.GetRawText(), error, sent.Count, DateOnly.FromDateTime(DateTime.Now));
         chatMissed = thread is null ? chatMissed + 1 : 0;
         chatReadAt = DateTimeOffset.UtcNow;
         // Read afresh each time: no answer, no Talk.
@@ -398,7 +404,7 @@ public sealed partial class TafPage : Page
                 chatClock.Start();
             }
         }
-        if (tab == TafTab.Chat) ShowChat();
+        if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();
     }
 
     /// <summary>
