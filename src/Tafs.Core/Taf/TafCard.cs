@@ -67,21 +67,24 @@ public sealed record CardCounted(string Tool, string Title, IReadOnlyList<string
 /// One KIFF Card (the iPad's TafCard): a taf can hold several, each with its own limits and totals, and a Card scoped to a
 /// test environment is kept apart from the live one. Its money total and its count of calls are KIFF's, never worked out here.
 /// How this is counted (<see cref="Counted"/>) and its totals for each item apart (<see cref="EachItem"/>) are KIFF's and tafs
-/// cloud's words; none when they send none.
+/// cloud's words; none when they send none. <see cref="Signed"/> is the Card in force in KIFF's own words, one block for each KIFF
+/// Card it shows: what it opens and its purchase rule among them, which its rules can't say. None when KIFF sends none.
 /// </summary>
 public sealed record TafCard(string Id, string Title, IReadOnlyList<CardRule> Rules, CardTotal? Total = null, CallsTotal? Calls = null,
     string Environment = "", bool Live = true, bool Active = true, DateTimeOffset? Expires = null,
-    IReadOnlyList<CardCounted>? Counted = null, IReadOnlyList<string>? EachItem = null)
+    IReadOnlyList<CardCounted>? Counted = null, IReadOnlyList<string>? EachItem = null, IReadOnlyList<IReadOnlyList<string>>? Signed = null)
 {
     static readonly IReadOnlyList<CardRule> None = [];
 
     /// <summary>Whether two reads of a taf's Cards say the same, line by line: an open page is drawn again only when they don't.</summary>
     public static bool Same(IReadOnlyList<TafCard>? was, IReadOnlyList<TafCard>? now) =>
         (was ?? []).Count == (now ?? []).Count && (was ?? []).Zip(now ?? []).All(p =>
-            p.First with { Rules = None, Counted = null, EachItem = null } == p.Second with { Rules = None, Counted = null, EachItem = null }
+            p.First with { Rules = None, Counted = null, EachItem = null, Signed = null } == p.Second with { Rules = None, Counted = null, EachItem = null, Signed = null }
             && p.First.Rules.SequenceEqual(p.Second.Rules)
             && (p.First.Counted ?? []).SequenceEqual(p.Second.Counted ?? [])
-            && (p.First.EachItem ?? []).SequenceEqual(p.Second.EachItem ?? []));
+            && (p.First.EachItem ?? []).SequenceEqual(p.Second.EachItem ?? [])
+            && (p.First.Signed ?? []).Count == (p.Second.Signed ?? []).Count
+            && (p.First.Signed ?? []).Zip(p.Second.Signed ?? []).All(b => b.First.SequenceEqual(b.Second)));
 
     /// <summary>The pill on its face when it's scoped to an environment that isn't production ("TEST"); none for a live Card.</summary>
     public string? EnvironmentLabel => Live || Environment.Length == 0 ? null : Environment.ToUpperInvariant();

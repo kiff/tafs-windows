@@ -2092,8 +2092,15 @@ public sealed partial class TafPage : Page
         if (opening.ScheduleTimeZoneWords is { } other) CardPane.Children.Add(Words(other, 13, "TafsAmberWords"));
         CardPane.Children.Add(CardStack(cards, ShowCards));
 
+        // The front Card in KIFF's own words, as it was signed, one block for each Card it shows; without them, its rules in the app's.
         var lines = new StackPanel { Spacing = 12 };
-        foreach (var rule in shown.Rules)
+        foreach (var block in shown.Signed ?? [])
+        {
+            var one = new StackPanel { Spacing = 4 };
+            foreach (var said in block) one.Children.Add(Words(said, 14, "TafsInkText"));
+            lines.Children.Add(one);
+        }
+        foreach (var rule in shown.Signed is null ? shown.Rules : [])
         {
             var line = new Grid { ColumnSpacing = 16 };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -2109,7 +2116,7 @@ public sealed partial class TafPage : Page
             line.Children.Add(limits);
             lines.Children.Add(line);
         }
-        if (shown.Rules.Count > 0) CardPane.Children.Add(Panel(lines));
+        if (lines.Children.Count > 0) CardPane.Children.Add(Panel(lines));
         // Its totals for each item apart ("1 call in any 7 days for each invoice id"), as tafs cloud says them.
         foreach (var each in shown.EachItem ?? []) CardPane.Children.Add(Words(each, 14, "TafsInkText"));
         // How KIFF counts each of its tools, as the owner approved it: its own screen, as the iPad's CountedView.

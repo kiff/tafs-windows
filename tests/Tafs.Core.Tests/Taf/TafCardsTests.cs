@@ -51,6 +51,46 @@ public class TafCardsTests
     }
 
     /// <summary>
+    /// A Card in force in KIFF's own words, as it was signed: what it opens and its purchase rule stand there, and no rule says them.
+    /// One block for a Card; for several shown as one a block for each, and none at all where one of them has no words of its own.
+    /// </summary>
+    [Fact]
+    public void A_Card_s_own_signed_lines_are_read_as_sent_one_block_for_each_Card()
+    {
+        IReadOnlyList<IReadOnlyList<string>>? Of(string fields) =>
+            Assert.Single(TafCards.Read(En, JsonDocument.Parse($$"""{"cards": [{"id": "crd_1", "title": "Shop", "rules": [], {{fields}} }]}""").RootElement)).Signed;
+        Assert.Equal(["May move money", "Buys: asks you each time"], Assert.Single(Of(""" "lines": ["May move money", "  ", 3, "Buys: asks you each time"] """)!));
+        Assert.Single(Of(""" "lines": ["May move money"], "ids": null, "cards": null """)!);
+        const string two = """ "ids": ["a", "b"], "lines": ["of the first alone"], "cards": [{"id": "b", "lines": ["B's"]}, {"id": "a", "lines": ["A's", "and more"]}] """;
+        Assert.Equal<IReadOnlyList<string>>([["A's", "and more"], ["B's"]], Of(two)!);
+        // One with none, one that's missing, and ids that can't be read: the rules are drawn, and nothing stands in for the group.
+        Assert.Null(Of(two.Replace("[\"B's\"]", "[]")));
+        Assert.Null(Of(""" "ids": ["a", "b"], "cards": [{"id": "a", "lines": ["A's"]}] """));
+        Assert.Null(Of(""" "ids": "a", "lines": ["of the first alone"] """));
+        Assert.Null(Of(""" "lines": [] """));
+        Assert.Null(Of(""" "active": true """));
+    }
+
+    /// <summary>An open page is drawn again when a signed line changes, and not when the same ones come again.</summary>
+    [Fact]
+    public void A_signed_line_that_changed_draws_the_open_page_again()
+    {
+        IReadOnlyList<TafCard> With(params string[] lines) => [new TafCard("crd_1", "Shop", [], Signed: [lines])];
+        Assert.True(TafCard.Same(With("Up to €5 a purchase"), With("Up to €5 a purchase")));
+        Assert.False(TafCard.Same(With("Up to €5 a purchase"), With("Up to €50 a purchase")));
+        Assert.False(TafCard.Same(With("Up to €5 a purchase"), [new TafCard("crd_1", "Shop", [])]));
+    }
+
+    /// <summary>The Card tab draws the signed lines, and its rules only where there are none.</summary>
+    [Fact]
+    public void The_Card_tab_draws_the_signed_lines_and_the_rules_only_without_them()
+    {
+        var page = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs"));
+        Assert.Contains("foreach (var block in shown.Signed ?? [])", page);
+        Assert.Contains("foreach (var rule in shown.Signed is null ? shown.Rules : [])", page);
+    }
+
+    /// <summary>
     /// Each sample taf's Card holds its template's rules, in the iPad's TafTemplates order, so its Card tab lists them;
     /// Support replies keeps its own Card. No sample's Card moves money.
     /// </summary>
