@@ -46,6 +46,12 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     /// </summary>
     public string? Wider { get; init; }
 
+    /// <summary>
+    /// That the card's request for a connection is over (<c>ended</c>): nobody answered it in time, it was turned down elsewhere, or a newer
+    /// one took its place. Such a card waits on nobody, whatever its <c>waits</c> still says: nothing can be approved over it.
+    /// </summary>
+    public EndedAsk? Ended { get; init; }
+
     /// <summary>A card's taf (tafs cloud's id): a door card's, read with its draft (Coach's <c>taf_door_api</c>), or a dial card's (K4).</summary>
     public string? TafId { get; init; }
     /// <summary>A door card's draft, read from tafs cloud by it: the card carries no words of Coach's.</summary>
@@ -414,13 +420,14 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         var steps = Lenient.Field(c, "steps") is { ValueKind: JsonValueKind.Array } ss
             ? ss.EnumerateArray().Select(x => new PlanStep(Lenient.Text(x, "label")!, Lenient.Text(x, "status")!)).ToList()
             : null;
+        var ended = EndedAsk.Read(c);
         return new CoachCard(c.GetProperty("type").GetString()!, c.GetProperty("id").GetString()!, Lenient.Text(c, "title"), Lenient.Text(c, "text"),
-            Lenient.Text(c, "tone"), options, questions, Lenient.Text(c, "waits"), steps,
+            Lenient.Text(c, "tone"), options, questions, ended is null ? Lenient.Text(c, "waits") : null, steps,
             Lenient.Field(c, "taf") is { ValueKind: JsonValueKind.Object } t
                 ? new CardTaf(Lenient.Text(t, "agent")!, Lenient.Text(t, "name")!, Lenient.Text(t, "improves"), Lenient.Text(t, "note")) : null,
             Lenient.Text(c, "yes"))
         {
-            Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
+            Ended = ended, Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),
             TafId = Lenient.Text(c, "taf_id"), DraftId = Lenient.Text(c, "draft_id"), Trigger = Lenient.Text(c, "trigger"),
             DraftVersion = Lenient.Text(c, "draft_version"),
             Agrees = Lenient.Text(c, "agrees"), Agreeable = Lenient.Bool(c, "agreeable"),
@@ -690,4 +697,24 @@ public sealed class QuestionSelection
         if (chosen.Count == 0) return null;
         return q.Multi ? new QuestionAnswer.Choices(chosen) : new QuestionAnswer.Choice(chosen[0]);
     }
+}
+
+/// <summary>
+/// A card's request that's over, in tafs cloud's words: the line, and where its person may still want it, the button and what it sends to the
+/// same chat as their own words. The button connects nothing: Coach asks anew. A line that can't be drawn is no end, so the card stays as it was.
+/// </summary>
+public sealed record EndedAsk(string Words, string? Again, string? Ask)
+{
+    internal static EndedAsk? Read(System.Text.Json.JsonElement card)
+    {
+        if (Lenient.Field(card, "ended") is not { ValueKind: System.Text.Json.JsonValueKind.Object } e || Line(e, "words") is not { } words) return null;
+        var again = Lenient.Field(e, "again") is { ValueKind: System.Text.Json.JsonValueKind.Object } a ? a : (System.Text.Json.JsonElement?)null;
+        var button = again is { } b && Lenient.Field(b, "words") is { ValueKind: System.Text.Json.JsonValueKind.Object } said ? Line(said, "button") : null;
+        var ask = again is { } g ? Line(g, "ask") : null;
+        // The two or neither: a button with nothing to send does nothing.
+        return button is not null && ask is not null ? new(words, button, ask) : new(words, null, null);
+    }
+
+    static string? Line(System.Text.Json.JsonElement of, string field) =>
+        Lenient.Text(of, field) is { } words && ServedWords.Shows(words) ? words.Trim() : null;
 }

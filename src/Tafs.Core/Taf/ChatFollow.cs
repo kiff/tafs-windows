@@ -137,7 +137,7 @@ public sealed class ChatFollow
         // A run's result card that changes (a new run's, or one that fills in) moves it too.
         var results = string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}:{r.Result is not null}:{r.Answer?.Length}"));
         var unread = thread.Steering is { } steering ? $"{steering.Run}:{steering.Status}:{steering.Untaken.Count}:{steering.Held is not null}:{steering.NotSent.Count}" : "";
-        var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.State}:{s.Answer?.Words}:{s.Answer?.Outcome}:{s.Card.ConnectionDone}:{s.Card.Signs}:{s.Card.Wider}:{s.Card.DraftVersion}"));
+        var cards = string.Join(",", thread.Shown.Select(s => $"{s.Ref}:{s.Card.Waits}:{s.Answer?.State}:{s.Answer?.Words}:{s.Answer?.Outcome}:{s.Card.ConnectionDone}:{s.Card.Signs}:{s.Card.Wider}:{s.Card.Ended}:{s.Card.DraftVersion}"));
         return $"{thread.Messages.Count}|{end?.At.ToUnixTimeMilliseconds()}|{end?.Text.Length}|{thread.Lines.Count}|{thread.WorkingRun ?? thread.Working}|{waiting}|{results}|{cards}|{unread}";
     }
 
