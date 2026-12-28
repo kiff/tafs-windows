@@ -29,12 +29,11 @@ public class HomeMarkTests
         Assert.False(mark.Moved(mark.Now, Json("""{"changed": "8a2bf6d5fc818e14.none"}""")));
     }
 
-    /// <summary>tafs cloud's own answers, in the order one PC meets them: <c>contracts/home-changed.json</c>, copied byte for byte from tafs main at
-    /// aad147b into tests/fixtures/home-changed/, because this app's pin doesn't hold it yet.</summary>
+    /// <summary>tafs cloud's own answers, in the order one PC meets them (<c>contracts/home-changed.json</c>).</summary>
     [Fact]
     public void tafs_clouds_own_answers_read_Home_again_once()
     {
-        var sent = Json(RepoFiles.Read("tests/fixtures/home-changed/home-changed.json")).GetProperty("answer");
+        var sent = Json(RepoFiles.Read("shared/contracts/home-changed.json")).GetProperty("answer");
         var mark = Holding(sent.GetProperty("home").GetRawText());
         Assert.True(mark.Asks);
         Assert.False(mark.Moved(mark.Now, sent.GetProperty("same")));
