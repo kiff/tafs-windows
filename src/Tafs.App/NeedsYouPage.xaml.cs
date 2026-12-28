@@ -805,10 +805,6 @@ public sealed partial class NeedsYouPage : Page
         if (canAsk && decline is { } declineWords)
         {
             var row = new WrapRow { Spacing = 12 };
-            var no = Button(declineWords, "TafsOutlineButton", sending: busy.Contains(key));
-            no.Click += (_, _) => HandDeclineChosen?.Invoke(grant, hand);
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(no, id + (open is null ? ".ok" : ".not-now"));
-            row.Children.Add(no);
             if (open is { } openWords)
             {
                 var yes = Button(openWords, "TafsPrimary", sending: busy.Contains(key));
@@ -816,6 +812,10 @@ public sealed partial class NeedsYouPage : Page
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(yes, id + ".open");
                 row.Children.Add(yes);
             }
+            var no = Button(declineWords, "TafsOutlineButton", sending: busy.Contains(key));
+            no.Click += (_, _) => HandDeclineChosen?.Invoke(grant, hand);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(no, id + (open is null ? ".ok" : ".not-now"));
+            row.Children.Add(no);
             lines.Children.Add(row);
         }
         if (problems.TryGetValue(key, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));

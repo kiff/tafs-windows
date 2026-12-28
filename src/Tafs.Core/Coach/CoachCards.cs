@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
 using Tafs.Core.Words;
 
@@ -705,6 +706,13 @@ public sealed class QuestionSelection
 /// </summary>
 public sealed record EndedAsk(string Words, string? Again, string? Ask)
 {
+    /// <summary>
+    /// What <paramref name="card"/> says of its end, where that's what stands: an answer wins over it, and so does a connection that went
+    /// through, which can be read after the chat was.
+    /// </summary>
+    public static EndedAsk? Of(CoachThread thread, CoachCard card, PlanqueGrant? grant) =>
+        thread.AnswerTo(card.Id) is null && grant is not ({ Connected: true } or { Listed: true }) ? card.Ended : null;
+
     internal static EndedAsk? Read(System.Text.Json.JsonElement card)
     {
         if (Lenient.Field(card, "ended") is not { ValueKind: System.Text.Json.JsonValueKind.Object } e || Line(e, "words") is not { } words) return null;

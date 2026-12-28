@@ -41,6 +41,15 @@ public class NeedsYouButtonsTests
         Assert.Contains("foreach (var other in others) row.Children.Add(Sized(other));", panel);
     }
 
+    /// <summary>What a taf handed over in its browser: Open first, then Not now, as on every other card.</summary>
+    [Fact]
+    public void Your_turn_opens_first()
+    {
+        var page = Read("NeedsYouPage.xaml.cs");
+        var (open, no) = (page.IndexOf("row.Children.Add(yes);", StringComparison.Ordinal), page.IndexOf("row.Children.Add(no);", StringComparison.Ordinal));
+        Assert.True(open >= 0 && open < no, $"{open}, {no}");
+    }
+
     /// <summary>A list that's only drawn is no stop for the Tab key.</summary>
     [Fact]
     public void Tab_does_not_stop_on_a_drawn_list() => Assert.Matches(

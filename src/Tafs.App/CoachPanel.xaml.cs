@@ -1234,7 +1234,7 @@ public sealed partial class CoachPanel : UserControl
             again.Children.Add(tell);
             return Framed(again, false);
         }
-        if (c.Ended is { } over && thread.AnswerTo(c.Id) is null) return EndedLine(over);
+        if (EndedAsk.Of(thread, c, grant) is { } over) return EndedLine(over);
         if (state == ApprovalState.Noted) return QuestionsCardView.Outcome(thread.AnswerTo(c.Id)!.NotedLine(w), Brush, "\uE74B", "TafsDim");
         if (state is ApprovalState.Done or ApprovalState.Declined)
             return QuestionsCardView.Outcome(SignInCard.Outcome(w, c, grant, state), Brush,
@@ -1446,7 +1446,7 @@ public sealed partial class CoachPanel : UserControl
         var grant = grantReads.For(thread, c);
         var draft = c.Draft is { } id ? drafts.GetValueOrDefault(id) : null;
         var (state, why) = ApprovalCard.State(thread, c, grant);
-        if (c.Ended is { } over && thread.AnswerTo(c.Id) is null) return EndedLine(over);
+        if (EndedAsk.Of(thread, c, grant) is { } over) return EndedLine(over);
         if (ApprovalCard.Replaced(thread, c.Id))
             return QuestionsCardView.Outcome(ApprovalCard.ReplacedLine(w, thread, c.Id), Brush, "\uE74B", "TafsDim");
         if (state is ApprovalState.Done or ApprovalState.Declined or ApprovalState.Noted)

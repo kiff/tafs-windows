@@ -104,14 +104,14 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                     _ => c.Text ?? c.Title ?? w.Get("needs_you.answer"),
                 };
                 if (ReferenceEquals(ask, waiting)) return new ShapeStep(label, ShapeStepState.NeedsYou);
-                // Over with no answer: nobody has anything left to do on it.
-                if (c.Ended is not null) return new ShapeStep(label, ShapeStepState.Skipped);
                 var answered = thread.AnswerTo(c.Id) is not null || ask.Answer is not null;
                 // A confirm answered, or written past: the conversation went on without it.
                 if (c.Kind == "confirm") return new ShapeStep(label, answered ? ShapeStepState.Done : ShapeStepState.Skipped);
                 if (c.Kind is "approval" or "sign_in")
                 {
                     var (state, _) = c.Kind == "approval" ? ApprovalCard.State(thread, c, grant) : SignInCard.State(thread, c, grant);
+                    // Over with no answer: nobody has anything left to do on it.
+                    if (EndedAsk.Of(thread, c, grant) is not null) return new ShapeStep(label, ShapeStepState.Skipped);
                     return new ShapeStep(label, state switch
                     {
                         ApprovalState.Done => ShapeStepState.Done,

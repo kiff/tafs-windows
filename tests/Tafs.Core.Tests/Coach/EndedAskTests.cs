@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Tafs.Core.Approvals;
 using Tafs.Core.Coach;
+using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
@@ -18,6 +19,9 @@ public class EndedAskTests
         $$"""{"messages": [], "components": [{"at": "2026-12-26T14:00:00Z", "component": {"type": "{{kind}}", "id": "a1", "grant": "g_1", "service": "Stripe", "waits": "owner"{{(ended is null ? "" : $$""", "ended": {{ended}}""")}}}, "session": "s1", "run": "r1"}]}""").RootElement)!;
 
     static string End(string more = "") => $$"""{"at": "2026-12-28T13:05:00.000Z", "words": "{{Over}}"{{more}}}""";
+
+    static PlanqueGrant Grant(string status) => Assert.Single(PlanqueGrants.Read(System.Text.Encoding.UTF8.GetBytes(
+        $$$"""{"grants":[{"id":"g_1","status":"{{{status}}}","text":"t","digest":"d","events":[],"vendor":"Stripe","request":{"server":"s","agent":"a","tools":[]}}]}"""))!);
 
     /// <summary>It waits on nobody, everywhere at once: no bar, no step that needs its person, no fast read, no ask on the phone.</summary>
     [Theory]
@@ -66,6 +70,30 @@ public class EndedAskTests
         Assert.False(ChatFollow.CardWaits(thread));
     }
 
+    /// <summary>A connection that went through, read after the chat was: it's done, on the card and in the side panel, and never said to be over.</summary>
+    [Theory]
+    [InlineData("sign_in")]
+    [InlineData("approval")]
+    public void What_went_through_isnt_said_to_be_over(string kind)
+    {
+        var over = Thread(kind, End(Again));
+        var card = over.Shown[0].Card;
+        var en = WordBook.Load(SharedFiles.Strings, "en");
+        ShapeStepState Step(PlanqueGrant grant) => Assert.Single(CoachShape.Of(en, over, [grant], new Dictionary<string, AgentDraft>()).Steps).State;
+        Assert.NotNull(card.Ended);
+        foreach (var through in new[] { "connected", "listed" })
+        {
+            Assert.Null(EndedAsk.Of(over, card, Grant(through)));
+            Assert.NotEqual(ShapeStepState.Skipped, Step(Grant(through)));
+        }
+        foreach (var still in new[] { "failed", "disconnected", "requested" })
+        {
+            Assert.Equal(card.Ended, EndedAsk.Of(over, card, Grant(still)));
+            Assert.Equal(ShapeStepState.Skipped, Step(Grant(still)));
+        }
+        Assert.Equal(card.Ended, EndedAsk.Of(over, card, null));
+    }
+
     /// <summary>An end that can't be read isn't one: the card stays as it was, and still waits.</summary>
     [Theory]
     [InlineData("null")]
@@ -84,7 +112,7 @@ public class EndedAskTests
     public void The_panel_says_it_in_the_cards_place()
     {
         var panel = string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs")).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        Assert.Equal(3, panel.Split("if (c.Ended is { } over && thread.AnswerTo(c.Id) is null) return EndedLine(over);").Length);
+        Assert.Equal(3, panel.Split("if (EndedAsk.Of(thread, c, grant) is { } over) return EndedLine(over);").Length);
         Assert.Contains("if (await SendCoachAsync(Box, ask) is not null) return; Pinner.Clear(); b.IsEnabled = true;", panel);
     }
 }
