@@ -29,6 +29,21 @@ public class HomeMarkTests
         Assert.False(mark.Moved(mark.Now, Json("""{"changed": "8a2bf6d5fc818e14.none"}""")));
     }
 
+    /// <summary>tafs cloud's own answers, in the order one PC meets them: <c>contracts/home-changed.json</c>, copied byte for byte from tafs main at
+    /// aad147b into tests/fixtures/home-changed/, because this app's pin doesn't hold it yet.</summary>
+    [Fact]
+    public void tafs_clouds_own_answers_read_Home_again_once()
+    {
+        var sent = Json(RepoFiles.Read("tests/fixtures/home-changed/home-changed.json")).GetProperty("answer");
+        var mark = Holding(sent.GetProperty("home").GetRawText());
+        Assert.True(mark.Asks);
+        Assert.False(mark.Moved(mark.Now, sent.GetProperty("same")));
+        Assert.False(mark.Moved(mark.Now, sent.GetProperty("unread")));
+        Assert.True(mark.Moved(mark.Now, sent.GetProperty("moved")));
+        mark.Took(sent.GetProperty("next"));
+        Assert.False(mark.Moved(mark.Now, sent.GetProperty("moved")));
+    }
+
     /// <summary>A change that came in while Home was being read: Home's mark is from before, so the next look still finds it.</summary>
     [Fact]
     public void A_change_between_Homes_reads_shows_at_the_next_look()

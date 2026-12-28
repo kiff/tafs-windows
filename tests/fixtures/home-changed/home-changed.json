@@ -1,0 +1,21 @@
+{
+  "about": "GET /v1/home's changed (the rest of Home is left out), then GET /v1/home/changed: nothing changed since (same), after a change on another device (moved), Home read again on it (next), and a 503 for one that couldn't be read (unread). An app compares the marks and reads nothing else in them. Written by tafs cloud's tests (runtime/test/contract.ts); write it again with UPDATE_CONTRACTS=1, never by hand.",
+  "answer": {
+    "home": {
+      "changed": "0000000000000001.none"
+    },
+    "same": {
+      "changed": "0000000000000001.none"
+    },
+    "moved": {
+      "changed": "0000000000000002.none"
+    },
+    "next": {
+      "changed": "0000000000000002.none"
+    },
+    "unread": {
+      "error": "whether something changed can't be read now",
+      "code": "changed_unread"
+    }
+  }
+}
