@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Tafs.Core.Home;
 using Tafs.Core.NeedsYou;
+using Tafs.Core.Taf;
 
 namespace Tafs.App;
 
