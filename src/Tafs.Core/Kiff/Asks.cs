@@ -357,8 +357,11 @@ public sealed class Ask
     /// The ask for one request of <paramref name="service"/>'s, as the act would send it if this PC approved: a plain path, a body of text no longer than
     /// <see cref="Asks.MaxBody"/>, and the whole ask no longer than <see cref="Asks.MaxAsk"/>. None for anything else.
     /// </summary>
-    public static Ask? Of(AskService service, string method, string path, byte[] requestBody)
+    /// <param name="to">The phone its person picked for an ask that ran out, with that ask: the same request goes there. None: KIFF knows which phone.</param>
+    public static Ask? Of(AskService service, string method, string path, byte[] requestBody, (Asked RanOut, OtherPhone Phone)? to = null)
     {
+        // Only an ask that ran out, and only a phone that KIFF listed for it: a No, or one still open, goes nowhere else.
+        if (to is { } pick && !(pick.RanOut.Status == AskStatus.Expired && pick.RanOut.Others.Contains(pick.Phone))) return null;
         if (!Asks.Plain(path) || requestBody.Length > Asks.MaxBody) return null;
         if (requestBody.Length > 0 && Asks.AskedWithNoBody(method, path)) return null;
         if (Asks.IsBatch(method, path) && !Asks.BatchAskable(requestBody)) return null;
@@ -380,6 +383,13 @@ public sealed class Ask
             w.WriteString("method", method);
             w.WriteString("url", new Uri(Asks.Origin(service), path).AbsoluteUri);
             w.WriteString("body", text);
+            if (to is { } other)
+            {
+                w.WriteStartObject("other_phone");
+                w.WriteString("ask", other.RanOut.Id);
+                w.WriteString("phone", other.Phone.Id);
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         var bytes = stream.ToArray();
@@ -401,9 +411,35 @@ public sealed class Ask
 /// <summary>The ask signed by the device key: its body, and <c>KIFF-Device-Signature</c>'s value over it.</summary>
 public sealed record SignedAsk(byte[] Body, string Header);
 
+/// <summary>
+/// Another phone of this person's, which KIFF lists for an ask that ran out (<c>other_phones</c>): they may send the same request to it, by
+/// their own tap alone. <paramref name="New"/>: added in the last days, which its row says, since its owner may not know of it.
+/// </summary>
+public sealed record OtherPhone(string Id, string Name, DateTimeOffset AddedAt, bool New)
+{
+    /// <summary>
+    /// The list as KIFF gives it, in KIFF's order, each once and read by itself: one with no id, no name or no day isn't a phone that a person
+    /// could tell from another, and isn't offered. One that doesn't say whether it's new is marked as new.
+    /// </summary>
+    internal static IReadOnlyList<OtherPhone> ReadAll(JsonElement ask)
+    {
+        var all = new List<OtherPhone>();
+        if (Lenient.Field(ask, "other_phones") is not { ValueKind: JsonValueKind.Array } list) return [];
+        foreach (var p in list.EnumerateArray())
+            if (p.ValueKind == JsonValueKind.Object && Lenient.Text(p, "id") is { } id && Asks.IsId(id) && Asked.Phone(Lenient.Text(p, "name")) is { Length: > 0 } name
+                && Lenient.Text(p, "added_at") is { } added && Asks.IsTime(added)
+                && DateTimeOffset.TryParse(added, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) && all.All(o => o.Id != id))
+                all.Add(new(id, name, at, Lenient.Field(p, "new") is not { ValueKind: JsonValueKind.False }));
+        return all.Count > 0 ? all : [];
+    }
+}
+
 /// <summary>KIFF's answer about an ask: its <c>201</c> once taken, and <c>GET /v1/me/asks/{id}</c> after.</summary>
 public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string PhoneName = "")
 {
+    /// <summary>The person's other phones, for an ask that ran out and no other: none is chosen for them, or marked as likely.</summary>
+    public IReadOnlyList<OtherPhone> Others { get; init; } = [];
+
     /// <summary>The most of the phone's name drawn, in code points (a device name's limit), then an ellipsis.</summary>
     public const int PhoneNameLimit = Tafs.Core.Pairing.PairingScreen.NameLimit;
 
@@ -418,6 +454,7 @@ public sealed record Asked(string Id, AskStatus Status, string ExpiresAt, string
             string? Text(string k) => r.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
             return Text("id") is { } id && Text("status") is { } status && Text("expires_at") is { } ends && Asks.IsTime(ends)
                 ? new Asked(id, Asks.CameTo(Asks.StatusOf(status), Text("came_to")), ends, Phone(Text("phone_name")))
+                    { Others = Asks.StatusOf(status) == AskStatus.Expired ? OtherPhone.ReadAll(r) : [] }
                 : null;
         }
         catch (JsonException)
