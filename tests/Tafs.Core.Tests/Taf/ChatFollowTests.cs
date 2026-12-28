@@ -199,11 +199,12 @@ public class ChatFollowTests
         Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: true, "a", now + ChatFollow.StopAfter, 0.5));
         Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: true, "a", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
         Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
-        // Nothing awaited any more, and then something: from the start.
-        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: false, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
-        Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", now + ChatFollow.StopAfter + ChatFollow.Waiting, 0.5));
+        // Nothing awaited any more, and then something, long after its last change: from the start.
+        var over = now + ChatFollow.StopAfter * 3;
+        Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: false, "b", over, 0.5));
+        Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", over, 0.5));
         // Another chat that reads the same is another chat: from the start too, however long this one was quiet.
-        var later = now + ChatFollow.StopAfter * 3;
+        var later = over + ChatFollow.StopAfter;
         Assert.Equal(ChatFollow.Quiet(0.5), follow.Wait(awaited: true, "b", later, 0.5));
         follow.Forget();
         Assert.Equal(ChatFollow.Fast, follow.Wait(awaited: true, "b", later, 0.5));
