@@ -1,0 +1,125 @@
+using Tafs.Core.Connections;
+using Tafs.Core.Contracts;
+using Tafs.Core.Tests.Strings;
+
+namespace Tafs.Core.Tests.Connections;
+
+/// <summary>An app's own page: its tafs over their connections, those that need their person first, and what nobody finished at the end.</summary>
+[Part("connections")]
+public class AppPageTests
+{
+    static ConnectApp App(string fields, string entry = "connector:p:gmail") =>
+        ConnectAppsScreen.Read($$$"""{"apps":[{"entry":"{{{entry}}}","app":"gmail","state":"needs_reconnect",{{{fields}}}}]}""").Apps[0];
+
+    const string Four = """
+        "needs":{"n":2,"words":"2 tafs need you to sign in"},
+        "connections":[
+         {"grant":"g1","taf":{"id":"t1","name":"Follow-ups"},"account":"sales@acme.example","route":{"entry":"e","how":"oauth","holder":"p","holder_words":"Composio holds it"},"health":{"status":"needs_reconnect","words":"Signed out on 27 Dec"},"needs_you":true},
+         {"grant":"g2","taf":{"id":"t2","name":"Research"},"account":"ana@acme.example","route":{"entry":"e","how":"oauth"},"health":{"status":"needs_reconnect","words":"Signed out on 28 Dec"},"needs_you":true},
+         {"grant":"g3","taf":{"id":"t3","name":"Inbox"},"account":"ana@acme.example","route":{"entry":"e","how":"key"},"health":{"status":"connected","words":"Working"},"since":"2026-12-02"},
+         {"grant":"g4","taf":{"id":"t4","name":"Shopping"},"route":{"entry":"e","how":"oauth"},"health":{"status":"approved"}},
+         {"grant":"g5","taf":{"id":"t1","name":"Follow-ups"},"account":"second@acme.example","route":{"entry":"e","how":"oauth"},"health":{"status":"connected"}}],
+        "unfinished":[{"grant":"g4","taf":{"id":"t4","name":"Shopping"},"words":"Waiting for your approval"}]
+        """;
+
+    /// <summary>tafs cloud's order stands, a taf is one heading however many accounts it has, and nothing stands on the page twice.</summary>
+    [Fact]
+    public void Each_taf_stands_once_over_its_own_and_what_isnt_finished_stands_apart()
+    {
+        var app = App(Four);
+        Assert.Equal(["Follow-ups: g1 g5", "Research: g2", "Inbox: g3"],
+            AppPage.Tafs(app).Select(t => t.Name + ": " + string.Join(" ", t.Connections.Select(c => c.Grant))));
+        Assert.Equal([new UnfinishedRequest("g4", "t4", "Shopping", "Waiting for your approval")], app.Unfinished);
+        Assert.Equal(new AppNeeds(2, "2 tafs need you to sign in"), app.Needs);
+    }
+
+    [Fact]
+    public void A_connection_says_its_account_who_keeps_it_and_where_it_stands()
+    {
+        var all = App(Four).Connections!;
+        Assert.Equal(new AppConnection("g1", "t1", "Follow-ups") { Account = "sales@acme.example", Holder = "Composio holds it", Standing = "Signed out on 27 Dec", NeedsYou = true }, all[0]);
+        Assert.Equal(new AppConnection("g3", "t3", "Inbox") { Account = "ana@acme.example", Key = true, Standing = "Working", Since = new(2026, 12, 2) }, all[2]);
+    }
+
+    /// <summary>Signed out isn't "needs you": one that somebody else manages comes with no mark, and asks this person nothing.</summary>
+    [Fact]
+    public void Only_tafs_cloud_says_that_a_person_is_needed()
+    {
+        var app = App("""
+            "connections":[{"grant":"g1","taf":{"id":"t1","name":"Rae"},"health":{"status":"needs_reconnect","words":"Signed out"}},
+             {"grant":"g2","taf":{"id":"t2","name":"Bo"},"needs_you":"true"}]
+            """);
+        Assert.All(app.Connections!, c => Assert.False(c.NeedsYou));
+        Assert.Null(app.Needs);
+    }
+
+    /// <summary>No list was sent (this PC's signed read didn't come with it), and an empty one: two answers, never one.</summary>
+    [Fact]
+    public void Not_read_isnt_no_connection()
+    {
+        Assert.Null(App("\"title\":\"Gmail\"").Connections);
+        Assert.Null(App("\"connections\":{}").Connections);
+        Assert.Empty(App("\"connections\":[]").Connections!);
+    }
+
+    [Theory]
+    [InlineData("""{"taf":{"id":"t1","name":"Rae"}}""")]
+    [InlineData("""{"grant":"g1"}""")]
+    [InlineData("""{"grant":"g1","taf":"Rae"}""")]
+    [InlineData("""{"grant":"g1","taf":{"id":"t1","name":"  "}}""")]
+    [InlineData("""{"grant":"g1","taf":{"name":"Rae"}}""")]
+    [InlineData("\"g1\"")]
+    public void What_names_no_taf_or_no_connection_is_left_out_alone(string bad)
+    {
+        var app = App($$$"""
+            "connections":[{{{bad}}},{"grant":"g2","taf":{"id":"t2","name":"Bo"},"route":7,"health":"down","since":"soon"}],"unfinished":[{{{bad}}},{"grant":"g3","taf":{"id":"t2","name":"Bo"}}]
+            """);
+        Assert.Equal([new AppConnection("g2", "t2", "Bo")], app.Connections!);
+        Assert.Equal([new UnfinishedRequest("g3", "t2", "Bo", null)], app.Unfinished);
+    }
+
+    [Theory]
+    [InlineData("""{"n":2}""")]
+    [InlineData("""{"n":0,"words":"0 tafs"}""")]
+    [InlineData("""{"n":2,"words":"\u200b"}""")]
+    [InlineData("""{"words":"2 tafs"}""")]
+    [InlineData("2")]
+    public void Needs_with_no_words_or_no_taf_says_nothing(string needs) => Assert.Null(App("\"needs\":" + needs).Needs);
+
+    /// <summary>An app listed on two pages by two routes keeps the connections, the unfinished and the line of both.</summary>
+    [Fact]
+    public void Two_pages_of_the_list_make_one_page_of_the_app()
+    {
+        var second = App("""
+            "connections":[{"grant":"g1","taf":{"id":"t9","name":"Late"}},{"grant":"g9","taf":{"id":"t9","name":"Late"}}],"unfinished":[{"grant":"g8","taf":{"id":"t9","name":"Late"}}]
+            """, "gmail@1");
+        var row = Assert.Single(ConnectAppsScreen.Merged([App(Four)], [second]));
+        Assert.Equal(["g1", "g2", "g3", "g4", "g5", "g9"], row.Connections!.Select(c => c.Grant).Order());
+        Assert.Equal(["g4", "g8"], row.Unfinished.Select(u => u.Grant).Order());
+        Assert.Equal(2, row.Needs!.Count);
+        Assert.Null(Assert.Single(ConnectAppsScreen.Merged([App("\"title\":\"Gmail\"")], [App("\"title\":\"Gmail\"", "gmail@1")])).Connections);
+    }
+
+    /// <summary>By tafs cloud's own sample: each site once, with its tafs and their own sign-in's health.</summary>
+    [Fact]
+    public void The_cloud_browsers_sites_are_read_as_tafs_cloud_sends_them()
+    {
+        var list = ConnectAppsScreen.Read(ContractFile.Answer(SharedFiles.Contract("connect-apps-saved-sign-ins.json")).GetRawText());
+        Assert.Equal(["portal.example needs_you_soon Rae needs you to sign in", "shop.example stopped Rae needs you to sign in"],
+            list.CloudSites.Select(s => $"{s.Site} {Assert.Single(s.Tafs).Health!.State} {s.Needs!.Words}"));
+        Assert.All(list.CloudSites, s => Assert.Equal(("Rae", "grt_cloud", "Rae"), (s.Tafs[0].Name, s.Tafs[0].Grant, s.TafsWords)));
+        Assert.Equal(list.CloudSites, ConnectAppsScreen.More(list, ConnectAppsScreen.Read("""{"apps":[]}""")).CloudSites);
+    }
+
+    /// <summary>A site that nobody could check says nothing of a health, and one whose tafs can't be read isn't a site of nobody's.</summary>
+    [Fact]
+    public void A_site_with_nothing_to_say_says_nothing()
+    {
+        var list = ConnectAppsScreen.Read("""
+            {"cloud_sites":[{"site":"a.example","tafs":[{"id":"t1","name":"Rae","grant":"g1"},{"id":"t2","name":"Bo"}],"tafs_words":"Rae"},{"site":"b.example","tafs":[]},{"tafs":[{"id":"t1","name":"Rae","grant":"g1"}]}]}
+            """);
+        var site = Assert.Single(list.CloudSites);
+        Assert.Equal([new Tafs.Core.Taf.SiteTaf("t1", "Rae", "g1", null)], site.Tafs);
+        Assert.Null(site.Needs);
+    }
+}

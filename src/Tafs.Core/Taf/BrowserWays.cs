@@ -78,6 +78,15 @@ public sealed record SavedSignIn(string Grant, string Site, IReadOnlyList<string
     };
 }
 
+/// <summary>A taf that opens a site in the cloud browser, with its own sign-in's health there, where a check said something.</summary>
+public sealed record SiteTaf(string Id, string Name, string Grant, SignInHealth? Health);
+
+/// <summary>One site of the cloud browser (<c>cloud_sites</c>): its tafs, their names in tafs cloud's words, and for how many this person has to sign in.</summary>
+public sealed record CloudSite(string Site, IReadOnlyList<SiteTaf> Tafs, string? TafsWords, Connections.AppNeeds? Needs)
+{
+    public string Initials => BrowserWays.Initials(Site);
+}
+
 /// <summary>A way's title and line on a taf's connection (<c>way_words</c>).</summary>
 public sealed record WayWords(string Title, string Line);
 
@@ -185,6 +194,12 @@ public static class BrowserWays
     /// </summary>
     public static IReadOnlyList<SavedSignIn> SavedSignIns(JsonElement answer) =>
         Lenient.Array(answer, "saved_sign_ins").Select(SavedSignIn).OfType<SavedSignIn>().ToList();
+
+    /// <summary>Connect apps' <c>cloud_sites</c>, in tafs cloud's order: a taf with no connection to sign in with is left out, and a site with no taf.</summary>
+    public static IReadOnlyList<CloudSite> CloudSites(JsonElement answer) => Lenient.Array(answer, "cloud_sites").Select(s =>
+        Text(s, "site") is { } site && Lenient.Array(s, "tafs").Select(t => Text(t, "id") is { } id && Text(t, "name") is { } name && Text(t, "grant") is { } grant
+            ? new SiteTaf(id, name, grant, Health(Lenient.Field(t, "health"))) : null).OfType<SiteTaf>().ToList() is { Count: > 0 } tafs
+            ? new CloudSite(site, tafs, Text(s, "tafs_words"), Connections.AppPage.Needs(s)) : null).OfType<CloudSite>().ToList();
 
     static SavedSignIn? SavedSignIn(JsonElement s)
     {

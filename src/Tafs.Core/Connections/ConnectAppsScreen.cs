@@ -64,6 +64,13 @@ public sealed record ConnectApp(string Entry)
     /// <summary>Every route's grant, so a connection made through the route not chosen can still be ended.</summary>
     public IReadOnlyList<string> Grants => new[] { Grant }.Concat(Routes.Select(r => r.Grant)).OfType<string>().Distinct().ToList();
 
+    /// <summary>For how many of its tafs this person has to sign in (<c>needs</c>); none when nobody is needed.</summary>
+    public AppNeeds? Needs { get; init; }
+    /// <summary>Its connections as its page draws them, those that need this person first; none when tafs cloud sent no list.</summary>
+    public IReadOnlyList<AppConnection>? Connections { get; init; }
+    /// <summary>The requests for it that nobody finished.</summary>
+    public IReadOnlyList<UnfinishedRequest> Unfinished { get; init; } = [];
+
     public string DisplayName => Name ?? Title;
     public bool Connected => State == "connected" || ConnectedFlag;
     public bool TakesKey => (Method ?? How) == "key";
@@ -100,6 +107,9 @@ public sealed record ConnectAppsList(IReadOnlyList<ConnectApp> Apps, bool ByKey,
 
     /// <summary>Each saved sign-in on a <c>cloud</c> connection, with its health (<c>saved_sign_ins</c>).</summary>
     public IReadOnlyList<Tafs.Core.Taf.SavedSignIn> SavedSignIns { get; init; } = [];
+
+    /// <summary>The cloud browser's sites, each once with its tafs, those that need their person first (<c>cloud_sites</c>).</summary>
+    public IReadOnlyList<Tafs.Core.Taf.CloudSite> CloudSites { get; init; } = [];
 }
 
 /// <summary>A live taf whose Card still uses a removed taf's connection, by tafs cloud's name.</summary>
@@ -160,6 +170,9 @@ public static class ConnectAppsScreen
                         Route = Text(a, "route"),
                         Routes = Routes(a),
                         Holders = HoldersOf(a),
+                        Needs = AppPage.Needs(a),
+                        Connections = AppPage.Connections(a),
+                        Unfinished = AppPage.Unfinished(a),
                     });
         var byKey = root.TryGetProperty("by_key", out var k) && k.ValueKind == JsonValueKind.True;
         return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider"))
@@ -167,6 +180,7 @@ public static class ConnectAppsScreen
             RemovedTafs = Removed(root),
             Ways = Tafs.Core.Taf.BrowserWays.Ways(root),
             SavedSignIns = Tafs.Core.Taf.BrowserWays.SavedSignIns(root),
+            CloudSites = Tafs.Core.Taf.BrowserWays.CloudSites(root),
         };
     }
 
@@ -248,7 +262,7 @@ public static class ConnectAppsScreen
     public static ConnectAppsList More(ConnectAppsList shown, ConnectAppsList page) => page with
     {
         Apps = Merged(shown.Apps, page.Apps), ByKey = shown.ByKey || page.ByKey,
-        Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, RemovedTafs = shown.RemovedTafs,
+        Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, CloudSites = shown.CloudSites, RemovedTafs = shown.RemovedTafs,
     };
 
     /// <summary>
@@ -278,7 +292,12 @@ public static class ConnectAppsScreen
             routes.AddRange(RoutesOf(other).Where(r => seen.Add(r.Entry)));
             var holders = new Dictionary<string, string>(row.Holders, StringComparer.Ordinal);
             foreach (var (grant, words) in other.Holders) holders.TryAdd(grant, words);
-            rows[at] = row with { Routes = routes, Holders = holders };
+            rows[at] = row with
+            {
+                Routes = routes, Holders = holders, Needs = row.Needs ?? other.Needs,
+                Connections = row.Connections is null ? other.Connections : row.Connections.Concat(other.Connections ?? []).DistinctBy(c => c.Grant).ToList(),
+                Unfinished = row.Unfinished.Concat(other.Unfinished).DistinctBy(u => u.Grant).ToList(),
+            };
         }
         return rows;
     }

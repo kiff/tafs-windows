@@ -1,0 +1,95 @@
+using System.Globalization;
+using System.Text.Json;
+using Tafs.Core.NeedsYou;
+using Tafs.Core.Taf;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Connections;
+
+/// <summary>For how many tafs an app or a site needs its person to sign in, and tafs cloud's line that says so (<c>needs</c>).</summary>
+public sealed record AppNeeds(int Count, string Words);
+
+/// <summary>
+/// One connection of an app as tafs cloud draws it (<c>connections</c>): the taf it's for, the account it works in, who keeps its sign-in,
+/// where it stands in planque's words, the day it was made, and whether this person has to sign in (<c>needs_you</c>): tafs cloud says who,
+/// and an app works it out from nothing.
+/// </summary>
+public sealed record AppConnection(string Grant, string TafId, string Taf)
+{
+    public string? Account { get; init; }
+    public string? Holder { get; init; }
+    public bool Key { get; init; }
+    public string? Standing { get; init; }
+    public DateOnly? Since { get; init; }
+    public bool NeedsYou { get; init; }
+}
+
+/// <summary>A request for a connection that nobody finished (<c>unfinished</c>): the taf it was for, and planque's words for where it stands.</summary>
+public sealed record UnfinishedRequest(string Grant, string TafId, string Taf, string? Words);
+
+/// <summary>A taf on an app's page, over its own connections.</summary>
+public sealed record AppPageTaf(string Id, string Name, IReadOnlyList<AppConnection> Connections);
+
+/// <summary>
+/// An app's own page (tafs' docs/api.md, <c>GET /v1/connect/apps</c>): its tafs, each over its connections, in tafs cloud's order, which
+/// has those that need their person first; and at the end what nobody finished.
+/// </summary>
+public static class AppPage
+{
+    /// <summary>
+    /// The page's tafs. One that's approved and not signed in stands in both lists, for the apps from before <c>unfinished</c>: here it's
+    /// under what isn't finished alone. A taf stands where its first connection does.
+    /// </summary>
+    public static IReadOnlyList<AppPageTaf> Tafs(ConnectApp app)
+    {
+        var unfinished = app.Unfinished.Select(u => u.Grant).ToHashSet(StringComparer.Ordinal);
+        return (app.Connections ?? []).Where(c => !unfinished.Contains(c.Grant)).GroupBy(c => c.TafId, StringComparer.Ordinal)
+            .Select(g => new AppPageTaf(g.Key, g.First().Taf, g.ToList())).ToList();
+    }
+
+    /// <summary>An app's <c>needs</c>, or a site's; none without words: a number alone says nothing to a person.</summary>
+    internal static AppNeeds? Needs(JsonElement of) =>
+        Lenient.Field(of, "needs") is { ValueKind: JsonValueKind.Object } n && Shown(n, "words") is { } words && Lenient.Int(n, "n") is > 0 and var count
+            ? new(count, words) : null;
+
+    /// <summary>
+    /// An app's <c>connections</c>, each read by itself: one with no grant or no taf is left out, never the app. None at all when tafs cloud
+    /// sent no list, which it does without this PC's signed read: that isn't an app with no connection.
+    /// </summary>
+    internal static IReadOnlyList<AppConnection>? Connections(JsonElement app)
+    {
+        if (Lenient.Field(app, "connections") is not { ValueKind: JsonValueKind.Array } list) return null;
+        var all = new List<AppConnection>();
+        foreach (var c in list.EnumerateArray())
+        {
+            if (Named(c) is not { } of || all.Any(a => a.Grant == of.Grant)) continue;
+            var route = Lenient.Field(c, "route") ?? default;
+            all.Add(new(of.Grant, of.TafId, of.Taf)
+            {
+                Account = Shown(c, "account"), Holder = Shown(route, "holder_words"), Key = Lenient.Text(route, "how") == "key",
+                Standing = Shown(Lenient.Field(c, "health") ?? default, "words"), NeedsYou = Lenient.Bool(c, "needs_you"),
+                Since = DateOnly.TryParseExact(Lenient.Text(c, "since"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null,
+            });
+        }
+        return all;
+    }
+
+    internal static IReadOnlyList<UnfinishedRequest> Unfinished(JsonElement app)
+    {
+        var all = new List<UnfinishedRequest>();
+        foreach (var u in Lenient.Array(app, "unfinished"))
+            if (Named(u) is { } of && all.All(a => a.Grant != of.Grant)) all.Add(new(of.Grant, of.TafId, of.Taf, Shown(u, "words")));
+        return all;
+    }
+
+    static (string Grant, string TafId, string Taf)? Named(JsonElement c)
+    {
+        var taf = Lenient.Field(c, "taf") ?? default;
+        return Lenient.Text(c, "grant") is { Length: > 0 } grant && Lenient.Text(taf, "id") is { Length: > 0 } id && Shown(taf, "name") is { } name
+            ? (grant, id, name) : null;
+    }
+
+    /// <summary>Served words as they're drawn: no direction characters, and none where they'd draw nothing.</summary>
+    static string? Shown(JsonElement o, string name) =>
+        Lenient.Field(o, name) is { } v && ServedWords.Text(v) is { } text && ServedWords.Shows(text) ? KiffHeld.Visible(text).Trim() : null;
+}
