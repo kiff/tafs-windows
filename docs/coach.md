@@ -527,8 +527,9 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   - Shown at once on the right, then `POST /v1/tafs/{coach}/messages` with `text`, and `session` for the conversation
     shown or `new_chat: true` for a new one, always with `new_chat_after_handover: true` (the iPad's `setupTarget`).
   - **Sent:** the conversation tafs cloud names (`session`) is the one shown from then on, a new one after a hand-over
-    included. The thread is read again while Coach works or a sent message waits, only while the panel is open, as a
-    taf's chat is (`ChatFollow`, docs/taf.md).
+    included. While the panel is open the thread is read again, fast while Coach works or a sent message waits and about every
+    five minutes with nothing awaited, as a taf's chat is (`ChatFollow`, docs/taf.md). So a turn that Coach began by itself, or
+    a line written on the phone, shows there. It's read by its own name (`CoachConversation.Standing`), never as "the newest".
   - **Not taken:** it stays after the thread as not sent, as a taf's chat does (`docs/taf.md`): "Not sent · why", Edit and
     Retry, with Copy and Delete in its menu. Refused because the account is halted, it offers Resume, which closes Coach mode
     and opens Halt all. It stays with its own conversation, there again on coming back to it.
