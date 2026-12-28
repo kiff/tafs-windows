@@ -19,25 +19,31 @@ public sealed partial class TafPage
     /// <summary>
     /// A taf's own Connect again, first in Setup, as the iPad's <c>ConnectAgainPanel</c>: tafs cloud's words in amber and its
     /// button, which signs that same connection in again here (what's approved shown first, then Windows Hello, then the vendor's
-    /// own page), never a trip through every app. For whoever manages the taf, on a PC that approves. Once it's connected, the
-    /// panel gives way to tafs cloud's words for it, with a ✓.
+    /// own page), never a trip through every app. For whoever manages the taf. On a PC that can't approve the words stand all the
+    /// same, and where it's done in the button's place (<see cref="SignsInElsewhere"/>). Once it's connected, the panel gives way to
+    /// tafs cloud's words for it, with a ✓.
     /// </summary>
     void AddConnectAgain(SetupPage? page)
     {
         if (opening is not { CloudId: { } taf } o) return;
         var w = App.Words;
-        if (page?.ConnectAgain is { } again && o.Manages && o.Connecting is not null)
+        if (page?.ConnectAgain is { } again && o.Manages)
         {
             var words = Words(again.Words, 14, "TafsAmberWords");
             words.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            var button = new Button
+            var panel = Panel(words);
+            if (o.Connecting is not null)
             {
-                Content = connectingAgain == again.Grant ? w.Get("connect.opening_sign_in") : again.Title,
-                Style = Look("TafsPrimary"), IsEnabled = connectingAgain is null, HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            AutomationProperties.SetAutomationId(button, "setup.connect-again");
-            button.Click += (_, _) => _ = ConnectAgainAsync(taf, again);
-            var panel = Panel(words, button);
+                var button = new Button
+                {
+                    Content = connectingAgain == again.Grant ? w.Get("connect.opening_sign_in") : again.Title,
+                    Style = Look("TafsPrimary"), IsEnabled = connectingAgain is null, HorizontalAlignment = HorizontalAlignment.Stretch,
+                };
+                AutomationProperties.SetAutomationId(button, "setup.connect-again");
+                button.Click += (_, _) => _ = ConnectAgainAsync(taf, again);
+                ((StackPanel)panel.Child).Children.Add(button);
+            }
+            else if (SignsInElsewhere is { } elsewhere) ((StackPanel)panel.Child).Children.Add(elsewhere);
             if (reconnectWhy.GetValueOrDefault(again.Grant) is { } why) ((StackPanel)panel.Child).Children.Add(Words(why, 13, "TafsNoText"));
             // The iPad's Panel(stroke: amber at half).
             if (Application.Current.Resources["TafsAmber"] is SolidColorBrush amber)
@@ -59,6 +65,21 @@ public sealed partial class TafPage
             line.Children.Add(said);
             AutomationProperties.SetAutomationId(line, "setup.connected-again");
             SetupPane.Children.Add(line);
+        }
+    }
+
+    /// <summary>
+    /// Where signing in again is done, for whoever manages the taf on a PC that can't approve; none elsewhere, nor on a taf whose Card
+    /// was revoked, which nothing connects. No button: a phone takes a computer's request on a connection's first yes alone.
+    /// </summary>
+    TextBlock? SignsInElsewhere
+    {
+        get
+        {
+            if (opening is not { Manages: true, Connecting: null, Revoked: false }) return null;
+            var line = Words(App.Words.Get("approval.device_can_not_approve_phone"), 13, "TafsSoftText");
+            AutomationProperties.SetAutomationId(line, "connect-again-elsewhere");
+            return line;
         }
     }
 

@@ -36,7 +36,12 @@ order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` on
 
 ## planque's live sign-in view (`SiteSignIn`, `SiteSignInSheet`, `MainWindow.SiteSignIn.cs`)
 
-Sign in again, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
+An app that signed a taf out has its own row on Needs you (Home's `reconnects`, asked for with `can=reconnect`), as the iPad's
+`ReconnectCard`: its Sign in again, and the brief's, open that taf's own connection, never another taf's on the same app
+(`MainWindow.Reconnects.cs`). On a PC that can't approve, that row, the taf's Setup and the app's sheet say what happened and that it's
+done on the phone, with no button.
+
+Sign in again on a saved sign-in, from Connect apps or Needs you, as the iPad's `openSiteSignIn`:
 - **Asked for fresh each time** as this device: `POST https://planque.kiff.dev/v1/accounts/{tenant}/grants/{grant}/sign-in`
   with `{}`, signed with `Planque-Device-Signature` by the TPM key, which asks no one. KIFF's token doesn't go with it.
 - **planque answers** `{view, expires, words}`: a one-time page. A view that isn't written as an address (a space, an
@@ -88,6 +93,8 @@ Watch, on a saved sign-in's row, as the Mac's `RunWatchSheet`: the cloud browser
   - **At the end:** a ✓, or Connect / Sign in again as wide as its words. With words in the Status cell (Sign in again, or
     what to set up), the button goes under them instead (`ConnectAppsScreen.ButtonUnder`): side by side, a button as wide
     as "Ask Coach" left the words no room and cut them.
+  - **Sign in again** starts nothing by itself: it opens the app's connections (`AppConnections.OpensToSignIn`), the signed-out ones
+    first, each with its taf and its own Sign in again, on a PC that can't approve too, which says there that it's done on the phone.
   - `needs_setup` shows tafs cloud's `words` and no button.
 - **"Apps connect for a taf. Make one first"** heads Discover, in 13 dim, while no taf can have an app (this PC reads
   no tafs yet), as the iPad says it (`SaysMakeATaf`). It's why Connect is dimmed.

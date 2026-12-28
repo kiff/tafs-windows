@@ -59,6 +59,7 @@ public sealed partial class TafPage
             };
             body.Children.Add(again);
         }
+        else if (app.Reconnect && SignsInElsewhere is { } elsewhere) body.Children.Add(elsewhere);
         // Where an owner whose taf fails looks first (the iPad's gap 13): its last failed call, and how to fix the connection,
         // from planque's grant as this PC reads it.
         if (o.ConnectionOf is { } connectionOf && await connectionOf(app.Id) is { Grant: { } grant } found)

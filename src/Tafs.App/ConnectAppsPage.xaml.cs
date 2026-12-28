@@ -256,10 +256,16 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
 
     /// <summary>
     /// Connect, as the iPad's: "Which taf is this for?" among the tafs that need the app (asked only when there's more than one),
-    /// tafs cloud starts the connection for it, then its approval sheet. Connected, the list is read again.
+    /// tafs cloud starts the connection for it, then its approval sheet. Connected, the list is read again. Sign in again opens the app's
+    /// connections instead, the signed-out ones first, each with its own button (<see cref="AppConnections.OpensToSignIn"/>).
     /// </summary>
     async void OnConnect(object sender, RoutedEventArgs e)
     {
+        if ((sender as FrameworkElement)?.DataContext is ConnectRowView { App: { } signedOut } && opening?.Connections is { } calls && AppConnections.OpensToSignIn(signedOut, grants))
+        {
+            Open(signedOut, calls);
+            return;
+        }
         if ((sender as FrameworkElement)?.DataContext is not ConnectRowView { App: { } app } || opening?.Connecting is not { } connecting) return;
         var w = App.Words;
         var tafs = ConnectAppsScreen.ConnectableTafs(connecting.Tafs, app);
@@ -571,7 +577,8 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
             var said = ConnectAppsScreen.Row(w, app);
             var route = opening?.Connecting is { } c ? ConnectAppsScreen.Route(app, ConnectAppsScreen.ConnectableTafs(c.Tafs, app)) : ConnectRoute.NoTaf;
             // No taf needs it: Ask Coach, which sets one up.
-            var button = ConnectAppsScreen.Button(w, app) is { } b && route == ConnectRoute.AskCoach ? w.Get("coach.ask") : ConnectAppsScreen.Button(w, app);
+            var toSignIn = opening?.Connections is not null && AppConnections.OpensToSignIn(app, grants);
+            var button = ConnectAppsScreen.Button(w, app) is { } b && route == ConnectRoute.AskCoach && !toSignIn ? w.Get("coach.ask") : ConnectAppsScreen.Button(w, app);
             rows.Add(new ConnectRowView
             {
                 Columns = columns,
@@ -588,7 +595,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
                 ButtonBeside = Seen(button is not null && !ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
                 ButtonUnder = Seen(ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
                 // Connecting by a key comes with its own change; by a sign-in, for a taf that needs the app.
-                CanConnect = route == ConnectRoute.AskCoach || (route == ConnectRoute.Ask && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
+                CanConnect = toSignIn || route == ConnectRoute.AskCoach || (route == ConnectRoute.Ask && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
                 ConnectName = (button ?? "") + ", " + app.DisplayName,
                 Logo = ConnectAppsScreen.LogoUrl(app.Logo) is { } logo ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(logo) : null,
                 HasLogo = Seen(ConnectAppsScreen.LogoUrl(app.Logo) is not null),

@@ -121,7 +121,8 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
     /// <summary>
     /// Where a decision is answered: the route it already has, where its own signed answer is given. A held call opens on
     /// its own card in Needs you, with <b>no answer chosen</b>; a step on its own; a taf whose checks keep failing
-    /// (<c>check</c>, "Open the taf") on its own page, by <c>ref.taf</c>; anything else Needs you. The answer tapped is
+    /// (<c>check</c>, "Open the taf") on its own page, by <c>ref.taf</c>; an app that signed a taf out (<c>connection</c>) at its row,
+    /// by the id that Home's row carries too; anything else Needs you. The answer tapped is
     /// never part of where it goes, so nothing is chosen ahead and nothing is signed from the brief.
     /// </summary>
     public static BriefDestination Destination(BriefDecision decision) => decision.Ref.Kind switch
@@ -130,6 +131,7 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
         _ when decision.Ref.Id.Length == 0 => new(BriefGoes.NeedsYou, null),
         "hold" => new(BriefGoes.Hold, decision.Ref.Id),
         "step" => new(BriefGoes.Step, decision.Ref.Id),
+        "connection" when decision.Id.Length > 0 => new(BriefGoes.Reconnect, decision.Id),
         _ => new(BriefGoes.NeedsYou, null),
     };
 
@@ -199,7 +201,7 @@ public sealed record Brief(string? At, string? NextAt, IReadOnlyList<BriefDecisi
 }
 
 /// <summary>Where answering a decision goes.</summary>
-public enum BriefGoes { NeedsYou, Hold, Step, Taf }
+public enum BriefGoes { NeedsYou, Hold, Step, Taf, Reconnect }
 
 /// <summary>Where answering a decision goes, and the hold or hand-off it opens on.</summary>
 public sealed record BriefDestination(BriefGoes Goes, string? Id);

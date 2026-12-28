@@ -20,6 +20,29 @@ public class AppConnectionsTests
 
     static readonly ConnectApp Stripe = new("stripe") { Vendor = "stripe", Title = "Stripe" };
 
+    /// <summary>
+    /// Two tafs signed out of one app: its Sign in again opens both, each with its own button, and starts neither by a guess. With none of
+    /// them on this PC the row goes on as before, and an app that's connected never opens so.
+    /// </summary>
+    [Fact]
+    public void Sign_in_again_on_the_app_opens_its_connections_and_starts_none()
+    {
+        var out2 = Stripe with { State = "needs_reconnect" };
+        Assert.True(AppConnections.OpensToSignIn(out2, [G("g1", "needs_reconnect"), G("g2", "needs_reconnect")]));
+        Assert.True(AppConnections.OpensToSignIn(out2, [G("g1", "connected"), G("g2", "needs_reconnect")]));
+        Assert.False(AppConnections.OpensToSignIn(out2, []));
+        Assert.False(AppConnections.OpensToSignIn(out2, [G("g1", "connected")]));
+        Assert.False(AppConnections.OpensToSignIn(Stripe with { State = "connected" }, [G("g1", "needs_reconnect")]));
+        static string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var (apps, one) = (App("ConnectAppsPage.xaml.cs"), App("AppConnectionsPage.xaml.cs"));
+        // Before a taf is asked for, and pressable on a PC that can't approve.
+        Assert.Contains("AppConnections.OpensToSignIn(signedOut, grants)) { Open(signedOut, calls); return; }", apps);
+        Assert.Contains("CanConnect = toSignIn ||", apps);
+        // There, no button that does nothing: where it's done, in the row and on the connection's own page.
+        Assert.Contains("else if (SignsInElsewhere(g) is { } elsewhere) lines.Children.Add(elsewhere);", one);
+        Assert.Contains("KnownActions(g).Where(a => o.Connecting is not null || AppConnections.Removes(a))", one);
+    }
+
     /// <summary>A sign-in kept after its card was declined (listed) opens the app's connections, so it can be ended.</summary>
     [Fact]
     public void A_declined_sign_in_s_app_opens_its_connections()

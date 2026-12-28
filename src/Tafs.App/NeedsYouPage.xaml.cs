@@ -502,9 +502,9 @@ public sealed partial class NeedsYouPage : Page
     void ShowEmpty()
     {
         // A section with nothing in it takes no room: the page's spacing stands around every child that's there, an empty one too.
-        foreach (var section in new[] { Steps, CoachWaitingCards, SignInNeedCards, RanOutCards, HandCards, RefusalCards, QuestionCards, UnprovenCalls, CardUnitRequests, HeldReplyTafs })
+        foreach (var section in new[] { Steps, CoachWaitingCards, SignInNeedCards, ReconnectCards, RanOutCards, HandCards, RefusalCards, QuestionCards, UnprovenCalls, CardUnitRequests, HeldReplyTafs })
             section.Visibility = section.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
+        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + reconnectsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();
@@ -655,6 +655,46 @@ public sealed partial class NeedsYouPage : Page
             cards.Add((need.Id, card));
         }
         Stand(SignInNeedCards, cards);
+        ShowEmpty();
+    }
+
+    /// <summary>Sign in again on an app that signed a taf out.</summary>
+    public static event Action<Tafs.Core.NeedsYou.Reconnect>? ReconnectChosen;
+
+    int reconnectsShown;
+
+    /// <summary>
+    /// The apps that signed a taf out, as the iPad's <c>ReconnectCard</c>, in tafs cloud's words: the title, the line, and Sign in again;
+    /// on a PC that can't approve, where it's done in its place; then why the last try didn't go through.
+    /// </summary>
+    internal void ShowReconnects(IReadOnlyList<Tafs.Core.NeedsYou.Reconnect> rows, IReadOnlyDictionary<string, string> problems, string? busy, bool ready, bool signsHere)
+    {
+        reconnectsShown = rows.Count;
+        var cards = new List<(string Key, UIElement Card)>();
+        foreach (var r in rows)
+        {
+            var lines = new StackPanel { Spacing = 10 };
+            lines.Children.Add(Words(r.Title, 15, "TafsInk", semibold: true));
+            lines.Children.Add(Words(r.Line, 14, "TafsSoft"));
+            if (signsHere)
+            {
+                var signIn = Button(r.SignIn, "TafsPrimary", sending: busy == r.Id);
+                signIn.IsEnabled = ready && busy is null;
+                signIn.Click += (_, _) => ReconnectChosen?.Invoke(r);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(signIn, "needs-you.reconnect." + r.Id);
+                lines.Children.Add(signIn);
+            }
+            else lines.Children.Add(Words(App.Words.Get("approval.device_can_not_approve_phone"), 13, "TafsSoft"));
+            if (problems.TryGetValue(r.Id, out var problem)) lines.Children.Add(Words(problem, 13, "TafsNo"));
+            var card = new Border
+            {
+                Background = ChatViews.Themed("TafsPanel"), BorderBrush = ChatViews.Themed("TafsAmberEdge"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.reconnect");
+            cards.Add((r.Id, card));
+        }
+        Stand(ReconnectCards, cards);
         ShowEmpty();
     }
 

@@ -358,6 +358,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
         NeedsYouPage.RanOutChosen += (r, press) => _ = PressRanOutAsync(r, press);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
+        NeedsYouPage.ReconnectChosen += r => _ = ReconnectAsync(r);
         NeedsYouPage.HandOpenChosen += (grant, hand, send) => _ = OpenHandAsync(grant, hand, send);
         NeedsYouPage.HandDeclineChosen += (grant, hand) => _ = DeclineHandAsync(grant, hand);
         NeedsYouPage.RefusalChosen += AskCoachAbout;
@@ -845,6 +846,8 @@ public sealed partial class MainWindow : Window
         ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         ReadSignInNeeds(answer);
+        // An app that signed a taf out, on Needs you.
+        ReadReconnects(answer);
         // The questions that ran out in the last week, on Needs you.
         ReadRanOut(answer);
         // What a taf handed the person in planque's hosted browser, on Needs you.
@@ -1850,6 +1853,7 @@ public sealed partial class MainWindow : Window
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
         settingAside.Clear();
         ForgetSignInNeeds();
+        ForgetReconnects();
         ForgetRanOut();
         ForgetHeldReplies();
         ForgetHands();
@@ -2046,6 +2050,7 @@ public sealed partial class MainWindow : Window
         var setup = Tafs.Core.Coach.CoachAccess.SetupUse(access);
         // Kept as it was when it can't be read, as the iPad's refreshAccess.
         manage = Tafs.Core.Coach.CoachAccess.Manage(access) ?? manage;
+        ShowReconnects();
         // Who uses each taf they manage, on the Overview, now that it's known which.
         if (home is { } managed) _ = ReadUsedByAsync(managed, reading);
         // Which tafs are shared with this person to use: "Shared with you".

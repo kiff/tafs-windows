@@ -59,6 +59,12 @@ public static class AppConnections
     /// </summary>
     public static bool Opens(ConnectApp app, IReadOnlyList<PlanqueGrant> grants) => app.Connected || Of(app, grants).Count > 0;
 
+    /// <summary>
+    /// Whether an app's own Sign in again opens its connections in place of starting one: the app signed out some that this PC holds.
+    /// They stand first there, each with its taf and its own button, so nobody picks a taf blind and no other's connection is started.
+    /// </summary>
+    public static bool OpensToSignIn(ConnectApp app, IReadOnlyList<PlanqueGrant> grants) => app.NeedsReconnect && Of(app, grants).Any(g => g.NeedsReconnect);
+
     /// <summary>Approved, and waiting on a sign-in at the vendor that hasn't come back: it's cancelled, not removed.</summary>
     public static bool WaitingSignIn(PlanqueGrant g) => g.Status == "approved" && g.SignedIn != true && !g.Connected;
 

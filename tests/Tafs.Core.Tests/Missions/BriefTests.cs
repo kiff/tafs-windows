@@ -92,8 +92,9 @@ public class BriefTests
         var b = Read(Sent);
         Assert.Equal(new BriefDestination(BriefGoes.Hold, "ce_1"), Brief.Destination(b.Decisions[0]));
         Assert.Equal(new BriefDestination(BriefGoes.Step, "h_9"), Brief.Destination(b.Decisions[1]));
-        var connection = b.Decisions[0] with { Ref = new BriefRef("connection", "Gmail", "") };
-        Assert.Equal(new BriefDestination(BriefGoes.NeedsYou, null), Brief.Destination(connection));
+        // An app that signed a taf out: its row, by the id that Home's row carries too, never by the app alone, which two tafs can share.
+        var connection = b.Decisions[0] with { Id = "connection:taf-1:Gmail", Ref = new BriefRef("connection", "Gmail", "taf-1") };
+        Assert.Equal(new BriefDestination(BriefGoes.Reconnect, "connection:taf-1:Gmail"), Brief.Destination(connection));
         Assert.Equal(new BriefDestination(BriefGoes.NeedsYou, null), Brief.Destination(b.Decisions[0] with { Ref = BriefRef.None }));
         // A taf whose checks keep failing opens on its own page, by its tafs cloud id; with none, Needs you.
         Assert.Equal(new BriefDestination(BriefGoes.Taf, "taf-1"), Brief.Destination(b.Decisions[0] with { Ref = new BriefRef("check", "c_1", "taf-1") }));
