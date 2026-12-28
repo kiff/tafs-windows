@@ -203,6 +203,7 @@ public sealed partial class MainWindow : Window
         // The mascot in the title bar and the taskbar, as the exe's own icon.
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "tafs.ico"));
         // Back at the front: Your tafs' order settles again, as the iPad's when the app comes back.
+        Activated += OnFrontChanged;
         Activated += OnReturned;
         // The approval window kept open while the person uses tafs, and closed when the screen locks.
         KeepWindowWhileUsed();
@@ -304,6 +305,7 @@ public sealed partial class MainWindow : Window
             if (!HoldToast.Reads(minimisedSince, DateTimeOffset.UtcNow)) return;
             if (HeldWatch.ReadsHomeAgain(unreachable is not null, retryingRefresh)) ReadHomeWhereItWasnt();
             if (home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions, timed: true);
+            if (inFront && homeMark.Asks) _ = ReadChangedAsync();
         };
         // Minimised for more than ten minutes, the minute's read stops; the window coming back reads once.
         AppWindow.Changed += (window, change) =>
@@ -803,7 +805,10 @@ public sealed partial class MainWindow : Window
         homeAskedBy = read;
         var names = namesAsked;
         // Answered after another session began: it's the last session's, so it's dropped, as the iPad's accountGeneration.
-        var homeRead = await read(HomeList.Path);
+        homesAsked++;
+        CloudRead homeRead;
+        try { homeRead = await read(HomeList.Path); }
+        finally { homesAsked--; }
         if (reading != sessions) return;
         // A session KIFF no longer accepts (401: revoked, expired, or left by an older build): forgotten, and sign-in shows,
         // as the iPad's signed-out answer. Try again could never help it.
@@ -823,6 +828,7 @@ public sealed partial class MainWindow : Window
         HomeReadWent();
         foreach (var agent in names) namesAnswered[agent] = DateTimeOffset.UtcNow;
         cloudRead = read;
+        homeMark.Took(answer);
         ShowHome(HomeList.Read(w, answer, TimeZoneInfo.Local));
         // The plan at the sidebar's foot, only when it needs the person; and which tafs' connections were signed out.
         _ = ReadFootBalanceAsync(read, reading);
@@ -1831,6 +1837,7 @@ public sealed partial class MainWindow : Window
         // last one's state first, and the click must still land once Needs you lists it. Only a sign-out drops it.
         Toasts.RemoveAll();
         heldClock.Stop();
+        homeMark.Forget();
         ShowHomeUnread(TafsList.Reading);
         CoachMode.Read = null;
         CoachMode.Answer = null;
