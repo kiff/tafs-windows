@@ -1,3 +1,4 @@
+using Tafs.Core.Home;
 using Tafs.Core.NeedsYou;
 using Tafs.Core.Tests.Ci;
 
@@ -98,7 +99,22 @@ public class HeldWatchTests
         var window = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
         var came = window.IndexOf("var came = HeldWatch.Came(held.Select(h => h.KiffId), calls.Select(h => h.KiffId));", StringComparison.Ordinal);
         Assert.True(came > 0 && came < window.IndexOf("var over = ShowHeld(calls);", StringComparison.Ordinal));
-        Assert.Contains("if ((over || came) && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);", window);
+        Assert.Contains("var homeIsOlder = withHome ? came && HeldWatch.HomeMissed(holds.Select(h => h.Subject), listed.Tafs) : over || came;", window);
+        Assert.Contains("if (homeIsOlder && !again && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);", window);
+    }
+
+    /// <summary>A call that's held between Home's answer and the held calls' own, read right behind it: Home had its taf as not waiting.</summary>
+    [Fact]
+    public void ACallThatCameBehindHomesAnswerIsOneThatHomeMissed()
+    {
+        static HomeTaf Taf(string agent, string state, int waiting = 0) => new("taf_" + agent, "A taf", 0, state, "", null, [], waiting, null, null, Agent: agent);
+        Assert.True(HeldWatch.HomeMissed(["a_1"], [Taf("a_1", "working"), Taf("a_2", "waiting")]));
+        // Home says so already, by its state or by its count: at the start of a session nothing is read twice.
+        Assert.False(HeldWatch.HomeMissed(["a_1"], [Taf("a_1", "waiting")]));
+        Assert.False(HeldWatch.HomeMissed(["a_1"], [Taf("a_1", "working", waiting: 1)]));
+        // Another taf's row, and a call of an agent that Home hasn't: that one has its own read.
+        Assert.False(HeldWatch.HomeMissed(["a_3"], [Taf("a_1", "working")]));
+        Assert.False(HeldWatch.HomeMissed([], [Taf("a_1", "working")]));
     }
 
     [Fact]

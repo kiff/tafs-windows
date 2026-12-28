@@ -158,8 +158,9 @@ public class BriefPlaceTests
     public void A_call_that_is_over_has_home_read_again_once()
     {
         var window = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
-        Assert.Contains("if ((over || came) && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);", window);
-        // The read that Home's own brings with it asks for no second one.
+        Assert.Contains("if (homeIsOlder && !again && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);", window);
+        // The read that Home's own brings with it asks for no second one, but for a call that came behind Home's answer: once, since the
+        // next read has it already.
         Assert.Contains("_ = ReadHeldAsync(listed, reading, withHome: true);", window);
         var calls = new CallsOver();
         calls.Read(["ce_1"], unread: 0);

@@ -29,6 +29,9 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     /// </summary>
     public IReadOnlyList<string> CardDraws => Draws ?? [];
 
+    /// <summary>Whether Home says that it waits for its person.</summary>
+    public bool Waits => Waiting > 0 || State == "waiting";
+
     /// <summary>Its Cards' ids in KIFF (<c>card.ids</c>), revoked before it's removed for good; none without.</summary>
     public IReadOnlyList<string> CardIds => CardIdList ?? [];
 
@@ -233,6 +236,6 @@ public static class HomeList
     /// to this PC's own reckoning.
     /// </summary>
     public static IReadOnlyList<OverviewRow> YourTafs(WordBook w, HomeAnswer home, DateTimeOffset now) =>
-        home.Tafs.Where(t => t.RelevantNow ?? Sidebar.RelevantNow(t.Waiting > 0 || t.State == "waiting", false, false, t.LastRun, t.LastChange, now))
+        home.Tafs.Where(t => t.RelevantNow ?? Sidebar.RelevantNow(t.Waits, false, false, t.LastRun, t.LastChange, now))
             .Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.Attention ?? t.Now, CardLine(w, t), "–", State: FaceState(t))).ToList();
 }
