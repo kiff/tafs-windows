@@ -17,6 +17,8 @@ The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cl
 - **An open brief hears what was answered.** KIFF's held calls are read each minute: one the brief asks about that's over,
   answered on the phone or run out, leaves it with its buttons, and the brief is read again. A brief made before the answer
   doesn't bring it back. A label with nothing left has the whole brief read. What stays keeps its place under its reader, as on Needs you (`StandingCards`).
+- **A taf's row in the sidebar hears of both.** Its words are Home's, so Home is read again, once, when a call that wasn't
+  held at the last read has come (`HeldWatch.Came`), and when one is over.
 - **What it draws,** every word, count and order tafs cloud's (`BriefPage`): the title and when; the label chips, each
   reading the brief again for that label; the decisions beside Done, then the next move and what needs nothing now under
   Done; the credits line. A recommendation is shown, never acted on.

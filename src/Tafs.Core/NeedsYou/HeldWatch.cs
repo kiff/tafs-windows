@@ -45,6 +45,12 @@ public static class HeldWatch
         unnamed.Where(agent => !answered.TryGetValue(agent, out var at) || now - at >= MeEvery).ToList();
 
     /// <summary>
+    /// Whether a call is held that wasn't at the last read: Home is read again, so its taf's row says that it waits, and not when it runs
+    /// next. One that KIFF gives no id can't be told from the last read's, and asks for nothing.
+    /// </summary>
+    public static bool Came(IEnumerable<string?> before, IEnumerable<string?> now) => now.OfType<string>().Except(before.OfType<string>()).Any();
+
+    /// <summary>
     /// What a read of held calls says is held, without those answered on this PC since it was asked for: its answer is older than
     /// theirs, and would put a card back with its Approve on it. A later read says what KIFF says.
     /// </summary>

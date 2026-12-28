@@ -404,9 +404,8 @@ public sealed partial class TafPage
         {
             track.ColumnDefinitions.Add(new ColumnDefinition());
             var chosen = busy == value;
-            var b = new Button { Content = w.Get(key), Style = Look(chosen ? "TafsSegmentChosen" : "TafsSegment"),
+            var b = new ChoiceButton { Content = w.Get(key), Chosen = chosen, Style = Look(chosen ? "TafsSegmentChosen" : "TafsSegment"),
                 IsEnabled = manages && !knobBusy && k.Setting is not null && k.AcceptsChoices(knobChange?.Version) };
-            if (chosen) AutomationProperties.SetItemStatus(b, "selected");
             if (!chosen && opening?.CloudId is { } id && k.WithBusy(value) is { } body) b.Click += async (_, _) => await ChangeDialAsync(id, body);
             Grid.SetColumn(b, column);
             track.Children.Add(b);

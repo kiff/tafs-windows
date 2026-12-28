@@ -44,8 +44,8 @@
                 <ColumnDefinition />
                 <ColumnDefinition />
               </Grid.ColumnDefinitions>
-              <Button x:Name="LastPeriod" Click="OnLastPeriod" />
-              <Button x:Name="ThisPeriod" Grid.Column="1" Click="OnThisPeriod" />
+              <local:ChoiceButton x:Name="LastPeriod" Click="OnLastPeriod" />
+              <local:ChoiceButton x:Name="ThisPeriod" Grid.Column="1" Click="OnThisPeriod" />
             </Grid>
           </Border>
           <TextBlock x:Name="CreditsWhy" FontSize="13" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" Visibility="Collapsed" />

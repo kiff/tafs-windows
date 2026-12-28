@@ -813,15 +813,15 @@ public sealed partial class CoachPanel
         if ((improving ?? onScreen) is not { } taf) return null;
         Button Choice(string title, bool chosen, Action act)
         {
-            var b = new Button
+            var b = new ChoiceButton
             {
                 Content = new TextBlock { Text = title, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold },
+                Chosen = chosen,
                 Style = (Style)Application.Current.Resources["TafsQuietButton"], CornerRadius = new CornerRadius(16), Padding = new Thickness(14, 8, 14, 8),
                 Background = chosen ? Brush("TafsCoach") : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
                 Foreground = chosen ? Brush("TafsOnFill") : Brush("TafsCoach"), IsEnabled = !coachSending,
             };
             AutomationProperties.SetName(b, title);
-            if (chosen) AutomationProperties.SetItemStatus(b, "selected");
             b.Click += (_, _) => { if (!chosen) act(); };
             return b;
         }

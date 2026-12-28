@@ -775,9 +775,8 @@ public sealed partial class AccountPage : Page, IReadsAgain
                 Grid.SetColumn(mark, 1);
                 row.Children.Add(mark);
             }
-            var b = new Button { Content = row, Style = Look("TafsBox"), CornerRadius = RowCorners, Margin = RowReach, Padding = RowInset, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var b = new ChoiceButton { Content = row, Chosen = id == current, Style = Look("TafsBox"), CornerRadius = RowCorners, Margin = RowReach, Padding = RowInset, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             AutomationProperties.SetName(b, title);
-            if (id == current) AutomationProperties.SetItemStatus(b, "selected");
             b.Click += (_, _) => { chosen = id; dialog?.Hide(); };
             return b;
         }
@@ -848,7 +847,7 @@ public sealed partial class AccountPage : Page, IReadsAgain
         foreach (var (key, theme) in themes)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition());
-            var b = new Button { Content = w.Get(key), Style = Look(theme == opening.Theme ? "TafsSegmentChosen" : "TafsSegment") };
+            var b = new ChoiceButton { Content = w.Get(key), Chosen = theme == opening.Theme, Style = Look(theme == opening.Theme ? "TafsSegmentChosen" : "TafsSegment") };
             b.Click += (_, _) => { opening = opening with { Theme = theme }; ThemeChosen?.Invoke(theme); Show(); };
             Grid.SetColumn(b, grid.Children.Count);
             grid.Children.Add(b);

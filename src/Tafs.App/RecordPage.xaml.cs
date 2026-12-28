@@ -493,13 +493,13 @@ public sealed partial class RecordPage : Page, IReadsAgain
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         if (dot is not null) content.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = dot, VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock { Text = title, FontSize = 13 });
-        var chip = new Button
+        var chip = new ChoiceButton
         {
             Content = content,
+            Chosen = chosen,
             Style = (Style)Application.Current.Resources[chosen ? "TafsChipChosen" : "TafsChip"],
         };
         AutomationProperties.SetName(chip, title);
-        if (chosen) AutomationProperties.SetItemStatus(chip, "selected");
         chip.Click += (_, _) => { choose(); Show(); };
         return chip;
     }

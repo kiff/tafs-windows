@@ -146,8 +146,7 @@ public sealed partial class CalendarPage : Page, IReadsAgain
         foreach (var (mode, title) in CalendarScreen.Modes(w))
         {
             Modes.ColumnDefinitions.Add(new ColumnDefinition());
-            var segment = new Button { Content = title, Style = (Style)Application.Current.Resources[mode == state.Mode ? "TafsSegmentChosen" : "TafsSegment"] };
-            if (mode == state.Mode) AutomationProperties.SetItemStatus(segment, "selected");
+            var segment = new ChoiceButton { Content = title, Chosen = mode == state.Mode, Style = (Style)Application.Current.Resources[mode == state.Mode ? "TafsSegmentChosen" : "TafsSegment"] };
             segment.Click += (_, _) => { state = state with { Mode = mode }; Show(); };
             Grid.SetColumn(segment, Modes.Children.Count);
             Modes.Children.Add(segment);
@@ -376,15 +375,15 @@ public sealed partial class CalendarPage : Page, IReadsAgain
         lines.Children.Add(Text(CalendarScreen.WeekdayName(App.Words, day), 11, Microsoft.UI.Text.FontWeights.Bold, chosen ? "TafsOnAmberText" : "TafsDimText"));
         lines.Children.Add(Text(day.Day.ToString(CultureInfo.InvariantCulture), 17, Microsoft.UI.Text.FontWeights.SemiBold, chosen ? "TafsOnAmberText" : "TafsInkText"));
         lines.Children.Add(Marks(day, chosen));
-        var tile = new Button
+        var tile = new ChoiceButton
         {
             Content = lines,
+            Chosen = chosen,
             Style = (Style)Application.Current.Resources[chosen ? "TafsDayChosen" : day == today ? "TafsDayToday" : "TafsDay"],
             Width = fills ? double.NaN : 46,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetName(tile, CalendarScreen.DayHeading(App.Words, day));
-        if (chosen) AutomationProperties.SetItemStatus(tile, "selected");
         tile.Click += (_, _) => { state = state with { Selected = day }; Show(); };
         return tile;
     }
@@ -429,9 +428,10 @@ public sealed partial class CalendarPage : Page, IReadsAgain
             lines.Children.Add(Marks(day, onAmber: false));
             var count = CalendarWork.Count(events, day);
             if (large && count > 0) lines.Children.Add(Text(count.ToString(CultureInfo.InvariantCulture), 11, Microsoft.UI.Text.FontWeights.Normal, "TafsSoftText"));
-            var cell = new Button
+            var cell = new ChoiceButton
             {
                 Content = lines,
+                Chosen = chosen,
                 Opacity = inMonth ? 1 : 0.6,
                 MinHeight = large ? 64 : 38,
                 // Selected and today are separate marks, as on the iPad: the fill, and the ring.

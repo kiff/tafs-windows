@@ -79,6 +79,28 @@ public class HeldWatchTests
         Assert.Contains("if (setup is not null) coachAgentReadAt = DateTimeOffset.UtcNow;", window);
     }
 
+    /// <summary>
+    /// A taf asks while the window stands open: its call shows with the minute's read, and its row went on saying when it runs next, since
+    /// Home was read only once a call was over.
+    /// </summary>
+    [Fact]
+    public void ACallThatCameReadsHomeAgain()
+    {
+        Assert.True(HeldWatch.Came([], ["ce_1"]));
+        Assert.True(HeldWatch.Came(["ce_1"], ["ce_1", "ce_2"]));
+        // One went as another came.
+        Assert.True(HeldWatch.Came(["ce_1"], ["ce_2"]));
+        // The same ones each minute, in another order too, one that's over, and one with no id of KIFF's.
+        Assert.False(HeldWatch.Came(["ce_1", "ce_2"], ["ce_2", "ce_1"]));
+        Assert.False(HeldWatch.Came(["ce_1"], []));
+        Assert.False(HeldWatch.Came([], [null]));
+        // Drawn by the app, which no test here opens: compared before the new ones take the old ones' place.
+        var window = File.ReadAllText(Path.Combine(Tafs.Core.Tests.Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        var came = window.IndexOf("var came = HeldWatch.Came(held.Select(h => h.KiffId), calls.Select(h => h.KiffId));", StringComparison.Ordinal);
+        Assert.True(came > 0 && came < window.IndexOf("var over = ShowHeld(calls);", StringComparison.Ordinal));
+        Assert.Contains("if ((over || came) && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);", window);
+    }
+
     [Fact]
     public void AReadSomeoneAskedForAlwaysReadsTheCapabilities()
     {
