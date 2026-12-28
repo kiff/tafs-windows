@@ -21,6 +21,9 @@ public sealed partial class TafPage
     string? itemsNext;
     bool itemsLoading;
 
+    /// <summary>Whether More was pressed since the list was read from its start.</summary>
+    bool itemsFurther;
+
     /// <summary>
     /// Reads the taf's items: the first page, or with <paramref name="more"/> the page after the last one read. A read that
     /// fails keeps what was drawn, as a list read again does.
@@ -38,7 +41,7 @@ public sealed partial class TafPage
             List<TafItem> now = more ? TafItems.After(items, page) : [.. page.Items];
             items.Clear();
             items.AddRange(now);
-            itemsNext = page.Next;
+            (itemsNext, itemsFurther) = (page.Next, more);
         }
         finally { itemsLoading = false; }
         ShowWork();

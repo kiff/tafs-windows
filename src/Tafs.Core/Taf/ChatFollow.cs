@@ -43,6 +43,12 @@ public sealed class ChatFollow
     /// </summary>
     public static TimeSpan Quiet(double unit) => Waiting * (1 - Jitter + 2 * Jitter * Math.Clamp(unit, 0, 1));
 
+    /// <summary>
+    /// The tabs of a taf's page that its chat goes on being read for: the Chat, and the Activity, whose own words come only when it's
+    /// read again and which has nothing else to tell it that a run began or ended (<see cref="RunMoved"/>).
+    /// </summary>
+    public static bool ReadsFor(TafTab tab) => tab is TafTab.Chat or TafTab.Activity;
+
     /// <summary>Whether a window that comes back to the front reads its open chat: once, and not within a minute of the last read.</summary>
     public static bool ReadsOnReturn(DateTimeOffset? readAt, DateTimeOffset now) => readAt is not { } at || now - at >= Slowest;
 
@@ -66,6 +72,44 @@ public sealed class ChatFollow
 
     /// <summary>Nothing followed: the next read starts over at <see cref="Fast"/>.</summary>
     public void Reset() => (since, last) = (null, null);
+
+    /// <summary>When each answered card, with nothing written since, was first seen here.</summary>
+    readonly Dictionary<string, DateTimeOffset> answersSeen = [];
+
+    /// <summary>Another chat: a card's id is its own chat's.</summary>
+    public void Forget()
+    {
+        Reset();
+        answersSeen.Clear();
+    }
+
+    /// <summary>
+    /// How long until a chat that stands open is read again, a taf's or Coach's: what's awaited in it as <see cref="Next"/> says, and
+    /// with nothing awaited, or after half an hour with no change, seldom (<see cref="Quiet"/>), and never not at all. A turn that nobody
+    /// here began, by a line written on the phone or by the taf's own hour, has nothing else to show it.
+    /// </summary>
+    public TimeSpan Wait(bool awaited, string signature, DateTimeOffset now, double unit, bool cardWaits = false)
+    {
+        // What it was is kept while it's awaited, so it isn't read fast again until it moves.
+        if (awaited) return Next(signature, now, unit, cardWaits) ?? Quiet(unit);
+        Reset();
+        return Quiet(unit);
+    }
+
+    /// <summary>
+    /// <see cref="Follows"/>, and an answered card with nothing written since for <see cref="GoesOnFor"/> from when it was first seen
+    /// here, too: tafs cloud may tell Coach of a yes only as a chat is read, long after it was given, and Coach goes on then.
+    /// </summary>
+    public bool FollowsSeen(CoachThread? thread, DateTimeOffset now)
+    {
+        var goesOn = false;
+        foreach (var card in thread?.Shown.Where(s => GoesOn(thread, s)) ?? [])
+        {
+            if (!answersSeen.TryGetValue(card.Ref, out var seen)) answersSeen[card.Ref] = seen = now;
+            goesOn |= now - seen < GoesOnFor;
+        }
+        return goesOn || Follows(thread, now);
+    }
 
     /// <summary>
     /// After a read whose thread is still moving (a run works, a message waits): the wait before the next read, or none to
@@ -98,6 +142,16 @@ public sealed class ChatFollow
     }
 
     /// <summary>
+    /// Whether a run of the taf began or ended between two reads of its chat: the run at work, and each result card's state, never the words
+    /// that come meanwhile. Its Activity is read again then: that has no read of its own, and went on saying that a run works long after
+    /// its end. The page's first read says nothing of a change.
+    /// </summary>
+    public static bool RunMoved(CoachThread? was, CoachThread? now) => was is not null && now is not null && Runs(was) != Runs(now);
+
+    static string Runs(CoachThread thread) =>
+        $"{thread.WorkingRun ?? thread.Working}|{string.Join(",", thread.Results.Select(r => $"{r.Id}:{r.State}"))}";
+
+    /// <summary>
     /// Whether an approval or a sign-in waits on the person: it can be answered on their phone, and nothing tells this PC. Questions
     /// aren't followed: they're answered where they're written.
     /// </summary>
@@ -123,8 +177,11 @@ public sealed class ChatFollow
     /// the answer by itself, a moment later, and nobody writes to it.
     /// </summary>
     public static bool Follows(CoachThread? thread, DateTimeOffset now) => CardWaits(thread) || Unanswered(thread, now)
-        || thread?.Shown.Any(s => s.Card.Kind is "approval" or "sign_in" && s.Answer?.At is { } at && now - at < GoesOnFor
-            && !thread.Messages.Any(m => m.At > at)) == true;
+        || thread?.Shown.Any(s => GoesOn(thread, s) && now - s.Answer!.At < GoesOnFor) == true;
+
+    /// <summary>Whether Coach is still to go on from a card's answer: nothing was written since.</summary>
+    static bool GoesOn(CoachThread thread, ShownCard s) =>
+        s.Card.Kind is "approval" or "sign_in" && s.Answer?.At is { } at && !thread.Messages.Any(m => m.At > at);
 }
 
 /// <summary>

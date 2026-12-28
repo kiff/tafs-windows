@@ -20,6 +20,39 @@ public class AppConnectionsTests
 
     static readonly ConnectApp Stripe = new("stripe") { Vendor = "stripe", Title = "Stripe" };
 
+    /// <summary>
+    /// Two tafs signed out of one app: its Sign in again opens both, each with its own button, and starts neither by a guess. With none of
+    /// them on this PC the row goes on as before, and an app that's connected never opens so.
+    /// </summary>
+    [Fact]
+    public void Sign_in_again_on_the_app_opens_its_connections_and_starts_none()
+    {
+        var out2 = Stripe with { State = "needs_reconnect" };
+        Assert.True(AppConnections.OpensToSignIn(out2, [G("g1", "needs_reconnect"), G("g2", "needs_reconnect")], true, []));
+        Assert.True(AppConnections.OpensToSignIn(out2, [G("g1", "connected"), G("g2", "needs_reconnect")], true, []));
+        Assert.False(AppConnections.OpensToSignIn(out2, [], true, []));
+        Assert.False(AppConnections.OpensToSignIn(out2, [G("g1", "connected")], true, []));
+        Assert.False(AppConnections.OpensToSignIn(Stripe with { State = "connected" }, [G("g1", "needs_reconnect")], true, []));
+        // No button stands there for somebody who doesn't manage Cards, nor on a removed taf's: they go the way Connect goes.
+        var gone = G("g1", "needs_reconnect");
+        Assert.False(AppConnections.OpensToSignIn(out2, [gone], false, []));
+        Assert.False(AppConnections.OpensToSignIn(out2, [gone], true, [gone.Request.Agent]));
+        Assert.True(AppConnections.OpensToSignIn(out2, [gone], true, ["another"]));
+        static string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var (apps, one) = (App("ConnectAppsPage.xaml.cs"), App("AppConnectionsPage.xaml.cs"));
+        // Before a taf is asked for, and pressable on a PC that can't approve.
+        Assert.Contains("&& OpensToSignIn(signedOut)) { Open(signedOut, calls); return; }", apps);
+        Assert.Contains("CanConnect = toSignIn ||", apps);
+        // That this PC can't approve is said of the PC alone, and never of somebody who manages no taf.
+        Assert.Contains("}, opening?.SigningAgain));", apps);
+        Assert.Contains("SigningAgain: ConnectingFor(again: true))", App("MainWindow.xaml.cs"));
+        Assert.Contains("!HaltResume.MayResume(session)) return null;", App("MainWindow.Connect.cs"));
+        Assert.Contains("if (tafs.Count == 0 && !again) return null;", App("MainWindow.Connect.cs"));
+        // There, no button that does nothing: where it's done, in the row and on the connection's own page.
+        Assert.Contains("else if (SignsInElsewhere(g) is { } elsewhere) lines.Children.Add(elsewhere);", one);
+        Assert.Contains("KnownActions(g).Where(a => o.Connecting is not null || AppConnections.Removes(a))", one);
+    }
+
     /// <summary>A sign-in kept after its card was declined (listed) opens the app's connections, so it can be ended.</summary>
     [Fact]
     public void A_declined_sign_in_s_app_opens_its_connections()

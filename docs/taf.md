@@ -421,12 +421,13 @@ rules and totals.
     back in the box, and the consent's screen says why (`docs/account.md`); sent again once it's allowed.
   - **Retry is a new send.** tafs cloud doesn't take an idempotency key for a message yet, so
     a send that reached it but whose answer was lost can show twice after Retry.
-- **While the taf works,** or a sent message waits, the thread is read again, only while Chat shows (`ChatFollow`):
+- **An open chat is read again by itself,** while Chat or Activity shows (`ChatFollow`), fast while the taf works or a sent message waits:
   - every 2 s for the first minute after the thread last changed (new words, a new message or run, a message sent);
   - then every 15 s, and every minute once it's been quiet 10 minutes, each wait moved up to 20% either way so windows
     don't read in step;
-  - and not at all once it's been quiet 30 minutes: opening the tab again, F5, writing, or coming back to the window
-    while the run still works reads again and starts over.
+  - and about every five minutes once it's been quiet 30 minutes, or with nothing awaited: opening the tab again, F5, writing, or
+    coming back to the window reads again and starts over.
+  - Activity hears from the same read that a run began or ended, and is read again then: nothing else tells it.
   - With the window minimised it waits, and reads at the next tick after it comes back. Coach's thread is read the same way.
 - **Stop,** in Send's place while the taf works and the box is empty, for whoever manages the taf (KIFF's `cards.manage`
   access, once read): the run at work is cancelled

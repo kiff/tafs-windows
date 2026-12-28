@@ -162,6 +162,7 @@ public sealed partial class AppConnectionsPage : Page
             fix.Click += (_, _) => _ = FixAsync(g);
             lines.Children.Add(fix);
         }
+        else if (SignsInElsewhere(g) is { } elsewhere) lines.Children.Add(elsewhere);
         var row = new Grid { ColumnSpacing = 12, MinHeight = 44 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -253,7 +254,9 @@ public sealed partial class AppConnectionsPage : Page
             AutomationProperties.SetAutomationId(chrome, "connect.chrome");
             Section("", [chrome]);
         }
-        var actions = AppConnections.KnownActions(g);
+        // On a PC that can't approve, only what ends it: signing in again would do nothing here, so where it's done is said instead.
+        var actions = AppConnections.KnownActions(g).Where(a => o.Connecting is not null || AppConnections.Removes(a)).ToList();
+        if (SignsInElsewhere(g) is { } elsewhere) Section("", [elsewhere]);
         if (o.Calls.Manages && actions.Count > 0)
         {
             var rows = new List<UIElement>();
@@ -272,6 +275,15 @@ public sealed partial class AppConnectionsPage : Page
             Section("", rows);
         }
         if (note is { } n) Body.Children.Add(Words(n, 13, noteIsError ? "TafsNo" : "TafsInk"));
+    }
+
+    /// <summary>Where a signed-out connection is signed in again, for whoever manages Cards on a PC that can't approve; none elsewhere.</summary>
+    TextBlock? SignsInElsewhere(PlanqueGrant g)
+    {
+        if (opening is not { Calls.Manages: true, Connecting: null } || !g.NeedsReconnect || g.SignsInThroughProvider) return null;
+        var line = Words(App.Words.Get("approval.device_can_not_approve_phone"), 13, "TafsSoft");
+        AutomationProperties.SetAutomationId(line, "connect-again-elsewhere");
+        return line;
     }
 
     /// <summary>One of planque's actions on a connection's page: Remove after its question; Sign in again, by approve or by a key.</summary>

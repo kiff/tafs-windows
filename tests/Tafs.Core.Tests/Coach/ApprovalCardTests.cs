@@ -689,6 +689,33 @@ public class ApprovalCardTests
         Assert.False(Follows(null, "2026-11-15T09:03:02Z"));
     }
 
+    /// <summary>
+    /// Attack, two devices: a yes given on the phone at 9:03, which tafs cloud tells Coach of only as the chat is read on the computer, an
+    /// hour and a half later. Coach went on, and the open chat drew nothing of it. It's followed from when the computer first saw the answer.
+    /// </summary>
+    [Fact]
+    public void A_yes_given_long_ago_on_the_phone_is_followed_from_when_this_computer_first_sees_it()
+    {
+        var answered = Thread(WaitingConnect(answer: """, "answer": {"state": "answered", "words": "Approved", "at": "2026-11-15T09:03:00Z"}"""));
+        var opened = new DateTimeOffset(2026, 11, 15, 10, 41, 10, TimeSpan.Zero);
+        var goesOn = Tafs.Core.Taf.ChatFollow.GoesOnFor;
+        Assert.False(Tafs.Core.Taf.ChatFollow.Follows(answered, opened));
+        var follow = new Tafs.Core.Taf.ChatFollow();
+        Assert.True(follow.FollowsSeen(answered, opened));
+        Assert.True(follow.FollowsSeen(answered, opened + goesOn - TimeSpan.FromSeconds(1)));
+        // Five minutes at most, however often it's asked, and not from the start again once nothing was awaited.
+        Assert.False(follow.FollowsSeen(answered, opened + goesOn));
+        follow.Reset();
+        Assert.False(follow.FollowsSeen(answered, opened + goesOn));
+        // Another chat's cards are its own.
+        follow.Forget();
+        Assert.True(follow.FollowsSeen(answered, opened + goesOn));
+        // Coach wrote since: over, whoever sees it when. And nothing read isn't followed.
+        var wentOn = answered with { Messages = [answered.Messages[0] with { From = ChatFrom.Taf, At = opened.AddSeconds(23) }] };
+        Assert.False(new Tafs.Core.Taf.ChatFollow().FollowsSeen(wentOn, opened.AddMinutes(1)));
+        Assert.False(new Tafs.Core.Taf.ChatFollow().FollowsSeen(null, opened));
+    }
+
     /// <summary>KIFF's words for a connection are read on every PC that shows its card, one that can't sign too.</summary>
     [Fact]
     public void Kiffs_words_are_read_where_this_pc_cant_sign_too()

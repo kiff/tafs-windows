@@ -94,6 +94,7 @@ public sealed partial class MainWindow
         ShowSteps();
         ShowCoachWaiting();
         ShowSignInNeeds();
+        ShowReconnects();
         ShowRanOut();
         ShowHands();
         ShowRefusals();
@@ -144,7 +145,8 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// A decision's answer, as the iPad's: it opens where that decision is answered, with nothing chosen and nothing signed
-    /// here. A held call on its own card in Needs you, a step in Needs you, a taf whose checks fail on its page.
+    /// here. A held call on its own card in Needs you, a step in Needs you, a taf whose checks fail on its page, an app that signed a
+    /// taf out at that taf's own sign-in.
     /// </summary>
     void OpenDecision(BriefDecision decision)
     {
@@ -159,5 +161,6 @@ public sealed partial class MainWindow
         if (to.Goes == BriefGoes.Hold) requestedHold = to.Id;
         needsYouUnderBrief = true;
         ShowNeedsYou();
+        if (to.Goes == BriefGoes.Reconnect && to.Id is { } signedOut) OpenReconnect(signedOut);
     }
 }

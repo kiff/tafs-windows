@@ -92,7 +92,8 @@ public sealed record ConnectionsCalls(Func<Task<IReadOnlyList<Tafs.Core.Kiff.Pla
 /// signed grants read (the proof, as Setup sends it); with neither, only its title.
 /// </summary>
 public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, string?, Task<Tafs.Core.Taf.CloudRead>>? Read, Func<Task<string?>>? Proof,
-    ConnectionsCalls? Connections = null, bool OpenFirst = false, Action? Back = null, ConnectAppsConnecting? Connecting = null)
+    ConnectionsCalls? Connections = null, bool OpenFirst = false, Action? Back = null, ConnectAppsConnecting? Connecting = null,
+    ConnectAppsConnecting? SigningAgain = null)
 {
     /// <summary>
     /// Sign in again on a saved sign-in (its grant): planque's live view, opened over the app. The problem when it didn't
@@ -254,12 +255,22 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         if ((sender as FrameworkElement)?.DataContext is ConnectRowView { App: { } app } && opening?.Connections is { } calls) Open(app, calls);
     }
 
+    /// <summary>Whether this app's Sign in again opens its connections (<see cref="AppConnections.OpensToSignIn"/>).</summary>
+    bool OpensToSignIn(ConnectApp app) => opening?.Connections is { } calls &&
+        AppConnections.OpensToSignIn(app, grants, calls.Manages, (shown?.RemovedTafs ?? []).Select(t => t.Agent).ToHashSet());
+
     /// <summary>
     /// Connect, as the iPad's: "Which taf is this for?" among the tafs that need the app (asked only when there's more than one),
-    /// tafs cloud starts the connection for it, then its approval sheet. Connected, the list is read again.
+    /// tafs cloud starts the connection for it, then its approval sheet. Connected, the list is read again. Sign in again opens the app's
+    /// connections instead, the signed-out ones first, each with its own button (<see cref="AppConnections.OpensToSignIn"/>).
     /// </summary>
     async void OnConnect(object sender, RoutedEventArgs e)
     {
+        if ((sender as FrameworkElement)?.DataContext is ConnectRowView { App: { } signedOut } && opening?.Connections is { } calls && OpensToSignIn(signedOut))
+        {
+            Open(signedOut, calls);
+            return;
+        }
         if ((sender as FrameworkElement)?.DataContext is not ConnectRowView { App: { } app } || opening?.Connecting is not { } connecting) return;
         var w = App.Words;
         var tafs = ConnectAppsScreen.ConnectableTafs(connecting.Tafs, app);
@@ -304,7 +315,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
                 // Ended or signed in again: the connections and the list are read again, as the iPad's disconnect does.
                 await ReadAsync(query);
                 return (grants, shown?.RemovedTafs ?? []);
-            }, opening?.Connecting));
+            }, opening?.SigningAgain));
     }
 
     /// <summary>More apps, as the iPad's <c>loadMoreConnectApps</c>: the same search's next page, added only if nothing changed meanwhile.</summary>
@@ -571,7 +582,8 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
             var said = ConnectAppsScreen.Row(w, app);
             var route = opening?.Connecting is { } c ? ConnectAppsScreen.Route(app, ConnectAppsScreen.ConnectableTafs(c.Tafs, app)) : ConnectRoute.NoTaf;
             // No taf needs it: Ask Coach, which sets one up.
-            var button = ConnectAppsScreen.Button(w, app) is { } b && route == ConnectRoute.AskCoach ? w.Get("coach.ask") : ConnectAppsScreen.Button(w, app);
+            var toSignIn = OpensToSignIn(app);
+            var button = ConnectAppsScreen.Button(w, app) is { } b && route == ConnectRoute.AskCoach && !toSignIn ? w.Get("coach.ask") : ConnectAppsScreen.Button(w, app);
             rows.Add(new ConnectRowView
             {
                 Columns = columns,
@@ -588,7 +600,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
                 ButtonBeside = Seen(button is not null && !ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
                 ButtonUnder = Seen(ConnectAppsScreen.ButtonUnder(said.Status, said.Setup, button)),
                 // Connecting by a key comes with its own change; by a sign-in, for a taf that needs the app.
-                CanConnect = route == ConnectRoute.AskCoach || (route == ConnectRoute.Ask && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
+                CanConnect = toSignIn || route == ConnectRoute.AskCoach || (route == ConnectRoute.Ask && (!app.TakesKey || opening?.Connecting?.GiveKey is not null)),
                 ConnectName = (button ?? "") + ", " + app.DisplayName,
                 Logo = ConnectAppsScreen.LogoUrl(app.Logo) is { } logo ? new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(logo) : null,
                 HasLogo = Seen(ConnectAppsScreen.LogoUrl(app.Logo) is not null),

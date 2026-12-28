@@ -227,12 +227,12 @@ public sealed partial class TafPage : Page
             };
             KeyboardAccelerators.Add(refresh);
         }
-        // The thread read again while the taf works or a sent message waits for it, only while Chat shows: fast while it
-        // moves, then slower, then not at all (ChatFollow). Minimised, it waits; the next tick after reads.
+        // The thread read again while Chat or Activity shows: fast while it moves, then slower, then seldom (ChatFollow). Activity
+        // hears from it that a run began or ended. Minimised, it waits; the next tick after reads.
         chatClock = new DispatcherTimer { Interval = ChatFollow.Fast };
         chatClock.Tick += (_, _) =>
         {
-            if (tab != TafTab.Chat) { chatClock.Stop(); return; }
+            if (!ChatFollow.ReadsFor(tab)) { chatClock.Stop(); return; }
             if (MainWindow.Hidden) return;
             _ = LoadChatAsync(byClock: true);
         };
@@ -341,7 +341,7 @@ public sealed partial class TafPage : Page
         _ = LoadDoorsAsync();
         // Activity's record sections (for whoever manages it).
         _ = LoadSectionsAsync();
-        if (tab == TafTab.Chat) _ = LoadChatAsync();
+        if (ChatFollow.ReadsFor(tab)) _ = LoadChatAsync();
         // A door's own screen, opened on that door (a screenshot of it).
         if (opening.DoorOn is { } doorOn) doorShown = doorOn;
         if (opening.SetupOn != SetupScreen.Main) OpenSetupScreen(opening.SetupOn);
@@ -363,6 +363,7 @@ public sealed partial class TafPage : Page
         // page is never brought back from history, so an answer landing after it reaches a page nobody sees.
         if (opening != mine) return;
         var was = chatRead with { Error = chatError, Sent = sent.Count };
+        var runMoved = mine.InTrial is null && ChatFollow.RunMoved(chat, thread);
         if (thread is not null)
         {
             chat = thread;
@@ -371,7 +372,7 @@ public sealed partial class TafPage : Page
         }
         chatError = error;
         // A read that didn't come keeps the thread there was, and what it was.
-        chatRead = new(thread is null ? chatRead.Answer : answered?.GetRawText(), error, sent.Count, DateOnly.FromDateTime(DateTime.Now));
+        chatRead = new(thread is null ? chatRead.Answer : answered?.GetRawText(), error, sent.Count, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, ChatViews.Zone).DateTime));
         chatMissed = thread is null ? chatMissed + 1 : 0;
         chatReadAt = DateTimeOffset.UtcNow;
         // Read afresh each time: no answer, no Talk.
@@ -388,23 +389,19 @@ public sealed partial class TafPage : Page
             chatClock.Interval = soon;
             chatClock.Start();
         }
-        else if (awaited && chatFollow.Next(ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble()) is { } wait)
+        else if (awaited || thread is not null)
         {
-            chatClock.Interval = wait;
+            chatClock.Interval = chatFollow.Wait(awaited, ChatFollow.Signature(chat, sent.Count), DateTimeOffset.UtcNow, Random.Shared.NextDouble());
             chatClock.Start();
         }
         else
         {
-            // Nothing awaited, or quiet for half an hour (what it was is kept, so it isn't read fast again until it moves).
-            if (!awaited) chatFollow.Reset();
+            chatFollow.Reset();
             chatClock.Stop();
-            if (thread is not null)
-            {
-                chatClock.Interval = ChatFollow.Quiet(Random.Shared.NextDouble());
-                chatClock.Start();
-            }
         }
         if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();
+        // The chat is read whatever tab shows, and nothing else tells this page that a run began or ended.
+        if (runMoved) _ = LoadWorkAsync(byItself: true);
     }
 
     /// <summary>
@@ -513,13 +510,15 @@ public sealed partial class TafPage : Page
     readonly ChatFollow chatFollow = new();
 
     /// <summary>
-    /// The window came back: its open chat is read once (<see cref="ChatFollow.ReadsOnReturn"/>), and followed again from there.
+    /// The window came back: its open chat is read once (<see cref="ChatFollow.ReadsOnReturn"/>), and followed again from there. Where
+    /// something is known to have <paramref name="changed"/> on another device, it's read however short ago the last read was.
     /// </summary>
-    internal void CameBack()
+    internal void CameBack(bool changed = false)
     {
-        if (tab != TafTab.Chat || !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
+        if (!ChatFollow.ReadsFor(tab) || !changed && !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;
         chatFollow.Reset();
-        _ = LoadChatAsync();
+        // Nobody pressed anything: a chat that says what it said stays as it stands, with what its person selected in it.
+        _ = LoadChatAsync(byClock: true);
     }
 
     DateTimeOffset? chatReadAt;
@@ -1628,7 +1627,7 @@ public sealed partial class TafPage : Page
                 {
                     tab = each;
                     ShowTab();
-                    if (each == TafTab.Chat) _ = LoadChatAsync();
+                    if (ChatFollow.ReadsFor(each)) _ = LoadChatAsync();
                 };
             else
             {

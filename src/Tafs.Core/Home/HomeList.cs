@@ -91,8 +91,8 @@ public sealed record SettingUp(string Name, string? Agent, int Colour, SetupFini
 public static class HomeList
 {
     public static readonly Uri Api = Kiff.KeptSessions.TafsCloud;
-    /// <summary>Home, with what this app draws beyond the first apps: the questions that ran out.</summary>
-    public const string Path = "/v1/home?can=ran_out";
+    /// <summary>Home, with what this app draws beyond the first apps: the apps that signed a taf out, and the questions that ran out.</summary>
+    public const string Path = "/v1/home?can=reconnect,ran_out";
 
     /// <summary>The tafs in tafs cloud's order; one without an id or a name is left out.</summary>
     public static HomeAnswer Read(WordBook w, JsonElement answer, TimeZoneInfo zone, DateTimeOffset? now = null) => new(

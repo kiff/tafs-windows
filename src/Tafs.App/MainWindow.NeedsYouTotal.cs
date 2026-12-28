@@ -16,8 +16,8 @@ public sealed partial class MainWindow
     int NeedsYouHidden() => coachWaiting.Count - CoachWaitingShown().Count
         + (home?.Tafs ?? []).Count(t => t.Reply is not null) - HeldReply.Waiting(home?.Tafs ?? [], replySettingAside).Count;
 
-    /// <summary>The count shown: Home's less what's left out, else held calls (those this app couldn't read too), steps, "Did this happen?" and waiting chats.</summary>
-    int NeedsYouShown() => NeedsYouTotal.Shown(homeNeedsYou, NeedsYouHidden(), held.Count + heldUnread + steps.Count + unproven.Count + CoachWaitingShown().Count + repliesWaiting.Count + HeldReply.Waiting(home?.Tafs ?? [], replySettingAside).Count);
+    /// <summary>The count shown: Home's less what's left out, else held calls (those this app couldn't read too), steps, "Did this happen?", waiting chats and signed-out apps.</summary>
+    int NeedsYouShown() => NeedsYouTotal.Shown(homeNeedsYou, NeedsYouHidden(), held.Count + heldUnread + steps.Count + unproven.Count + CoachWaitingShown().Count + reconnects.Count + repliesWaiting.Count + HeldReply.Waiting(home?.Tafs ?? [], replySettingAside).Count);
 
     /// <summary>The Overview's line for the rest, opening Needs you; none when the held calls are all that waits.</summary>
     string? NeedsYouRest()

@@ -144,7 +144,7 @@ public sealed partial class MainWindow
         settleOnReturn = true;
         ShowYourTafs();
         // What was done on another device meanwhile: a taf made on the phone joins the list.
-        if ((cloudRead ?? homeAskedBy) is { } read && HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);
+        LookAgain();
         // Windows Hello may have been set up meanwhile: asked again, as the iPad reads its readiness on return; at launch too,
         // since the window's first activation comes here. Every approval's gate follows the answer. Not for a screenshot: it
         // draws a page and saves it, with no Windows Hello to ask (CI's runner has none that answers).

@@ -591,15 +591,16 @@ public sealed partial class CoachPanel : UserControl
         boxNext = toBox;
         // Opened, a chat is read from its end.
         chatEnd.Again();
-        _ = LoadThreadAsync();
+        _ = LoadThreadAsync(opens: true);
     }
 
     /// <summary>
     /// The conversation shown, read as the panel opens, as the iPad's <c>loadSetupThread</c>: the newest, as at launch, or the
     /// one chosen here; a new one has nothing to read yet. With messages, or once Coach was started here or a conversation
-    /// chosen, it shows in place of the intro; with no Coach yet, or none, the intro stays.
+    /// chosen, it shows in place of the intro; with no Coach yet, or none, the intro stays. Only as the panel <paramref name="opens"/>
+    /// may the newest be another than the one that stood there.
     /// </summary>
-    async Task LoadThreadAsync()
+    async Task LoadThreadAsync(bool opens = false)
     {
         if (read is not { } reader) return;
         var (gen, mine) = (generation, conversationGen);
@@ -609,7 +610,7 @@ public sealed partial class CoachPanel : UserControl
             var r = await reader(path);
             if (path == CoachStart.SetupPath) setup = r;
             return r;
-        }, conversation);
+        }, opens ? conversation : conversation.Standing(session, thread is not null));
         if (gen != generation || mine != conversationGen) return;
         unread = setup?.Answer is null;
         if (setup?.Answer is not { } answer)
@@ -623,10 +624,13 @@ public sealed partial class CoachPanel : UserControl
                 chatError = loaded.Error;
                 ShowChatTools();
             }
+            // One that stands open has a next read, whatever became of this one.
+            if (thread is not null && IsOpen) Follow();
             return;
         }
         lookedFor = true;
         var served = FirstStart.Read(answer);
+        threadReadAt = DateTimeOffset.UtcNow;
         ShowFirstStart(served);
         // Coach's tools still to give: its row over the box (P8).
         ShowTools(answer);

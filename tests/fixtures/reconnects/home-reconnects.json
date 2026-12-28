@@ -1,0 +1,51 @@
+{
+  "answer": {
+    "reconnects": [
+      {
+        "kind": "reconnect",
+        "id": "connection:taf-aaaa0000000000000000:Stripe",
+        "taf": {
+          "id": "taf-aaaa0000000000000000",
+          "name": "Rae"
+        },
+        "vendor": "Stripe",
+        "grant": "grt_0000",
+        "words": {
+          "title": "Stripe needs you to sign in again",
+          "line": "Rae can't reach Stripe until then.",
+          "sign_in": "Sign in again"
+        }
+      },
+      {
+        "kind": "reconnect",
+        "id": "connection:taf-aaaa000000000000b0b0:Stripe",
+        "taf": {
+          "id": "taf-aaaa000000000000b0b0",
+          "name": "Monday unpaid invoices"
+        },
+        "vendor": "Stripe",
+        "grant": "grt_b0b0",
+        "words": {
+          "title": "Stripe needs you to sign in again",
+          "line": "Monday unpaid invoices can't reach Stripe until then.",
+          "sign_in": "Sign in again"
+        }
+      },
+      {
+        "kind": "reconnect",
+        "id": "connection:taf-aaaa0000000000000000:Google Business Profile Performance Reporting for Agencies",
+        "taf": {
+          "id": "taf-aaaa0000000000000000",
+          "name": "Rae"
+        },
+        "vendor": "Google Business Profile Performance Reporting for Agencies",
+        "grant": "grt_0000",
+        "words": {
+          "title": "Google Business Profile Performance Reporting for Agencies needs you to sign in again",
+          "line": "Rae can't reach Google Business Profile Performance Reporting for Agencies until then.",
+          "sign_in": "Sign in again"
+        }
+      }
+    ]
+  }
+}

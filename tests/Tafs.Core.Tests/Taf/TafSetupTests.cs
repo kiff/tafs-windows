@@ -58,6 +58,21 @@ public class TafSetupTests
             "Gmail is connected again. Rae can use it."), setup.ConnectAgain);
     }
 
+    /// <summary>
+    /// On a PC that can't approve, a taf that its app signed out says so all the same, and where it's done: the button alone depends on
+    /// the PC. No button promises the phone, which turns such a request down.
+    /// </summary>
+    [Fact]
+    public void A_taf_that_its_app_signed_out_says_so_on_every_PC()
+    {
+        static string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var (page, sheet) = (App("TafPage.ConnectAgain.cs"), App("TafPage.AppSheet.cs"));
+        Assert.Contains("if (page?.ConnectAgain is { } again && o.Manages) { var words = Words(again.Words, 14, \"TafsAmberWords\");", page);
+        Assert.Contains("else if (SignsInElsewhere is { } elsewhere) ((StackPanel)panel.Child).Children.Add(elsewhere);", page);
+        Assert.Contains("if (opening is not { Manages: true, Connecting: null, Revoked: false }) return null; var line = Words(App.Words.Get(\"approval.device_can_not_approve_phone\")", page);
+        Assert.Contains("else if (app.Reconnect && SignsInElsewhere is { } elsewhere) body.Children.Add(elsewhere);", sheet);
+    }
+
     /// <summary>As the iPad's ConnectAgain.usable: without its connection, title or words, there's no Connect again.</summary>
     [Theory]
     [InlineData("""{"app": "Gmail", "title": "Connect again", "words": "Sign in."}""")]

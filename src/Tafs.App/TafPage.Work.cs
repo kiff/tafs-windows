@@ -19,11 +19,14 @@ public sealed partial class TafPage
     bool runNowGoing;
     readonly HashSet<string> sendingAgain = [];
 
-    /// <summary>Its work, read as the Activity shows, after a change, and on Try again; a failed read keeps the last.</summary>
-    async Task LoadWorkAsync()
+    /// <summary>
+    /// Its work, read as the Activity shows, after a change, on Try again, and <paramref name="byItself"/> when a run of its began or
+    /// ended; a failed read keeps the last. A list that was opened further, of its runs or of what it keeps, stays as it's being read: only a press begins it anew.
+    /// </summary>
+    async Task LoadWorkAsync(bool byItself = false)
     {
-        _ = LoadRunsAsync(all: runsAll, more: false);
-        _ = LoadItemsAsync();
+        if (!byItself || runPages.Count < 2) _ = LoadRunsAsync(all: runsAll, more: false);
+        if (!byItself || !itemsFurther) _ = LoadItemsAsync();
         if (opening is not { CloudId: { } id, Read: { } read }) return;
         var answer = await read(TafWork.Path(id));
         if (opening?.CloudId != id) return;
@@ -46,7 +49,9 @@ public sealed partial class TafPage
     internal void StepAnswered() => _ = LoadWorkAsync();
 
     /// <summary>The work and the runs, drawn into the top of the Activity, for a taf tafs cloud runs; and the run or the case that's open, in the list's place.</summary>
-    void ShowWork()
+    void ShowWork() => KeptFocus.Around(PageScroll, WorkHost, DrawWork);
+
+    void DrawWork()
     {
         WorkHost.Children.Clear();
         if (opening?.CloudId is null) return;
@@ -302,6 +307,9 @@ public sealed partial class TafPage
                 ShowWork();
                 _ = LoadActivityAsync();
                 _ = LoadWorkAsync();
+                // Followed from here, whatever tab shows: its chat's read says when that run ends.
+                chatFollow.Reset();
+                _ = LoadChatAsync();
             };
             inside.Children.Add(run);
             if (runNowWords is { } said) inside.Children.Add(Words(said, 13, "TafsSoftText"));

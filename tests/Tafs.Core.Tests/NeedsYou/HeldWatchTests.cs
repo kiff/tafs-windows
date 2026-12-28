@@ -46,7 +46,8 @@ public class HeldWatchTests
         var asks = tick.IndexOf("if (HeldWatch.ReadsHomeAgain(unreachable is not null, retryingRefresh)) ReadHomeWhereItWasnt();", StringComparison.Ordinal);
         Assert.InRange(asks, 0, tick.IndexOf("if (home is { } listed", StringComparison.Ordinal));
         Assert.Contains("if (unreachable is not null && (cloudRead ?? homeAskedBy) is { } read) _ = ReadHomeAsync(read);", Window("MainWindow.Waiting.cs"));
-        Assert.Contains("if ((cloudRead ?? homeAskedBy) is { } read && HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);", Window("MainWindow.Order.cs"));
+        Assert.Contains("if ((cloudRead ?? homeAskedBy) is { } read && HeldWatch.ReadsHome(homeAskedAt, DateTimeOffset.UtcNow)) _ = ReadHomeAsync(read);", Window("MainWindow.Changed.cs"));
+        Assert.Contains("        LookAgain();\n", Window("MainWindow.Order.cs"));
     }
 
     /// <summary>At once for a taf the list hasn't, and never each minute for something that's no taf.</summary>
