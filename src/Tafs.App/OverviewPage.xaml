@@ -7,7 +7,7 @@
       Background="{ThemeResource TafsBackground}">
   <ScrollViewer>
     <local:PageColumn Kind="List">
-    <!-- Up to 980 wide with its padding of 24, centred (PageColumn). -->
+    <!-- The window's width, beside the sidebar, with its padding of 24 (PageColumn). -->
     <Grid Padding="24">
     <StackPanel Spacing="20">
       <StackPanel Spacing="4">
