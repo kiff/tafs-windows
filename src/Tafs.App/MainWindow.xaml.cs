@@ -970,12 +970,13 @@ public sealed partial class MainWindow : Window
         var calls = KiffHeld.Calls(App.Words, holds, agent => tafs.TryGetValue(agent, out var taf) ? taf : null, coachAgent, reading: again);
         // KIFF's holds read: a held Record line KIFF no longer holds may now say so (the iPad's isWaiting).
         heldRead = true;
+        var came = HeldWatch.Came(held.Select(h => h.KiffId), calls.Select(h => h.KiffId));
         var over = ShowHeld(calls);
         // KIFF answers again: "Did this happen?" is read too, where it couldn't be, and nobody has to press Try again.
         if (unprovenWhy is not null) _ = ReadUnprovenAsync(reading);
-        // One that's over, answered on the phone say: its taf goes on, and Home says so of it, of what waits and of the brief. Not where this
-        // read came with Home's own.
-        if (over && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);
+        // One that's over, answered on the phone say, and one that has come: its taf goes on, or waits, and Home says so of it, of what waits
+        // and of the brief. Not where this read came with Home's own.
+        if ((over || came) && !again && !withHome && cloudRead is { } goesOn) _ = ReadHomeAsync(goesOn);
         // A taf with a call waiting comes first.
         ShowYourTafs();
         // A hold KIFF has held since the last read gets its notification, as the iPad's hold alert, only for someone who
