@@ -31,6 +31,13 @@ public sealed record UnfinishedRequest(string Grant, string TafId, string Taf, s
 /// <summary>A taf on an app's page, over its own connections.</summary>
 public sealed record AppPageTaf(string Id, string Name, IReadOnlyList<AppConnection> Connections);
 
+/// <summary>
+/// All that stands on an app's page: its tafs, what nobody finished, and after them the connections of removed tafs and of any that this PC
+/// can't name. Each connection of the app that this PC read stands in one of them, once, so each can be ended.
+/// </summary>
+public sealed record AppPageRows(IReadOnlyList<AppPageTaf> Tafs, IReadOnlyList<UnfinishedRequest> Unfinished,
+    IReadOnlyList<PlanqueGrant> Removed, IReadOnlyList<PlanqueGrant> Others);
+
 /// <summary>An app's one line under its name, in the list and at the head of its page; <paramref name="NeedsYou"/>: somebody has to sign in.</summary>
 public sealed record AppLine(string Words, bool NeedsYou);
 
@@ -58,6 +65,32 @@ public static class AppPage
         var unfinished = app.Unfinished.Select(u => u.Grant).ToHashSet(StringComparer.Ordinal);
         return (app.Connections ?? []).Where(c => !unfinished.Contains(c.Grant)).GroupBy(c => c.TafId, StringComparer.Ordinal)
             .Select(g => new AppPageTaf(g.Key, g.First().Taf, g.ToList())).ToList();
+    }
+
+    /// <summary>
+    /// The page's rows: tafs cloud's own where it sent them, else worked out from planque's connections as this PC read them, with
+    /// <paramref name="tafOf"/> naming the taf that each was made for. What tafs cloud left out isn't lost: it's among the removed or the others.
+    /// </summary>
+    public static AppPageRows Rows(ConnectApp app, IReadOnlyList<PlanqueGrant> read, Func<PlanqueGrant, string?> tafOf, IReadOnlyCollection<string> removedAgents)
+    {
+        var held = AppConnections.Of(app, read);
+        if (app.Connections is null)
+        {
+            var named = held.Select(g => (Grant: g, Taf: tafOf(g))).Where(x => x.Taf is not null).ToList();
+            app = app with
+            {
+                Connections = named.Where(x => !AppConnections.Cancellable(x.Grant)).OrderBy(x => x.Grant.NeedsReconnect ? 0 : 1)
+                    .Select(x => new AppConnection(x.Grant.Id, x.Grant.Request.Agent, x.Taf!)
+                    {
+                        Account = x.Grant.Account, Holder = AppConnections.Holder(app, x.Grant.Id), Key = x.Grant.TakesKey,
+                        Standing = x.Grant.Health?.Words ?? x.Grant.Said, NeedsYou = x.Grant.NeedsReconnect,
+                    }).ToList(),
+                Unfinished = named.Where(x => AppConnections.Cancellable(x.Grant)).Select(x => new UnfinishedRequest(x.Grant.Id, x.Grant.Request.Agent, x.Taf!, x.Grant.Said)).ToList(),
+            };
+        }
+        var shown = app.Connections!.Select(c => c.Grant).Concat(app.Unfinished.Select(u => u.Grant)).ToHashSet(StringComparer.Ordinal);
+        var rest = held.Where(g => !shown.Contains(g.Id)).ToLookup(g => removedAgents.Contains(g.Request.Agent));
+        return new(Tafs(app), app.Unfinished, rest[true].ToList(), rest[false].ToList());
     }
 
     /// <summary>

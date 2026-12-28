@@ -142,6 +142,35 @@ public class AppPageTests
         Assert.Equal(nothing, AppPage.Acts(Row(true), Held("g2"), true, true));
     }
 
+    static PlanqueGrant Read(string id, string agent, string status = "connected", string entry = "connector:p:gmail") =>
+        new(id, status, "", "", new GrantRequest("gmail", agent, []), []) { Entry = entry, Account = agent + "@acme.example", StatusWords = status };
+
+    static string Say(AppPageRows rows) => string.Join(" | ", string.Join(", ", rows.Tafs.Select(t => t.Name + " " + string.Join("+", t.Connections.Select(c => c.Grant)))),
+        string.Join(", ", rows.Unfinished.Select(u => u.Taf + " " + u.Grant)), string.Join(", ", rows.Removed.Select(g => g.Id)), string.Join(", ", rows.Others.Select(g => g.Id)));
+
+    /// <summary>What tafs cloud left out (a removed taf's, one that nobody here can name) still stands on the page, and nothing stands twice.</summary>
+    [Fact]
+    public void Every_connection_this_PC_read_stands_once()
+    {
+        PlanqueGrant[] read = [Read("g1", "a1"), Read("g2", "a2"), Read("g3", "a3"), Read("g4", "a4", "pending"), Read("g5", "a1"), Read("g6", "gone"), Read("g7", "who"),
+            Read("g8", "a1", entry: "stripe@1"), Read("g9", "a1", "disconnected")];
+        Assert.Equal("Follow-ups g1+g5, Research g2, Inbox g3 | Shopping g4 | g6 | g7", Say(AppPage.Rows(App(Four), read, _ => "never asked", ["gone"])));
+        // Nothing read here: what tafs cloud sent stands all the same.
+        Assert.Equal("Follow-ups g1+g5, Research g2, Inbox g3 | Shopping g4 |  | ", Say(AppPage.Rows(App(Four), [], _ => null, [])));
+    }
+
+    /// <summary>With no list from tafs cloud the page is made of what this PC read, those signed out first, and says no less.</summary>
+    [Fact]
+    public void With_no_list_the_page_is_made_of_what_was_read_here()
+    {
+        PlanqueGrant[] read = [Read("g1", "Rae"), Read("g2", "Bo", "needs_reconnect"), Read("g3", "Rae", "pending"), Read("g4", "Rae", "approved"), Read("g5", "gone"), Read("g6", "who")];
+        var rows = AppPage.Rows(App("\"title\":\"Gmail\""), read, g => g.Request.Agent is "gone" or "who" ? null : g.Request.Agent, ["gone"]);
+        Assert.Equal("Bo g2, Rae g1 | Rae g3, Rae g4 | g5 | g6", Say(rows));
+        Assert.Equal(new AppConnection("g2", "Bo", "Bo") { Account = "Bo@acme.example", Standing = "needs_reconnect", NeedsYou = true }, rows.Tafs[0].Connections[0]);
+        // An empty list is tafs cloud's word that there's none: nothing is worked out in its place.
+        Assert.Equal(" |  |  | g1", Say(AppPage.Rows(App("\"connections\":[]"), [Read("g1", "Rae")], g => g.Request.Agent, [])));
+    }
+
     static readonly WordBook English = WordBook.Load(SharedFiles.Strings, "en");
 
     /// <summary>The row says one thing: who needs you before who uses it, and how it connects only while nobody uses it.</summary>
