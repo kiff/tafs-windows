@@ -1,3 +1,5 @@
+using Tafs.Core.Home;
+
 namespace Tafs.Core.NeedsYou;
 
 /// <summary>
@@ -49,6 +51,16 @@ public static class HeldWatch
     /// next. One that KIFF gives no id can't be told from the last read's, and asks for nothing.
     /// </summary>
     public static bool Came(IEnumerable<string?> before, IEnumerable<string?> now) => now.OfType<string>().Except(before.OfType<string>()).Any();
+
+    /// <summary>
+    /// Whether Home's list was answered before one of these calls was held: it has the call's taf, by its agent, and doesn't say that it
+    /// waits. The held calls are read right behind Home, so one can come between the two.
+    /// </summary>
+    public static bool HomeMissed(IEnumerable<string> agents, IEnumerable<HomeTaf> listed)
+    {
+        var held = agents.ToHashSet(StringComparer.Ordinal);
+        return listed.Any(t => t.Agent is { } agent && held.Contains(agent) && !t.Waits);
+    }
 
     /// <summary>
     /// What a read of held calls says is held, without those answered on this PC since it was asked for: its answer is older than

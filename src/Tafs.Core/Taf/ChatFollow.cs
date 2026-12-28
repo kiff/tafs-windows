@@ -47,6 +47,13 @@ public sealed class ChatFollow
     public static bool ReadsOnReturn(DateTimeOffset? readAt, DateTimeOffset now) => readAt is not { } at || now - at >= Slowest;
 
     /// <summary>
+    /// Whether an open chat is drawn again after a read. One that the clock made (<paramref name="byClock"/>) draws only what it changed:
+    /// drawn whole every few seconds with nothing new, the chat lost the words somebody had selected and the button the keyboard was on.
+    /// Any other read, behind a press, Send or a refresh, always draws: whoever asked for it may have changed the page first.
+    /// </summary>
+    public static bool Draws(bool byClock, ChatRead was, ChatRead now) => !byClock || was != now;
+
+    /// <summary>
     /// The wait before a thread is read again after <paramref name="missed"/> reads in a row that didn't come: 2, 4, 8, then 16 s, and
     /// none after the fifth, whose reason stays said. None with no internet either: it's read once that's back. Without it, a chat
     /// whose first read failed had nothing to be followed by, and stayed so until somebody opened it again.
@@ -119,3 +126,9 @@ public sealed class ChatFollow
         || thread?.Shown.Any(s => s.Card.Kind is "approval" or "sign_in" && s.Answer?.At is { } at && now - at < GoesOnFor
             && !thread.Messages.Any(m => m.At > at)) == true;
 }
+
+/// <summary>
+/// What a read of a chat came to, for <see cref="ChatFollow.Draws"/>: tafs cloud's whole answer as it was sent, so nothing that a chat
+/// shows is left out of a list here; why it couldn't be read; how many sent messages still wait for it; and the day, which its headers name.
+/// </summary>
+public readonly record struct ChatRead(string? Answer, string? Error, int Sent, DateOnly Day);

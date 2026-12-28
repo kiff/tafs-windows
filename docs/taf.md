@@ -331,6 +331,9 @@ rules and totals.
 - **A rule's limits** read as KIFF's Cards say them: "up to €150 each; more asks you first · €2,000 in total a day,
   then it asks you" when past them it asks; "≤ €150 each · €2,000 a day" when it refuses; "never", "always asks you".
   Under its name: "Outside: held for you" or "Outside: refused", from KIFF's `outside` (`hold` or `refuse`).
+- **Its lines on the Card tab are KIFF's own** (`TafCard.Signed`), as its owner signed them and as the iPad's
+  `card-signed-lines`: what it opens and its purchase rule among them, which its rules can't say. One block for each KIFF
+  Card it shows, and only when each has its own; without them, its rules in the app's words.
 - **What it carries for the Card tab:** a total's pending use and why it has no currency, in KIFF's words as sent.
   Both are drawn under How this is counted, as the iPad's: what a vendor's refusal still counts against its totals
   (`TafCard.PendingLines`, the money total's then the calls'), in 13 soft, for a live, active Card only (a test Card's

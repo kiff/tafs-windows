@@ -23,7 +23,26 @@ public static class TafCards
             Expires: Lenient.At(c, "expires"),
             Counted: Counted(c),
             EachItem: Lenient.Array(c, "each_item").Where(l => l.ValueKind == JsonValueKind.String).Select(l => l.GetString()!.Trim())
-                .Where(l => l.Length > 0).ToList())).ToList();
+                .Where(l => l.Length > 0).ToList(),
+            Signed: Signed(c))).ToList();
+
+    /// <summary>
+    /// The Card in force in KIFF's own words, as its owner signed it (<c>lines</c>), one block; for several shown as one, a block for
+    /// each of its Cards (<c>ids</c>, <c>cards: [{id, lines}]</c>), and only when every one of them has its own, so that no limit is
+    /// left out unsaid. Null when there's nothing to draw, and the rules are drawn in their place, as the iPad's <c>signedLines</c>.
+    /// </summary>
+    static IReadOnlyList<IReadOnlyList<string>>? Signed(JsonElement card)
+    {
+        static IReadOnlyList<string> Keep(JsonElement of) => Lenient.Array(of, "lines").Where(l => l.ValueKind == JsonValueKind.String)
+            .Select(l => l.GetString()!).Where(ServedWords.Shows).Select(Tafs.Core.NeedsYou.KiffHeld.Visible).ToList();
+        static bool Absent(JsonElement? field) => field is null or { ValueKind: JsonValueKind.Null };
+        if (Absent(Lenient.Field(card, "ids")) && Absent(Lenient.Field(card, "cards"))) return Keep(card) is { Count: > 0 } one ? [one] : null;
+        var each = new Dictionary<string, IReadOnlyList<string>>();
+        foreach (var c in Lenient.Array(card, "cards"))
+            if (Lenient.Text(c, "id") is { } id) each[id] = Keep(c);
+        var blocks = Lenient.Array(card, "ids").Select(i => i.ValueKind == JsonValueKind.String ? each.GetValueOrDefault(i.GetString()!) ?? [] : []).ToList();
+        return blocks.Count > 0 && blocks.All(b => b.Count > 0) ? blocks : null;
+    }
 
     /// <summary>
     /// How this is counted, as tafs cloud passes KIFF's on (<c>counted: [{tool, title, lines}]</c>): each tool with its lines,

@@ -183,6 +183,9 @@ public sealed partial class TafPage : Page
     Tafs.Core.Coach.CoachThread? chat;
     string? chatError;
 
+    /// <summary>What the last read of this taf's thread came to: the clock's next one draws the chat only when it says something else.</summary>
+    ChatRead chatRead;
+
     /// <summary>How many reads in a row of this taf's thread didn't come (<see cref="ChatFollow.AfterMissed"/>).</summary>
     int chatMissed;
     TafTab tab;
@@ -231,7 +234,7 @@ public sealed partial class TafPage : Page
         {
             if (tab != TafTab.Chat) { chatClock.Stop(); return; }
             if (MainWindow.Hidden) return;
-            _ = LoadChatAsync();
+            _ = LoadChatAsync(byClock: true);
         };
         Unloaded += (_, _) =>
         {
@@ -349,7 +352,7 @@ public sealed partial class TafPage : Page
     /// Its thread, read each time the Chat shows, as the iPad's <c>.task(id: tafID)</c> on its chat: a sample taf's is its
     /// greeting, kept here. A read that doesn't come keeps the thread there was and says why under it.
     /// </summary>
-    async Task LoadChatAsync()
+    async Task LoadChatAsync(bool byClock = false)
     {
         if (opening is not { CloudId: { } id, Read: { } read } mine) return;
         // Its answer kept as it came, for tafs cloud's per-taf voice flag beside the messages (Talk).
@@ -359,6 +362,7 @@ public sealed partial class TafPage : Page
         // An answer for a page since opened on another taf is dropped. A sign-out leaves for the sign-in page, and a taf's
         // page is never brought back from history, so an answer landing after it reaches a page nobody sees.
         if (opening != mine) return;
+        var was = chatRead with { Error = chatError, Sent = sent.Count };
         if (thread is not null)
         {
             chat = thread;
@@ -366,6 +370,8 @@ public sealed partial class TafPage : Page
             sent = TafChatSend.Merge(thread.Messages, sent, thread.Steering, DateTimeOffset.UtcNow).Waiting.ToList();
         }
         chatError = error;
+        // A read that didn't come keeps the thread there was, and what it was.
+        chatRead = new(thread is null ? chatRead.Answer : answered?.GetRawText(), error, sent.Count, DateOnly.FromDateTime(DateTime.Now));
         chatMissed = thread is null ? chatMissed + 1 : 0;
         chatReadAt = DateTimeOffset.UtcNow;
         // Read afresh each time: no answer, no Talk.
@@ -398,7 +404,7 @@ public sealed partial class TafPage : Page
                 chatClock.Start();
             }
         }
-        if (tab == TafTab.Chat) ShowChat();
+        if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();
     }
 
     /// <summary>
@@ -2092,8 +2098,15 @@ public sealed partial class TafPage : Page
         if (opening.ScheduleTimeZoneWords is { } other) CardPane.Children.Add(Words(other, 13, "TafsAmberWords"));
         CardPane.Children.Add(CardStack(cards, ShowCards));
 
+        // The front Card in KIFF's own words, as it was signed, one block for each Card it shows; without them, its rules in the app's.
         var lines = new StackPanel { Spacing = 12 };
-        foreach (var rule in shown.Rules)
+        foreach (var block in shown.Signed ?? [])
+        {
+            var one = new StackPanel { Spacing = 4 };
+            foreach (var said in block) one.Children.Add(Words(said, 14, "TafsInkText"));
+            lines.Children.Add(one);
+        }
+        foreach (var rule in shown.Signed is null ? shown.Rules : [])
         {
             var line = new Grid { ColumnSpacing = 16 };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -2109,7 +2122,7 @@ public sealed partial class TafPage : Page
             line.Children.Add(limits);
             lines.Children.Add(line);
         }
-        if (shown.Rules.Count > 0) CardPane.Children.Add(Panel(lines));
+        if (lines.Children.Count > 0) CardPane.Children.Add(Panel(lines));
         // Its totals for each item apart ("1 call in any 7 days for each invoice id"), as tafs cloud says them.
         foreach (var each in shown.EachItem ?? []) CardPane.Children.Add(Words(each, 14, "TafsInkText"));
         // How KIFF counts each of its tools, as the owner approved it: its own screen, as the iPad's CountedView.

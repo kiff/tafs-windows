@@ -187,4 +187,39 @@ public class ChatFollowTests
         Assert.Contains("if (tab != TafTab.Chat || !ChatFollow.ReadsOnReturn(chatReadAt, DateTimeOffset.UtcNow)) return;", page);
         Assert.Contains("if (MainWindow.Hidden) return;", page);
     }
+
+    /// <summary>
+    /// An open chat that nothing happened in stays as it stands: the clock's read draws it only for something new, and each thing it
+    /// can bring is enough by itself. A read behind a press always draws, since the press may have changed the page before it.
+    /// </summary>
+    [Fact]
+    public void The_clocks_read_draws_the_chat_only_when_it_says_something_else()
+    {
+        var was = new ChatRead("""{"messages":[]}""", null, 1, new(2026, 12, 28));
+        Assert.False(ChatFollow.Draws(byClock: true, was, was with { }));
+        // Whatever tafs cloud changed in its answer, one word that no list here names among it.
+        Assert.True(ChatFollow.Draws(byClock: true, was, was with { Answer = """{"messages":[],"later":1}""" }));
+        Assert.True(ChatFollow.Draws(byClock: true, was, was with { Error = "It didn't reach the server." }));
+        Assert.True(ChatFollow.Draws(byClock: true, was with { Error = "It didn't reach the server." }, was));
+        Assert.True(ChatFollow.Draws(byClock: true, was, was with { Sent = 0 }));
+        // "Today" is yesterday after midnight.
+        Assert.True(ChatFollow.Draws(byClock: true, was, was with { Day = new(2026, 12, 29) }));
+        Assert.True(ChatFollow.Draws(byClock: false, was, was));
+        // Nothing read yet, then a chat with nothing in it.
+        Assert.True(ChatFollow.Draws(byClock: true, default, was));
+    }
+
+    /// <summary>In the page: the clock alone says that it's the clock, and what stood before is taken before the read changes it.</summary>
+    [Fact]
+    public void Only_the_chats_clock_may_leave_the_page_as_it_stands()
+    {
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).ReplaceLineEndings("\n");
+        var all = string.Concat(Directory.GetFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "TafPage*.cs").Select(File.ReadAllText));
+        Assert.Equal(2, all.Split("LoadChatAsync(byClock: true)").Length);
+        Assert.Contains("if (MainWindow.Hidden) return;\n            _ = LoadChatAsync(byClock: true);", page);
+        Assert.Contains("if (tab == TafTab.Chat && ChatFollow.Draws(byClock, was, chatRead)) ShowChat();", page);
+        var was = page.IndexOf("var was = chatRead with { Error = chatError, Sent = sent.Count };", StringComparison.Ordinal);
+        Assert.InRange(was, 0, page.IndexOf("            chat = thread;", StringComparison.Ordinal));
+        Assert.Contains("answered?.GetRawText()", page);
+    }
 }
