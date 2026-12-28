@@ -85,7 +85,11 @@ public sealed record ConnectApp(string Entry)
 /// entry, how it connects, where it stands, its name and words, and its grant when it has one.
 /// </summary>
 public sealed record AppRoute(string Entry, string Kind, string How, string State, string Name, string? Subtitle, string? Words,
-    string? Grant, bool Login);
+    string? Grant, bool Login)
+{
+    /// <summary>Who keeps its sign-in or key, in tafs cloud's words (<c>holder_words</c>); none when it names nobody.</summary>
+    public string? Holder { get; init; }
+}
 
 /// <summary>A live connection of an app made under a taf that doesn't need it: the grant, and that taf by id and name.</summary>
 public sealed record MisplacedGrant(string Grant, string Taf, string Name);
@@ -190,7 +194,11 @@ public static class ConnectAppsScreen
             ? r.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "entry") is not null)
                 .Select(x => new AppRoute(Text(x, "entry")!, Text(x, "kind") ?? "", Text(x, "how") ?? "oauth", Text(x, "state") ?? "available",
                     Text(x, "name") ?? "", Text(x, "subtitle"), Text(x, "words"), Text(x, "grant"),
-                    x.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.True)).ToList()
+                    x.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.True)
+                {
+                    Holder = x.TryGetProperty("holder_words", out var h) && ServedWords.Text(h) is { } held && ServedWords.Shows(held)
+                        ? Tafs.Core.NeedsYou.KiffHeld.Visible(held).Trim() : null,
+                }).ToList()
             : [];
 
     /// <summary>
