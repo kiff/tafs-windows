@@ -77,6 +77,8 @@ Activity. The core is `Tafs.Core.Taf` (`TafScreen`, `TafActivity` and `TafSetup`
     name in front, so a tool that asks never reads as one that goes ahead.
   - That nothing asks (`asks_none`), and that it only reads (`only_reads`), are said only where KIFF says them, never worked out from
     an empty list. The band is calm then.
+  - Where KIFF says that nothing asks, "Halt it any time below." stands under it, for whoever has Halt's row on the tab, until that row
+    reads that the taf is halted. "Change it with Coach" opens Coach on the taf.
   - Under each meter stands what the limit is of (`of_words`), the Card's own line for that total.
   - It's read whole or not at all. With no answer, one that KIFF couldn't read or word (`unread`), or a line this app can't read, the
     tab draws the Cards as before: stacked, the one in front with its signed lines. KIFF's sentence for it (`unread_words`) stands

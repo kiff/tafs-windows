@@ -2285,7 +2285,11 @@ public sealed partial class TafPage : Page
             if (await halt.Read() is not { } h) return;
             line.Visibility = Visibility.Visible;
             line.Text = Tafs.Core.Taf.Halt.RowLine(w, h);
-            if (h.State != Tafs.Core.Taf.HaltState.Running) line.Style = Look("TafsNoText");
+            if (h.State != Tafs.Core.Taf.HaltState.Running)
+            {
+                line.Style = Look("TafsNoText");
+                if (haltAnyTime is { } said) said.Visibility = Visibility.Collapsed;
+            }
             AutomationProperties.SetName(button, $"{title.Text}. {line.Text}");
         }
     }

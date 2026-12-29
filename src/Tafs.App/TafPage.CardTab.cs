@@ -16,6 +16,7 @@ namespace Tafs.App;
 public sealed partial class TafPage
 {
     CardTab? cardTab;
+    TextBlock? haltAnyTime;
     /// <summary>KIFF's sentence for why it has no lines, above the Cards as they were signed.</summary>
     string? cardUnread;
     /// <summary>The taf the lines are of, so that another's are never drawn.</summary>
@@ -61,7 +62,7 @@ public sealed partial class TafPage
         }
         if (opening is { Manages: true, Improve: { } improve })
         {
-            var change = new Button { Content = w.Get("setup.improve_in_coach"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Left };
+            var change = new Button { Content = w.Get("taf.change_with_coach"), Style = Look("TafsOutlineButton"), HorizontalAlignment = HorizontalAlignment.Left };
             AutomationProperties.SetAutomationId(change, "card.improve");
             change.Click += (_, _) => improve();
             rest.Children.Add(change);
@@ -116,6 +117,9 @@ public sealed partial class TafPage
         }
         for (var i = 0; i < c.Nothing.Count; i++)
             inside.Children.Add(i == 0 ? CardLarge(c.Nothing[i]) : Words(c.Nothing[i], 15, "TafsSoftText"));
+        // Where nothing asks, what still stops it: only with Halt's own row under it, and until that row says it's halted (HaltRow).
+        haltAnyTime = c.Nothing.Count > 0 && opening?.Halt is not null && !revoked ? Words(App.Words.Get("taf.halt_any_time_below"), 15, "TafsSoftText") : null;
+        if (haltAnyTime is { } halts) inside.Children.Add(halts);
         foreach (var limit in c.Limits) inside.Children.Add(CardMeter(limit));
         foreach (var term in c.Terms) inside.Children.Add(Words(term, 13, "TafsSoftText"));
         var band = new Border
@@ -132,7 +136,7 @@ public sealed partial class TafPage
     void AddCardUnread()
     {
         if (cardUnread is not { } said || cardTabOf != opening?.CloudId || revoked) return;
-        var band = CardBand(new CardTab([], [], [said], [], null, [], null));
+        var band = CardBand(new CardTab([], [said], [], [], null, [], null));
         AutomationProperties.SetAutomationId(band, "card.unread");
         CardPane.Children.Add(band);
     }

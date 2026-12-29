@@ -82,6 +82,19 @@ public class CardsInForceTests
     public void A_limit_says_what_is_left_only_where_kiff_does(string limit, string? drawn) =>
         Assert.Equal(drawn, Tab($",\"limits\":[{limit}]", Refunds).Limits.Select(l => $"{l.Words} {l.Part * 100:0}").SingleOrDefault());
 
+    /// <summary>
+    /// "Halt it any time below." stands only where nothing asks, over Halt's own row, and goes once that row reads that the taf is halted. A
+    /// sentence for lines that weren't read isn't one that nothing asks.
+    /// </summary>
+    [Fact]
+    public void What_still_stops_it_is_said_only_over_the_row_that_does()
+    {
+        var tab = Tafs.Core.Tests.Ci.RepoFiles.Read("src/Tafs.App/TafPage.CardTab.cs");
+        Assert.Contains("haltAnyTime = c.Nothing.Count > 0 && opening?.Halt is not null && !revoked ?", tab);
+        Assert.Contains("CardBand(new CardTab([], [said], [], [], null, [], null))", tab);
+        Assert.Matches(@"State != Tafs\.Core\.Taf\.HaltState\.Running\)\s*\{[^}]*haltAnyTime is \{ \} said\) said\.Visibility = Visibility\.Collapsed;", Tafs.Core.Tests.Ci.RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs"));
+    }
+
     /// <summary>Two limits on one taf each say what they're of, in the Card's own line.</summary>
     [Fact]
     public void A_limit_says_what_it_is_of() => Assert.Equal(["Refunds, up to €50 each", null], Tab("""
