@@ -52,6 +52,14 @@ public sealed partial class AppConnectionsPage : Page, IBesideAList
         Show();
     }
 
+    /// <summary>What was read since it opened: drawn, unless something is under way here, which reads again when it's done.</summary>
+    internal void Take(AppConnectionsOpening now)
+    {
+        if (busy is not null) return;
+        (opening, app, grants, removed) = (now, now.App, now.Grants, now.Removed);
+        Show();
+    }
+
     void OnBack(object sender, RoutedEventArgs e) => opening?.Back();
 
     /// <summary>In the list's place, it leads back to it; beside it, there's nowhere to go back to.</summary>
@@ -92,7 +100,7 @@ public sealed partial class AppConnectionsPage : Page, IBesideAList
             Section(Tafs.Core.Home.Sidebar.Eyebrow(w, "connect.from_removed"), gone);
         }
         if (rows.Others.Count > 0)
-            Section(Tafs.Core.Home.Sidebar.Eyebrow(w, "connect.other_connections"), rows.Others.Select(g => Row(new AppConnection(g.Id, g.Request.Agent, "") { Account = g.Account ?? g.Title, Standing = g.Said }, null)));
+            Section(Tafs.Core.Home.Sidebar.Eyebrow(w, "connect.other_connections"), rows.Others.Select(g => Row(AppPage.ReadHere(app, g, ""), null)));
         // How they connect, once for them all; and the app for one more taf.
         foreach (var way in AppPage.Ways(w, app))
         {

@@ -89,11 +89,7 @@ public static class AppPage
             app = app with
             {
                 Connections = named.Where(x => !AppConnections.Cancellable(x.Grant)).OrderBy(x => x.Grant.NeedsReconnect ? 0 : 1)
-                    .Select(x => new AppConnection(x.Grant.Id, x.Grant.Request.Agent, x.Taf!)
-                    {
-                        Account = x.Grant.Account, Holder = AppConnections.Holder(app, x.Grant.Id), Key = x.Grant.TakesKey,
-                        Standing = x.Grant.Health?.Words ?? x.Grant.Said, NeedsYou = x.Grant.NeedsReconnect, Works = x.Grant.Connected,
-                    }).ToList(),
+                    .Select(x => ReadHere(app, x.Grant, x.Taf!)).ToList(),
                 Unfinished = named.Where(x => AppConnections.Cancellable(x.Grant)).Select(x => new UnfinishedRequest(x.Grant.Id, x.Grant.Request.Agent, x.Taf!, x.Grant.Said)).ToList(),
             };
         }
@@ -101,6 +97,16 @@ public static class AppPage
         var rest = held.Where(g => !shown.Contains(g.Id)).ToLookup(g => removedAgents.Contains(g.Request.Agent));
         return new(Tafs(app), app.Unfinished, rest[true].ToList(), rest[false].ToList());
     }
+
+    /// <summary>
+    /// A connection as this PC read it from planque, where tafs cloud sent none of it: the account, where it stands in planque's words, and
+    /// whether it's signed out, so its row offers to sign in again as any other's does.
+    /// </summary>
+    public static AppConnection ReadHere(ConnectApp app, PlanqueGrant g, string taf) => new(g.Id, g.Request.Agent, taf)
+    {
+        Account = g.Account ?? g.Title, Holder = AppConnections.Holder(app, g.Id), Key = g.TakesKey,
+        Standing = g.Health?.Words ?? g.Said, NeedsYou = g.NeedsReconnect, Works = g.Connected,
+    };
 
     /// <summary>
     /// What the row says: who needs their person, in tafs cloud's words; else who uses it; else, for one that nobody has connected, how it

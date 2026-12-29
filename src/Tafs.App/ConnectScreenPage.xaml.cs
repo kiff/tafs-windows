@@ -40,6 +40,18 @@ public sealed partial class ConnectScreenPage : Page, IBesideAList
         Show();
     }
 
+    /// <summary>Nothing was picked or begun here yet.</summary>
+    internal bool Untouched => taf is null && starting is null;
+
+    /// <summary>What was read since it opened: the tafs that can have it and its ways, with what the person picked kept where it's still there.</summary>
+    internal void Take(ConnectScreenOpening now)
+    {
+        if (starting is not null) return;
+        opening = now;
+        if (now.Tafs.All(t => t.Id != taf)) taf = null;
+        Show();
+    }
+
     void OnBack(object sender, RoutedEventArgs e) => opening?.Back();
 
     public void Alone(bool alone) => BackButton.Visibility = alone ? Visibility.Visible : Visibility.Collapsed;

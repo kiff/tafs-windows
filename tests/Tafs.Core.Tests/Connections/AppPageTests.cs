@@ -1,6 +1,7 @@
 using Tafs.Core.Connections;
 using Tafs.Core.Contracts;
 using Tafs.Core.Kiff;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -167,8 +168,29 @@ public class AppPageTests
         var rows = AppPage.Rows(App("\"title\":\"Gmail\""), read, g => g.Request.Agent is "gone" or "who" ? null : g.Request.Agent, ["gone"]);
         Assert.Equal("Bo g2, Rae g1 | Rae g3, Rae g4 | g5 | g6", Say(rows));
         Assert.Equal(new AppConnection("g2", "Bo", "Bo") { Account = "Bo@acme.example", Standing = "needs_reconnect", NeedsYou = true }, rows.Tafs[0].Connections[0]);
+        // One that no taf here can name is signed in again from its own row as well, by whoever manages it.
+        var other = AppPage.ReadHere(App("\"title\":\"Gmail\""), Read("g6", "who", "needs_reconnect"), "");
+        Assert.Equal(RowSignIn.AtVendor, AppPage.Acts(other, Read("g6", "who", "needs_reconnect"), manages: true, signsInHere: true).SignIn);
+        Assert.Contains("rows.Others.Select(g => Row(AppPage.ReadHere(app, g, \"\"), null))", RepoFiles.Read("src/Tafs.App/AppConnectionsPage.xaml.cs"));
         // An empty list is tafs cloud's word that there's none: nothing is worked out in its place.
         Assert.Equal(" |  |  | g1", Say(AppPage.Rows(App("\"connections\":[]"), [Read("g1", "Rae")], g => g.Request.Agent, [])));
+    }
+
+    /// <summary>
+    /// Attack: an app was signed in elsewhere, or a Chrome paired from here, and the page that stands open says what was so before. Whatever
+    /// reads the list hands the open page what it read, and the Chromes are read again once the window that pairs them is closed.
+    /// </summary>
+    [Fact]
+    public void The_page_that_stands_open_takes_what_was_read()
+    {
+        var page = RepoFiles.Read("src/Tafs.App/ConnectAppsPage.xaml.cs").Replace("\r\n", "\n");
+        Assert.Contains("        Follow();\n        OpenFirst();", page);
+        Assert.Contains("page.Take(OpeningOf(app, calls))", page);
+        Assert.Contains("screen.Take(ScreenOf(app))", page);
+        Assert.Contains("        await pair();\n        await ReadChromesAsync();", page);
+        // Never over something that's under way there.
+        Assert.Contains("if (busy is not null) return;", RepoFiles.Read("src/Tafs.App/AppConnectionsPage.xaml.cs"));
+        Assert.Contains("if (starting is not null) return;", RepoFiles.Read("src/Tafs.App/ConnectScreenPage.xaml.cs"));
     }
 
     static readonly WordBook English = WordBook.Load(SharedFiles.Strings, "en");

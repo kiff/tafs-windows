@@ -725,7 +725,7 @@ public sealed partial class MainWindow : Window
                     Chromes = File.Exists(Path.Combine(beside, "chromes.json")) ? new(
                         () => Task.FromResult((200, PlanqueChromes.Read(System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(beside, "chromes.json"))).RootElement), (string?)null, false)),
                         _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), (_, _) => Task.FromResult(((string?)null, false)), _ => Task.FromResult(((string?)null, false)), () => null) : null,
-                    PairChrome = () => { }, SignIn = _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), Watch = _ => { },
+                    PairChrome = () => Task.CompletedTask, SignIn = _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), Watch = _ => { },
                     OpensNew = page == "connect-new", Tab = page == "connect-browsers" ? ConnectTab.Browsers : ConnectTab.Apps,
                 });
             }
@@ -3057,7 +3057,7 @@ public sealed partial class MainWindow : Window
                 Watch = sample ? null : grant => OpenRunWatch(grant),
                 // Its paired Chromes, and Account › Chrome to pair one.
                 Chromes = ChromesCallsFor(),
-                PairChrome = () => { if (ChromesCallsFor() is { } chromes) _ = ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); },
+                PairChrome = async () => { if (ChromesCallsFor() is { } chromes) await ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); },
             });
         }
         else if (item.Tag is Screen.Calendar) Pages.Navigate(typeof(CalendarPage), calendarOpensOn);

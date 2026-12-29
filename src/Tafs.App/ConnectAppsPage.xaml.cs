@@ -79,7 +79,7 @@ public sealed record ConnectAppsOpening(ConnectAppsList? Sample, Func<string, st
     public ConnectTab Tab { get; init; }
 
     /// <summary>No Chrome paired (tafs cloud's <c>paired: false</c>): Account › Chrome, to pair one. Pairing is the person's own touch.</summary>
-    public Action? PairChrome { get; init; }
+    public Func<Task>? PairChrome { get; init; }
 }
 
 /// <summary>
@@ -180,6 +180,8 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         if (opening != mine || read is null) return;
         chromes = read;
         ShowBrowsers();
+        // The browser whose page is open, as it's paired now; unpaired meanwhile, there's no page of it any more.
+        if (chosen is { } key && key.StartsWith("browser:", StringComparison.Ordinal)) OpenBrowser(key, picked);
         OpenFirst();
         Mark();
     }
@@ -224,6 +226,23 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         if (shown is not null) Show(shown);
     }
 
+    /// <summary>
+    /// The app's page that stands open takes what was just read, wherever that came from: the connections, a sign-in done elsewhere, another
+    /// account's rights. One with something under way reads again by itself when it's done. An app that the list doesn't have now, as while
+    /// somebody searches for another, keeps its page as it stands.
+    /// </summary>
+    void Follow()
+    {
+        if (chosen is null || shown?.Apps.FirstOrDefault(a => a.Key == chosen) is not { } app) return;
+        if (opening?.Connections is { } calls && AppPage.Has(app, grants))
+        {
+            if (Page.Content is AppConnectionsPage page) page.Take(OpeningOf(app, calls));
+            // It has a connection by now: its own page, once nothing is being started from the way to connect it.
+            else if (Page.Content is ConnectScreenPage { Untouched: true }) Open(app, picked);
+        }
+        else if (Page.Content is ConnectScreenPage screen) screen.Take(ScreenOf(app));
+    }
+
     /// <summary>The account's connections, as this PC last read them; none until read, or without the read.</summary>
     IReadOnlyList<Tafs.Core.Kiff.PlanqueGrant> grants = [];
     bool grantsRead;
@@ -242,24 +261,28 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         (chosen, picked) = (app.Key, byPerson);
         Mark();
         if (opening?.Connections is { } calls && AppPage.Has(app, grants))
-            Turn(typeof(AppConnectionsPage), new AppConnectionsOpening(app, shown?.RemovedTafs ?? [], grants, grantsRead, calls, async () =>
-            {
-                // Ended or signed in again: the connections and the list are read again, as the iPad's disconnect does.
-                await ReadAsync(query);
-                return (shown?.Apps.FirstOrDefault(a => a.Key == app.Key), grants, shown?.RemovedTafs ?? []);
-            }, opening?.SigningAgain, Close, ConnectsAnother(app) ? () => Connect(app) : null));
+            Turn(typeof(AppConnectionsPage), OpeningOf(app, calls));
         else Connect(app);
         Fit();
     }
+
+    AppConnectionsOpening OpeningOf(ConnectApp app, ConnectionsCalls calls) => new(app, shown?.RemovedTafs ?? [], grants, grantsRead, calls, async () =>
+    {
+        // Ended or signed in again: the connections and the list are read again, as the iPad's disconnect does.
+        await ReadAsync(query);
+        return (shown?.Apps.FirstOrDefault(a => a.Key == app.Key), grants, shown?.RemovedTafs ?? []);
+    }, opening?.SigningAgain, Close, ConnectsAnother(app) ? () => Connect(app) : null);
 
     /// <summary>Whether an app's page offers to connect it for one more taf: on a PC that approves, where a taf can have it and there's a way to.</summary>
     bool ConnectsAnother(ConnectApp app) => opening?.Connecting is { } c && ConnectWays.Of(app).Count > 0 && ConnectAppsScreen.ConnectableTafs(c.Tafs, app).Count > 0;
 
     /// <summary>The way to connect an app: its taf first, then the sign-in or the key (<see cref="ConnectScreenPage"/>).</summary>
-    void Connect(ConnectApp app) => Turn(typeof(ConnectScreenPage), new ConnectScreenOpening(app,
+    void Connect(ConnectApp app) => Turn(typeof(ConnectScreenPage), ScreenOf(app));
+
+    ConnectScreenOpening ScreenOf(ConnectApp app) => new(app,
         opening?.Connecting is { } c ? ConnectAppsScreen.ConnectableTafs(c.Tafs, app) : [], ApprovesHere: opening?.SigningAgain is not null,
         GivesKeys: opening?.Connecting?.GiveKey is not null, (way, taf) => StartAsync(app, way, taf),
-        () => AskCoachAnew?.Invoke(ConnectAppsScreen.AskCoachFirstMessage(App.Words, app)), Close));
+        () => AskCoachAnew?.Invoke(ConnectAppsScreen.AskCoachFirstMessage(App.Words, app)), Close);
 
     /// <summary>
     /// tafs cloud starts the connection by this way for this taf, then its approval or its key's sheet. Connected, the list is read again and the
@@ -364,7 +387,15 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         Search.Focus(FocusState.Programmatic);
     }
 
-    void OnAddChrome(object sender, RoutedEventArgs e) => opening?.PairChrome?.Invoke();
+    void OnAddChrome(object sender, RoutedEventArgs e) => PairChrome();
+
+    /// <summary>Account › Chrome over this page, where one is paired or unpaired: the Chromes are read again once it's closed.</summary>
+    async void PairChrome()
+    {
+        if (opening?.PairChrome is not { } pair) return;
+        await pair();
+        await ReadChromesAsync();
+    }
 
     /// <summary>More apps, as the iPad's <c>loadMoreConnectApps</c>: the same search's next page, added only if nothing changed meanwhile.</summary>
     async void OnMore(object sender, RoutedEventArgs e)
@@ -409,6 +440,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         AskCoach.Visibility = Seen(list?.ByKey == true);
         More.Visibility = Seen(list?.NextCursor is not null);
         ShowBrowsers();
+        Follow();
         OpenFirst();
         Mark();
     }
@@ -446,7 +478,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         Mark();
         Turn(typeof(BrowserPage), new BrowserOpening(chrome, chrome is null ? shown?.Ways.FirstOrDefault(way => way.Way == "cloud") : null,
             chrome is null && shown is { } list ? BrowserPages.Sites(list) : [], SignsIn: shown?.CloudSignIn is not null, grants, opening?.Connections,
-            opening?.Chromes?.Remove, chromes is null ? null : opening?.PairChrome, opening?.SignIn, opening?.Watch,
+            opening?.Chromes?.Remove, chromes is null || opening?.PairChrome is null ? null : PairChrome, opening?.SignIn, opening?.Watch,
             async () =>
             {
                 await Task.WhenAll(ReadAsync(query), ReadChromesAsync());
@@ -458,8 +490,9 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     /// <summary>Reads the list again as it's searched now: after the live sign-in view closes, its health may have changed.</summary>
     internal async Task ReadAgainAsync()
     {
-        await ReadAsync(query);
-        if (chosen is { } key && key.StartsWith("browser:", StringComparison.Ordinal)) OpenBrowser(key, picked);
+        await Task.WhenAll(ReadAsync(query), ReadChromesAsync());
+        // Its health is the list's, and not the Chromes'.
+        if (chosen == Cloud) OpenBrowser(Cloud, picked);
     }
 
     void IReadsAgain.InternetBack()
@@ -508,7 +541,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         if (shown is { } all && BrowserPages.AddsCloud(all))
             Way(cloud!.Title, w.Get("connect.v2.cloud_browser_body"), Press(w.Get("connect.v2.use_it"), "connect.browser.use-cloud", () => AskCoachChosen?.Invoke()));
         else if (cloud?.NotOffered is { } reason) Way(cloud.Title, reason, null);
-        if (chromes is { Count: 0 } && opening?.PairChrome is { } pair) Way(w.Get("chrome.title"), w.Get("chrome.none"), Press(w.Get("chrome.pair"), "connect.browser.pair-chrome", pair));
+        if (chromes is { Count: 0 } && opening?.PairChrome is not null) Way(w.Get("chrome.title"), w.Get("chrome.none"), Press(w.Get("chrome.pair"), "connect.browser.pair-chrome", PairChrome));
         AddPart.Visibility = Seen(AddWays.Children.Count > 0);
         AddChrome.Visibility = Seen(chromes is not null && opening?.PairChrome is not null);
         Browsers.Visibility = Seen(ConnectLayout.HasBrowsers(tab) && (rows.Count > 0 || AddWays.Children.Count > 0));
