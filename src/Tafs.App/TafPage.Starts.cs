@@ -88,6 +88,8 @@ public sealed partial class TafPage
         }
         else knobWhy = answer.Why ?? App.Words.Get("kiff.kiff_did_not_answer_expected");
         if (tab == TafTab.Setup && setupScreen != SetupScreen.Main) ShowSetup();
+        // The hours under its job.
+        if (tab == TafTab.Card && cardScreen == CardScreen.Main && DrawnCardTab is not null) ShowCards();
     }
 
     /// <summary>A change sent as the session, one at a time; the dial read again after it went through, else why it didn't.</summary>
