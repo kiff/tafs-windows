@@ -41,7 +41,9 @@ The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cl
 Top to bottom, as on the iPad:
 
 - **The taf**, with its avatar (its initial on its colour, the iPad's six) and the time left,
-  counted down every second: "9:37 left", "1:02:03 left" past an hour, then "expired".
+  counted down every second: "9:37 left", "1:02:03 left" past an hour. **At its end it leaves Needs you and its number**
+  (`NeedsYouScreen.Standing`): KIFF refused it then, and no answer can change it, so it isn't kept until the next minute's
+  read. A timer set to the next end draws the list again then; nothing that still waits is dropped.
 - **The amount**, when the call has one, at 44 bold, in the person's language ("€8,400",
   "8 400 €"). A money call's amount is KIFF's own when KIFF sends what it moves (`moves`, as Android's and the
   iPhone's): its text as KIFF wrote it ("€20.00"), never a figure worked out here; when KIFF couldn't read it in a
@@ -320,6 +322,11 @@ decides nothing about it.
   without that chat). The run goes on and is followed again; a 409 reads the chat again, and any other failure says why
   under the chat. With no choices it's the question alone: a message typed in that chat answers it. Answered, it shows
   kiff/agents' words for the answer and no buttons. It's words, never an approval: nothing is signed.
+
+## A question that ran out
+
+It isn't in Needs you and counts nowhere: nothing waits on an answer to it. It stands in its taf's own chat for its week
+(A taf's page, "A question that ran out").
 
 ## Did this happen? (`DidThisHappen`, `Unproven`)
 
