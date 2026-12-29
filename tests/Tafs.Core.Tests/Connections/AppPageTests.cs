@@ -236,8 +236,9 @@ public class AppPageTests
     public void The_cloud_browsers_sites_are_read_as_tafs_cloud_sends_them()
     {
         var list = ConnectAppsScreen.Read(ContractFile.Answer(SharedFiles.Contract("connect-apps-saved-sign-ins.json")).GetRawText());
-        Assert.Equal(["portal.example needs_you_soon Rae needs you to sign in", "shop.example stopped Rae needs you to sign in"],
-            list.CloudSites.Select(s => $"{s.Site} {Assert.Single(s.Tafs).Health!.State} {s.Needs!.Words}"));
+        // A site nobody could check says nothing of its health, and nobody needs to sign in there.
+        Assert.Equal(["portal.example needs_you_soon Rae needs you to sign in", "shop.example stopped Rae needs you to sign in", "news.example - -"],
+            list.CloudSites.Select(s => $"{s.Site} {Assert.Single(s.Tafs).Health?.State ?? "-"} {s.Needs?.Words ?? "-"}"));
         Assert.All(list.CloudSites, s => Assert.Equal(("Rae", "grt_cloud", "Rae"), (s.Tafs[0].Name, s.Tafs[0].Grant, s.TafsWords)));
         Assert.Equal(list.CloudSites, ConnectAppsScreen.More(list, ConnectAppsScreen.Read("""{"apps":[]}""")).CloudSites);
     }

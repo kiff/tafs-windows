@@ -43,7 +43,8 @@ public class SavedSignInsTests
 
         Assert.Equal(("grt_cloud|shop.example", "stopped", SignInTone.Stopped), (shop.Id, shop.Health!.State, shop.Health.Tone));
         Assert.Equal("Stopped working at 06:55 · used by Rae", shop.StatusLine);
-        Assert.Equal(Text(sent[1], "health", "words", "why"), shop.Health.Why);
+        // tafs cloud says no why for one that stopped: none is drawn, and none made up.
+        Assert.Null(shop.Health.Why);
         // The ways come with them, both of the two this app knows.
         Assert.Equal(["cloud", "chrome"], list.Ways.Select(w => w.Way));
     }
@@ -63,7 +64,7 @@ public class SavedSignInsTests
         var cloud = setup["grt_cloud"];
         Assert.Equal(new WayWords(Text(sent["grt_cloud"], "way_words", "title"), Text(sent["grt_cloud"], "way_words", "line")), cloud.WayWords);
         Assert.Equal(new WayWords("Cloud browser", "Works while your computer is off."), cloud.WayWords);
-        Assert.Equal(["portal.example", "shop.example"], cloud.Sites.Select(s => s.Site));
+        Assert.Equal(["portal.example", "shop.example", "news.example"], cloud.Sites.Select(s => s.Site));
         Assert.Equal(new SignInHealth("needs_you_soon", "Needs you by Mon 30 Nov", Text(sent["grt_cloud"].GetProperty("sites")[0], "health", "words", "why")),
             cloud.Sites[0].Health);
         Assert.Equal((SignInTone.Stopped, "Stopped working at 06:55"), (cloud.Sites[1].Health!.Tone, cloud.Sites[1].Health!.Line));
@@ -72,7 +73,7 @@ public class SavedSignInsTests
 
         var chrome = setup["grt_chrome"];
         Assert.Equal(new WayWords("Chrome extension", "Works in your Chrome, where you're signed in."), chrome.WayWords);
-        Assert.Equal(["portal.example", "shop.example"], chrome.Sites.Select(s => s.Site));
+        Assert.Equal(["portal.example", "shop.example", "news.example"], chrome.Sites.Select(s => s.Site));
         Assert.All(chrome.Sites, s => Assert.Null(s.Health));
         var chromeSignIn = sent["grt_chrome"].TryGetProperty("site_sign_in", out var signIn) && signIn.ValueKind == JsonValueKind.Object
             ? new SiteSignInAction(Text(signIn, "title"), signIn.TryGetProperty("words", out var words) ? words.GetString() : null) : null;

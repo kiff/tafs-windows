@@ -63,7 +63,7 @@ public class BrowserPagesTests
     public void The_cloud_browser_says_who_needs_their_person_in_tafs_clouds_words()
     {
         var sites = BrowserPages.Sites(Served);
-        Assert.Equal(["portal.example", "shop.example"], sites.Select(s => s.Site));
+        Assert.Equal(["portal.example", "shop.example", "news.example"], sites.Select(s => s.Site));
         Assert.Equal(new AppLine("Rae needs you to sign in", true), BrowserPages.CloudLine(En, sites));
         Assert.Equal(new AppLine("Rae needs you to sign in", true), BrowserPages.SiteLine(En, sites[0]));
         Assert.Equal("Sign in to a site", Served.CloudSignIn);

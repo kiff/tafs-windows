@@ -260,7 +260,7 @@ public class MayDoTests
         var draft = KiffDrafts.Read(file.RootElement.GetProperty("answer").Clone())!;
         var figures = file.RootElement.GetProperty("answer").GetProperty("category_lines").EnumerateArray()
             .Where(l => l.GetProperty("category").GetString() == "limit").Select(l => l.GetProperty("words").GetString()!).ToList();
-        Assert.Equal(2, figures.Count(f => f.Contains('€')));
+        Assert.Equal(3, figures.Count(f => f.Contains('€')));
 
         var m = MayDo.Drawn(En, draft, new KindPicks(), next: false)!;
         var sight = m.Groups.SelectMany(g => g.Lines).SelectMany(l => l.Parts).ToList();

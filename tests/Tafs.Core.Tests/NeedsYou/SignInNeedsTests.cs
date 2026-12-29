@@ -34,7 +34,8 @@ public class SignInNeedsTests
         Assert.Equal(("taf-aaaa0000000000000000", "Rae"), (stopped.TafId, stopped.TafName));
         Assert.Equal(new SignInNeedWords(Text(stoppedWords, "eyebrow"), Text(stoppedWords, "title")!, Text(stoppedWords, "line")!,
             Text(stoppedWords, "sign_in")!, Text(stoppedWords, "skip")!, Text(stoppedWords, "why"), Text(stoppedWords, "why_title")), stopped.Words);
-        Assert.Equal(("Sign-in · stopped working", "Skip this run", "Why?"), (stopped.Words.Eyebrow, stopped.Words.Other, stopped.Words.WhyTitle));
+        // tafs cloud sends no why for this stopped one: the row stands with no "Why?".
+        Assert.Equal(("Sign-in · stopped working", "Skip this run", (string?)null), (stopped.Words.Eyebrow, stopped.Words.Other, stopped.Words.WhyTitle));
 
         var soon = items[1];
         var soonWords = sent[1].GetProperty("words");
@@ -42,9 +43,9 @@ public class SignInNeedsTests
         Assert.Equal(("sign_in_soon", "grt_cloud", "portal.example"), (soon.Kind, soon.Grant, soon.Site));
         Assert.Equal(("Later", "Needs you by Mon 30 Nov"), (soon.Words.Other, soon.Words.Line));
         Assert.Equal((Text(soonWords, "title"), Text(soonWords, "why")), (soon.Words.Title, soon.Words.Why));
-        // Two items on one connection and taf, different sites: each its own id.
+        // Two items on one connection and taf, different sites: each its own id, Home's own, the one Needs you's order names it by.
         Assert.NotEqual(stopped.Id, soon.Id);
-        Assert.Equal("sign_in_soon|grt_cloud|portal.example|taf-aaaa0000000000000000", soon.Id);
+        Assert.Equal("sign_in_soon:taf-aaaa0000000000000000:grt_cloud:portal.example", soon.Id);
     }
 
     static string? Text(JsonElement o, string name) => o.TryGetProperty(name, out var v) ? v.GetString() : null;

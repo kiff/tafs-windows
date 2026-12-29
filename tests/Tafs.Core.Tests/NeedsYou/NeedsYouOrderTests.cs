@@ -1,15 +1,15 @@
 using System.Text.Json;
 using Tafs.Core.Tests.Ci;
 using Tafs.Core.NeedsYou;
+using Tafs.Core.Tests.Strings;
 
 namespace Tafs.Core.Tests.NeedsYou;
 
-/// <summary>Needs you in Home's one order (<c>needs_you_order</c>), as tafs cloud writes it (tests/fixtures/needs-you-order).</summary>
+/// <summary>Needs you in Home's one order (<c>needs_you_order</c>), as tafs cloud writes it (its contracts).</summary>
 [Part("approvals")]
 public class NeedsYouOrderTests
 {
-    static JsonElement Home(string file) => JsonDocument.Parse(File.ReadAllText(
-        Path.Combine(RepoFiles.Root, "tests", "fixtures", "needs-you-order", file))).RootElement.GetProperty("answer").Clone();
+    static JsonElement Home(string file) => JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract(file))).RootElement.GetProperty("answer").Clone();
     static JsonElement Json(string s) => JsonDocument.Parse(s).RootElement.Clone();
     static NeedsYouRef R(string list, string id) => new(list, id);
 

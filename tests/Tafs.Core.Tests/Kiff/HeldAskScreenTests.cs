@@ -120,7 +120,7 @@ public class HeldAskScreenTests
     [Fact]
     public void One_that_no_phone_was_told_of_says_so()
     {
-        const string none = "No phone was told of this request.";
+        const string none = "Your phone got no alert for this request.";
         OtherPhone[] phones = [new("dev_2", "Pixel 9", DateTimeOffset.UnixEpoch, New: true)];
         var open = Shown(new HeldAsk(Asked: With(AskStatus.Open).Asked! with { Told = false }));
         Assert.Equal((none, true), (open.Line, open.Cancel));
