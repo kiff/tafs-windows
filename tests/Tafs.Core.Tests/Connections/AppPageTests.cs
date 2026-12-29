@@ -188,6 +188,9 @@ public class AppPageTests
         Assert.Contains("page.Take(OpeningOf(app, calls))", page);
         Assert.Contains("screen.Take(ScreenOf(app))", page);
         Assert.Contains("        await pair();\n        await ReadChromesAsync();", page);
+        // By keyboard alone: into the page that took the list's place, and back to the row it was opened from.
+        Assert.Contains("if (List.Visibility == Visibility.Collapsed) KeptFocus.Into(Page);", page);
+        Assert.Contains("if (inPlace) KeptFocus.Into(List, row);", page);
         // Never over something that's under way there.
         Assert.Contains("if (busy is not null) return;", RepoFiles.Read("src/Tafs.App/AppConnectionsPage.xaml.cs"));
         Assert.Contains("if (starting is not null) return;", RepoFiles.Read("src/Tafs.App/ConnectScreenPage.xaml.cs"));

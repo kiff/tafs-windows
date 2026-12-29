@@ -34,6 +34,24 @@ internal static class KeptFocus
         });
     }
 
+    /// <summary>
+    /// The keyboard goes into <paramref name="part"/>, which took the place of what it stood on: to the control with <paramref name="id"/> where
+    /// that's drawn, else to the first that takes it. Left alone it would fall to the window's first, the sidebar.
+    /// </summary>
+    public static void Into(FrameworkElement part, string? id = null) => part.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        ((id is null ? null : Named(part, id)) ?? FocusManager.FindFirstFocusableElement(part) as Control)?.Focus(FocusState.Programmatic));
+
+    static Control? Named(DependencyObject under, string id)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(under); i++)
+        {
+            var child = VisualTreeHelper.GetChild(under, i);
+            if (child is Control c && AutomationProperties.GetAutomationId(c) == id) return c;
+            if (Named(child, id) is { } found) return found;
+        }
+        return null;
+    }
+
     /// <summary>What has the focus in <paramref name="card"/>; none where it's elsewhere.</summary>
     public static Control? In(FrameworkElement card) =>
         card.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is Control stood && Holds(card, stood) ? stood : null;

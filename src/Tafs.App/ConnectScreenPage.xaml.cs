@@ -49,7 +49,7 @@ public sealed partial class ConnectScreenPage : Page, IBesideAList
         if (starting is not null) return;
         opening = now;
         if (now.Tafs.All(t => t.Id != taf)) taf = null;
-        Show();
+        KeptFocus.Around(Scroller, Body, Show);
     }
 
     void OnBack(object sender, RoutedEventArgs e) => opening?.Back();

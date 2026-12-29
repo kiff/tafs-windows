@@ -57,7 +57,7 @@ public sealed partial class AppConnectionsPage : Page, IBesideAList
     {
         if (busy is not null) return;
         (opening, app, grants, removed) = (now, now.App, now.Grants, now.Removed);
-        Show();
+        KeptFocus.Around(Scroller, Body, Show);
     }
 
     void OnBack(object sender, RoutedEventArgs e) => opening?.Back();

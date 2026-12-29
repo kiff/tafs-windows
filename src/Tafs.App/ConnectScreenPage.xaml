@@ -4,7 +4,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:local="using:Tafs.App"
       Background="{ThemeResource TafsPanel}">
-  <ScrollViewer>
+  <ScrollViewer x:Name="Scroller">
     <local:PageColumn Kind="List">
     <StackPanel Padding="24" Spacing="12" AutomationProperties.AutomationId="connect.screen">
       <Button x:Name="BackButton" Click="OnBack" Style="{StaticResource TafsQuietButton}" FontSize="15" Foreground="{ThemeResource TafsCoach}" Padding="0" />

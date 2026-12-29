@@ -249,7 +249,10 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
 
     void OnRow(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is ConnectRowView row) row.Press();
+        if ((sender as FrameworkElement)?.DataContext is not ConnectRowView row) return;
+        row.Press();
+        // In the list's place, its page takes the keyboard: the row that had it is gone from the screen, and it would fall to the sidebar.
+        if (List.Visibility == Visibility.Collapsed) KeptFocus.Into(Page);
     }
 
     /// <summary>
@@ -317,12 +320,16 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     /// <summary>Back to the list, with nothing chosen.</summary>
     void Close()
     {
+        // Back to where its person was: the row of the page that's left.
+        var row = new[] { YourBrowsers, Yours, Discover }.SelectMany(l => l.ItemsSource as IEnumerable<ConnectRowView> ?? []).FirstOrDefault(r => r.Key == chosen)?.Id;
+        var inPlace = List.Visibility == Visibility.Collapsed;
         (chosen, picked) = (null, false);
         Page.Content = null;
         Page.BackStack.Clear();
         Pick.Visibility = Visibility.Visible;
         Mark();
         Fit();
+        if (inPlace) KeptFocus.Into(List, row);
     }
 
     /// <summary>The chosen app's row is marked while its page stands beside the list.</summary>
