@@ -884,6 +884,9 @@ public sealed partial class MainWindow : Window
         ShowHeldReplies();
         // Coach's chats waiting on the person, with Home's count of all that waits; with none, this app counts what it lists.
         homeNeedsYou = NeedsYouTotal.Read(answer);
+        // Needs you's one order, newest first; Home leaves it out while a part couldn't be read, and the kinds then stand as before.
+        needsYouOrder = NeedsYouOrder.Read(answer);
+        ShowNeedsYouOrder();
         if (Came("coach_waiting")) ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         if (Came("sign_ins")) ReadSignInNeeds(answer);

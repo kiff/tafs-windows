@@ -128,7 +128,8 @@ public class HeldReplyTests
     {
         var app = Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App");
         var sections = System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(app, "NeedsYouPage.xaml")), "<StackPanel x:Name=\"(\\w+)\" Spacing=\"14\" />").Select(m => m.Groups[1].Value).ToList();
-        Assert.True(sections.Count >= 10, string.Join(", ", sections));
+        // Set all aside, and the one list that every kind stands in, in Home's order.
+        Assert.Equal(["CoachWaitingCards", "Waits"], sections);
         Assert.Contains("foreach (var section in new[] { " + string.Join(", ", sections) + " })", File.ReadAllText(Path.Combine(app, "NeedsYouPage.xaml.cs")));
     }
 }

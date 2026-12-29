@@ -274,7 +274,6 @@ public sealed partial class NeedsYouPage : Page
         var refresh = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.F5 };
         refresh.Invoked += (_, e) => { e.Handled = true; RefreshChosen?.Invoke(); };
         KeyboardAccelerators.Add(refresh);
-        Calls.ItemsSource = views;
         StandingCards.HoldTheOneRead(PageScroll);
         clock.Tick += (_, _) => views.Tick(DateTimeOffset.UtcNow);
         Unloaded += (_, _) => clock.Stop();
@@ -314,9 +313,10 @@ public sealed partial class NeedsYouPage : Page
         heldUnread = unread;
         var now = DateTimeOffset.UtcNow;
         // In its own card and no other: each of them has a Refuse.
-        var stoodOn = views.Select(v => Calls.ContainerFromItem(v) as FrameworkElement).FirstOrDefault(card => card is not null && KeptFocus.In(card) is not null);
+        var stoodOn = views.Select(v => heldCards.GetValueOrDefault(v) as FrameworkElement).FirstOrDefault(card => card is not null && KeptFocus.In(card) is not null);
         if (stoodOn is null) views.Show(w, calls, now);
         else KeptFocus.Around(PageScroll, stoodOn, () => views.Show(w, calls, now));
+        PlaceHeld();
         ShowEmpty();
         if (views.Count > 0) clock.Start();
         else clock.Stop();
@@ -496,11 +496,50 @@ public sealed partial class NeedsYouPage : Page
 
     void Stand(StackPanel section, IReadOnlyList<(string Key, UIElement Card)> cards) => StandingCards.Show(PageScroll, section, cards);
 
+    /// <summary>Each kind's cards as last drawn, with where Home's order names each: all drawn together, in one list (<see cref="Arrange"/>).</summary>
+    readonly Dictionary<string, IReadOnlyList<(NeedsYouRef Ref, string Key, UIElement Card)>> placed = [];
+
+    /// <summary>Home's one order (<c>needs_you_order</c>); none while Home leaves it out, and then the kinds stand as before.</summary>
+    IReadOnlyList<NeedsYouRef>? order;
+
+    /// <summary>The kinds in the page's own order, the one that stands with no order from Home.</summary>
+    static readonly string[] Kinds = ["steps", "coach", "sign_ins", "reconnects", "hands", "refusals", "questions", NeedsYouOrder.Unproven, "card_units", NeedsYouOrder.KiffHeld, "doors"];
+
+    /// <summary>Each held call's card, made from its template once and kept with its view, so a card being read keeps its frame.</summary>
+    readonly Dictionary<HeldCallView, ContentControl> heldCards = [];
+
+    /// <summary>Home's order, as each read of Home brings it.</summary>
+    internal void ShowOrder(IReadOnlyList<NeedsYouRef>? read)
+    {
+        order = read;
+        Arrange();
+    }
+
+    void Place(string kind, IEnumerable<(NeedsYouRef Ref, string Key, UIElement Card)> cards)
+    {
+        placed[kind] = cards.ToList();
+        Arrange();
+    }
+
+    /// <summary>Every card in one list, in Home's order, sorted by nothing here (NeedsYouOrder.Arrange).</summary>
+    void Arrange() =>
+        Stand(Waits, NeedsYouOrder.Arrange(order, Kinds.SelectMany(k => placed.GetValueOrDefault(k) ?? []).Select(c => (c.Ref, (c.Key, c.Card))).ToList()));
+
+    /// <summary>KIFF's held calls, each on its card from the template, among the rest.</summary>
+    void PlaceHeld()
+    {
+        var template = (DataTemplate)Application.Current.Resources["HeldCallCard"];
+        foreach (var gone in heldCards.Keys.Except(views).ToList()) heldCards.Remove(gone);
+        Place(NeedsYouOrder.KiffHeld, views.Select(v => (new NeedsYouRef(NeedsYouOrder.KiffHeld, v.Call.KiffId ?? ""), "held|" + (v.Call.KiffId ?? v.Call.Taf + "\n" + v.Call.Summary),
+            (UIElement)(heldCards.TryGetValue(v, out var card) ? card
+                : heldCards[v] = new ContentControl { ContentTemplate = template, Content = v, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false }))).ToList());
+    }
+
     /// <summary>Nothing waiting only with the held calls read, none held and no call to say about.</summary>
     void ShowEmpty()
     {
         // A section with nothing in it takes no room: the page's spacing stands around every child that's there, an empty one too.
-        foreach (var section in new[] { Steps, CoachWaitingCards, SignInNeedCards, ReconnectCards, HandCards, RefusalCards, QuestionCards, UnprovenCalls, CardUnitRequests, HeldReplyTafs })
+        foreach (var section in new[] { CoachWaitingCards, Waits })
             section.Visibility = section.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Empty.Visibility = !HomeUnread && NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + reconnectsShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
             ? Visibility.Visible : Visibility.Collapsed;
@@ -526,6 +565,7 @@ public sealed partial class NeedsYouPage : Page
         // In the window's theme: drawn as the page is navigated to, before it has its own.
         waitingShown = shown.Count;
         var cards = new List<(string Key, UIElement Card)>();
+        UIElement? setAllCard = null;
         if (setAll is { } clear)
         {
             var all = Button(clear.Button, "TafsOutlineButton", sending: busy);
@@ -533,7 +573,7 @@ public sealed partial class NeedsYouPage : Page
             if (all.Foreground is SolidColorBrush amber) all.BorderBrush = new SolidColorBrush(amber.Color) { Opacity = 0.4 };
             all.Click += (_, _) => SetAsideChosen?.Invoke(null);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(all, "needs-you.coach-waiting.set-all-aside");
-            cards.Add(("all", all));
+            setAllCard = all;
         }
         foreach (var waiting in shown)
         {
@@ -574,7 +614,9 @@ public sealed partial class NeedsYouPage : Page
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
             }));
         }
-        Stand(CoachWaitingCards, cards);
+        // Set all aside stands above the list, for every waiting chat at once; each chat stands in its place among the rest.
+        Stand(CoachWaitingCards, setAllCard is null ? [] : [("all", setAllCard)]);
+        Place("coach", cards.Select(c => (new NeedsYouRef("coach_waiting", c.Key), "coach|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -649,7 +691,7 @@ public sealed partial class NeedsYouPage : Page
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.sign-in-need");
             cards.Add((need.Id, card));
         }
-        Stand(SignInNeedCards, cards);
+        Place("sign_ins", cards.Select(c => (new NeedsYouRef("sign_ins", c.Key), "sign_in|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -689,7 +731,7 @@ public sealed partial class NeedsYouPage : Page
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.reconnect");
             cards.Add((r.Id, card));
         }
-        Stand(ReconnectCards, cards);
+        Place("reconnects", cards.Select(c => (new NeedsYouRef("reconnects", c.Key), "reconnect|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -715,17 +757,18 @@ public sealed partial class NeedsYouPage : Page
         foreach (var send in sends)
         {
             var w = send.Words;
-            cards.Add((send.Grant + "|" + send.Hand, HandCard(send.Grant, send.Hand, send.TafName, w.Title, w.Line, w.Until,
+            cards.Add(("held_sends|" + send.Grant + "|" + send.Hand, HandCard(send.Grant, send.Hand, send.TafName, w.Title, w.Line, w.Until,
                 send.CanSend ? w.NotNow : w.Ok, send.CanSend ? w.Open : null, send: true, problems, busy, canAsk,
                 send.CanSend ? "needs-you.held-send" : "needs-you.held-send-not-shown")));
         }
         foreach (var turn in turns)
         {
             var w = turn.Words;
-            cards.Add((turn.Grant + "|" + turn.Hand, HandCard(turn.Grant, turn.Hand, turn.TafName, w.Title, w.Ask, w.Until, w.NotNow, w.Open,
+            cards.Add(("your_turns|" + turn.Grant + "|" + turn.Hand, HandCard(turn.Grant, turn.Hand, turn.TafName, w.Title, w.Ask, w.Until, w.NotNow, w.Open,
                 send: false, problems, busy, canAsk, "needs-you.your-turn")));
         }
-        Stand(HandCards, cards);
+        // Home names a hand-over by its list and its hand.
+        Place("hands", cards.Select(c => (new NeedsYouRef(c.Key.Split('|')[0], c.Key.Split('|')[^1]), "hand|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -798,7 +841,7 @@ public sealed partial class NeedsYouPage : Page
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.refusal." + refusal.Id);
             cards.Add((refusal.Id, card));
         }
-        Stand(RefusalCards, cards);
+        Place("refusals", cards.Select(c => (new NeedsYouRef("refusals", c.Key), "refusal|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -833,7 +876,7 @@ public sealed partial class NeedsYouPage : Page
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "needs-you.question." + reply.Run);
             cards.Add((reply.Run, card));
         }
-        Stand(QuestionCards, cards);
+        Place("questions", cards.Select(c => (new NeedsYouRef("replies_waiting", c.Key), "question|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -863,7 +906,7 @@ public sealed partial class NeedsYouPage : Page
         foreach (var step in listed)
             cards.Add((step.Handoff, StepCard.Build(step, onTaf: false, canAnswer, answering.Contains(step.Handoff), hello, HelloNotReadyView,
                 done => StepAnswerChosen?.Invoke(step, done))));
-        Stand(Steps, cards);
+        Place("steps", cards.Select(c => (new NeedsYouRef("your_steps", c.Key), "step|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -887,7 +930,7 @@ public sealed partial class NeedsYouPage : Page
         var cards = new List<(string Key, UIElement Card)>();
         foreach (var ask in asks) cards.Add((ask.Id, panel(ask)));
         cardUnitsShown = asks.Count;
-        Stand(CardUnitRequests, cards);
+        Place("card_units", cards.Select(c => (new NeedsYouRef("card_unit_exceptions", c.Key), "card_unit|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -932,18 +975,22 @@ public sealed partial class NeedsYouPage : Page
             AutomationProperties.SetAutomationId(button, "needs-you.reply." + taf.Id);
             var id = taf.Id;
             button.Click += (_, _) => open(id, reply);
-            cards.Add(("open|" + id + "|" + reply.Run, button));
+            // One card for the taf: the reply, its Set aside and why a press didn't go through stay together where the order puts it.
+            var group = new StackPanel { Spacing = 14 };
+            group.Children.Add(button);
+            cards.Add((reply.Run ?? id, group));
             if (!canSetAside || !reply.CanSetAside) continue;
             var put = Button(reply.SetAside!, "TafsOutlineButton", sending: false);
             AutomationProperties.SetAutomationId(put, "needs-you.reply-set-aside." + reply.Run);
             AutomationProperties.SetHelpText(put, taf.Name + ", " + reply.Line);
             put.Click += (_, _) => aside(id, reply);
-            cards.Add(("aside|" + id + "|" + reply.Run, put));
+            group.Children.Add(put);
             if (problems.TryGetValue(reply.Run!, out var why))
-                cards.Add(("why|" + id + "|" + reply.Run, new TextBlock { Text = why, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsNoText") }));
+                group.Children.Add(new TextBlock { Text = why, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = ChatViews.Themed("TafsNoText") });
         }
         heldRepliesShown = waiting.Count;
-        Stand(HeldReplyTafs, cards);
+        // Home's order names a taf's held replies under its doors, by the run its door light carries.
+        Place("doors", cards.Select(c => (new NeedsYouRef("doors", c.Key), "door|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -1007,7 +1054,7 @@ public sealed partial class NeedsYouPage : Page
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(card, "happened." + call.Proposal);
             cards.Add((call.Proposal, card));
         }
-        Stand(UnprovenCalls, cards);
+        Place(NeedsYouOrder.Unproven, cards.Select(c => (new NeedsYouRef(NeedsYouOrder.Unproven, c.Key), "unproven|" + c.Key, c.Card)));
         ShowEmpty();
     }
 
@@ -1033,7 +1080,7 @@ public sealed partial class NeedsYouPage : Page
         var index = views.ToList().FindIndex(v => v.Call.KiffId == hold);
         if (index < 0) return false;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            (Calls.ContainerFromIndex(index) as FrameworkElement)?.StartBringIntoView());
+            heldCards.GetValueOrDefault(views[index])?.StartBringIntoView());
         return true;
     }
 }

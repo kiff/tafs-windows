@@ -44,33 +44,13 @@
           </StackPanel>
         </Border>
 
-        <!-- Your step: a step a taf handed its owner, first, as the iPad's. Drawn in code. -->
-        <StackPanel x:Name="Steps" Spacing="14" />
-
-        <!-- Coach's chats waiting on the person, after the steps, as the iPad's: Set all aside above them. Drawn in code. -->
+        <!-- Set all aside, for Coach's chats that wait on the person: above the list, for all of them at once. Drawn in code. -->
         <StackPanel x:Name="CoachWaitingCards" Spacing="14" />
 
-        <!-- A saved sign-in a taf needs the person for, after Coach's chats, as the iPad's SignInNeedCard. Drawn in code. -->
-        <StackPanel x:Name="SignInNeedCards" Spacing="14" />
-
-        <!-- An app that signed a taf out, with its Sign in again, as the iPad's ReconnectCard. Drawn in code. -->
-        <StackPanel x:Name="ReconnectCards" Spacing="14" />
-
-
-        <!-- What a taf handed the person in planque's hosted browser: held sends, then "Your turn" steps. Drawn in code. -->
-        <StackPanel x:Name="HandCards" Spacing="14" />
-
-        <!-- A fill and click refused because it's closed on its Card, after the sign-ins, as the phones' RefusalPanel. Drawn in code. -->
-        <StackPanel x:Name="RefusalCards" Spacing="14" />
-
-        <!-- A run waiting on its taf's question, after the refusals, as Android's ReplyWaitingPanel. Drawn in code. -->
-        <StackPanel x:Name="QuestionCards" Spacing="14" />
-
-        <!-- Did this happen?: a money call whose outcome KIFF can't prove, before the held calls, as the iPad's. Drawn in code. -->
-        <StackPanel x:Name="UnprovenCalls" Spacing="14" />
-
-        <!-- A Card unit's requests, after Did this happen?, as the iPad's CardUnitExceptionPanel. Drawn in code. -->
-        <StackPanel x:Name="CardUnitRequests" Spacing="14" />
+        <!-- Everything that waits, in one list in Home's order, newest first (needs_you_order), each card as its kind draws it:
+             steps, Coach's chats, sign-ins, signed-out apps, hand-overs, refusals, questions, Did this happen?, Card units, KIFF's
+             held calls and the replies that wait. With no order from Home, the kinds stand in that order. Drawn in code. -->
+        <StackPanel x:Name="Waits" Spacing="14" />
 
         <!-- Nothing waiting: the iPad's panel. -->
         <Border x:Name="Empty" Background="{ThemeResource TafsPanel}" BorderBrush="{ThemeResource TafsLine}" BorderThickness="1"
@@ -83,14 +63,6 @@
           </StackPanel>
         </Border>
 
-        <ItemsControl x:Name="Calls" ItemTemplate="{StaticResource HeldCallCard}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-        </ItemsControl>
-
-        <!-- The replies that wait to be sent, after the held calls, as the iPad's: each opens its taf at that case. Drawn in code. -->
-        <StackPanel x:Name="HeldReplyTafs" Spacing="14" />
       </StackPanel>
     </Grid>
     </local:PageColumn>

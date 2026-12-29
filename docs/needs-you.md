@@ -4,6 +4,14 @@ The iPad's Needs you (`NeedsYouView`, `HeldCallCard`), on Windows: each call KIF
 outside its Card, on its own card, or a panel saying nothing waits. What it says is in
 `Tafs.Core.NeedsYou` (`NeedsYouScreen`), tested in the `approvals` part. `NeedsYouPage` places it.
 
+**One list, in Home's order** (`NeedsYouOrder`, `NeedsYouPage.Arrange`): every kind below stands in one list, newest first,
+in the order tafs cloud makes once for every app (`needs_you_order` on Home: each part by its list and its id there). Windows
+sorts nothing itself. First comes what the order never names, as the newest: "Did this happen?", and a held call KIFF has that
+the order doesn't name yet; then each part where the order puts it; then anything the order doesn't name. Home leaves the order
+out while a part couldn't be read, and the kinds then stand in the page's own order, as below. Set all aside, for Coach's
+waiting chats, stays above the list. A sign-in is keyed by Home's own id for it, a hand-over by its hand, a taf's held replies by
+the run its door light carries.
+
 ## Your brief (`Brief`, `BriefPage`)
 
 The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cloud has one.

@@ -91,6 +91,7 @@ public sealed partial class MainWindow
             page.ShowUnproven(unproven, rights.AnswersHolds);
             page.Show(held, heldUnread, HeldAsRead);
         }
+        ShowNeedsYouOrder();
         ShowSteps();
         ShowCoachWaiting();
         ShowSignInNeeds();
