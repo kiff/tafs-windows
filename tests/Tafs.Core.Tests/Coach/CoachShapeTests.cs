@@ -180,6 +180,27 @@ public class CoachShapeTests
     }
 
     /// <summary>
+    /// A whole job's card names its first app alone, and its draft each app it connects: with every app connected already, no sign-in
+    /// card came, and the panel listed the first alone (29 Dec, a job of Outlook and Google Calendar). The draft's connections follow the
+    /// cards' own, each once, in the draft's order.
+    /// </summary>
+    [Fact]
+    public void A_whole_jobs_tools_are_every_app_its_draft_connects()
+    {
+        var thread = CoachThread.Read(JsonDocument.Parse("""{"messages": [], "components": [{"at": "2026-12-29T18:20:00Z", "component": {"type": "approval", "id": "c1", "grant": "grt_mail", "draft": "drf_1", "waits": "owner"}, "session": "s1", "run": "r1"}]}""").RootElement)!;
+        AgentDraft Draft(string connections) => KiffDrafts.Read(JsonDocument.Parse($$"""{"id": "drf_1", "agent_id": "tuner", "status": "drafted", "version": "v1", "label": "Piano tuning requests", "cards": [{"lines": ["Read one email"], "grants": [{"action": "outlook.read", "title": "Read one email"}]}], "connections": [{{connections}}]}""").RootElement)!;
+        var grants = new[] { Grant("grt_mail", "connected"), Grant("grt_cal", "connected") };
+        var both = """{"grant": "grt_mail", "digest": "d1"}, {"grant": "grt_cal", "digest": "d2"}""";
+
+        Assert.Equal(["grt_mail", "grt_cal"], CoachShape.Of(En, thread, grants, new Dictionary<string, AgentDraft> { ["drf_1"] = Draft(both) }).Tools.Select(t => t.Id));
+        // The draft's order behind the cards' own, and a grant this PC hasn't read stays out, as a card's does.
+        var calFirst = """{"grant": "grt_cal", "digest": "d2"}, {"grant": "grt_unread", "digest": "d3"}, {"grant": "grt_mail", "digest": "d1"}""";
+        Assert.Equal(["grt_mail", "grt_cal"], CoachShape.Of(En, thread, grants, new Dictionary<string, AgentDraft> { ["drf_1"] = Draft(calFirst) }).Tools.Select(t => t.Id));
+        // With no draft read, the cards' own as before.
+        Assert.Equal(["grt_mail"], CoachShape.Of(En, thread, grants, new Dictionary<string, AgentDraft>()).Tools.Select(t => t.Id));
+    }
+
+    /// <summary>
     /// A no is sent only for a card that still asks, by the thread read as it's pressed: not over a yes given on the phone meanwhile, nor
     /// for one Coach drew again. One that didn't go through can be declined.
     /// </summary>
