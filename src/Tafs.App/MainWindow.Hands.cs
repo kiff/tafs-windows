@@ -28,10 +28,11 @@ public sealed partial class MainWindow
     static string HandKey(string grant, string hand) => grant + "|" + hand;
 
     /// <summary>Home's hand-overs read again, with each Home read.</summary>
-    void ReadHands(JsonElement home)
+    /// <summary>Each of the two by itself: one that couldn't be read keeps what stood, and never the other from being taken.</summary>
+    void ReadHands(JsonElement home, bool turns, bool sends)
     {
-        yourTurns = YourTurns.Read(home);
-        heldSends = HeldSends.Read(home);
+        if (turns) yourTurns = YourTurns.Read(home);
+        if (sends) heldSends = HeldSends.Read(home);
         ShowHands();
     }
 

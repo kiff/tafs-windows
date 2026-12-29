@@ -50,7 +50,10 @@ public class HeldReplyTests
         var act = Source("MainWindow.HeldReplies.cs");
         Assert.Contains("HeldReply.Waiting(home?.Tafs ?? [], replySettingAside)", act);
         Assert.Matches(@"replySettingAside\.Add\(run\)[^}]*ShowHeldReplies\(\);\s+ShowNeedsYouTotal\(\);\s+var answer = await send\(", act);
-        Assert.Matches(@"replySettingAside\.Remove\(run\);\s+ShowHeldReplies\(\);\s+ShowNeedsYouTotal\(\);", act);
+        // Refused, its row is back; gone through, it never is, whatever a Home that couldn't read that taf's doors still has of it.
+        Assert.Matches(@"replyProblem\[run\] = answer\.Why \?\? App\.Words\.Get\(""error\.ours""\);\s+replySettingAside\.Remove\(run\);", act);
+        Assert.Equal(1, act.Split("replySettingAside.Remove(").Length - 1);
+        Assert.Matches(@"if \(reading != sessions\) return;\s+ShowHeldReplies\(\);\s+ShowNeedsYouTotal\(\);", act);
         // The number leaves with its row, while Home still counts that very reply.
         Assert.Contains("(home?.Tafs ?? []).Count(t => t.Reply is not null) - HeldReply.Waiting(home?.Tafs ?? [], replySettingAside).Count;", Source("MainWindow.NeedsYouTotal.cs"));
     }
@@ -77,7 +80,7 @@ public class HeldReplyTests
         var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.HeldReplies.cs"));
         // The row opens the taf at the case the reply is on; a refusal is said, and only an answer reads Home again.
         Assert.Contains("with { CaseOn = reply.Case }", window);
-        Assert.Contains("if (answer.Answer is null) replyProblem[run] = answer.Why", window);
+        Assert.Matches(@"if \(answer\.Answer is null\)\s+\{\s+replyProblem\[run\] = answer\.Why", window);
     }
 
     /// <summary>

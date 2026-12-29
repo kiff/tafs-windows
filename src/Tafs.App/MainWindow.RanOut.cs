@@ -21,9 +21,10 @@ public sealed partial class MainWindow
     /// <summary>What tafs cloud said of one that was over already, above the others till the next press.</summary>
     string? ranOutNote;
 
-    void ReadRanOut(JsonElement home)
+    /// <param name="unread">Home names them among what it couldn't read.</param>
+    void ReadRanOut(JsonElement home, bool unread)
     {
-        ranOut = RanOuts.Read(home);
+        ranOut = RanOuts.Read(home).Over(ranOut, unread);
         ShowRanOut();
     }
 

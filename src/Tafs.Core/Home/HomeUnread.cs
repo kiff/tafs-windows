@@ -18,11 +18,18 @@ public sealed record HomeUnread(IReadOnlySet<string> Parts)
 
     public bool Names(string part) => Parts.Contains(part);
 
-    /// <summary>What Needs you lists by Home's word. The questions that ran out say it for themselves.</summary>
+    /// <summary>What Needs you lists by Home's word. The questions that ran out say it for themselves (<see cref="Tafs.Core.NeedsYou.RanOuts"/>).</summary>
     static readonly string[] OnNeedsYou = ["your_steps", "your_turns", "held_sends", "coach_waiting", "sign_ins", "refusals", "replies_waiting", "reconnects"];
 
-    /// <summary>Something that Needs you lists wasn't read, so it can't say that nothing waits.</summary>
-    public bool OfNeedsYou => OnNeedsYou.Any(Parts.Contains);
+    /// <summary>
+    /// Something that Needs you lists wasn't read, so it can't say that nothing waits: a part of its own, a reply at one of
+    /// <paramref name="tafs"/>' doors, or what Home counts beside them.
+    /// </summary>
+    public bool OfNeedsYou(IEnumerable<HomeTaf> tafs) =>
+        OnNeedsYou.Any(Parts.Contains) || tafs.Any(t => t.Unread.Names("doors")) || Names("needs_you") && !Names("ran_out");
+
+    /// <summary>Anything of Home, or of one of its tafs, wasn't read: Home is asked for again within the minute, whether or not anything changed.</summary>
+    public bool Partly(IEnumerable<HomeTaf> tafs) => Parts.Count > 0 || tafs.Any(t => t.Unread.Parts.Count > 0);
 
     /// <summary>
     /// Home as it's drawn: <paramref name="now"/>, with what wasn't read of it as it stood in <paramref name="before"/>. A taf whose state wasn't

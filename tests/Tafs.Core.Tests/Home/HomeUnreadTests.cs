@@ -24,17 +24,21 @@ public class HomeUnreadTests
     [InlineData("""{"unread":["ran_out"]}""", false)]
     [InlineData("""{"unread":["setting_up","phone_lines"]}""", false)]
     [InlineData("""{"unread":["coach_waiting"]}""", true)]
+    [InlineData("""{"unread":["needs_you"]}""", true)]
+    [InlineData("""{"unread":["needs_you","ran_out"]}""", false)]
+    [InlineData("""{"tafs":[{"id":"t","name":"Rae","state":"idle","unread":["doors"]}]}""", true)]
+    [InlineData("""{"tafs":[{"id":"t","name":"Rae","state":"idle","unread":["state"]}]}""", false)]
     [InlineData("""{"unread":[7,null]}""", false)]
     [InlineData("""{"unread":"needs_you"}""", false)]
     [InlineData("""{"tafs":[]}""", false)]
-    public void Needs_you_says_so_only_for_what_it_lists(string home, bool said) => Assert.Equal(said, HomeUnread.Read(Json(home)).OfNeedsYou);
+    public void Needs_you_says_so_only_for_what_it_lists(string home, bool said) => Assert.Equal(said, HomeUnread.Read(Json(home)).OfNeedsYou(Read(home).Tafs));
 
     [Fact]
     public void The_servers_own_sample_keeps_what_stood()
     {
         var answer = Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract("home-unread.json"));
         var unread = HomeUnread.Read(answer);
-        Assert.True(unread.OfNeedsYou && unread.Names("needs_you") && unread.Names("your_steps") && !unread.Names("ran_out"));
+        Assert.True(unread.OfNeedsYou([]) && unread.Names("needs_you") && unread.Names("your_steps") && !unread.Names("ran_out"));
         var before = Read("""{"tafs":[{"id":"taf-aaaa0000000000000000","name":"Rae","state":"halted"}]}""");
         Assert.Equal("halted", Assert.Single(unread.Over(HomeList.Read(En, answer, TimeZoneInfo.Utc), before).Tafs).State);
     }
@@ -65,6 +69,23 @@ public class HomeUnreadTests
         Assert.Null(Assert.Single(HomeUnread.None.Over(Read("""{"tafs":[{"id":"t","name":"Rae","state":"working"}]}"""), Read(door)).Tafs).Reply);
     }
 
+    /// <summary>Attack: what's read again only when something changed never is, where the read that failed changed nothing.</summary>
+    [Theory]
+    [InlineData("""{"tafs":[{"id":"t","name":"Rae","state":"idle"}]}""", false)]
+    [InlineData("""{"tafs":[{"id":"t","name":"Rae","state":"idle","unread":["state"]}]}""", true)]
+    [InlineData("""{"unread":["setting_up"]}""", true)]
+    public void One_that_is_not_whole_is_asked_for_again(string home, bool again) => Assert.Equal(again, HomeUnread.Read(Json(home)).Partly(Read(home).Tafs));
+
+    /// <summary>The questions that ran out keep what stood, and say for themselves that they couldn't be read.</summary>
+    [Fact]
+    public void Those_that_ran_out_say_it_themselves()
+    {
+        var before = new RanOuts([new("h1", "t", "Rae", "Send it", null, null, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, false)], false);
+        var now = RanOuts.Read(Json("{}")).Over(before, unread: true);
+        Assert.Equal(("h1", true), (Assert.Single(now.Rows).Id, now.Unread));
+        Assert.Empty(RanOuts.Read(Json("{}")).Over(before, unread: false).Rows);
+    }
+
     /// <summary>The page says it in the line that a failed read of the held calls has, that read's own reason first, and isn't empty then.</summary>
     [Fact]
     public void The_page_says_that_it_could_not_be_read()
@@ -75,9 +96,13 @@ public class HomeUnreadTests
         Assert.Contains("no internet", NeedsYouScreen.NotRead(En, went with { Why = "no internet" }, homeUnread: true));
         Assert.Contains("Empty.Visibility = !HomeUnread && NeedsYouScreen.NothingWaits(", RepoFiles.Read("src/Tafs.App/NeedsYouPage.xaml.cs"));
         var window = RepoFiles.Read("src/Tafs.App/MainWindow.xaml.cs");
-        foreach (var part in new[] { "your_steps", "needs_you", "coach_waiting", "sign_ins", "reconnects", "ran_out", "refusals", "replies_waiting" }) Assert.Contains($"if (Came(\"{part}\")", window);
+        foreach (var part in new[] { "your_steps", "coach_waiting", "sign_ins", "reconnects", "refusals", "replies_waiting" }) Assert.Contains($"if (Came(\"{part}\")", window);
         // Another account's Home, left in memory by a sign-out, never stands in for this one's.
         Assert.Contains("var before = homeOf == sessions ? home : null;", window);
-        Assert.Contains("if (Came(\"your_turns\", \"held_sends\"))", window);
+        // One that couldn't be read never keeps the other from being taken: a hand-over ends in ten minutes.
+        Assert.Contains("ReadHands(answer, Came(\"your_turns\"), Came(\"held_sends\"));", window);
+        // With no total from Home, the count is of what's listed, and never an old one.
+        Assert.Contains("        homeNeedsYou = NeedsYouTotal.Read(answer);", window);
+        Assert.Contains("if (inFront && homePartly && unreachable is null && homesAsked == 0", window);
     }
 }

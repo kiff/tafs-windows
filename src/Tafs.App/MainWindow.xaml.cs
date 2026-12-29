@@ -150,6 +150,8 @@ public sealed partial class MainWindow : Window
     HomeAnswer? home;
     /// <summary>The session that <see cref="home"/> was read in, by its count: another one's is never what stood before.</summary>
     int homeOf = -1;
+    /// <summary>The last Home couldn't read all of itself (<see cref="HomeUnread.Partly"/>).</summary>
+    bool homePartly;
     /// <summary>Where that list stands: until it's read, no screen says that there are no tafs.</summary>
     TafsList tafsList = TafsList.Read;
     /// <summary>How this window reads tafs cloud (as the session, or the contracts for a screenshot); none until Home is read.</summary>
@@ -307,7 +309,9 @@ public sealed partial class MainWindow : Window
             if (!HoldToast.Reads(minimisedSince, DateTimeOffset.UtcNow)) return;
             if (HeldWatch.ReadsHomeAgain(unreachable is not null, retryingRefresh)) ReadHomeWhereItWasnt();
             if (home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions, timed: true);
-            if (inFront && homeMark.Asks) _ = ReadChangedAsync();
+            // One that couldn't read all of itself is asked for again, whether or not anything changed since.
+            if (inFront && homePartly && unreachable is null && homesAsked == 0 && cloudRead is { } partly) _ = ReadHomeAsync(partly);
+            else if (inFront && homeMark.Asks) _ = ReadChangedAsync();
         };
         // Minimised for more than ten minutes, the minute's read stops; the window coming back reads once.
         AppWindow.Changed += (window, change) =>
@@ -864,9 +868,10 @@ public sealed partial class MainWindow : Window
         var unread = HomeUnread.Read(answer);
         var before = homeOf == sessions ? home : null;
         homeOf = sessions;
-        bool Came(params string[] parts) => before is null || !parts.Any(unread.Names);
-        NeedsYouPage.HomeUnread = unread.OfNeedsYou;
-        ShowHome(unread.Over(HomeList.Read(w, answer, TimeZoneInfo.Local), before));
+        bool Came(string part) => before is null || !unread.Names(part);
+        var now = HomeList.Read(w, answer, TimeZoneInfo.Local);
+        (NeedsYouPage.HomeUnread, homePartly) = (unread.OfNeedsYou(now.Tafs), unread.Partly(now.Tafs));
+        ShowHome(unread.Over(now, before));
         // The plan at the sidebar's foot, only when it needs the person; and which tafs' connections were signed out.
         _ = ReadFootBalanceAsync(read, reading);
         _ = ReadSignedOutAsync(reading);
@@ -877,17 +882,17 @@ public sealed partial class MainWindow : Window
         TakeCardUnits(answer);
         // The tafs with a knock at their doors, on Needs you.
         ShowHeldReplies();
-        // Coach's chats waiting on the person, with Home's count of all that waits.
-        if (Came("needs_you")) homeNeedsYou = NeedsYouTotal.Read(answer);
+        // Coach's chats waiting on the person, with Home's count of all that waits; with none, this app counts what it lists.
+        homeNeedsYou = NeedsYouTotal.Read(answer);
         if (Came("coach_waiting")) ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         if (Came("sign_ins")) ReadSignInNeeds(answer);
         // An app that signed a taf out, on Needs you.
         if (Came("reconnects")) ReadReconnects(answer);
         // The questions that ran out in the last week, on Needs you.
-        if (Came("ran_out")) ReadRanOut(answer);
+        ReadRanOut(answer, unread.Names("ran_out"));
         // What a taf handed the person in planque's hosted browser, on Needs you.
-        if (Came("your_turns", "held_sends")) ReadHands(answer);
+        ReadHands(answer, Came("your_turns"), Came("held_sends"));
         // A fill and click refused because it's closed on its Card, on Needs you.
         if (Came("refusals")) ReadRefusals(answer);
         // A run waiting on its taf's question, on Needs you.
@@ -1883,7 +1888,7 @@ public sealed partial class MainWindow : Window
         usedBy.Clear();
         cloudResume = null;
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
-        NeedsYouPage.HomeUnread = false;
+        (NeedsYouPage.HomeUnread, homePartly) = (false, false);
         settingAside.Clear();
         ForgetSignInNeeds();
         ForgetReconnects();
