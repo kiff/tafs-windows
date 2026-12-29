@@ -32,6 +32,41 @@ public class AccountSettingsTests
     }
 
     /// <summary>
+    /// A yes still counted at an earlier version is asked again once, as Android's <c>upgradeDrawable</c>, read on tafs cloud's own
+    /// cases: what's new and the current lines; Not now posts its version to upgrade-seen, and then no upgrade is served, so nothing
+    /// asks again; a yes at the current version, or none, has nothing to show.
+    /// </summary>
+    [Fact]
+    public void A_yes_at_an_earlier_version_is_asked_again_once_with_whats_new()
+    {
+        var cases = ContractFile.Cases(SharedFiles.Contract("ai-consent.json"));
+        AiConsent Case(string name) => AiConsent.Read(cases.Single(c => c.Name == name).Body)!;
+
+        var earlier = Case("an earlier yes, with what's new");
+        var version = earlier.Version;
+        Assert.True(earlier is { Given: true, UpgradeDrawable: true });
+        Assert.Equal("4", earlier.GivenVersion);
+        Assert.StartsWith("Said more clearly:", earlier.Upgrade!.WhatsNew);
+        Assert.Equal(7, earlier.Upgrade.Lines.Count);
+        Assert.Equal($$"""{"version":"{{version}}"}""", Encoding.UTF8.GetString(earlier.UpgradeSeenBody()));
+        Assert.Equal("/v1/me/ai-consent/upgrade-seen", AiConsent.UpgradeSeenPath);
+
+        // Not now kept: the yes stands, at its version, and nothing is served to show again.
+        var seen = Case("an earlier yes, Not now on what's new");
+        Assert.True(seen is { Given: true, GivenVersion: "4", Upgrade: null, UpgradeDrawable: false });
+        // A yes at the current version, and no yes at all, have no what's new.
+        Assert.False(Case("given").UpgradeDrawable);
+        Assert.False(Case("not given yet").UpgradeDrawable);
+        // What's new that draws nothing, or no line, is no screen.
+        Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow"},"upgrade":{"whats_new":" ","lines":["l"]}}}"""))!.UpgradeDrawable);
+        Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow"},"upgrade":{"whats_new":"New","lines":[]}}}"""))!.UpgradeDrawable);
+        Assert.True(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"title":"t","given":"g","allow":"Allow","not_now":"Not now"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
+        // A whole screen, as Android's: no title, or no Not now, is none (Cancel never stands for Not now).
+        Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow","not_now":"Not now"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
+        Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"title":"t","given":"g","allow":"Allow"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
+    }
+
+    /// <summary>
     /// As the iPad's <c>TafsCloud.refusal</c>: a turn refused for want of the consent carries its screen and says so once, for
     /// the window to put it up; an older screen's refused yes carries the new words, with no screen of its own.
     /// </summary>

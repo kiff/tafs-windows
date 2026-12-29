@@ -50,6 +50,10 @@ The sections, in the iPad's order:
 - **The consent's screen, outside Account** (`ConsentDialog`, as the iPad's `AIConsentView`):
   - **Read with each session:** not given, its screen is put up, unless Not now was answered this session (the iPad's
     `loadAIConsent` and `aiConsentPutOff`). A tafs cloud without the route asks nothing.
+  - **A yes at an earlier version** (`given_version`, with tafs cloud's `upgrade`): asked again once, as Android's, with what's
+    new on top and the current version's lines under it (`AiConsent.UpgradeDrawable`). Allow gives the yes at the current
+    version; Not now keeps the earlier yes and posts `POST /v1/me/ai-consent/upgrade-seen {version}`, so no device asks
+    again for it. Nothing is refused meanwhile, so only this brings the screen up for it.
   - **On a refused turn:** any route tafs cloud refuses with `ai_consent_required` and a consent it can draw
     (`CloudRead.ConsentRequired`, the iPad's `.aiConsentRequired`) puts the screen up there and then, whatever was put off.
     This covers a message to a taf or to Coach, and a card's answer.
