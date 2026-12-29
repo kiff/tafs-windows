@@ -268,7 +268,10 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     async Task<string?> StartAsync(ConnectApp app, ConnectWay way, string taf)
     {
         if (opening?.Connecting is not { } connecting) return null;
-        var (started, why) = await connecting.Start(app with { Entry = way.Entry }, taf);
+        // A key that acts as its person at the vendor: their login there first.
+        string? login = null;
+        if (way.Login && (login = await LoginDialog.AskAsync(XamlRoot, ActualTheme, app.DisplayName)) is null) return null;
+        var (started, why) = await connecting.Start(app with { Entry = way.Entry }, taf, login);
         if (started is not { } start) return why;
         // A key-based app: its own sheet, in tafs cloud's words, with Paste.
         var connected = start.NeedsKey

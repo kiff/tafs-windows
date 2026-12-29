@@ -1,38 +1,64 @@
 # Connect apps
 
-Connect apps is the iPad's `ConnectAppsView`, at its full width and, in a narrow window, as on a phone. It lists what tafs cloud offers to connect, in its
-order and words. The core is `ConnectAppsScreen`; the app's `ConnectAppsPage` only draws it.
+Connect apps as drawn (tafs' `design/connect-apps-mockup`): three tabs, one row for each app, and an app's own page beside the
+list. It draws tafs cloud's words and counts nothing. The core is `ConnectAppsScreen`, `AppPage`, `BrowserPages` and `ConnectWays`
+(`Tafs.Core/Connections`); the app's pages only draw it.
 
-- **Browsers**, first, as the Connect apps mockup groups it: "Browsers", its line "Where your tafs browse." (`connect.v2.browsers`,
-  `connect.v2.browsers_subtitle`), then one panel with the ways and the sites under their browser (`ConnectAppsPage.ShowBrowsers`).
-  It's drawn whenever tafs cloud sends a way or a saved sign-in.
-- **The two ways a taf can use websites** (`ways`, the iPad's `BrowserWayRow`; `BrowserWays.Ways`), in Browsers: the cloud browser and the person's Chrome, each with tafs cloud's
-  title, its state on this account as a pill when sent, its line and its facts. A way this app doesn't know, or one
-  without its title and line, is left out.
-  - **The cloud browser not offered** on this account (`available: false`): tafs cloud's `words.reason` under its facts,
-    where Connect would be.
-  - **No Chrome paired** (`paired: false`): the Chrome way offers **Pair a Chrome**, which opens Account › Chrome. It's offered
-    only where Account offers Chrome (planque lists the account's Chromes). When tafs cloud leaves `paired` out (it couldn't
-    read the pairing, or is a tafs cloud before it), nothing is offered on a guess.
-    Account › Chrome's own Pair a Chrome says where to pair it: tafs on the phone, Account › Chrome › Pair a Chrome
-    (`chrome.pair_on_phone`, `PlanqueChromes.PairLine`), since the extension trusts only the phone's approval key. Until
-    those words are shared, it says this PC can't approve, as before.
-    Account › Chrome also draws **Pictures of pages** once its words are pinned (`PlanqueChromes.Lines`: all six of
-    `chrome.pictures_*`, never half a section) and a Chrome is paired. On the person's own Chrome (`yours`), its switch
-    (`keep_pictures`) only goes off here: `{"keep": false}` to `…/chromes/{chrome}/pictures`. An off switch is greyed, with
-    why (`GreyedReason`): an admin's off for every Chrome, else where it turns on again (`chrome.pictures_on_from_phone`,
-    once shared). An admin (`account.settings`) gets **Turn off for every Chrome**, asked first in place, which sends
-    `{"off": true}` to `…/chromes/pictures`. While planque still deletes kept pictures (`deleting`), it says so. Turning
-    pictures on is the phone's. Both offs are planque's safe routes (planque#915), signed by this PC's device key, with no
-    window (`ChromesDialog.cs`, `Tafs.Core/Kiff/PlanqueChromes.cs`).
-- **The saved sign-ins** (`saved_sign_ins`, the iPad's `SavedSignInRow`; `BrowserWays.SavedSignIns`,
-  `ConnectAppsPage.SavedSignInRow`), set in under the cloud browser's way, each once (`BrowserWays.SignInsAfter`: tafs cloud
-  lists only cloud connections' sites, so that's their browser); with no cloud way sent, after the ways, never dropped. Each
-  site signed in to on a cloud browser connection, with its
-  initials, its health line and who uses it in one line (amber when it needs the person soon, red when it stopped), Why?
-  when tafs cloud says why, and Sign in again when tafs cloud offers it, in the accent when the sign-in needs the person.
-  Sign in again opens planque's live view (see below). Why it didn't open shows under the row.
-  Watch, beside it, opens the run watch (see below).
+## The page (`ConnectAppsPage`)
+
+- **Three tabs, one thing in each** (`ConnectTab`): **Apps**, what the tafs use; **Browsers**, where they browse; **All**, both. The line under
+  the page's name says what the tab holds.
+- **Add,** at the top: Connect an app, which goes to the apps with the search ready to type in; and Pair a Chrome, which opens Account › Chrome,
+  only where planque lists the account's Chromes.
+- **A page beside the list** where both fit (`ConnectLayout.ListBeside`): the list has a third of the width, 340 to 460, and the page at least 520. The
+  first of theirs is open by itself, and the open one's row is marked. Narrower, one stands at a time: the list, or the page that the person opened, with its Back.
+  Nothing opens by itself there.
+- **A row** (`AppPage.RowLine`) is one thing to press: the logo or the name's letter, the name, and one line. The line says who needs their person, in tafs cloud's
+  words (`needs`) and in red; else who uses it; else how it connects, or tafs cloud's words for an app to set up. It has no button and no status of its own.
+- **Yours, then Discover** (`ConnectAppsScreen.Split`). An app under Yours isn't under Discover in another catalog form: the forms match by the entry's last part
+  without its version, and by vendor, folded.
+- **Not listed? Ask Coach** shows with `by_key`. An app with no `entry` is left out, never the list.
+- **Browsers** (`ShowBrowsers`): each paired Chrome with the tafs that use it, and the cloud browser once a taf opens a site in it, with a site that needs
+  its person first, else how many sites. What they don't have yet stands under Add: the cloud browser, which Coach sets a taf up in, with tafs cloud's reason
+  and no button where this account can't have it (`available: false`); and a first Chrome.
+
+- **tafs cloud's list** (as the iPad's `loadConnectApps`): `GET /v1/connect/apps`, as the session, with this PC's signed
+  grants read (`Planque-Device-Signature`, as Setup sends it). A spinner until it's read; if it can't be, "The apps couldn't
+  be read." and why, in red under the search.
+  - **Search apps:** read again as the person types, 0.3 s after the last key, at once when emptied (`?q=`). Only the
+    newest search replaces the list.
+  - **More apps** (`next_cursor`): the same search's next page from its catalog (`provider`, `cursor`), with a fresh signed
+    grants read as the iPad's `loadMoreConnectApps` sends (planque takes each once; with it, the page's apps say which tafs
+    need them by their Cards too, and which connections were made under a taf that doesn't), added under the list; "Loading…" meanwhile; "More apps couldn't be listed:" and why if it fails.
+  - **One row per app** (tafs cloud's `app`, `route` and `routes`; `ConnectAppsScreen.Merged`, as the iPhone's
+    `ConnectApps.merged`): when planque lists two routes to one app (our own registered app and the managed sign-in), tafs
+    cloud sends one row, whose fields are the chosen route's, so Connect starts that route. A later page can bring an app
+    again, by another route: its row takes the earlier one's place, unless the earlier row is the person's own (connected,
+    signed in, or to sign in again) and the later one isn't, so a connection already made keeps its row. Either way the row
+    keeps every route both pages listed. The apps new to the list go under it. A row from a tafs cloud before it is keyed
+    by its `entry`.
+  - **The logos,** 24 across beside the name, only from tafs cloud's own `/v1/logos/` with a 32-character hex key, fetched
+    as images with no token.
+  - For a screenshot, `--home` with `--page connect-apps` reads `connect-apps.json` beside the Home file, and planque's Chromes from `chromes.json`;
+    `connect-browsers` opens the Browsers tab, `connect-connections` the first app of theirs, `connect-new` the first that nobody has connected.
+
+## A browser's page (`BrowserPage`)
+
+- **A paired Chrome:** the day it was paired (`paired_at`), its tafs with the sites of each, and Remove access on each for whoever manages the taf's Card; then
+  Pair another Chrome and Unpair, asked first with what it ends.
+- **The cloud browser:** each site once (`cloud_sites`; from a tafs cloud before them, the saved sign-ins, `BrowserPages.Sites`), with the taf whose sign-in there has
+  something to say under it: its health, why, and that taf's own Sign in again where tafs cloud says that it asks for one. Then each taf's browser once, with Watch.
+- Account › Chrome's own Pair a Chrome says where to pair it: tafs on the phone, Account › Chrome › Pair a Chrome
+  (`chrome.pair_on_phone`, `PlanqueChromes.PairLine`), since the extension trusts only the phone's approval key. Until
+  those words are shared, it says this PC can't approve, as before.
+- Account › Chrome also draws **Pictures of pages** once its words are pinned (`PlanqueChromes.Lines`: all six of
+  `chrome.pictures_*`, never half a section) and a Chrome is paired. On the person's own Chrome (`yours`), its switch
+  (`keep_pictures`) only goes off here: `{"keep": false}` to `…/chromes/{chrome}/pictures`. An off switch is greyed, with
+  why (`GreyedReason`): an admin's off for every Chrome, else where it turns on again (`chrome.pictures_on_from_phone`,
+  once shared). An admin (`account.settings`) gets **Turn off for every Chrome**, asked first in place, which sends
+  `{"off": true}` to `…/chromes/pictures`. While planque still deletes kept pictures (`deleting`), it says so. Turning
+  pictures on is the phone's. Both offs are planque's safe routes (planque#915), signed by this PC's device key, with no
+  window (`ChromesDialog.cs`, `Tafs.Core/Kiff/PlanqueChromes.cs`).
 
 ## planque's live sign-in view (`SiteSignIn`, `SiteSignInSheet`, `MainWindow.SiteSignIn.cs`)
 
@@ -67,80 +93,33 @@ Watch, on a saved sign-in's row, as the Mac's `RunWatchSheet`: the cloud browser
 - **Every 1.5 s**, and only while tafs is in front: behind another window the sheet is covered and nothing is fetched.
   Three failed looks in a row say why, with Try again; ended offers Watch again. The window is kept out of screen
   capture while the sheet is open. Done or Escape closes it.
-- **Yours, then Discover.**
-  - Yours holds the person's own apps: connected, signed in, or to sign in again. Discover holds the rest.
-  - An app under Yours isn't under Discover in another catalog form (`stripe@3` beside `connector:composio:stripe`).
-    The forms match by the entry's last part without its version, and by vendor, folded.
-- **The table:** App, How it connects, Whose, Status, with the column names over the first table shown. App gets its room
-  first (at least 200); the other three keep 150, 130 and 230, then give way down to 96, 84 and 180 (the iPad's `ConnectColumns`).
-- **A narrow window** (the iPad's compact width): where the four columns don't fit at their least (`ConnectAppsScreen.Narrow`),
-  each row is the logo, the name and its subtitle, then one line under them (`ConnectRow.Second`, the iPad's `second`): an
-  app to set up says tafs cloud's `words`; else tafs cloud's `line`, as sent; else how it connects, whose it is, where it
-  stands and who uses it, joined by " · ", in amber for an app to sign in to again. Then the ✓ or Connect, and the ›. No
-  column names. The search narrows with the window.
-- **The list** is drawn as the reference set's `account.png` measures it: a radius of 26, 20 in, section labels at 17 semibold.
-- **A row:**
-  - **App:** the name (`name`, else `title`) on one line, soft for an app to set up, the subtitle under it.
-  - **How it connects:** `method` where sent, else `how`.
-  - **Whose:** tafs cloud's `whose`, as sent.
-  - **Status:** Connected in green, or Sign in again in amber. The words wrap, never cut. Under it, "Used by …" from `used_by`, for the person's
-    own apps only, joined with CLDR's "and" list for the language (`Lists.And`, as the iPad's ListFormatter).
-  - **At the end:** a ✓, or Connect / Sign in again as wide as its words. With words in the Status cell (Sign in again, or
-    what to set up), the button goes under them instead (`ConnectAppsScreen.ButtonUnder`): side by side, a button as wide
-    as "Ask Coach" left the words no room and cut them.
-  - **Sign in again** starts nothing by itself: it opens the app's connections (`AppConnections.OpensToSignIn`), the signed-out ones
-    first, each with its taf and its own Sign in again, on a PC that can't approve too, which says there that it's done on the phone. For
-    somebody who doesn't manage Cards, or where only a removed taf's is signed out, it asks for the taf, as Connect does.
-  - `needs_setup` shows tafs cloud's `words` and no button.
-- **"Apps connect for a taf. Make one first"** heads Discover, in 13 dim, while no taf can have an app (this PC reads
-  no tafs yet), as the iPad says it (`SaysMakeATaf`). It's why Connect is dimmed.
-- **Not listed? Ask Coach** shows with `by_key`, in the accent. The sample sends no `used_by`, as the iPad's
-  (the reference set's `connect-apps.png`). **Reading:** an app with no `entry` is left out, never the list.
 
-- **tafs cloud's list** (as the iPad's `loadConnectApps`): `GET /v1/connect/apps`, as the session, with this PC's signed
-  grants read (`Planque-Device-Signature`, as Setup sends it). A spinner until it's read; if it can't be, "The apps couldn't
-  be read." and why, in red under the search.
-  - **Search apps:** read again as the person types, 0.3 s after the last key, at once when emptied (`?q=`). Only the
-    newest search replaces the list.
-  - **More apps** (`next_cursor`): the same search's next page from its catalog (`provider`, `cursor`), with a fresh signed
-    grants read as the iPad's `loadMoreConnectApps` sends (planque takes each once; with it, the page's apps say which tafs
-    need them by their Cards too, and which connections were made under a taf that doesn't), added under the list; "Loading…" meanwhile; "More apps couldn't be listed:" and why if it fails.
-  - **One row per app** (tafs cloud's `app`, `route` and `routes`; `ConnectAppsScreen.Merged`, as the iPhone's
-    `ConnectApps.merged`): when planque lists two routes to one app (our own registered app and the managed sign-in), tafs
-    cloud sends one row, whose fields are the chosen route's, so Connect starts that route. A later page can bring an app
-    again, by another route: its row takes the earlier one's place, unless the earlier row is the person's own (connected,
-    signed in, or to sign in again) and the later one isn't, so a connection already made keeps its row. Either way the row
-    keeps every route both pages listed. The apps new to the list go under it. A row from a tafs cloud before it is keyed
-    by its `entry`.
-  - **The logos,** 24 across beside the name, only from tafs cloud's own `/v1/logos/` with a 32-character hex key, fetched
-    as images with no token.
-  - `--home` with `--page connect-apps` reads `connect-apps.json` beside the Home file. tafs cloud has no contract for this
-    read yet; the tests use answers shaped as the iPad's decoder.
-
-## An app's connections (`AppConnections`, `AppConnectionsPage`)
-
-The iPad's `AppConnectionsView` and its model (`refreshConnections`, `connectionGroups`, `clearPlan`, `disconnect`).
+## An app's page (`AppPage`, `AppConnectionsPage`)
 
 - **The account's connections** are read with the list: planque's grants, signed by this device as Setup's read is
   (`Planque-Device-Signature`), never with KIFF's token. An app's are those whose `entry` is one of the app's routes', or a grant tafs
   cloud names for it or for one of its routes, and not ended (`disconnected`, `failed`): a connection made through the
   route not chosen is listed too, and can be ended.
-- **Which rows open them** (`AppConnections.Opens`, as Android's and the iPad's `opensConnections`): a
-  connected app always does, and so does one this PC holds a connection to that isn't connected, such as a sign-in kept
-  after its card was declined (planque's `listed`), so it can be ended. `connected` keeps its meaning. Such a row ends in a ›
-  named "Your Stripe connections"; it opens in the same place, with ‹ Back.
-- **The page,** "Your Stripe connections":
-  - a section per taf each was made for, by its agent in KIFF, those needing attention (a sign-in that waits, or to sign
-    in again) first, then by name; each connection with planque's name for it (else the app's) and planque's status words,
-    or "Waiting for the sign-in at Stripe";
+- **Which rows open it** (`AppPage.Has`): an app of theirs, signed in or out, one that somebody began, and one this PC holds a connection of, such as a sign-in kept
+  after its card was declined. Any other row opens the way to connect it.
+- **Under the name:** who needs their person, else how many tafs use it, each once (`AppPage.Head`).
+- **Its rows** (`AppPage.Rows`): tafs cloud's own (`connections`, `unfinished`) where it sent them, else worked out from planque's connections as this PC read them.
+  Each connection stands once, so each can be ended:
+  - a taf over its own connections, those that need their person first: the account, where it stands with the day it was made (`since`), and beside it what this
+    person can do;
+  - **Not finished:** the taf it was for and planque's words for where it stands, with Go on and Remove;
   - **From removed tafs:** connections whose agent tafs cloud names in `removed_tafs`, with the removed taf's name as
     planque keeps it, and "Kept: Chargebacks' Card uses it" where tafs cloud says a live Card uses it;
-  - **Other connections:** those no taf here can name, never claimed as removed;
-  - for whoever manages Cards, "Removing access takes its tools from that taf only…" under them;
-  - without this PC's read: "Start from Connected apps on this Windows PC first."
+  - **Other connections:** those no taf here can name, never claimed as removed.
+- **What a row offers** (`AppPage.Acts`): Sign in again only where tafs cloud says that this person is needed (`needs_you`), and Remove access on every row, signed out or
+  not: leaving an app never needs a sign-in. A key that works has Replace the key. Nothing for somebody who doesn't manage the taf's Card. On a PC that can't
+  approve, the row says that signing in is done on the phone.
+- **At the end, once:** how its tafs connect and who keeps the sign-in or the key, in tafs cloud's words (`route.holder_words`, `AppPage.Ways`); then Connect for another
+  taf, where a taf can have it. This PC never works out who keeps it.
+- Without this PC's read: "Start from Connected apps on this Windows PC first."
 - **The other tafs whose Card draws on a connection's tools** (the iPad's `alsoOnCards`, `tafsUsing`), from Home's Cards
   (`card.tools` and each rule's action, `HomeTaf.CardDraws`): "Also on Ana's Card", or "Also on the Cards of Ana and Bo",
-  under the connection's name. Its tools are planque's `tools`, else the request's tafs' tools (not Setup's reads). The taf
+  under the connection's account. Its tools are planque's `tools`, else the request's tafs' tools (not Setup's reads). The taf
   it was made for, a revoked one, and one that never had a Card (Home's `card.issued` false, `HomeTaf.Issued`), are left
   out (`AppConnections.AlsoStops`). Remove access's question and its Windows
   Hello name them too ("…It also stops Ana."), as the iPad's `DisconnectWords`.
@@ -164,35 +143,29 @@ The iPad's `AppConnectionsView` and its model (`refreshConnections`, `connection
   - a provider's connection, connected, says "{vendor} signs in through its connection provider. To sign in again, remove
     access and connect it again." in place of Sign in again (planque can't tell which account a new sign-in there is);
   - connected again, the connections and the list are read again.
-- **A connection's page,** as the iPad's `ConnectionDetailView`: where planque sends a connection's actions (`actions`,
-  the iPad's `rowFromPlanque`), its row is planque's (its name, "Used by …", its health in planque's words, amber when not
-  ok, and the misplaced line) with a chevron, and opens its page: the health, Used by, and for whoever manages Cards
-  planque's known actions in its words and order (`AppConnections.KnownActions`: Sign in again by approve or by a key;
-  Remove and Remove unfinished by delete; any other left out). Remove asks first in planque's words, naming what stops
-  (`stops`), then Windows Hello in the same words and planque's DELETE; removed, it's back to the app's connections, read
-  again. Sign in again is the sheet above; by a key, the key sheet. Back returns to the app's connections.
+- **planque's own ending** (`actions`, `AppConnections.KnownActions`): where planque sent one for a connection, Remove access asks in its words, naming what stops.
 - **A connection made under a taf that doesn't need the app** (tafs cloud's `misplaced` on the app, read with this PC's
   grants) says so in amber: "Made for Bookings, which doesn't use Stripe.", so it can be removed.
-- **Who keeps a connection's sign-in or key** (2.8, custody served), as the iPad's `holderLine`: tafs cloud's
-  `connections[].route.holder_words` on the app ("Composio holds it", "tafs keeps it encrypted"), read with this PC's grants,
-  by grant (`ConnectApp.Holders`, `AppConnections.Holder`). It's drawn under the connection's name, before its status or
-  health, on both rows, made visible (no direction characters, controls as spaces). A connection tafs cloud names nobody
-  for says nothing: this PC never works out who keeps it.
 - **Clear these connections,** under From removed tafs, for whoever manages Cards: only those tafs cloud lists with no live
   Card using them (`AppConnections.ClearPlan`). Asked first ("Clear 2 connections from removed tafs?"), then one Windows Hello
   for all of them, then each one's DELETE. Then how it went: "Cleared 2. Kept 1 for Chargebacks, whose Card uses it.", and
   what couldn't be, to try again.
-- `--page connect-connections` with `--home` opens the first app with connections, from a `planque-grants.json` beside the
-  contract; there, ending one says it wasn't confirmed.
+
+## The way to connect an app (`ConnectScreenPage`, `ConnectWays`)
+
+- **For, first:** the tafs that can have it, none picked, even with one; and "A new taf", which opens Coach with the app named. No way can be pressed before a taf is picked: a
+  connection is for the taf its person picks, never a guess.
+- **The way that leads** is tafs cloud's chosen route; **the other ways** are its other `routes`, in its order, each with who keeps the sign-in or the key. One that isn't set up
+  for anybody yet is left out; with none at all, tafs cloud's words for it stand alone.
+- With no taf that can have it, Coach is asked. On a PC that can't approve, it says that it's done on the phone, and there's no button.
 
 ## Connecting an app (P9: `ConnectFlow`, `ApprovalWindow`, `ProfileWords`, `ConnectDialog`, `MainWindow.Connect.cs`)
 
 The iPad's `startConnect`, `ConnectApprovalSheet.signIn` and `connect(grantID:shown:)`, for whoever manages a taf, on a PC that
 approves with its own passkey. Anyone else sees Connect dimmed.
 
-- **Which taf is this for?** Among the tafs tafs cloud says need the app (`needed_by`), else every taf the person manages;
-  asked only when there's more than one.
-- **Starting:** `POST /v1/connect/apps/{entry}` with `{"taf"}` and this PC's grants read proof. A taf that doesn't use the app
+- **Starting:** where the route says that its key goes with the person's own login at the vendor (`login`), that's asked first, in one field (`LoginDialog`); a login
+  tafs cloud can't take (`login_invalid`) is said on the page, and nothing started. Then `POST /v1/connect/apps/{entry}` with `{"taf", "login"?}` and this PC's grants read proof. A taf that doesn't use the app
   gets tafs cloud's words (`not_needed`); nothing starts. It needs planque set up by this session, as the iPad's.
 - **The approval sheet:** "Connect Gmail", the connection's own words as planque keeps them, and KIFF's words for its profile
   (`POST /v1/profiles/words?v=2`, `kiff.words.v2`), each checked: for exactly that profile, and the words their digest names. What KIFF can't

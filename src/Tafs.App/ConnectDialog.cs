@@ -10,10 +10,36 @@ namespace Tafs.App;
 /// app, starting the connection for one (tafs cloud asks planque for the grant), the grant read as it is with KIFF's words for
 /// its profile, and approving it (<see cref="ConnectFlow.ApproveAsync"/>).
 /// </summary>
-public sealed record ConnectAppsConnecting(IReadOnlyList<(string Id, string Name)> Tafs, Func<ConnectApp, string, Task<((string Grant, bool NeedsKey)? Started, string? Why)>> Start,
+public sealed record ConnectAppsConnecting(IReadOnlyList<(string Id, string Name)> Tafs, Func<ConnectApp, string, string?, Task<((string Grant, bool NeedsKey)? Started, string? Why)>> Start,
     Func<string, Task<(PlanqueGrant? Grant, ProfileWords? Words, string? Why)>> Read, Func<string, string, ProfileWords?, bool, bool, Task<ConnectResult>> Approve,
     Func<string, Task<KeySheet?>>? Sheet = null, Func<string, string, ProfileWords?, string, Task<ConnectResult>>? GiveKey = null,
     Func<string, Func<Uri, Task<bool>>, Task<string?>>? ChangePicked = null);
+
+/// <summary>
+/// The person's own login at the vendor, asked before a connection whose key goes with it (a route's <c>login</c>): one field, then Continue. Whether
+/// it's a well-formed address is tafs cloud's to say (<c>login_invalid</c>), never this PC's.
+/// </summary>
+static class LoginDialog
+{
+    /// <summary>What was typed, with no spaces around it; none when the person closed it.</summary>
+    public static async Task<string?> AskAsync(XamlRoot root, ElementTheme theme, string vendor)
+    {
+        var w = App.Words;
+        var what = new TextBlock { Text = App.Drawn(w.Get("connect.login_what", ("vendor", vendor))), FontSize = 14, TextWrapping = TextWrapping.Wrap };
+        var login = new TextBox { PlaceholderText = w.Get("connect.login_placeholder"), IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
+        login.InputScope = new() { Names = { new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.EmailSmtpAddress) } };
+        var title = App.Drawn(w.Get("connect.login_title", ("vendor", vendor)));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(login, title);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(login, "connect.login");
+        var ask = new ContentDialog
+        {
+            XamlRoot = root, RequestedTheme = theme, Title = title, Content = new StackPanel { Spacing = 12, Children = { what, login } },
+            PrimaryButtonText = w.Get("common.continue"), CloseButtonText = w.Get("common.cancel"), DefaultButton = ContentDialogButton.Primary, IsPrimaryButtonEnabled = false,
+        };
+        login.TextChanged += (_, _) => ask.IsPrimaryButtonEnabled = login.Text.Trim().Length > 0;
+        return await ask.ShowAsync() == ContentDialogResult.Primary ? login.Text.Trim() : null;
+    }
+}
 
 /// <summary>
 /// The approval sheet for a sign-in at the vendor, as the iPad's <c>ConnectApprovalSheet.signIn</c>: "Connect Gmail", the

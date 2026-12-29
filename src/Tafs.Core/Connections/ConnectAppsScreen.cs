@@ -340,10 +340,15 @@ public static class ConnectAppsScreen
     public static IReadOnlyList<(string Id, string Name)> ConnectableTafs(IReadOnlyList<(string Id, string Name)> tafs, ConnectApp app) =>
         app.NeededBy is not { } needed ? tafs : needed.Select(n => tafs.FirstOrDefault(t => t.Id == n.Taf)).Where(t => t.Id is not null).ToList();
 
-    /// <summary>Starting a connection for a taf: <c>POST /v1/connect/apps/{entry}</c> with <c>{"taf"}</c>, this PC's grants read proof beside it.</summary>
+    /// <summary>Starting a connection for a taf: <c>POST /v1/connect/apps/{entry}</c> with <c>{"taf"}</c>, and <c>login</c> where the app's key goes with the person's own login at the vendor, this PC's grants read proof beside it.</summary>
     public static string StartPath(string entry) => "/v1/connect/apps/" + Tafs.Core.Taf.CloudRead.PathPart(entry);
 
-    public static byte[] StartBody(string taf) => System.Text.Encoding.UTF8.GetBytes(new System.Text.Json.Nodes.JsonObject { ["taf"] = taf }.ToJsonString());
+    public static byte[] StartBody(string taf, string? login = null)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["taf"] = taf };
+        if (login is { } address) body["login"] = address;
+        return System.Text.Encoding.UTF8.GetBytes(body.ToJsonString());
+    }
 
     /// <summary>tafs cloud's answer: the grant to approve (its id, or planque's grant with it), and whether it takes a key.</summary>
     public static (string Grant, bool NeedsKey)? Started(JsonElement a)

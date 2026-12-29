@@ -715,7 +715,7 @@ public sealed partial class MainWindow : Window
                     (ids, _) => Task.FromResult((ids.Count, (string?)w.Get("common.not_done_unconfirmed"), false))) : null;
                 // Its sign-ins and connecting too, each ending with nothing confirmed: the buttons stand as they do on a PC that approves.
                 var connecting = calls is null ? null : new ConnectAppsConnecting((home?.Tafs ?? []).Select(t => (t.Id, t.Name)).ToList(),
-                    (_, _) => Task.FromResult<((string Grant, bool NeedsKey)?, string?)>((null, w.Get("common.not_done_unconfirmed"))),
+                    (_, _, _) => Task.FromResult<((string Grant, bool NeedsKey)?, string?)>((null, w.Get("common.not_done_unconfirmed"))),
                     _ => Task.FromResult<(PlanqueGrant?, ProfileWords?, string?)>((null, null, w.Get("common.not_done_unconfirmed"))),
                     (_, _, _, _, _) => Task.FromResult(new ConnectResult(false, Why: w.Get("common.not_done_unconfirmed"))));
                 Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(null, (path, _) => Task.FromResult(ContractRead(w, homeFile, path)), null,

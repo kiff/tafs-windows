@@ -508,6 +508,8 @@ public class ConnectFlowTests
         Assert.Empty(ConnectAppsScreen.ConnectableTafs([], list.Apps[0]));
         Assert.Equal("/v1/connect/apps/connector%3Acomposio%3Agmail", ConnectAppsScreen.StartPath("connector:composio:gmail").Replace(":", "%3A"));
         Assert.Equal("""{"taf":"t2"}""", Encoding.UTF8.GetString(ConnectAppsScreen.StartBody("t2")));
+        // With the person's login at the vendor, only where the route says that its key goes with one.
+        Assert.Equal("""{"taf":"t2","login":"ana@example.com"}""", Encoding.UTF8.GetString(ConnectAppsScreen.StartBody("t2", "ana@example.com")));
         Assert.Equal(("grt_1", false), ConnectAppsScreen.Started(System.Text.Json.JsonDocument.Parse("""{"grant": "grt_1"}""").RootElement));
         Assert.Equal(("grt_2", true), ConnectAppsScreen.Started(System.Text.Json.JsonDocument.Parse("""{"grant": {"id": "grt_2"}, "needs_key": true}""").RootElement));
         Assert.Null(ConnectAppsScreen.Started(System.Text.Json.JsonDocument.Parse("""{"grant": ""}""").RootElement));
