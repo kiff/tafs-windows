@@ -1,0 +1,39 @@
+{
+ "about": "made up",
+ "answer": {
+  "agent": "rae",
+  "cards": 1,
+  "category_lines": [
+   {
+    "group": "goes_ahead",
+    "category": "read",
+    "words": "Lists the emails you got yesterday"
+   },
+   {
+    "group": "goes_ahead",
+    "category": "read",
+    "words": "Reads who sent each one"
+   },
+   {
+    "group": "cant",
+    "category": "send",
+    "words": "Can't send, change or share anything"
+   },
+   {
+    "group": "asks_first",
+    "group_words": "Asks you first",
+    "category": "limit",
+    "words": "If it ever runs far more than usual in a day, KIFF asks you first."
+   },
+   {
+    "group": "asks_first",
+    "group_words": "Asks you first",
+    "category": "limit",
+    "words": "If you don't answer within 10 minutes, nothing is done."
+   }
+  ],
+  "limits": [],
+  "asks_none": "Nothing asks you first, unless it runs far more than usual in a day.",
+  "only_reads": "In its apps it only reads: it sends, changes and pays nothing there."
+ }
+}
