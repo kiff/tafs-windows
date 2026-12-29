@@ -3,6 +3,7 @@ using Tafs.Core.Connections;
 using Tafs.Core.Contracts;
 using Tafs.Core.Kiff;
 using Tafs.Core.Taf;
+using Tafs.Core.Tests.Ci;
 using Tafs.Core.Tests.Strings;
 using Tafs.Core.Words;
 
@@ -27,6 +28,19 @@ public class BrowserPagesTests
     {
         Assert.Equal("Used by Rae and Bo", BrowserPages.ChromeLine(En, Chrome(""","connections":[{"grant":"g1","name":"Rae","sites":[]},{"grant":"g2","name":"Rae"},{"grant":"g3","name":"Bo"}]""")));
         Assert.Equal("Chrome on Windows", BrowserPages.ChromeLine(En, Chrome(""","connections":[]""")));
+    }
+
+    /// <summary>Attack: "only the sites its connection lists" under a Chrome that its Card limits, which lists none and isn't held to a list.</summary>
+    [Theory]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":["shop.example"]},{"grant":"g2","name":"Bo","sites":["help.example"]}]""", true)]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":["shop.example"]},{"grant":"g2","name":"Bo","sites":[]}]""", false)]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae"}]""", false)]
+    [InlineData(""","connections":[]""", false)]
+    [InlineData("", false)]
+    public void A_chromes_page_names_the_listed_sites_only_where_each_connection_lists_them(string more, bool says)
+    {
+        Assert.Equal(says ? En.Get("connect.v2.chrome_card_line") : null, BrowserPages.ChromeSites(En, Chrome(more)));
+        Assert.DoesNotContain("chrome_card_line", RepoFiles.Read("src/Tafs.App/BrowserPage.xaml.cs"));
     }
 
     /// <summary>The day it was paired where its person is; a time that isn't one is no day, and it says what it is.</summary>

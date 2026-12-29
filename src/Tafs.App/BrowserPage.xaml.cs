@@ -90,7 +90,7 @@ public sealed partial class BrowserPage : Page, IBesideAList
                         () => EndAsync(calls, held, use.Name))]);
             })));
         }
-        Body.Children.Add(Words(w.Get("connect.v2.chrome_card_line"), 14, "TafsSoft"));
+        if (BrowserPages.ChromeSites(w, chrome) is { } where) Body.Children.Add(Words(where, 14, "TafsSoft"));
         List<Button> below = [];
         if (o.PairAnother is { } pair) below.Add(Pressed(w.Get("connect.v2.pair_another_chrome"), "TafsOutlineButton", "connect.chrome.pair-another", null, () => { pair(); return Task.CompletedTask; }));
         if (o.Unpair is { } unpair) below.Add(Pressed(w.Get("connect.v2.unpair_chrome"), "TafsOutlineNo", "connect.chrome.unpair", chrome.Name, () => UnpairAsync(unpair, chrome)));

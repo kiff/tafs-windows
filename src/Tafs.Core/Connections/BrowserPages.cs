@@ -20,6 +20,13 @@ public static class BrowserPages
         ? w.Get("connect.v2.paired_on", ("date", TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM", Locale.Culture(w.Language))))
         : PlanqueChromes.Says(w, chrome) ?? "";
 
+    /// <summary>
+    /// What a paired Chrome's page says of where its tafs go: only the sites each connection lists. Said where every one of them lists its
+    /// sites, and never of a Chrome with a connection that lists none: its Card is what limits that one, on any site.
+    /// </summary>
+    public static string? ChromeSites(WordBook w, PairedChrome chrome) =>
+        chrome.Connections is { Count: > 0 } uses && uses.All(u => u.Sites.Count > 0) ? w.Get("connect.v2.chrome_card_line") : null;
+
     /// <summary>What the cloud browser's row says: a site that needs its person, which stands first, in tafs cloud's words; else how many sites.</summary>
     public static AppLine CloudLine(WordBook w, IReadOnlyList<CloudSite> sites) =>
         sites.FirstOrDefault(s => s.Needs is not null)?.Needs is { } needs ? new(needs.Words, true) : new(w.Count("connect.v2.site_count", sites.Count), false);
