@@ -15,10 +15,13 @@ public sealed record SignInNeedWords(string? Eyebrow, string Title, string Line,
 /// that waits"): soon (<c>sign_in_soon</c>, with Later), or stopped, holding a run before it starts (<c>sign_in_stopped</c>,
 /// with Skip this run). The iPad's <c>SignInNeed</c>.
 /// </summary>
-public sealed record SignInNeed(string Kind, string Grant, string Site, string TafId, string TafName, SignInNeedWords Words)
+public sealed record SignInNeed(string Kind, string Grant, string Site, string TafId, string TafName, SignInNeedWords Words, string? HomeId = null)
 {
-    /// <summary>Per taf: two tafs held on one site are two items, each with its own run and its own Skip.</summary>
-    public string Id => Kind + "|" + Grant + "|" + Site + "|" + TafId;
+    /// <summary>
+    /// Per taf: two tafs held on one site are two items, each with its own run and its own Skip. Home's own id for it where it
+    /// sends one, the same that Needs you's order names it by (<see cref="NeedsYouOrder"/>); else one made of the same four.
+    /// </summary>
+    public string Id => HomeId ?? Kind + "|" + Grant + "|" + Site + "|" + TafId;
 
     public bool Stopped => Kind == "sign_in_stopped";
 }
@@ -48,7 +51,8 @@ public static class SignInNeeds
             || Shown(w, stopped ? "skip" : "later") is not { } other) return null;
         var why = Shown(w, "why");
         return new SignInNeed(kind, grant, site, id, name,
-            new SignInNeedWords(Shown(w, "eyebrow"), title, line, signIn, other, why, why is null ? null : Shown(w, "why_title")));
+            new SignInNeedWords(Shown(w, "eyebrow"), title, line, signIn, other, why, why is null ? null : Shown(w, "why_title")),
+            Lenient.Text(i, "id")?.Trim() is { Length: > 0 } home ? home : null);
     }
 
     static string? Shown(JsonElement o, string name) => Lenient.Text(o, name) is { } s ? BrowserWays.Shown(s) : null;

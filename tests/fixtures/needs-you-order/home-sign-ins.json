@@ -1,0 +1,120 @@
+{
+  "about": "GET /v1/home for someone who manages the tafs, with sign_ins: a run a stopped sign-in holds (Skip this run, and Why?) and a sign-in that needs the owner soon (Later, and Why?), each in tafs cloud's words. Written by tafs cloud's tests (runtime/test/contract.ts); write it again with UPDATE_CONTRACTS=1, never by hand.",
+  "answer": {
+    "tafs": [
+      {
+        "id": "taf-aaaa0000000000000000",
+        "name": "Rae",
+        "job": "refunds",
+        "kiff_agent": "rae",
+        "status": "active",
+        "next_run": null,
+        "next_run_words": null,
+        "last_run": null,
+        "results": [
+          "door_reply"
+        ],
+        "time_zone": "UTC",
+        "time_zone_words": "Times in UTC",
+        "schedule_time_zone": "UTC",
+        "job_summary": "Ask Coach to describe this taf's job",
+        "last_change": "2026-10-15T09:00:00Z",
+        "last_result": null,
+        "color": 0,
+        "state": "working",
+        "waiting": 0,
+        "card": {
+          "ids": [],
+          "active": false,
+          "expires": null,
+          "tools": [],
+          "rules": [],
+          "used": {},
+          "usage_unknown": [],
+          "cards": [],
+          "issued": false
+        },
+        "work": {
+          "status": "idle",
+          "line": "Nothing yet",
+          "needs_you": 0
+        },
+        "health": {
+          "level": "healthy",
+          "lines": []
+        },
+        "relevant_now": true,
+        "relevant_because": "step"
+      }
+    ],
+    "headline": {
+      "words": "1 taf working."
+    },
+    "setting_up": [],
+    "others": [],
+    "removing": [],
+    "limits": {
+      "text": 2000,
+      "trial_idle_days": 7
+    },
+    "look": {
+      "mascot_motion": "rich"
+    },
+    "sign_ins": [
+      {
+        "id": "sign_in_stopped:taf-aaaa0000000000000000:grt_cloud:shop.example",
+        "kind": "sign_in_stopped",
+        "grant": "grt_cloud",
+        "site": "shop.example",
+        "taf": {
+          "id": "taf-aaaa0000000000000000",
+          "name": "Rae"
+        },
+        "run_at": "2026-11-28T06:00:00.000Z",
+        "words": {
+          "eyebrow": "Sign-in · stopped working",
+          "title": "Your sign-in at shop.example",
+          "line": "Rae's 06:00 run waits for you. It won't run with a broken sign-in, and it's skipped only if you skip it.",
+          "sign_in": "Sign in again",
+          "skip": "Skip this run",
+          "why": "At 05:59, tafs opened one page of the site with your saved sign-in, without clicking anything. The site asked to sign in again.",
+          "why_title": "Why?"
+        }
+      },
+      {
+        "id": "sign_in_soon:taf-aaaa0000000000000000:grt_cloud:portal.example",
+        "kind": "sign_in_soon",
+        "grant": "grt_cloud",
+        "site": "portal.example",
+        "taf": {
+          "id": "taf-aaaa0000000000000000",
+          "name": "Rae"
+        },
+        "needs_you_by": "2026-11-30T06:00:00.000Z",
+        "words": {
+          "eyebrow": "Sign-in · needs you soon",
+          "title": "Your sign-in at portal.example",
+          "line": "Needs you by Mon 30 Nov",
+          "sign_in": "Sign in again",
+          "later": "Later",
+          "why": "At 06:00, tafs opened one page of the site with your saved sign-in, without clicking anything. The site set your saved sign-in to end on 30 Nov.",
+          "why_title": "Why?"
+        }
+      }
+    ],
+    "needs_you": {
+      "count": 2,
+      "words": "2 need you."
+    },
+    "needs_you_order": [
+      {
+        "list": "sign_ins",
+        "id": "sign_in_stopped:taf-aaaa0000000000000000:grt_cloud:shop.example"
+      },
+      {
+        "list": "sign_ins",
+        "id": "sign_in_soon:taf-aaaa0000000000000000:grt_cloud:portal.example"
+      }
+    ]
+  }
+}
