@@ -163,7 +163,7 @@ jobs:
           exe=src/Tafs.App/bin/x64/Release/net8.0-windows10.0.19041.0/Tafs.App.exe
           mkdir -p screenshots
           missing=0
-          for screen in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-card-lines coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
+          for screen in signed-out cards-1 cards-2 cards-3 first-home overview overview-home overview-labels taf-home taf-setup-home coach-home view-only pair pair-why needs-you needs-you-refusal record calendar calendar-week usage connect-apps connect-browsers connect-connections connect-new account account-data-none account-data-preparing account-data-ready account-data-failed coach coach-wide coach-card-lines coach-no-app coach-no-app-approve coach-talks-first taf taf-setup taf-card taf-card-asks taf-starts taf-starts-pause-sheet taf-results taf-api-door taf-door-answers taf-door-answers-sheet taf-cases taf-case taf-items taf-items-typed taf-item-opened taf-products taf-talk taf-talk-consent taf-talk-call taf-talk-call-small taf-talk-call-muted taf-talk-long taf-chat-turns taf-chat-handling taf-handling taf-record files sidebar-new-version; do
             case $screen in
               # The sidebar's "a new version is out" line, for a release named here, read from nowhere.
               sidebar-new-version) opts=(--sample --new-version v1.0.2) ;;
@@ -192,6 +192,9 @@ jobs:
               # Browsers with tafs cloud's two ways and the sites its cloud browser signed in to, set in under that browser:
               # its saved sign-ins contract, read as Connect apps' list.
               connect-browsers) mkdir -p "$RUNNER_TEMP/browsers"; cp shared/contracts/*.json "$RUNNER_TEMP/browsers/"; cp shared/contracts/connect-apps-saved-sign-ins.json "$RUNNER_TEMP/browsers/connect-apps.json"; opts=(--home "$RUNNER_TEMP/browsers/home.json" --page connect-apps) ;;
+              # An app's own page, with each taf over its connections, and the way to connect one: made-up connections over the contracts,
+              # copied after them so a file of the same name is theirs (one cp of both refuses that).
+              connect-connections|connect-new) mkdir -p "$RUNNER_TEMP/connect"; cp shared/contracts/*.json "$RUNNER_TEMP/connect/"; cp tests/fixtures/connect-apps/*.json "$RUNNER_TEMP/connect/"; opts=(--home "$RUNNER_TEMP/connect/home.json" --page "$screen") ;;
               account) opts=(--page account --sample) ;;
               # Download my data's row (design/download-my-data-mockup) in each of its states: the contracts, with tafs
               # cloud's answer for that state beside them (ci/data-export.py).
@@ -240,6 +243,8 @@ jobs:
               taf) opts=(--page taf --sample) ;;
               taf-setup) opts=(--page taf-setup --sample) ;;
               taf-card) opts=(--page taf-card --sample) ;;
+              # The Card tab with KIFF's own lines (design/card-tab-three-ways, B): nothing asks, KIFF's own stop as small print.
+              taf-card-asks) mkdir -p "$RUNNER_TEMP/card"; cp shared/contracts/*.json "$RUNNER_TEMP/card/"; cp tests/fixtures/taf-card/*.json "$RUNNER_TEMP/card/"; opts=(--home "$RUNNER_TEMP/card/home.json" --page taf-card) ;;
             esac
             for lang in en fr ar ja; do for theme in light dark; do
               file="screenshots/$screen-$lang-$theme.png"

@@ -21,6 +21,18 @@ public class PlanqueGrantsTests
 
     static IReadOnlyList<PlanqueGrant> Listed(params string[] grants) => PlanqueGrants.Read(Bytes($"{{\"grants\":[{string.Join(',', grants)}]}}"))!;
 
+    /// <summary>Attack: a connection made through the sign-in partner is named by the partner's own id, where a person reads its account.</summary>
+    [Fact]
+    public void An_account_is_never_the_sign_in_partners_id()
+    {
+        static string Bare(string more, string request = "") =>
+            $$$"""{"id":"g_01","status":"connected",{{{more}}}"text":"t","digest":"d","request":{"server":"https://gmail.mcp","agent":"rae","tools":[]{{{request}}}},"vendor":"Gmail","events":[]}""";
+        const string Partner = ",\"connector\":{\"provider\":\"composio\",\"toolkit\":\"gmail\"}";
+        Assert.Equal("rae@shop.example", Listed(Bare("\"account\":\"ca_Nk01\",\"account_name\":\"rae@shop.example\",", Partner))[0].Account);
+        Assert.Null(Listed(Bare("\"account\":\"ca_Nk01\",", Partner))[0].Account);
+        Assert.Equal("acct_01", Listed(Bare("\"account\":\"acct_01\",\"account_name\":\"Other\","))[0].Account);
+    }
+
     /// <summary>A sign-in opens by a tap only on planque's own <c>true</c>: left out, false or anything else, it's signed as ever.</summary>
     [Fact]
     public void A_sign_in_by_a_tap_is_planques_own_true_alone()

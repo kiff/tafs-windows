@@ -161,16 +161,22 @@ public class CoachShapeTests
         Assert.Equal([label], CoachShape.Of(En, thread, [Grant("grt_1", "pending")], new Dictionary<string, AgentDraft> { ["d1"] = draft }).Steps.Select(s => s.Label));
     }
 
-    /// <summary>A request that ran out loses its row once Coach asked again; the last one stands, though it failed, and so does a connection that's on.</summary>
+    /// <summary>
+    /// Attack: "Not connected" beside a connection that works. A request tafs cloud ended with nothing to ask again has no row and no
+    /// step, answered or not; one it didn't mark stands as planque has it, since nothing here works out which are over; one it ended
+    /// that can be asked again stays.
+    /// </summary>
     [Theory]
-    [InlineData("failed", "connected", new[] { "grt_2" })]
-    [InlineData("failed", "failed", new[] { "grt_2" })]
-    [InlineData("connected", "pending", new[] { "grt_1", "grt_2" })]
-    public void A_request_that_another_took_the_place_of_has_no_row(string first, string second, string[] rows)
+    [InlineData(""", "ended": {"words": "A newer card replaced this one."}""", "failed", new[] { "grt_2" })]
+    [InlineData("", "failed", new[] { "grt_1", "grt_2" })]
+    [InlineData(""", "ended": {"words": "Over.", "again": {"ask": "Ask again", "words": {"button": "Ask again"}}}""", "failed", new[] { "grt_1", "grt_2" })]
+    public void A_request_tafs_cloud_ended_with_nothing_to_ask_again_has_no_row(string ended, string first, string[] rows)
     {
-        static string Card(string grant, string at) => $$"""{"at": "2026-12-28T14:0{{at}}:00Z", "component": {"type": "approval", "id": "c{{at}}", "grant": "{{grant}}", "waits": "owner"}, "session": "s1", "run": "r{{at}}"}""";
-        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("grt_1", "1")}}, {{Card("grt_2", "2")}}]}""").RootElement)!;
-        Assert.Equal(rows, CoachShape.Of(En, thread, [Grant("grt_1", first), Grant("grt_2", second)], new Dictionary<string, AgentDraft>()).Tools.Select(t => t.Id));
+        static string Card(string grant, string at, string more) => $$"""{"at": "2026-12-28T14:0{{at}}:00Z", "component": {"type": "approval", "id": "c{{at}}", "grant": "{{grant}}", "waits": "owner"{{more}}}, "session": "s1", "run": "r{{at}}"}""";
+        var thread = CoachThread.Read(JsonDocument.Parse($$"""{"messages": [], "components": [{{Card("grt_1", "1", ended)}}, {{Card("grt_2", "2", "")}}]}""").RootElement)!;
+        var shape = CoachShape.Of(En, thread, [Grant("grt_1", first), Grant("grt_2", "connected")], new Dictionary<string, AgentDraft>());
+        Assert.Equal(rows, shape.Tools.Select(t => t.Id));
+        Assert.Equal(rows.Length, shape.Steps.Count);
     }
 
     /// <summary>

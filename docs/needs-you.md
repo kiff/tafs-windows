@@ -4,6 +4,14 @@ The iPad's Needs you (`NeedsYouView`, `HeldCallCard`), on Windows: each call KIF
 outside its Card, on its own card, or a panel saying nothing waits. What it says is in
 `Tafs.Core.NeedsYou` (`NeedsYouScreen`), tested in the `approvals` part. `NeedsYouPage` places it.
 
+**One list, in Home's order** (`NeedsYouOrder`, `NeedsYouPage.Arrange`): every kind below stands in one list, newest first,
+in the order tafs cloud makes once for every app (`needs_you_order` on Home: each part by its list and its id there). Windows
+sorts nothing itself. First comes what the order never names, as the newest: "Did this happen?", and a held call KIFF has that
+the order doesn't name yet; then each part where the order puts it; then anything the order doesn't name. Home leaves the order
+out while a part couldn't be read, and the kinds then stand in the page's own order, as below. Set all aside, for Coach's
+waiting chats, stays above the list. A sign-in is keyed by Home's own id for it, a hand-over by its hand, a taf's held replies by
+the run its door light carries.
+
 ## Your brief (`Brief`, `BriefPage`)
 
 The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cloud has one.
@@ -41,7 +49,10 @@ The iPad's `BriefView` (Missions design v2.1), in Needs you's place once tafs cl
 Top to bottom, as on the iPad:
 
 - **The taf**, with its avatar (its initial on its colour, the iPad's six) and the time left,
-  counted down every second: "9:37 left", "1:02:03 left" past an hour, then "expired".
+  counted down every second: "9:37 left", "1:02:03 left" past an hour, then "expired". **At its end it leaves Needs you and
+  its number:** KIFF's list is read again just after the soonest end (`NeedsYouScreen.NextEnd`), not at the minute's read,
+  and what leaves is what KIFF stops listing, never what this PC's clock says has ended. One KIFF lists past its end is read
+  each minute as before; nothing that still waits is dropped.
 - **The amount**, when the call has one, at 44 bold, in the person's language ("€8,400",
   "8 400 €"). A money call's amount is KIFF's own when KIFF sends what it moves (`moves`, as Android's and the
   iPhone's): its text as KIFF wrote it ("€20.00"), never a figure worked out here; when KIFF couldn't read it in a
@@ -320,6 +331,11 @@ decides nothing about it.
   without that chat). The run goes on and is followed again; a 409 reads the chat again, and any other failure says why
   under the chat. With no choices it's the question alone: a message typed in that chat answers it. Answered, it shows
   kiff/agents' words for the answer and no buttons. It's words, never an approval: nothing is signed.
+
+## A question that ran out
+
+It isn't in Needs you and counts nowhere: nothing waits on an answer to it. It stands in its taf's own chat for its week
+(A taf's page, "A question that ran out").
 
 ## Did this happen? (`DidThisHappen`, `Unproven`)
 

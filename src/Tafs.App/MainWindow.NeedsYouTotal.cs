@@ -12,6 +12,14 @@ public sealed partial class MainWindow
     /// <summary>Home's count and words, as last read; none when tafs cloud sent none.</summary>
     NeedsYouTotal? homeNeedsYou;
 
+    /// <summary>Home's one order of what waits (<c>needs_you_order</c>), as last read: Needs you draws its cards in it and sorts nothing.</summary>
+    IReadOnlyList<NeedsYouRef>? needsYouOrder;
+
+    void ShowNeedsYouOrder()
+    {
+        if (Pages.Content is NeedsYouPage page) page.ShowOrder(needsYouOrder);
+    }
+
     /// <summary>What Home counts and Needs you leaves out: the waiting Coach chats open in Coach or being set aside, and the replies being set aside.</summary>
     int NeedsYouHidden() => coachWaiting.Count - CoachWaitingShown().Count
         + (home?.Tafs ?? []).Count(t => t.Reply is not null) - HeldReply.Waiting(home?.Tafs ?? [], replySettingAside).Count;

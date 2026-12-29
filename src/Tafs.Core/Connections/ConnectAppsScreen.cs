@@ -68,6 +68,9 @@ public sealed record ConnectApp(string Entry)
     /// <summary>The requests for it that nobody finished.</summary>
     public IReadOnlyList<UnfinishedRequest> Unfinished { get; init; } = [];
 
+    /// <summary>The app's connections that no taf of the account keeps, as tafs cloud names them (<c>others</c>); none from a tafs cloud before it.</summary>
+    public IReadOnlyList<OtherConnection> Others { get; init; } = [];
+
     public string DisplayName => Name ?? Title;
     public bool Connected => State == "connected" || ConnectedFlag;
     public bool TakesKey => (Method ?? How) == "key";
@@ -167,6 +170,7 @@ public static class ConnectAppsScreen
                         Needs = AppPage.Needs(a),
                         Connections = AppPage.Connections(a),
                         Unfinished = AppPage.Unfinished(a),
+                        Others = AppPage.Others(a),
                     });
         var byKey = root.TryGetProperty("by_key", out var k) && k.ValueKind == JsonValueKind.True;
         return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider"))
@@ -296,6 +300,7 @@ public static class ConnectAppsScreen
                 Routes = routes, Holders = holders, Needs = row.Needs ?? other.Needs,
                 Connections = row.Connections is null ? other.Connections : row.Connections.Concat(other.Connections ?? []).DistinctBy(c => c.Grant).ToList(),
                 Unfinished = row.Unfinished.Concat(other.Unfinished).DistinctBy(u => u.Grant).ToList(),
+                Others = row.Others.Concat(other.Others).DistinctBy(o => o.Grant).ToList(),
             };
         }
         return rows;

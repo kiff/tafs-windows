@@ -50,6 +50,12 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
         };
     }
 
+    /// <summary>
+    /// A card tafs cloud ended with nothing to ask again (<c>ended</c> with no <c>again</c>), answered or not: what it asked stands nowhere
+    /// in the panel, its step and its tool alike. tafs cloud says which are over; nothing here works it out from planque's states.
+    /// </summary>
+    static bool Gone(CoachCard c) => c.Ended is { Again: null };
+
     public static CoachShape Of(WordBook w, CoachThread thread, IReadOnlyList<PlanqueGrant> grants, IReadOnlyDictionary<string, AgentDraft> drafts)
     {
         var shown = thread.Shown;
@@ -87,7 +93,7 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
         {
             // No plan shown: what Coach asked of the person, and where each stands. A card Coach drew again is the step, and the one
             // before it is history, unless it had its yes: then it was a step of its own.
-            steps = shown.Where(c => Asks.Contains(c.Card.Kind)
+            steps = shown.Where(c => Asks.Contains(c.Card.Kind) && !Gone(c.Card)
                 && (!ApprovalCard.Replaced(thread, c.Card.Id) || thread.AnswerTo(c.Card.Id) is { Failed: false, Text: not ("declined" or "not now") })).Select(ask =>
             {
                 var c = ask.Card;
@@ -124,13 +130,12 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
             }).ToList();
         }
 
-        // The grants the conversation's cards name, in the order they came, each once. One that ran out or failed, and that Coach asked
-        // for again, is history: the newer request for the same app and the same taf stands for both.
-        var named = shown.Select(s => s.Card.Grant).OfType<string>().Distinct().Select(id => grants.FirstOrDefault(g => g.Id == id)).OfType<PlanqueGrant>().ToList();
+        // The grants the conversation's cards name, in the order they came, each once, but a card tafs cloud ended with nothing to ask
+        // again (Gone): a yes that failed and gave way to a later card for the same app is that, by tafs cloud's word, and none here.
+        var named = shown.Where(s => !Gone(s.Card)).Select(s => s.Card.Grant).OfType<string>().Distinct().Select(id => grants.FirstOrDefault(g => g.Id == id)).OfType<PlanqueGrant>().ToList();
         var tools = new List<ShapeTool>();
-        foreach (var (grant, i) in named.Select((g, i) => (g, i)))
+        foreach (var grant in named)
         {
-            if (grant.Status is "failed" or "disconnected" && named.Skip(i + 1).Any(g => g.Vendor == grant.Vendor && g.Request.Agent == grant.Request.Agent)) continue;
             var state = grant.Connected ? ShapeToolState.Connected
                 : grant.Declined ? ShapeToolState.Declined
                 : grant.Status is "failed" or "disconnected" ? ShapeToolState.Failed

@@ -30,6 +30,12 @@ public sealed record AppConnection(string Grant, string TafId, string Taf)
 /// <summary>A request for a connection that nobody finished (<c>unfinished</c>): the taf it was for, and planque's words for where it stands.</summary>
 public sealed record UnfinishedRequest(string Grant, string TafId, string Taf, string? Words);
 
+/// <summary>
+/// A connection of the app that no taf of the account keeps, as tafs cloud names it (<c>others</c>): Coach's for a taf never made, or what's
+/// left of an agent no taf keeps. Who asked for it, by planque's name, and where it stands, in tafs cloud's words.
+/// </summary>
+public sealed record OtherConnection(string Grant, string? UsedBy, string? Standing);
+
 /// <summary>A taf on an app's page, over its own connections.</summary>
 public sealed record AppPageTaf(string Id, string Name, IReadOnlyList<AppConnection> Connections);
 
@@ -174,6 +180,24 @@ public static class AppPage
         }
         return all;
     }
+
+    /// <summary>tafs cloud's <c>others</c>, each read on its own and once by its grant: one that doesn't read is left out, never the rest.</summary>
+    internal static IReadOnlyList<OtherConnection> Others(JsonElement app)
+    {
+        var all = new List<OtherConnection>();
+        foreach (var o in Lenient.Array(app, "others"))
+            if (Lenient.Text(o, "grant") is { Length: > 0 } grant && all.All(a => a.Grant != grant))
+                all.Add(new(grant, Shown(o, "used_by"), Lenient.Field(o, "health") is { ValueKind: JsonValueKind.Object } h ? Shown(h, "words") : null));
+        return all;
+    }
+
+    /// <summary>
+    /// A connection no taf keeps, on its row: named by who asked for it and where it stands, as tafs cloud says them where it does
+    /// (<see cref="OtherConnection"/>), else as this PC read it from planque, nameless.
+    /// </summary>
+    public static AppConnection Other(ConnectApp app, PlanqueGrant g) => app.Others.FirstOrDefault(o => o.Grant == g.Id) is { } said
+        ? ReadHere(app, g, said.UsedBy ?? "") with { Standing = said.Standing ?? g.Health?.Words ?? g.Said }
+        : ReadHere(app, g, "");
 
     internal static IReadOnlyList<UnfinishedRequest> Unfinished(JsonElement app)
     {

@@ -360,9 +360,10 @@ public sealed partial class MainWindow : Window
         ChatViews.AccountZone = () => kiffAccount?.TimeZone;
         CoachMode.Closed += ShowCoachWaiting;
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
+        NeedsYouPage.CoachChatsChosen += OpenCoachChats;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
-        NeedsYouPage.RanOutChosen += (r, press) => _ = PressRanOutAsync(r, press);
+        RanOutCard.Chosen += (r, press) => _ = PressRanOutAsync(r, press);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
         NeedsYouPage.ReconnectChosen += r => _ = ReconnectAsync(r);
         NeedsYouPage.HandOpenChosen += (grant, hand, send) => _ = OpenHandAsync(grant, hand, send);
@@ -884,6 +885,9 @@ public sealed partial class MainWindow : Window
         ShowHeldReplies();
         // Coach's chats waiting on the person, with Home's count of all that waits; with none, this app counts what it lists.
         homeNeedsYou = NeedsYouTotal.Read(answer);
+        // Needs you's one order, newest first; Home leaves it out while a part couldn't be read, and the kinds then stand as before.
+        needsYouOrder = NeedsYouOrder.Read(answer);
+        ShowNeedsYouOrder();
         if (Came("coach_waiting")) ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
         if (Came("sign_ins")) ReadSignInNeeds(answer);
@@ -1557,11 +1561,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Reads KIFF's held calls again just after the next of them ends, so it leaves then and not at the minute's read.</summary>
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? heldEnd;
+
     /// <summary>The held calls drawn again: NEEDS YOU in the sidebar, Needs you's count, and Needs you or the Overview when open.</summary>
     bool ShowHeld(IReadOnlyList<HeldCall> calls)
     {
         var w = App.Words;
+        // What KIFF holds, as it lists it: one past its time leaves when KIFF stops listing it, read again just after its end (NextEnd).
+        var now = DateTimeOffset.UtcNow;
         held = calls;
+        heldEnd ??= DispatcherQueue.CreateTimer();
+        heldEnd.Stop();
+        if (NeedsYouScreen.NextEnd(held, now) is { } end)
+        {
+            heldEnd.Interval = end - now;
+            heldEnd.IsRepeating = false;
+            heldEnd.Tick -= HeldEnded;
+            heldEnd.Tick += HeldEnded;
+            heldEnd.Start();
+        }
         var over = HeldCallsInBrief(calls);
         if (Pages.Content is RecordPage recordShown) recordShown.ShowEntries(record);
         NeedsYouPage.Answering = HeldAnsweringNow();
@@ -1572,6 +1591,11 @@ public sealed partial class MainWindow : Window
         if (Pages.Content is OverviewPage overview) overview.ShowHeld(held, NeedsYouRest());
         if (Pages.Content is TafPage tafPage) tafPage.ShowHeldBeside();
         return over;
+    }
+
+    void HeldEnded(Microsoft.UI.Dispatching.DispatcherQueueTimer timer, object _)
+    {
+        if (home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions, timed: true);
     }
 
     /// <summary>
@@ -3166,6 +3190,9 @@ public sealed partial class MainWindow : Window
                 // A Card unit's request on its Setup: Coach about it and Dismiss, as on Needs you; none once dismissed here.
                 CardUnit: ask => dismissedCardUnits.Contains(ask.Id) ? null : CardUnitPanelFor(ask.Taf.Length > 0 ? ask : ask with { Taf = taf.Id }),
                 CardUnitsListed: () => CardUnitsShown.Where(a => a.Taf == taf.Id).ToList(),
+                // Its questions that ran out, for its week, in its own chat (RanOutCard).
+                RanOut: new TafRanOut(() => ranOut.Of(taf.Id), id => ranOutProblem.GetValueOrDefault(id), ranOutSending.Contains,
+                    () => ranOutNote is { } over && over.Taf == taf.Id ? over.Words : null),
                 // A connected app's sheet: its grant as this PC reads it, and its last failed call from the Record.
                 ConnectionOf: async grantId =>
                 {

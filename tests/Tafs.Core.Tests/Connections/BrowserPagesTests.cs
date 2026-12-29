@@ -30,16 +30,22 @@ public class BrowserPagesTests
         Assert.Equal("Chrome on Windows", BrowserPages.ChromeLine(En, Chrome(""","connections":[]""")));
     }
 
-    /// <summary>Attack: "only the sites its connection lists" under a Chrome that its Card limits, which lists none and isn't held to a list.</summary>
+    /// <summary>
+    /// Attack: "only the sites its connection lists" under a Chrome that its Card limits, which isn't held to a list; or "any public site"
+    /// where one of its tafs has a list, or where nobody said.
+    /// </summary>
     [Theory]
-    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":["shop.example"]},{"grant":"g2","name":"Bo","sites":["help.example"]}]""", true)]
-    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":["shop.example"]},{"grant":"g2","name":"Bo","sites":[]}]""", false)]
-    [InlineData(""","connections":[{"grant":"g1","name":"Rae"}]""", false)]
-    [InlineData(""","connections":[]""", false)]
-    [InlineData("", false)]
-    public void A_chromes_page_names_the_listed_sites_only_where_each_connection_lists_them(string more, bool says)
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":["shop.example"]},{"grant":"g2","name":"Bo","sites":["help.example"]}]""", "connect.v2.chrome_card_line")]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":["shop.example"]},{"grant":"g2","name":"Bo","sites":[]}]""", null)]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":null},{"grant":"g2","name":"Bo","sites":[]}]""", "connect.v2.chrome_card_limits_line")]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":null},{"grant":"g2","name":"Bo"}]""", null)]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae","sites":[7]}]""", null)]
+    [InlineData(""","connections":[{"grant":"g1","name":"Rae"}]""", null)]
+    [InlineData(""","connections":[]""", null)]
+    [InlineData("", null)]
+    public void A_chromes_page_says_where_its_tafs_go_only_where_its_so_of_each(string more, string? says)
     {
-        Assert.Equal(says ? En.Get("connect.v2.chrome_card_line") : null, BrowserPages.ChromeSites(En, Chrome(more)));
+        Assert.Equal(says is null ? null : En.Get(says), BrowserPages.ChromeSites(En, Chrome(more)));
         Assert.DoesNotContain("chrome_card_line", RepoFiles.Read("src/Tafs.App/BrowserPage.xaml.cs"));
     }
 
@@ -57,7 +63,7 @@ public class BrowserPagesTests
     public void The_cloud_browser_says_who_needs_their_person_in_tafs_clouds_words()
     {
         var sites = BrowserPages.Sites(Served);
-        Assert.Equal(["portal.example", "shop.example"], sites.Select(s => s.Site));
+        Assert.Equal(["portal.example", "shop.example", "news.example"], sites.Select(s => s.Site));
         Assert.Equal(new AppLine("Rae needs you to sign in", true), BrowserPages.CloudLine(En, sites));
         Assert.Equal(new AppLine("Rae needs you to sign in", true), BrowserPages.SiteLine(En, sites[0]));
         Assert.Equal("Sign in to a site", Served.CloudSignIn);

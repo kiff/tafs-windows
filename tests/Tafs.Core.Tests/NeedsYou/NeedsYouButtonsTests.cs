@@ -21,9 +21,11 @@ public class NeedsYouButtonsTests
     {
         var page = Read("NeedsYouPage.xaml.cs");
         Assert.Contains("return PhonePanel.Sized(b);", Method(page, "static Button Button(string text, string style, bool sending)"));
-        // No card on the page stretches one again: only a reply's own row, which is pressed whole, takes the width.
-        Assert.Equal("Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,",
-            Assert.Single(Regex.Matches(page, @".*HorizontalAlignment\.Stretch.*")).Value.Trim());
+        // No card on the page stretches a button again: only a reply's own row, which is pressed whole, takes the width, and a held
+        // call's card frame, which takes the list's width as the list it replaced did, its answers sized inside it.
+        Assert.Equal([": heldCards[v] = new ContentControl { ContentTemplate = template, Content = v, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false }))).ToList());",
+            "Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,"],
+            Regex.Matches(page, @".*HorizontalAlignment\.Stretch.*").Select(m => m.Value.Trim()));
         var sized = Method(Read("PhonePanel.cs"), "public static Button Sized(Button b)");
         Assert.Contains("new Thickness(24, 8, 24, 8)", sized);
         Assert.Contains("(HorizontalAlignment.Left, VerticalAlignment.Center)", sized);

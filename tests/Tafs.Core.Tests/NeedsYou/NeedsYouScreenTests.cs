@@ -15,6 +15,21 @@ public class NeedsYouScreenTests
     static HeldCall Call(TimeSpan left, string? about = null, string? reason = null) =>
         new("Refunds", 0, "Refund order #4502", "€480", "", "Over €150 each", Now + left, [], about, reason) { For = HeldFor.Named };
 
+    /// <summary>
+    /// Attack: a held call stands for a minute after its end, as if a tap could still answer it; or one that KIFF lists past its end,
+    /// by a clock of ours that runs fast, is read again and again.
+    /// </summary>
+    [Fact]
+    public void KIFFs_list_is_read_again_just_after_the_next_end_and_never_in_a_loop()
+    {
+        var calls = new[] { Call(TimeSpan.FromMinutes(9)), Call(TimeSpan.Zero), Call(TimeSpan.FromSeconds(-30)), Call(TimeSpan.FromSeconds(20)) };
+        Assert.Equal(Now + TimeSpan.FromSeconds(22), NeedsYouScreen.NextEnd(calls, Now));
+        // Past that end the next is the one that waits longest; once every end is past, there's none, and the minute's read stands.
+        Assert.Equal(Now + TimeSpan.FromMinutes(9) + TimeSpan.FromSeconds(2), NeedsYouScreen.NextEnd(calls, Now + TimeSpan.FromSeconds(21)));
+        Assert.Null(NeedsYouScreen.NextEnd(calls, Now + TimeSpan.FromMinutes(9)));
+        Assert.Null(NeedsYouScreen.NextEnd([], Now));
+    }
+
     [Theory]
     [InlineData(577, "9:37 left")]
     [InlineData(59, "0:59 left")]

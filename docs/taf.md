@@ -396,6 +396,14 @@ rules and totals.
   `halted_at` and `stopped` absent or null when not given. There's no halt fixture at the pin yet, so the shape is the
   iPad's reader.
 
+**A question that ran out** (`RanOuts.Of`, `RanOutCard`, `MainWindow.RanOut.cs`; design: a question that ran out, as redrawn
+on 29 December): Home's `ran_out`, this taf's alone, in its chat at the hour each ran out, for its week. The card says what was
+asked with its amount, the taf, the taf's own words in italics, that nothing was done or paid, when it was asked and when it
+ran out, and two buttons: **Do it now** (`…/holds/{id}/again`), which opens the taf's chat once tafs cloud took it, and
+**Leave it** (`…/holds/{id}/leave`). It goes when the question is over, or when tafs cloud says it was over already; that
+word stands under the chat of the taf it's about until the next press. Any other refusal is said on the card, which stays.
+A chat that's open is drawn again when the list or a press changes (`TafPage.RanOutChanged`). Never in Needs you.
+
 **Writing to the taf** (`TafChatSend`, ported from the iPad's `sendChat`, `SentMessages` and `stopChat`):
 - **The composer** sits under the thread for a taf tafs cloud runs: "Message Refunds", or "Send to Refunds while it
   works" while a run of its is at work. Enter sends; Shift+Enter is a new line. One rounded box: the words, then the paperclip and one
