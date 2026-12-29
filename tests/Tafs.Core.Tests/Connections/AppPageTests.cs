@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Tafs.Core.Connections;
 using Tafs.Core.Contracts;
 using Tafs.Core.Kiff;
@@ -160,6 +161,23 @@ public class AppPageTests
         Assert.Equal("Follow-ups g1+g5, Research g2, Inbox g3 | Shopping g4 |  | ", Say(AppPage.Rows(App(Four), [], _ => null, [])));
     }
 
+    /// <summary>
+    /// Attack: a connection that no taf keeps stands nameless, so nobody knows what to end. tafs cloud's <c>others</c> names it by who asked
+    /// for it and says where it stands; one it doesn't name still stands, as read here; one that doesn't read is left out alone.
+    /// </summary>
+    [Fact]
+    public void A_connection_no_taf_keeps_is_named_as_tafs_cloud_names_it()
+    {
+        using var file = JsonDocument.Parse(File.ReadAllText(SharedFiles.Contract("connect-apps-removed.json")));
+        var stripe = ConnectAppsScreen.Read(file.RootElement.GetProperty("answer").GetRawText()).Apps.Single(a => a.Entry == "stripe@3");
+        Assert.Equal([new OtherConnection("g-coach-stripe", "Deposit links", "Waiting for your approval")], stripe.Others);
+        var named = AppPage.Other(stripe, Read("g-coach-stripe", "setup-coach", "pending", "stripe@3"));
+        Assert.Equal(("Deposit links", "Waiting for your approval"), (named.Taf, named.Standing));
+        var nameless = AppPage.Other(stripe, Read("g-else", "who", "pending", "stripe@3"));
+        Assert.Equal(("", "pending"), (nameless.Taf, nameless.Standing));
+        Assert.Equal(["g"], App("\"others\":[{\"grant\":\"g\"},{\"used_by\":\"x\"},7,{\"grant\":\"g\",\"used_by\":\"twice\"}]").Others.Select(o => o.Grant));
+    }
+
     /// <summary>With no list from tafs cloud the page is made of what this PC read, those signed out first, and says no less.</summary>
     [Fact]
     public void With_no_list_the_page_is_made_of_what_was_read_here()
@@ -171,7 +189,7 @@ public class AppPageTests
         // One that no taf here can name is signed in again from its own row as well, by whoever manages it.
         var other = AppPage.ReadHere(App("\"title\":\"Gmail\""), Read("g6", "who", "needs_reconnect"), "");
         Assert.Equal(RowSignIn.AtVendor, AppPage.Acts(other, Read("g6", "who", "needs_reconnect"), manages: true, signsInHere: true).SignIn);
-        Assert.Contains("rows.Others.Select(g => Row(AppPage.ReadHere(app, g, \"\"), null))", RepoFiles.Read("src/Tafs.App/AppConnectionsPage.xaml.cs"));
+        Assert.Contains("rows.Others.Select(g => Row(AppPage.Other(app, g), null))", RepoFiles.Read("src/Tafs.App/AppConnectionsPage.xaml.cs"));
         // An empty list is tafs cloud's word that there's none: nothing is worked out in its place.
         Assert.Equal(" |  |  | g1", Say(AppPage.Rows(App("\"connections\":[]"), [Read("g1", "Rae")], g => g.Request.Agent, [])));
     }
