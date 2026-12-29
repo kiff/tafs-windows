@@ -77,7 +77,7 @@ public class CoachContractTests
 
         Assert.Equal(new CardTaf("refunds-x", "Refunds"), done.Card.Taf);
         Assert.Equal(HandOverState.SetUp, thread.HandOver(done.Ref, listed: false).State);
-        Assert.True(thread.ReadHomeFor(["rae"], new HashSet<string>()));
+        Assert.True(thread.ReadHomeFor([("t-1", "rae")], new HashSet<string>()));
     }
 
     /// <summary>

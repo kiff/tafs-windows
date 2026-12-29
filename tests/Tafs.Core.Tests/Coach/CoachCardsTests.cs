@@ -443,11 +443,33 @@ public class CoachCardsTests
         var thread = new CoachThread([], [], null, [setUp]);
         var asked = new HashSet<string>();
 
-        Assert.True(thread.ReadHomeFor(["rae"], asked));
-        Assert.False(thread.ReadHomeFor(["rae"], asked));
-        Assert.False(thread.ReadHomeFor(["refunds-x"], new HashSet<string>()));
+        Assert.True(thread.ReadHomeFor([("t-1", "rae")], asked));
+        Assert.False(thread.ReadHomeFor([("t-1", "rae")], asked));
+        Assert.False(thread.ReadHomeFor([("t-2", "refunds-x")], new HashSet<string>()));
         Assert.False(new CoachThread([], [], null, [OneResult(Result)]).ReadHomeFor([], new HashSet<string>()));
         Assert.False(new CoachThread([], [], null, [OneResult(Result, """{"failed": "no"}""")]).ReadHomeFor([], new HashSet<string>()));
+    }
+
+    /// <summary>Attack: a taf made on the phone since this PC read its list, and its change's card here with no name and no button on it.</summary>
+    [Theory]
+    [InlineData("knob")]
+    [InlineData("app_event")]
+    public void A_card_that_names_a_taf_not_listed_reads_Home_again_once(string kind)
+    {
+        var thread = new CoachThread([], [], null, [OneResult($$"""{"type":"{{kind}}","id":"c1","taf_id":"t-9","version":2}""")]);
+        Assert.Equal("t-9", Assert.Single(thread.Shown).Card.TafId);
+        var asked = new HashSet<string>();
+        Assert.True(thread.ReadHomeFor([("t-1", "rae")], asked));
+        Assert.False(thread.ReadHomeFor([("t-1", "rae")], asked));
+        Assert.False(thread.ReadHomeFor([("t-9", "new")], new HashSet<string>()));
+    }
+
+    /// <summary>One that couldn't be read says why, with a way to read it again, on each card drawn from it.</summary>
+    [Fact]
+    public void A_card_that_could_not_be_read_can_be_read_again()
+    {
+        Assert.Contains("lines.Children.Add(KnobAgain(failedTaf));", Ci.RepoFiles.Read("src/Tafs.App/CoachPanel.Knob.cs"));
+        Assert.Contains("lines.Children.Add(KnobAgain(tafId));", Ci.RepoFiles.Read("src/Tafs.App/CoachPanel.AppEvent.cs"));
     }
 
     /// <summary>As the iPad's answerValue for a confirm: its option's value as words, to its card; an empty one isn't an answer.</summary>

@@ -781,7 +781,7 @@ public sealed partial class CoachPanel : UserControl
         // The plan is in "Taking shape" when it shows, as the iPad's: not pinned above the thread as well.
         ShowPlan(Shaping ? null : thread.Plan);
         // Asked once the thread is drawn: Home's read can answer at once, and it draws the thread again.
-        if (Tafs is { } tafs && thread.ReadHomeFor(tafs().Select(t => t.Agent), homeAsked)) DispatcherQueue.TryEnqueue(() => HomeWanted?.Invoke());
+        if (Tafs is { } tafs && thread.ReadHomeFor(tafs().Select(t => (t.Id, t.Agent)), homeAsked)) DispatcherQueue.TryEnqueue(() => HomeWanted?.Invoke());
         // In the order already drawn: nothing moves while Coach answers.
         var items = CoachChat.Steady(drawnOrder, thread.Drawn(Kinds));
         // Beside the thread when the panel is wide: what it has made so far, read again with it.

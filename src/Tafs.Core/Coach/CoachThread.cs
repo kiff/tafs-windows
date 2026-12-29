@@ -368,15 +368,17 @@ public sealed record CoachThread(IReadOnlyList<ChatMessage> Messages, IReadOnlyL
     }
 
     /// <summary>
-    /// Whether Home's list should be read again for a hand-over, as the iPad's "the list is being read again for it": a
-    /// result tafs cloud set up (its taf's id answered) whose taf isn't listed yet. Once per card: its ref goes into
-    /// <paramref name="asked"/>, so a list that still lacks it isn't read again and again.
+    /// Whether Home's list should be read again for a card, as the iPad's "the list is being read again for it": one that names a taf that
+    /// isn't listed, made since on another device, whose name and buttons come from the list; or a result tafs cloud set up (its taf's id
+    /// answered) whose taf isn't listed yet. Once per card: its ref goes into <paramref name="asked"/>, so a list that still lacks it isn't
+    /// read again and again.
     /// </summary>
-    public bool ReadHomeFor(IEnumerable<string?> listedAgents, ISet<string> asked)
+    public bool ReadHomeFor(IEnumerable<(string Id, string? Agent)> listed, ISet<string> asked)
     {
-        var listed = listedAgents.OfType<string>().ToHashSet();
-        var wanting = Shown.Where(c => c.Card is { Kind: "result", Taf: { Improves: null } t } && !listed.Contains(t.Agent)
-            && HandOver(c.Ref, listed: false).State == HandOverState.SetUp).Select(c => c.Ref).Where(asked.Add).ToList();
+        var tafs = listed.ToList();
+        var wanting = Shown.Where(c => c.Card.TafId is { } id && tafs.All(t => t.Id != id)
+            || c.Card is { Kind: "result", Taf: { Improves: null } made } && tafs.All(t => t.Agent != made.Agent) && HandOver(c.Ref, listed: false).State == HandOverState.SetUp)
+            .Select(c => c.Ref).Where(asked.Add).ToList();
         return wanting.Count > 0;
     }
 

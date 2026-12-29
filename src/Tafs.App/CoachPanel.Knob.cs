@@ -53,7 +53,10 @@ public sealed partial class CoachPanel
         if (c.TafId is { } saidTo && c.Version is { } saidOf && declinedHere.TryGetValue((saidTo, saidOf), out var noted))
             lines.Children.Add(Words(noted, 14, "TafsSoftText"));
         else if (knob is null && c.TafId is { } failedTaf && knobFailed.TryGetValue(failedTaf, out var why))
+        {
             lines.Children.Add(Words(w.Get("common.could_not_read_why", ("what", w.Get("setup.starts_when")), ("why", why)), 13, "TafsNoText"));
+            lines.Children.Add(KnobAgain(failedTaf));
+        }
         else if (knob is null)
             lines.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
         else if (knob.IsLive(c.Version))
@@ -66,10 +69,7 @@ public sealed partial class CoachPanel
             {
                 var say = w.Get("knob.change_unchecked");
                 if (!knob.DraftWords.Contains(say)) lines.Children.Add(Words(say, 13, "TafsNoText"));
-                var again = new Button { Content = w.Get("common.try_again"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
-                AutomationProperties.SetAutomationId(again, "knob.read-again");
-                again.Click += (_, _) => { knobCards.Remove(unread); Redraw(); };
-                lines.Children.Add(again);
+                lines.Children.Add(KnobAgain(unread));
             }
             // Only for whoever manages the taf, on a PC that installs a version: anyone else gets no button.
             else if (taf is not null && c.TafId is { } open && Installing?.Invoke(open) is { } install && c.Version is { } named)
@@ -121,6 +121,15 @@ public sealed partial class CoachPanel
         }
         else lines.Children.Add(Words(w.Get("knob.replaced"), 14, "TafsDimText"));
         return new Border { Child = lines, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), Background = Brush("TafsRaised") };
+    }
+
+    /// <summary>What a card is drawn from wasn't read, or not whole: read again at its person's press.</summary>
+    Button KnobAgain(string taf)
+    {
+        var again = new Button { Content = App.Words.Get("common.try_again"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] };
+        AutomationProperties.SetAutomationId(again, "knob.read-again");
+        again.Click += (_, _) => { knobCards.Remove(taf); Redraw(); };
+        return again;
     }
 
     /// <summary>A change's no, the same on each card that has one.</summary>
