@@ -557,11 +557,12 @@ public static class AskFlow
     /// of the person, and sent to KIFF. Nothing is sent for a session that may not ask, or a request that can't be put in an ask. KIFF's
     /// <c>201</c> must name an id this PC can read again, or it isn't an ask.
     /// </summary>
+    /// <param name="to">The phone its person picked for an ask that ran out, with that ask (<see cref="Ask.Of"/>).</param>
     public static async Task<Sent> AskAsync(KeptSession? kept, AskService service, string method, string path, byte[] body, IKiffSigner key, string signedAt,
-        IAskCalls calls, CancellationToken cancel = default)
+        IAskCalls calls, (Asked RanOut, OtherPhone Phone)? to = null, CancellationToken cancel = default)
     {
         if (!Asks.MayAsk(kept) || Asks.IsGrantApprove(method, path) && !Asks.GrantApproveAskable(path, kept!.Tenant, body) ||
-            Ask.Of(service, method, path, body) is not { } ask ||
+            Ask.Of(service, method, path, body, to) is not { } ask ||
             await ask.SignAsync(kept!.Tenant, key, signedAt, cancel) is not { } signed)
             return new(SentKind.NotAsked);
         if (await calls.SendAsync(signed, cancel) is not { } answer) return new(SentKind.Failed);

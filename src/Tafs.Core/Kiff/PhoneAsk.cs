@@ -16,7 +16,11 @@ public enum PhoneAskEnd
 }
 
 /// <summary>An act's ask sent, read again and cancelled, as the session (<see cref="AskFlow"/>).</summary>
-public sealed record PhoneAskCalls(Func<Task<Sent>> Send, Func<Asked, Task<Checked>> Read, Func<Asked, Task<Checked>> Cancel);
+public sealed record PhoneAskCalls(Func<Task<Sent>> Send, Func<Asked, Task<Checked>> Read, Func<Asked, Task<Checked>> Cancel)
+{
+    /// <summary>The same request, sent on from an ask that ran out to the phone its person picked. None: no other phone is offered.</summary>
+    public Func<Asked, OtherPhone, Task<Sent>>? SendOn { get; init; }
+}
 
 /// <summary>
 /// One act asked of the phone, from the tap to its end, for every screen whose Approve asks (<see cref="DoorAnswer.AskPhone"/>):
@@ -80,9 +84,27 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     {
         if (Waits) return PhoneAskEnd.Dropped;
         if (Unread) return await ReadAgainAsync(State!.Asked!);
+        return await SendAsync(calls.Send);
+    }
+
+    /// <summary>The person's other phones that this act may be sent on to: only once its ask ran out, as KIFF lists them, with none chosen for them.</summary>
+    public IReadOnlyList<OtherPhone> Others => calls.SendOn is not null && State is { Sending: false, Asked: { Status: AskStatus.Expired } asked } ? asked.Others : [];
+
+    /// <summary>
+    /// The same act, sent on to <paramref name="phone"/>: its person's own pick among <see cref="Others"/>, and never this PC's. What it
+    /// comes to is told as any ask's is.
+    /// </summary>
+    public async Task<PhoneAskEnd> AskAsync(OtherPhone phone)
+    {
+        if (!Others.Contains(phone) || State?.Asked is not { } ranOut) return PhoneAskEnd.Dropped;
+        return await SendAsync(() => calls.SendOn!(ranOut, phone));
+    }
+
+    async Task<PhoneAskEnd> SendAsync(Func<Task<Sent>> send)
+    {
         Show(new(Sending: true));
         Sent sent;
-        try { sent = await calls.Send(); }
+        try { sent = await send(); }
         catch (Exception) { sent = new(SentKind.Failed); }
         if (leaving || !here())
         {

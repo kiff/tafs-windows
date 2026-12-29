@@ -111,18 +111,19 @@ public sealed partial class MainWindow
             using var key = TpmKey.Open(session.KeyName);
             return await AskFlow.CancelAsync(session, asked, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
         }
-        return new(
-            async () =>
-            {
-                if (!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow);
-                if (PhoneHere.Refused is { } none) return none;
-                using var key = TpmKey.Open(session.KeyName);
-                var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
-                if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();
-                return sent;
-            },
-            asked => Read(AskFlow.CheckAsync(asked, calls)),
-            asked => Read(CancelSigned(asked)));
+        async Task<Sent> Send((Asked, OtherPhone)? to)
+        {
+            if (!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow);
+            if (PhoneHere.Refused is { } none) return none;
+            using var key = TpmKey.Open(session.KeyName);
+            var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls, to);
+            if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();
+            return sent;
+        }
+        return new(() => Send(null), asked => Read(AskFlow.CheckAsync(asked, calls)), asked => Read(CancelSigned(asked)))
+        {
+            SendOn = (ranOut, phone) => Send((ranOut, phone)),
+        };
     }
 
     /// <summary>An ask's calls to KIFF as the session: the signed ask, a read, and a signed Cancel. None when it wasn't reached.</summary>
