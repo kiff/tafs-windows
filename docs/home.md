@@ -174,6 +174,10 @@ read as the iPad's `KIFFMapping.taf`:
 - **The headline** ("0 tafs working.") is read as tafs cloud counts it, never counted here: a taf whose work needs looking
   at is neither working nor paused. The iPad's Overview draws none, so neither does this one yet.
 
+**What Home couldn't read** (`unread`, `HomeUnread`) is named by tafs cloud, and keeps what this app showed before: each of Needs you's lists and its
+count, the tafs being set up, and on a taf's own row its state (`state`) or the reply that waits at its doors (`doors`). Needs you says that it
+couldn't be read, with Try again, and never that nothing waits. With nothing read before, what did come stands.
+
 **Its last result** (`LastResult`) comes with Home's own answer, `last_result` on each taf, so the Overview asks for no taf's
 runs one by one. A result, none yet (`null`) and not read (no field) are three things: "Nothing yet" stands only for the
 second. Unread, the row says when the taf last ran, else "–".

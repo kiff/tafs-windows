@@ -148,6 +148,8 @@ public sealed partial class MainWindow : Window
     IReadOnlyList<OverviewRow> overviewRows;
     /// <summary>Home's answer from tafs cloud, for a taf's page; none until it's read.</summary>
     HomeAnswer? home;
+    /// <summary>The session that <see cref="home"/> was read in, by its count: another one's is never what stood before.</summary>
+    int homeOf = -1;
     /// <summary>Where that list stands: until it's read, no screen says that there are no tafs.</summary>
     TafsList tafsList = TafsList.Read;
     /// <summary>How this window reads tafs cloud (as the session, or the contracts for a screenshot); none until Home is read.</summary>
@@ -858,32 +860,38 @@ public sealed partial class MainWindow : Window
         foreach (var agent in names) namesAnswered[agent] = DateTimeOffset.UtcNow;
         cloudRead = read;
         homeMark.Took(answer);
-        ShowHome(HomeList.Read(w, answer, TimeZoneInfo.Local));
+        // What it couldn't read keeps what stood before, in this session alone; with nothing before it, what it did read stands.
+        var unread = HomeUnread.Read(answer);
+        var before = homeOf == sessions ? home : null;
+        homeOf = sessions;
+        bool Came(params string[] parts) => before is null || !parts.Any(unread.Names);
+        NeedsYouPage.HomeUnread = unread.OfNeedsYou;
+        ShowHome(unread.Over(HomeList.Read(w, answer, TimeZoneInfo.Local), before));
         // The plan at the sidebar's foot, only when it needs the person; and which tafs' connections were signed out.
         _ = ReadFootBalanceAsync(read, reading);
         _ = ReadSignedOutAsync(reading);
         // Home's steps; a list that can't be read leaves them as they were.
-        if (YourSteps.Read(answer) is { } listedNow) listedSteps = listedNow;
+        if (Came("your_steps") && YourSteps.Read(answer) is { } listedNow) listedSteps = listedNow;
         ShowSteps();
         // A Card unit's requests, on Needs you and on their taf's Setup.
         TakeCardUnits(answer);
         // The tafs with a knock at their doors, on Needs you.
         ShowHeldReplies();
         // Coach's chats waiting on the person, with Home's count of all that waits.
-        homeNeedsYou = NeedsYouTotal.Read(answer);
-        ReadCoachWaiting(answer);
+        if (Came("needs_you")) homeNeedsYou = NeedsYouTotal.Read(answer);
+        if (Came("coach_waiting")) ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
-        ReadSignInNeeds(answer);
+        if (Came("sign_ins")) ReadSignInNeeds(answer);
         // An app that signed a taf out, on Needs you.
-        ReadReconnects(answer);
+        if (Came("reconnects")) ReadReconnects(answer);
         // The questions that ran out in the last week, on Needs you.
-        ReadRanOut(answer);
+        if (Came("ran_out")) ReadRanOut(answer);
         // What a taf handed the person in planque's hosted browser, on Needs you.
-        ReadHands(answer);
+        if (Came("your_turns", "held_sends")) ReadHands(answer);
         // A fill and click refused because it's closed on its Card, on Needs you.
-        ReadRefusals(answer);
+        if (Came("refusals")) ReadRefusals(answer);
         // A run waiting on its taf's question, on Needs you.
-        ReadRepliesWaiting(answer);
+        if (Came("replies_waiting")) ReadRepliesWaiting(answer);
         ShowHaltAll();
         OpenHaltAgain();
         _ = ReadGalleryAsync(read, reading);
@@ -1875,6 +1883,7 @@ public sealed partial class MainWindow : Window
         usedBy.Clear();
         cloudResume = null;
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
+        NeedsYouPage.HomeUnread = false;
         settingAside.Clear();
         ForgetSignInNeeds();
         ForgetReconnects();

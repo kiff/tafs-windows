@@ -32,6 +32,9 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     /// <summary>What came of its job the last time it ran; none where Home couldn't read it, or doesn't carry it.</summary>
     public LastResult? Result { get; init; }
 
+    /// <summary>What of its row tafs cloud couldn't read: its state, or its doors.</summary>
+    public HomeUnread Unread { get; init; } = HomeUnread.None;
+
     /// <summary>Whether Home says that it waits for its person.</summary>
     public bool Waits => Waiting > 0 || State == "waiting";
 
@@ -171,7 +174,7 @@ public static class HomeList
             Reply: Tafs.Core.NeedsYou.HeldReply.Read(t),
             // tafs cloud flags its work line (work.attention, an app it uses signed out): that line is its status, with no
             // state of its own and no next run (kiff/tafs docs/api.md, Home).
-            WorkAttention: Flagged(t)) { Result = LastResult.Read(t) };
+            WorkAttention: Flagged(t)) { Result = LastResult.Read(t), Unread = HomeUnread.Read(t) };
     }
 
     /// <summary>

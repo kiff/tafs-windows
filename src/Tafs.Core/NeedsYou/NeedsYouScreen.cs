@@ -175,9 +175,12 @@ public static class NeedsYouScreen
     /// <summary>"Nothing is waiting.": only once KIFF's held calls were read, the last read too, and nothing else is on the page.</summary>
     public static bool NothingWaits(HeldList list, int shown) => list is { Read: true, Why: null } && shown == 0;
 
-    /// <summary>The line for held calls that couldn't be read, with why, over those read before; none when the last read went.</summary>
-    public static string? NotRead(WordBook w, HeldList list) =>
-        list.Why is { } why ? w.Get("common.could_not_read_why", ("what", Title(w)), ("why", why)) : null;
+    /// <summary>
+    /// The line for held calls that couldn't be read, with why, over those read before; or for what Home couldn't read of the rest
+    /// (<paramref name="homeUnread"/>), which is on our side. None when both went.
+    /// </summary>
+    public static string? NotRead(WordBook w, HeldList list, bool homeUnread = false) =>
+        (list.Why ?? (homeUnread ? w.Get("error.down") : null)) is { } why ? w.Get("common.could_not_read_why", ("what", Title(w)), ("why", why)) : null;
 
     /// <summary>"Loading…" until held calls were read once, or couldn't be: an empty page would say that nothing waits.</summary>
     public static string? Reading(WordBook w, HeldList list) => list is { Read: false, Why: null } ? w.Get("common.loading") : null;
