@@ -17,6 +17,12 @@ public sealed record CoachWaiting(string Taf, string Session, string Run, string
 public sealed record CoachWaitingClear(string Button, string Title, string Text, string Yes, string No);
 
 /// <summary>
+/// Coach's chats that have waited more than a day (<c>coach_waiting_older</c>): one line with their number, in tafs cloud's words, and
+/// the button that opens Coach's own list of chats. Counted nowhere: Needs you counts a Coach chat on its first day alone.
+/// </summary>
+public sealed record CoachWaitingOlder(int Count, string Line, string Open);
+
+/// <summary>
 /// Needs you's waiting Coach chats, as the iPad's NeedsYouView draws them: each on its card, in tafs cloud's order, with Open Coach
 /// and, when tafs cloud sends its words, Set aside; "Set all aside" above them for two or more. Setting aside is tafs cloud's
 /// "not now", never an approval: nothing is signed.
@@ -42,6 +48,14 @@ public static class CoachWaitings
     }
 
     /// <summary>"Set all aside" as tafs cloud sent it; none when it sent none, or not its button, the ask's title and its yes.</summary>
+    /// <summary>Home's older Coach chats; none where there are none, or where its line or its button doesn't read.</summary>
+    public static CoachWaitingOlder? ReadOlder(JsonElement home)
+    {
+        if (Lenient.Field(home, "coach_waiting_older") is not { ValueKind: JsonValueKind.Object } o || Lenient.Int(o, "count") is not { } n || n <= 0) return null;
+        var w = Lenient.Field(o, "words") ?? default;
+        return (T(w, "line"), T(w, "open")) is ({ Length: > 0 } line, { Length: > 0 } open) ? new(n, line, open) : null;
+    }
+
     public static CoachWaitingClear? ReadClear(JsonElement home)
     {
         var w = Lenient.Field(Lenient.Field(home, "coach_waiting_clear") ?? default, "words") ?? default;

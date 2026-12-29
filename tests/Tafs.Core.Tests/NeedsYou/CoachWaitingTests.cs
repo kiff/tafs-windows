@@ -9,6 +9,16 @@ public class CoachWaitingTests
 {
     static JsonElement Json(string s) => JsonDocument.Parse(s).RootElement.Clone();
 
+    /// <summary>Attack: setups left a week ago stand in Needs you's number as if they waited on the person today.</summary>
+    [Fact]
+    public void Older_chats_are_one_line_counted_nowhere_as_tafs_cloud_words_it()
+    {
+        var home = JsonDocument.Parse(File.ReadAllText(Tafs.Core.Tests.Strings.SharedFiles.Contract("home-coach-waiting-older.json"))).RootElement.GetProperty("answer").Clone();
+        Assert.Equal(new CoachWaitingOlder(1, "1 setup with Coach isn't finished.", "Open Coach"), CoachWaitings.ReadOlder(home));
+        foreach (var bad in new[] { "{}", """{"coach_waiting_older":{"count":0,"words":{"line":"l","open":"o"}}}""", """{"coach_waiting_older":{"count":2,"words":{"line":" ","open":"o"}}}""", """{"coach_waiting_older":7}""" })
+            Assert.Null(CoachWaitings.ReadOlder(Json(bad)));
+    }
+
     static readonly JsonElement Home = Json("""
         {"coach_waiting": [
            {"taf": "taf_coach", "session": "s1", "run": "r1", "since": "2026-11-17T08:00:00Z",

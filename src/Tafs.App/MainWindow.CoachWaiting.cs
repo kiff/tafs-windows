@@ -28,6 +28,7 @@ public sealed partial class MainWindow
     {
         coachWaiting = CoachWaitings.Read(home);
         coachWaitingClear = CoachWaitings.ReadClear(home);
+        coachWaitingOlder = CoachWaitings.ReadOlder(home);
         ShowCoachWaiting();
     }
 
@@ -38,8 +39,19 @@ public sealed partial class MainWindow
         var shown = CoachWaitingShown();
         if (Pages.Content is NeedsYouPage page)
             page.ShowCoachWaiting(shown, CoachWaitings.SetAllAside(coachWaitingClear, shown.Count, signedIn), signedIn,
-                mayUseCoach: CoachMode.Answer is not null, busy: settingAside.Count > 0);
+                mayUseCoach: CoachMode.Answer is not null, busy: settingAside.Count > 0, older: coachWaitingOlder);
         ShowNeedsYouTotal();
+    }
+
+    /// <summary>Coach's chats that waited more than a day, as Home last said them: one line, counted nowhere.</summary>
+    CoachWaitingOlder? coachWaitingOlder;
+
+    /// <summary>Open Coach on its own list of chats, from Needs you's line of setups not finished.</summary>
+    void OpenCoachChats()
+    {
+        if (CoachMode.Answer is null) return;
+        CoachMode.Open();
+        CoachMode.ShowPreviousChats();
     }
 
     /// <summary>Open Coach, from a waiting chat's card: Coach opens on that chat, where its card waits (the iPad's openCoachWaiting).</summary>

@@ -360,6 +360,7 @@ public sealed partial class MainWindow : Window
         ChatViews.AccountZone = () => kiffAccount?.TimeZone;
         CoachMode.Closed += ShowCoachWaiting;
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
+        NeedsYouPage.CoachChatsChosen += OpenCoachChats;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
         RanOutCard.Chosen += (r, press) => _ = PressRanOutAsync(r, press);

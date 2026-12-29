@@ -560,7 +560,10 @@ public sealed partial class NeedsYouPage : Page
     /// the sparkle and its line, 14 semibold; Open Coach for someone who may use Coach; Set aside, outlined in the soft colour,
     /// when tafs cloud sent its words. Set all aside above them, outlined in amber, off while any is being set aside.
     /// </summary>
-    internal void ShowCoachWaiting(IReadOnlyList<CoachWaiting> shown, CoachWaitingClear? setAll, bool signedIn, bool mayUseCoach, bool busy)
+    /// <summary>Open Coach on its own list of chats, from the line of setups not finished.</summary>
+    public static event Action? CoachChatsChosen;
+
+    internal void ShowCoachWaiting(IReadOnlyList<CoachWaiting> shown, CoachWaitingClear? setAll, bool signedIn, bool mayUseCoach, bool busy, CoachWaitingOlder? older = null)
     {
         // In the window's theme: drawn as the page is navigated to, before it has its own.
         waitingShown = shown.Count;
@@ -614,8 +617,25 @@ public sealed partial class NeedsYouPage : Page
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16), Child = lines,
             }));
         }
-        // Set all aside stands above the list, for every waiting chat at once; each chat stands in its place among the rest.
-        Stand(CoachWaitingCards, setAllCard is null ? [] : [("all", setAllCard)]);
+        // Set all aside stands above the list, for every waiting chat at once; each chat stands in its place among the rest. Under it,
+        // the setups not finished that waited more than a day: one line in tafs cloud's words, counted nowhere, with Coach's own list.
+        var above = new List<(string Key, UIElement Card)>();
+        if (setAllCard is not null) above.Add(("all", setAllCard));
+        if (older is { } o)
+        {
+            var line = new StackPanel { Spacing = 8 };
+            line.Children.Add(Words(o.Line, 14, "TafsSoft"));
+            if (mayUseCoach)
+            {
+                var open = Button(o.Open, "TafsOutlineButton", sending: false);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(open, "needs-you.coach-waiting.older");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(open, o.Line);
+                open.Click += (_, _) => CoachChatsChosen?.Invoke();
+                line.Children.Add(open);
+            }
+            above.Add(("older", line));
+        }
+        Stand(CoachWaitingCards, above);
         Place("coach", cards.Select(c => (new NeedsYouRef("coach_waiting", c.Key), "coach|" + c.Key, c.Card)));
         ShowEmpty();
     }
