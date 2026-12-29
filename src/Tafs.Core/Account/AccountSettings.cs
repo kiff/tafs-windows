@@ -31,7 +31,10 @@ public sealed record AiConsent(bool Given, string Version, AiConsentWords Words)
     /// A yes still counted at an earlier version, with what's new to show: asked again once, Allow or Not now, as Android's
     /// <c>upgradeDrawable</c>. Nothing is refused meanwhile, so only this brings the screen up.
     /// </summary>
-    public bool UpgradeDrawable => Given && Drawable && ServedWords.Shows(Words.Allow) && Upgrade is { } u && ServedWords.Shows(u.WhatsNew) && u.Lines.Count > 0;
+    // Its screen is a whole one, as Android's: a title, Allow and Not now beside what's new and a line; a given yes's own words
+    // (Drawable) ask only its Given line, so they're no measure of it.
+    public bool UpgradeDrawable => Given && Drawable && ServedWords.Shows(Words.Title) && ServedWords.Shows(Words.Allow) && ServedWords.Shows(Words.NotNow)
+        && Upgrade is { } u && ServedWords.Shows(u.WhatsNew) && u.Lines.Count > 0;
 
     /// <summary>Not now on what's new, for the version it named: <c>POST {version}</c> to <see cref="UpgradeSeenPath"/>.</summary>
     public byte[] UpgradeSeenBody() => AllowBody();

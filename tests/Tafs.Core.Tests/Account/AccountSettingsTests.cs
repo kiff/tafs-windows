@@ -60,7 +60,10 @@ public class AccountSettingsTests
         // What's new that draws nothing, or no line, is no screen.
         Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow"},"upgrade":{"whats_new":" ","lines":["l"]}}}"""))!.UpgradeDrawable);
         Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow"},"upgrade":{"whats_new":"New","lines":[]}}}"""))!.UpgradeDrawable);
-        Assert.True(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
+        Assert.True(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"title":"t","given":"g","allow":"Allow","not_now":"Not now"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
+        // A whole screen, as Android's: no title, or no Not now, is none (Cancel never stands for Not now).
+        Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"given":"g","allow":"Allow","not_now":"Not now"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
+        Assert.False(AiConsent.Read(J("""{"consent":{"given":true,"version":"5","given_version":"4","words":{"title":"t","given":"g","allow":"Allow"},"upgrade":{"whats_new":"New","lines":["l"]}}}"""))!.UpgradeDrawable);
     }
 
     /// <summary>
