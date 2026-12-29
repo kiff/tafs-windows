@@ -42,7 +42,7 @@ public static class CardsInForce
         if (answer.ValueKind != JsonValueKind.Object || Lenient.Field(answer, "unread") is { ValueKind: not JsonValueKind.Null }) return null;
         var lines = MayDo.Read(answer);
         if (lines.Count == 0) return null;
-        var headings = Headings(w, answer);
+        string Heading(MayDoGroup g) => MayDo.Title(w, lines, g);
         IReadOnlyList<MayDoLine> Of(MayDoGroup g) => lines.Where(l => l.Group == g && !l.Folded).ToList();
 
         // What asks is said large; the Cards' terms on it, small beneath, unless they're all there is to say.
@@ -53,21 +53,21 @@ public static class CardsInForce
             var own = Of(g).Where(l => l.Category != Term).Select(l => l.Words).ToList();
             var small = Of(g).Where(l => l.Category == Term).Select(l => l.Words).ToList();
             if (own.Count == 0) (own, small) = (small, []);
-            if (own.Count > 0) asks.Add(new(headings[g], own));
+            if (own.Count > 0) asks.Add(new(Heading(g), own));
             terms.AddRange(small);
         }
         var goes = Of(MayDoGroup.GoesAhead).Select(l => l.Words).ToList();
         // One over is shown, not folded: "1 more" takes the room of the line it hides.
         var sight = goes.Count > InSight + 1 ? InSight : goes.Count;
         // What KIFF folds stays one tap away, each under its own group's heading, so that nothing's permission is lost from sight altogether.
-        var folded = lines.Where(l => l.Folded).Select(l => l.Group == MayDoGroup.GoesAhead ? l.Words : headings[l.Group] + ": " + l.Words);
+        var folded = lines.Where(l => l.Folded).Select(l => l.Group == MayDoGroup.GoesAhead ? l.Words : Heading(l.Group) + ": " + l.Words);
         var cant = Of(MayDoGroup.Cant).Select(l => l.Words).ToList();
         var said = new[] { Said(answer, "asks_none"), Said(answer, "only_reads") };
         return new CardTab(asks, terms,
             // Only where no line asks: a word that nothing does, beside one that does, is KIFF's to mend and never ours to show.
             asks.Count == 0 && said[0] is not null ? said.OfType<string>().ToList() : [], Limits(answer),
-            goes.Count > 0 ? new(headings[MayDoGroup.GoesAhead], goes.Take(sight).ToList()) : null, goes.Skip(sight).Concat(folded).ToList(),
-            cant.Count > 0 ? new(headings[MayDoGroup.Cant], cant) : null);
+            goes.Count > 0 ? new(Heading(MayDoGroup.GoesAhead), goes.Take(sight).ToList()) : null, goes.Skip(sight).Concat(folded).ToList(),
+            cant.Count > 0 ? new(Heading(MayDoGroup.Cant), cant) : null);
     }
 
     /// <summary>Why KIFF has no lines for the Cards in force, in its own sentence (<c>unread_words</c>): said above the Cards as they were signed.</summary>
@@ -76,11 +76,6 @@ public static class CardsInForce
 
     /// <summary>The category of a Card's own term among the lines.</summary>
     const string Term = "limit";
-
-    /// <summary>Each group's heading as its lines say it (<c>group_words</c>), so a Card is read in one language; else the app's own word for it.</summary>
-    static Dictionary<MayDoGroup, string> Headings(WordBook w, JsonElement answer) => Enum.GetValues<MayDoGroup>().ToDictionary(g => g, g =>
-        Lenient.Array(answer, "category_lines").Where(l => l.ValueKind == JsonValueKind.Object && Lenient.Text(l, "group") == MayDo.Id(g))
-            .Select(l => Said(l, "group_words")).FirstOrDefault(s => s is not null) ?? w.Get("may_do." + MayDo.Id(g)));
 
     /// <summary>
     /// The limits that say what's left of them (<c>left_words</c>), each with its meter only where KIFF read it (<c>status: ok</c>) and its figures

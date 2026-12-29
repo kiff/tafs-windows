@@ -227,7 +227,8 @@ work, where the iPad's decoder fails the thread.
     design/card-lines.md), in place of the Cards' lines, as the Apple frames draw it (frame 5): "What this taf may do",
     then two columns, Goes ahead and Asks you first, then Hands to you and Can't (one column, in the same order, in a panel
     under 520 wide). Each group is drawn only when it has a line, with its dot and title in its tone. Each line is in
-    KIFF's words, with its category's name as a chip (`card.category.<id>`; an id KIFF adds later has none). Then
+    KIFF's words, and so are its group's title (`group_words`) and its category's name under Details (`category_words`), so a Card is
+    read in one language, whatever the PC's; where KIFF sends none, `may_do.<group>` and `card.category.<id>` (an id KIFF adds later has none). Then
     `may_do.one_approval`, right above the buttons. The lines are read whole or not at all: if one line has a group KIFF
     doesn't name, no category or no words, none is kept and the Cards' lines are drawn. With the person's picks, once
     KIFF's preview for them is read, the lines are the preview's own, and a preview with none is drawn from its Cards
