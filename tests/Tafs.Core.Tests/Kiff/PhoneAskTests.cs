@@ -62,7 +62,9 @@ public class PhoneAskTests
         Assert.Equal([Pixel, Oppo], ask.Others);
         Assert.Empty(sentOn);
         reads.Enqueue(new(CheckedKind.Now, new("ask_2", AskStatus.Done, "2026-12-22T20:12:00Z")));
-        Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync(Oppo));
+        Assert.True(ask.Pick(Oppo));
+        Assert.Empty(sentOn);
+        Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
         Assert.Equal(["ask_1 to dev_1"], sentOn);
         Assert.Equal((1, "OPPO A78"), (sends, ask.State!.Asked!.PhoneName));
         Assert.Empty(ask.Others);
@@ -78,9 +80,25 @@ public class PhoneAskTests
     {
         var ask = RanOut(came, Pixel);
         await ask.AskAsync();
-        Assert.Equal(PhoneAskEnd.Dropped, await ask.AskAsync(came == AskStatus.Expired ? Oppo : Pixel));
-        Assert.Empty(sentOn);
         Assert.Equal(came == AskStatus.Expired, ask.Others.Count > 0);
+        Assert.False(ask.Pick(came == AskStatus.Expired ? Oppo : Pixel));
+        await ask.AskAsync();
+        Assert.Empty(sentOn);
+    }
+
+    /// <summary>Attack: a card drawn anew meanwhile sends its new act to the phone picked for the old one, or the old act to the first phone again.</summary>
+    [Fact]
+    public async Task A_pick_is_for_the_very_act_that_ran_out()
+    {
+        var ask = RanOut(AskStatus.Expired, Pixel);
+        await ask.AskAsync();
+        Assert.False(ask.GoesOn(""));
+        ask.Pick(Pixel);
+        Assert.True(ask.GoesOn(""));
+        Assert.False(ask.GoesOn("another"));
+        Assert.False(ask.Outrun(""));
+        Assert.True(ask.Outrun("another"));
+        Assert.False(ask.GoesOn(""));
     }
 
     /// <summary>

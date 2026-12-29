@@ -123,6 +123,7 @@ public sealed partial class CoachPanel
             dialog.Title = shown.Step?.Title is { Length: > 0 } t0 ? t0 : w.Get("coach.tools.title");
             var body = StepBody(shown, why);
             if (now.Line is not null) body.Children.Insert(1, PhonePanel.Said(now, Now, ActualTheme));
+            if (PhonePanel.OtherPhones(now, p => { if (ask!.Pick(p)) _ = GiveAsync(); }, ActualTheme) is { } phones) body.Children.Insert(2, phones);
             scroll.Content = body;
             // No phone to ask: the step's button adds one, since nothing can be given until it's done.
             adds = now.AddPhone && AddPhone is not null;
@@ -135,8 +136,12 @@ public sealed partial class CoachPanel
         {
             args.Cancel = true;
             if (adds) { dialog.Hide(); AddPhone?.Invoke(null, session); return; }
-            if (await ask.AskAsync() is global::Tafs.Core.Kiff.PhoneAskEnd.Approved or global::Tafs.Core.Kiff.PhoneAskEnd.SignedOut) dialog.Hide();
+            await GiveAsync();
         };
+        async Task GiveAsync()
+        {
+            if (await ask!.AskAsync() is global::Tafs.Core.Kiff.PhoneAskEnd.Approved or global::Tafs.Core.Kiff.PhoneAskEnd.SignedOut) dialog.Hide();
+        }
         // Cancel while it's open: this PC's Cancel, as KIFF ends it (a miss); the step closes either way. One still being sent is
         // cancelled when KIFF's answer comes, since the step is gone by then.
         dialog.CloseButtonClick += (_, _) => { _ = ask.CancelAsync(); open = false; };

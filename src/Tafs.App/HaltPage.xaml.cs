@@ -40,6 +40,8 @@ public sealed class PhoneResume(Tafs.Core.Kiff.PhoneAskCalls calls, Func<Task<(H
     /// <summary>Whether it still has something to wait for, whoever looks.</summary>
     public bool Waits => Releasing || ask is { Waits: true };
 
+    public bool Pick(Tafs.Core.Kiff.OtherPhone other) => ask?.Pick(other) == true;
+
     public Task CancelAsync() => ask?.CancelAsync() ?? Task.CompletedTask;
 
     /// <summary>
@@ -212,7 +214,7 @@ public sealed partial class HaltPage : Page, IReadsAgain
                 Error.Visibility = Visibility.Collapsed;
                 _ = phone.AskAsync();
             },
-            () => _ = phone.CancelAsync(), phone.AddPhone, null, ActualTheme));
+            () => _ = phone.CancelAsync(), phone.AddPhone, null, ActualTheme) { Pick = phone.Pick });
     }
 
     /// <summary>What resuming came to: the halt as it reads now, or why it stays.</summary>

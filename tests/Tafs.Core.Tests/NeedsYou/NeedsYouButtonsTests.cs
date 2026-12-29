@@ -37,7 +37,7 @@ public class NeedsYouButtonsTests
         Assert.EndsWith("others.Add(refuse);\n        panel.Children.Add(yes?.Invoke() ?? PhonePanel.Row(null, others));\n        return panel;", answers);
         var panel = Read("PhonePanel.cs");
         Assert.Contains("hello: false, host => Row(host, beside))", panel);
-        Assert.Contains("if (acts.Others is { } others) return new StackPanel { Spacing = 10, Children = { said, Row(null, others) } };", panel);
+        Assert.Contains("var last = acts.Others is { } others ? Row(null, others) : ", panel);
         Assert.Contains("foreach (var other in others) row.Children.Add(Sized(other));", panel);
     }
 

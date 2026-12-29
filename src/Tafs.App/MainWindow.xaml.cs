@@ -658,12 +658,17 @@ public sealed partial class MainWindow : Window
                 });
             // The same door on a PC that doesn't approve: a press opens the window that asks its phone, waiting on it, or (-done-there)
             // refused with KIFF's word that the phone does it. Nothing is sent.
-            if (page is "taf-api-door-phone" or "taf-api-door-done-there" && home?.Tafs.FirstOrDefault() is { } phoned)
+            if (page is "taf-api-door-phone" or "taf-api-door-done-there" or "taf-api-door-other-phones" && home?.Tafs.FirstOrDefault() is { } phoned)
             {
                 var waiting = new Asked("ask_sample", AskStatus.Open, DateTimeOffset.UtcNow.AddMinutes(5).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), "Pixel 9");
                 var calls = new PhoneAskCalls(
-                    () => Task.FromResult(page == "taf-api-door-phone" ? new Sent(SentKind.Asked, waiting) : new Sent(SentKind.Refused, Refused: AskRefused.NotAskable, GoOn: GoOn.OnPhone)),
-                    now => Task.FromResult(new Checked(CheckedKind.Now, now)), now => Task.FromResult(new Checked(CheckedKind.Now, now with { Status = AskStatus.Cancelled })));
+                    () => Task.FromResult(page != "taf-api-door-done-there" ? new Sent(SentKind.Asked, waiting) : new Sent(SentKind.Refused, Refused: AskRefused.NotAskable, GoOn: GoOn.OnPhone)),
+                    // -other-phones: it ran out, and two more phones of its person's are there to pick from, one of them new.
+                    now => Task.FromResult(new Checked(CheckedKind.Now, page == "taf-api-door-other-phones" ? now with { Status = AskStatus.Expired, Others = SampleOtherPhones } : now)),
+                    now => Task.FromResult(new Checked(CheckedKind.Now, now with { Status = AskStatus.Cancelled })))
+                {
+                    SendOn = (_, _) => Task.FromResult(new Sent(SentKind.Failed)),
+                };
                 OpenBeside(typeof(TafPage), OpenTaf(w, phoned.Id, TafTab.Setup) with
                 {
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
@@ -1134,7 +1139,7 @@ public sealed partial class MainWindow : Window
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
                 ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask.State : null)
-                : null, session.Mode.AsksPhone());
+                : null, session.Mode.AsksPhone()) { PickPhone = PickPhone };
     }
 
     /// <summary>The held call's taf on Home, by its agent; none for one no taf has.</summary>
@@ -2693,6 +2698,9 @@ public sealed partial class MainWindow : Window
         }
         catch (System.Net.Http.HttpRequestException) { return null; }
     }
+
+    static readonly OtherPhone[] SampleOtherPhones =
+        [new("dev_2", "Galaxy A55", new(2026, 12, 27, 9, 0, 0, TimeSpan.Zero), New: true), new("dev_3", "OPPO A78", new(2026, 11, 2, 9, 0, 0, TimeSpan.Zero), New: false)];
 
     /// <summary>
     /// For screenshots, tafs cloud's answers from the contracts beside <paramref name="homeFile"/>: Home's from it, a taf's

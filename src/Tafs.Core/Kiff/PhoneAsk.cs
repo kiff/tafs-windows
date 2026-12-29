@@ -84,20 +84,39 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     {
         if (Waits) return PhoneAskEnd.Dropped;
         if (Unread) return await ReadAgainAsync(State!.Asked!);
+        if (picked is { } phone && State?.Asked is { } ranOut)
+        {
+            picked = null;
+            return await SendAsync(() => calls.SendOn!(ranOut, phone));
+        }
         return await SendAsync(calls.Send);
     }
 
     /// <summary>The person's other phones that this act may be sent on to: only once its ask ran out, as KIFF lists them, with none chosen for them.</summary>
     public IReadOnlyList<OtherPhone> Others => calls.SendOn is not null && State is { Sending: false, Asked: { Status: AskStatus.Expired } asked } ? asked.Others : [];
 
+    OtherPhone? picked;
+
     /// <summary>
-    /// The same act, sent on to <paramref name="phone"/>: its person's own pick among <see cref="Others"/>, and never this PC's. What it
-    /// comes to is told as any ask's is.
+    /// The phone its person picked among <see cref="Others"/>, and never this PC: the next <see cref="AskAsync"/> sends the same act on to
+    /// it, so what follows its yes is what follows any. False, and nothing kept, for one that KIFF didn't list.
     /// </summary>
-    public async Task<PhoneAskEnd> AskAsync(OtherPhone phone)
+    public bool Pick(OtherPhone phone)
     {
-        if (!Others.Contains(phone) || State?.Asked is not { } ranOut) return PhoneAskEnd.Dropped;
-        return await SendAsync(() => calls.SendOn!(ranOut, phone));
+        if (!Others.Contains(phone)) return false;
+        picked = phone;
+        return true;
+    }
+
+    /// <summary>Whether a tap for <paramref name="act"/> sends this ask on to the phone that was picked: only the very act that ran out.</summary>
+    public bool GoesOn(string act) => picked is not null && Act == act;
+
+    /// <summary>A phone was picked, and the card asks for something else by now: nothing is sent anywhere, and the card is drawn as it is.</summary>
+    public bool Outrun(string act)
+    {
+        if (picked is null || Act == act) return false;
+        picked = null;
+        return true;
     }
 
     async Task<PhoneAskEnd> SendAsync(Func<Task<Sent>> send)

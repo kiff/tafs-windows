@@ -28,14 +28,17 @@ public sealed partial class MainWindow
         if (heldAsks.TryGetValue(id, out var before) && before.Waits) return;
         if (!Asks.MayAsk(session) || !TpmKey.Exists(session.KeyName) || !HeldAnswers.CanAnswer(call, session.Tenant, true)) return;
         var reading = sessions;
-        // One whose end couldn't be read is read again, never sent twice.
-        var ask = before is { Unread: true } ? before : null;
+        // One whose end couldn't be read is read again, never sent twice; one its person picked another phone for goes on to it.
+        var ask = before is { Unread: true } || before?.GoesOn("") == true ? before : null;
         bool Here() => reading == sessions && heldAsks.GetValueOrDefault(id) == ask;
         ask ??= new PhoneAsk(AskCalls(session, AskService.Kiff, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
         heldAsks[id] = ask;
         // Approved, Home is read again so the call leaves Needs you with the phone's answer; not known, it's read for what's true.
         if (await ask.AskAsync() is PhoneAskEnd.Approved or PhoneAskEnd.Unclear && cloudRead is { } read) await ReadHomeAsync(read);
     }
+
+    /// <summary>The phone its person picked for a call whose ask ran out: kept on that ask, which the card's own act then sends on.</summary>
+    bool PickPhone(HeldCall call, OtherPhone phone) => call.KiffId is { } id && heldAsks.GetValueOrDefault(id)?.Pick(phone) == true;
 
     /// <summary>Cancel on an open ask; refused, it ended on the phone first, and the card says how.</summary>
     async Task CancelAskAsync(HeldCall call)
@@ -71,7 +74,7 @@ public sealed partial class MainWindow
             var now = Now();
             said.Child = now.Line is null
                 ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
-                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme));
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme) { Pick = p => ask!.Pick(p) });
         }
         async Task GoAsync()
         {
