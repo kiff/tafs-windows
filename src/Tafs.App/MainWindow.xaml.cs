@@ -1557,11 +1557,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Draws the held calls again when the next of them reaches its end, so it leaves then and not at the next read.</summary>
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? heldEnd;
+
     /// <summary>The held calls drawn again: NEEDS YOU in the sidebar, Needs you's count, and Needs you or the Overview when open.</summary>
     bool ShowHeld(IReadOnlyList<HeldCall> calls)
     {
         var w = App.Words;
-        held = calls;
+        // Only what an answer can still change: one past its time leaves Needs you and its number at its end (NeedsYouScreen.Standing).
+        var now = DateTimeOffset.UtcNow;
+        held = NeedsYouScreen.Standing(calls, now);
+        heldEnd ??= DispatcherQueue.CreateTimer();
+        heldEnd.Stop();
+        if (NeedsYouScreen.NextEnd(held, now) is { } end)
+        {
+            heldEnd.Interval = (end - now) + TimeSpan.FromMilliseconds(50);
+            heldEnd.IsRepeating = false;
+            heldEnd.Tick -= HeldEnded;
+            heldEnd.Tick += HeldEnded;
+            heldEnd.Start();
+        }
         var over = HeldCallsInBrief(calls);
         if (Pages.Content is RecordPage recordShown) recordShown.ShowEntries(record);
         NeedsYouPage.Answering = HeldAnsweringNow();
@@ -1573,6 +1588,8 @@ public sealed partial class MainWindow : Window
         if (Pages.Content is TafPage tafPage) tafPage.ShowHeldBeside();
         return over;
     }
+
+    void HeldEnded(Microsoft.UI.Dispatching.DispatcherQueueTimer timer, object _) => ShowHeld(held);
 
     /// <summary>
     /// A read from tafs cloud as the session: its answer on a 2xx, else why not in the person's words, as the iPad's

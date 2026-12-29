@@ -194,6 +194,17 @@ public static class NeedsYouScreen
     /// </summary>
     public static bool IsExpired(HeldCall call, DateTimeOffset now) => call.ExpiresAt - now < TimeSpan.FromSeconds(1);
 
+    /// <summary>
+    /// What Needs you holds and counts of KIFF's held calls: only those an answer can still change. One past its time leaves at its
+    /// end, on every read and between them, since KIFF refused it then; nothing that still waits is dropped. In KIFF's order.
+    /// </summary>
+    public static IReadOnlyList<HeldCall> Standing(IReadOnlyList<HeldCall> calls, DateTimeOffset now) =>
+        calls.Where(c => !IsExpired(c, now)).ToList();
+
+    /// <summary>When the next of them reaches its end, for the list to be drawn again then; none when none stands.</summary>
+    public static DateTimeOffset? NextEnd(IReadOnlyList<HeldCall> calls, DateTimeOffset now) =>
+        Standing(calls, now) is { Count: > 0 } open ? open.Min(c => c.ExpiresAt) : null;
+
     /// <summary>"9:37 left", counted down every second; "expired" once it lapses. An hour or more reads 1:02:03.</summary>
     public static string Left(WordBook w, HeldCall call, DateTimeOffset now)
     {

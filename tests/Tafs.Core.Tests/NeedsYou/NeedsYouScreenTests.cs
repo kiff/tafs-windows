@@ -15,6 +15,19 @@ public class NeedsYouScreenTests
     static HeldCall Call(TimeSpan left, string? about = null, string? reason = null) =>
         new("Refunds", 0, "Refund order #4502", "€480", "", "Over €150 each", Now + left, [], about, reason) { For = HeldFor.Named };
 
+    /// <summary>Attack: a held call that ran out stays in Needs you and its number, though no answer can change it.</summary>
+    [Fact]
+    public void A_held_call_leaves_at_its_end_and_one_that_waits_stays()
+    {
+        var calls = new[] { Call(TimeSpan.FromMinutes(9)), Call(TimeSpan.Zero), Call(TimeSpan.FromSeconds(-30)), Call(TimeSpan.FromSeconds(2)) };
+        Assert.Equal([calls[0], calls[3]], NeedsYouScreen.Standing(calls, Now));
+        Assert.Equal(Now + TimeSpan.FromSeconds(2), NeedsYouScreen.NextEnd(calls, Now));
+        // At that end, the one that waited longer is all that stays; with none left, there's no next end.
+        Assert.Equal([calls[0]], NeedsYouScreen.Standing(calls, Now + TimeSpan.FromSeconds(2)));
+        Assert.Null(NeedsYouScreen.NextEnd(calls, Now + TimeSpan.FromMinutes(9)));
+        Assert.Empty(NeedsYouScreen.Standing([], Now));
+    }
+
     [Theory]
     [InlineData(577, "9:37 left")]
     [InlineData(59, "0:59 left")]
