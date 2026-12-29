@@ -1557,21 +1557,21 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Draws the held calls again when the next of them reaches its end, so it leaves then and not at the next read.</summary>
+    /// <summary>Reads KIFF's held calls again just after the next of them ends, so it leaves then and not at the minute's read.</summary>
     Microsoft.UI.Dispatching.DispatcherQueueTimer? heldEnd;
 
     /// <summary>The held calls drawn again: NEEDS YOU in the sidebar, Needs you's count, and Needs you or the Overview when open.</summary>
     bool ShowHeld(IReadOnlyList<HeldCall> calls)
     {
         var w = App.Words;
-        // Only what an answer can still change: one past its time leaves Needs you and its number at its end (NeedsYouScreen.Standing).
+        // What KIFF holds, as it lists it: one past its time leaves when KIFF stops listing it, read again just after its end (NextEnd).
         var now = DateTimeOffset.UtcNow;
-        held = NeedsYouScreen.Standing(calls, now);
+        held = calls;
         heldEnd ??= DispatcherQueue.CreateTimer();
         heldEnd.Stop();
         if (NeedsYouScreen.NextEnd(held, now) is { } end)
         {
-            heldEnd.Interval = (end - now) + TimeSpan.FromMilliseconds(50);
+            heldEnd.Interval = end - now;
             heldEnd.IsRepeating = false;
             heldEnd.Tick -= HeldEnded;
             heldEnd.Tick += HeldEnded;
@@ -1589,7 +1589,10 @@ public sealed partial class MainWindow : Window
         return over;
     }
 
-    void HeldEnded(Microsoft.UI.Dispatching.DispatcherQueueTimer timer, object _) => ShowHeld(held);
+    void HeldEnded(Microsoft.UI.Dispatching.DispatcherQueueTimer timer, object _)
+    {
+        if (home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions, timed: true);
+    }
 
     /// <summary>
     /// A read from tafs cloud as the session: its answer on a 2xx, else why not in the person's words, as the iPad's
