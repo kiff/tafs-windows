@@ -16,6 +16,8 @@ namespace Tafs.App;
 public sealed partial class TafPage
 {
     CardTab? cardTab;
+    /// <summary>KIFF's sentence for why it has no lines, above the Cards as they were signed.</summary>
+    string? cardUnread;
     /// <summary>The taf the lines are of, so that another's are never drawn.</summary>
     string? cardTabOf;
     bool cardTabReading;
@@ -39,7 +41,7 @@ public sealed partial class TafPage
         try { answer = await read(); }
         finally { cardTabReading = false; }
         if (opening?.CloudId != id || answer.Answer is not { } a) return;
-        (cardTab, cardTabOf) = (CardsInForce.Read(App.Words, a), id);
+        (cardTab, cardUnread, cardTabOf) = (CardsInForce.Read(App.Words, a), CardsInForce.Unread(a), id);
         if (tab == TafTab.Card && cardScreen == CardScreen.Main) ShowCards();
     }
 
@@ -126,6 +128,15 @@ public sealed partial class TafPage
         return band;
     }
 
+    /// <summary>The band where its lines couldn't be read: calm, and never "nothing asks".</summary>
+    void AddCardUnread()
+    {
+        if (cardUnread is not { } said || cardTabOf != opening?.CloudId || revoked) return;
+        var band = CardBand(new CardTab([], [], [said], [], null, [], null));
+        AutomationProperties.SetAutomationId(band, "card.unread");
+        CardPane.Children.Add(band);
+    }
+
     /// <summary>What's left, in the server's words, over a bar that says the same to the eye alone.</summary>
     static Border CardMeter(LimitLeft limit)
     {
@@ -138,9 +149,11 @@ public sealed partial class TafPage
         bar.Children.Add(track);
         bar.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = ChatViews.Themed("TafsOk") });
         AutomationProperties.SetAccessibilityView(bar, AccessibilityView.Raw);
+        var inside = new StackPanel { Spacing = 8, Children = { words, bar } };
+        if (limit.Of is { } of) inside.Children.Add(Words(of, 13, "TafsSoftText"));
         var tile = new Border
         {
-            Child = new StackPanel { Spacing = 8, Children = { words, bar } }, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12),
+            Child = inside, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12),
             Background = ChatViews.Themed("TafsPanel"),
         };
         AutomationProperties.SetAutomationId(tile, "card.left");

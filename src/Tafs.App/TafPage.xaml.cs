@@ -308,7 +308,7 @@ public sealed partial class TafPage : Page
         notes = [.. opening.Setup?.Notes ?? []];
         // A taf whose Card KIFF revoked opens revoked, as the iPad's taf.card.revoked: its Cards say Revoked and fade.
         (revoked, itsCards) = (opening.Revoked, opening.Cards);
-        if (cardTabOf != opening.CloudId) (cardTab, cardTabOf, cardMore) = (null, null, false);
+        if (cardTabOf != opening.CloudId) (cardTab, cardUnread, cardTabOf, cardMore) = (null, null, null, false);
         // Paused, as Home says: its chip, and Resume every start on Setup › Starts when.
         paused = opening.Paused;
         liveResults = opening.Starts?.Results;
@@ -2105,11 +2105,13 @@ public sealed partial class TafPage : Page
         {
             // A tafs cloud taf's Cards aren't drawn here yet: its halt row still is, for whoever manages it, and its rows.
             CardPane.Children.Clear();
+            AddCardUnread();
             EndCards(revokes: false);
             return;
         }
         var w = App.Words;
         CardPane.Children.Clear();
+        AddCardUnread();
         var shown = cards.FirstOrDefault(c => c.Id == front) ?? cards[0];
         // Whose clock its times are in, then what to do when its schedule runs on another, as the iPad's card(_:).
         if (opening.TimeZoneWords is { } zone) CardPane.Children.Add(Words(zone, 13, "TafsSoftText"));

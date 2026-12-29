@@ -6,7 +6,8 @@ using Tafs.Core.Words;
 namespace Tafs.Core.Taf;
 
 /// <summary>What's left of a limit, in KIFF's words ("14 of 20 left today"), and how much of it as a part of one, for its meter.</summary>
-public sealed record LimitLeft(string Words, double Part);
+/// <param name="Of">The Card's own line for that total, so nobody reads "of 20" without knowing twenty of what; none where KIFF doesn't say.</param>
+public sealed record LimitLeft(string Words, double Part, string? Of = null);
 
 /// <summary>A heading of the tab, in KIFF's words where it sent them, with its lines.</summary>
 public sealed record CardTabGroup(string Heading, IReadOnlyList<string> Lines);
@@ -69,6 +70,10 @@ public static class CardsInForce
             cant.Count > 0 ? new(headings[MayDoGroup.Cant], cant) : null);
     }
 
+    /// <summary>Why KIFF has no lines for the Cards in force, in its own sentence (<c>unread_words</c>): said above the Cards as they were signed.</summary>
+    public static string? Unread(JsonElement answer) =>
+        answer.ValueKind == JsonValueKind.Object && Lenient.Field(answer, "unread") is { ValueKind: not JsonValueKind.Null } ? Said(answer, "unread_words") : null;
+
     /// <summary>The category of a Card's own term among the lines.</summary>
     const string Term = "limit";
 
@@ -83,7 +88,7 @@ public static class CardsInForce
     /// </summary>
     static IReadOnlyList<LimitLeft> Limits(JsonElement answer) => Lenient.Array(answer, "limits").Where(l => l.ValueKind == JsonValueKind.Object)
         .Select(l => Lenient.Text(l, "status") == "ok" && Said(l, "left_words") is { } words && Lenient.Long(l, "limit") is > 0 and var most
-            && Lenient.Long(l, "remaining") is { } left && left >= 0 && left <= most ? new LimitLeft(words, (double)left / most) : null).OfType<LimitLeft>().ToList();
+            && Lenient.Long(l, "remaining") is { } left && left >= 0 && left <= most ? new LimitLeft(words, (double)left / most, Said(l, "of_words")) : null).OfType<LimitLeft>().ToList();
 
     static string? Said(JsonElement of, string field) =>
         Lenient.Text(of, field) is { } said && ServedWords.Shows(said) ? KiffHeld.Visible(said).Trim() : null;

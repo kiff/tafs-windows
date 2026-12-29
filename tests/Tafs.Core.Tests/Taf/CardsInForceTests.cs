@@ -82,6 +82,21 @@ public class CardsInForceTests
     public void A_limit_says_what_is_left_only_where_kiff_does(string limit, string? drawn) =>
         Assert.Equal(drawn, Tab($",\"limits\":[{limit}]", Refunds).Limits.Select(l => $"{l.Words} {l.Part * 100:0}").SingleOrDefault());
 
+    /// <summary>Two limits on one taf each say what they're of, in the Card's own line.</summary>
+    [Fact]
+    public void A_limit_says_what_it_is_of() => Assert.Equal(["Refunds, up to €50 each", null], Tab("""
+        ,"limits":[{"status":"ok","limit":20000,"remaining":12000,"left_words":"€120 of €200 left","of_words":"Refunds, up to €50 each"},
+                   {"status":"ok","limit":20,"remaining":14,"left_words":"14 of 20 left today"}]
+        """, Refunds).Limits.Select(l => l.Of));
+
+    /// <summary>Where KIFF couldn't read or word the lines, its sentence stands above the Cards as signed; a sentence with no such state is none.</summary>
+    [Theory]
+    [InlineData("""{"unread":"not_read","unread_words":"What it may do can't be read just now. Try again in a moment."}""", "What it may do can't be read just now. Try again in a moment.")]
+    [InlineData("""{"unread":"not_read"}""", null)]
+    [InlineData("""{"unread_words":"What it may do can't be read just now."}""", null)]
+    [InlineData("[]", null)]
+    public void Lines_that_could_not_be_read_say_so(string answer, string? said) => Assert.Equal(said, CardsInForce.Unread(JsonDocument.Parse(answer).RootElement));
+
     /// <summary>Four lines, then the rest one tap away; five are all shown, since "1 more" takes the room of the one it hides.</summary>
     [Theory]
     [InlineData(4, 4, 0)]

@@ -77,8 +77,10 @@ Activity. The core is `Tafs.Core.Taf` (`TafScreen`, `TafActivity` and `TafSetup`
     name in front, so a tool that asks never reads as one that goes ahead.
   - That nothing asks (`asks_none`), and that it only reads (`only_reads`), are said only where KIFF says them, never worked out from
     an empty list. The band is calm then.
+  - Under each meter stands what the limit is of (`of_words`), the Card's own line for that total.
   - It's read whole or not at all. With no answer, one that KIFF couldn't read or word (`unread`), or a line this app can't read, the
-    tab draws the Cards as before: stacked, the one in front with its signed lines.
+    tab draws the Cards as before: stacked, the one in front with its signed lines. KIFF's sentence for it (`unread_words`) stands
+    above them in the calm band.
   - It's read as the tab opens and as Home says that something moved, since what's left moves with each run.
   - Pictures: `--page taf-card --home <file>`, with `kiff-card-lines.json` beside the Home file.
 - **The Activity:** the filters as chips, the chosen one inverted (Done is the iPad's own word on a taf's page,
