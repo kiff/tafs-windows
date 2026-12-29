@@ -54,6 +54,9 @@ public sealed record RanOuts(IReadOnlyList<RanOut> Rows, bool Unread)
     /// <summary>Those that couldn't be read now, over <paramref name="before"/>: what stood stays, and it says that it couldn't be read.</summary>
     public RanOuts Over(RanOuts before, bool unread) => unread ? new(Rows.Count > 0 ? Rows : before.Rows, true) : this;
 
+    /// <summary>One taf's, for its own chat, where each stands for its week: in tafs cloud's order, and never another taf's.</summary>
+    public IReadOnlyList<RanOut> Of(string taf) => Rows.Where(r => r.Taf == taf).ToList();
+
     static string? Said(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && Lenient.Text(o, name) is { } t && KiffHeld.Visible(t).Trim() is { Length: > 0 } said ? said : null;
 

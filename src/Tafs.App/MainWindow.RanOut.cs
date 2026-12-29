@@ -18,8 +18,8 @@ public sealed partial class MainWindow
     /// <summary>Why the last press on one didn't go through, by question.</summary>
     readonly Dictionary<string, string> ranOutProblem = [];
 
-    /// <summary>What tafs cloud said of one that was over already, above the others till the next press.</summary>
-    string? ranOutNote;
+    /// <summary>What tafs cloud said of one that was over already, in that taf's own chat till the next press, and the taf it's of.</summary>
+    (string Taf, string Words)? ranOutNote;
 
     /// <param name="unread">Home names them among what it couldn't read.</param>
     void ReadRanOut(JsonElement home, bool unread)
@@ -30,7 +30,8 @@ public sealed partial class MainWindow
 
     void ShowRanOut()
     {
-        if (Pages.Content is NeedsYouPage page) page.ShowRanOut(ranOut, ranOutNote, ranOutProblem, ranOutSending);
+        // Drawn in the taf's own chat, for its week, and never in Needs you (design: a question that ran out, 29 December).
+        if (Pages.Content is TafPage page) page.RanOutChanged();
     }
 
     /// <summary>Do it now or Leave it. The row goes only when the question is over; any other refusal is said on it, and it stays.</summary>
@@ -51,10 +52,10 @@ public sealed partial class MainWindow
             return;
         }
         ranOut = ranOut with { Rows = ranOut.Rows.Where(had => had.Id != r.Id).ToList() };
-        if (answer.Answer is null) ranOutNote = string.IsNullOrWhiteSpace(answer.Words) ? null : answer.Words;
+        if (answer.Answer is null) ranOutNote = string.IsNullOrWhiteSpace(answer.Words) ? null : (r.Taf, answer.Words);
         ShowRanOut();
-        // Its work began in a chat of the taf's: the person goes there, unless they've left Needs you meanwhile.
-        if (press == RanOutPress.DoItNow && answer.Answer is not null && Pages.Content is NeedsYouPage && home?.Tafs.Any(t => t.Id == r.Taf) == true)
+        // Its work began in a chat of the taf's: the person goes there, unless they've left its page meanwhile.
+        if (press == RanOutPress.DoItNow && answer.Answer is not null && Pages.Content is TafPage && home?.Tafs.Any(t => t.Id == r.Taf) == true)
             Pages.Navigate(typeof(TafPage), OpenTaf(App.Words, r.Taf, Tafs.Core.Taf.TafTab.Chat));
         if (cloudRead is { } read) await ReadHomeAsync(read);
     }

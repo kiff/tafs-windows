@@ -33,6 +33,17 @@ public class RanOutTests
         Assert.Equal(("Do it now", "Leave it"), (done.DoItNow, done.LeaveIt));
     }
 
+    /// <summary>Attack: one taf's chat draws another taf's question that ran out.</summary>
+    [Fact]
+    public void A_tafs_chat_has_its_own_and_no_other()
+    {
+        static RanOut One(string id, string taf) => new(id, taf, taf, "Send it", null, null, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, false);
+        var all = new RanOuts([One("h1", "rae"), One("h2", "bo"), One("h3", "rae")], false);
+        Assert.Equal(["h1", "h3"], all.Of("rae").Select(r => r.Id));
+        Assert.Empty(all.Of("ana"));
+        Assert.Empty(RanOuts.None.Of("rae"));
+    }
+
     [Fact]
     public void One_that_doesnt_read_is_left_out_alone_and_unread_is_never_none()
     {

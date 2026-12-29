@@ -33,7 +33,7 @@ public sealed record TafOpening(TafHead Head, CardBarLine? Card, Func<string, Ac
     Func<IReadOnlyList<string>, string, Task<(int Left, string? Why, bool Stopped)>>? EndConnection = null,
     Func<IReadOnlyList<CardUnitException>>? CardUnitsListed = null,
     Func<string, Task<(Tafs.Core.Kiff.PlanqueGrant? Grant, string? LastFailed)>>? ConnectionOf = null,
-    Func<int, Task>? AnswerHeldInstall = null, string? CaseOn = null, TafTalk? Talk = null)
+    Func<int, Task>? AnswerHeldInstall = null, string? CaseOn = null, TafTalk? Talk = null, TafRanOut? RanOut = null)
 {
     /// <summary>
     /// Coach, improving this taf (the iPad's <c>improveTaf</c>), for someone who may use Coach as KIFF says when it's drawn:
@@ -272,6 +272,12 @@ public sealed partial class TafPage : Page
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e) => LeaveBox();
+
+    /// <summary>Its questions that ran out changed, or a press on one did: the chat that shows them is drawn again.</summary>
+    internal void RanOutChanged()
+    {
+        if (tab == TafTab.Chat && !handlingOpen) ShowChat();
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -1034,7 +1040,10 @@ public sealed partial class TafPage : Page
                 .Concat((chat is { } asked ? Tafs.Core.Taf.TafQuestion.Of(asked) : []).Select(q => (q.FirstAt, (Func<UIElement>)(() => QuestionView(q)), false)))
                 // What a run no person's chat started found: its result card, at the run's start, in place by its id. A
                 // timetable's runs often fall on days with no message, so a card starts its day as a message does.
-                .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush)), true))).OrderBy(c => c.Item1)
+                .Concat((chat?.Results ?? []).Select(r => (r.At, (Func<UIElement>)(() => ResultCardView(r, Brush)), true)))
+                // Its questions that ran out, where each ran out, for their week: in its own chat, never in Needs you (RanOutCard).
+                .Concat((opening?.RanOut is { } ranOut ? ranOut.Listed() : []).Select(r => (r.EndedAt,
+                    (Func<UIElement>)(() => RanOutCard.View(r, opening!.RanOut!.Problem(r.Id), opening.RanOut.Sending(r.Id))), true))).OrderBy(c => c.Item1)
             : []);
         // A header where a day starts, in the account's zone: Today, Yesterday, or the date; once a day.
         DateTime? shownDay = null;
@@ -1166,6 +1175,8 @@ public sealed partial class TafPage : Page
         }
         if (live is { } answer && !answer.Ended) ChatPane.Children.Add(LiveBlock(answer, Brush));
         else SteadyDone();
+        // tafs cloud's word on a question that ran out and was over already, after a press on it here.
+        if (opening?.RanOut?.Note() is { } over) ChatPane.Children.Add(CoachPanel.Words(over, 13, "TafsSoftText"));
         if (chatNote is { } note)
         {
             var line = CoachPanel.Words(note, 13, "TafsSoftText");

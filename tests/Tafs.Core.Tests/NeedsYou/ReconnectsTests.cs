@@ -69,7 +69,7 @@ public class ReconnectsTests
         Assert.Contains("ReadReconnects(answer);", window);
         Assert.Contains("ForgetReconnects();", window);
         Assert.Contains("NeedsYouPage.ReconnectChosen += r => _ = ReconnectAsync(r);", window);
-        Assert.Contains("signInsShown + reconnectsShown + ranOutShown", page);
+        Assert.Contains("signInsShown + reconnectsShown + handsShown", page);
         Assert.Contains("ShowReconnects();", brief);
         // Counted by this app too, for when tafs cloud sends no count.
         Assert.Contains("+ reconnects.Count +", App("MainWindow.NeedsYouTotal.cs"));

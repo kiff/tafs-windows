@@ -362,7 +362,7 @@ public sealed partial class MainWindow : Window
         NeedsYouPage.CoachWaitingOpenChosen += OpenCoachWaiting;
         NeedsYouPage.SetAsideChosen += session => _ = SetAsideAsync(session);
         NeedsYouPage.PutOffChosen += need => _ = PutOffAsync(need);
-        NeedsYouPage.RanOutChosen += (r, press) => _ = PressRanOutAsync(r, press);
+        RanOutCard.Chosen += (r, press) => _ = PressRanOutAsync(r, press);
         NeedsYouPage.SignInChosen += need => _ = OpenSiteSignInAsync(need.Grant, need.Id);
         NeedsYouPage.ReconnectChosen += r => _ = ReconnectAsync(r);
         NeedsYouPage.HandOpenChosen += (grant, hand, send) => _ = OpenHandAsync(grant, hand, send);
@@ -3166,6 +3166,9 @@ public sealed partial class MainWindow : Window
                 // A Card unit's request on its Setup: Coach about it and Dismiss, as on Needs you; none once dismissed here.
                 CardUnit: ask => dismissedCardUnits.Contains(ask.Id) ? null : CardUnitPanelFor(ask.Taf.Length > 0 ? ask : ask with { Taf = taf.Id }),
                 CardUnitsListed: () => CardUnitsShown.Where(a => a.Taf == taf.Id).ToList(),
+                // Its questions that ran out, for its week, in its own chat (RanOutCard).
+                RanOut: new TafRanOut(() => ranOut.Of(taf.Id), id => ranOutProblem.GetValueOrDefault(id), ranOutSending.Contains,
+                    () => ranOutNote is { } over && over.Taf == taf.Id ? over.Words : null),
                 // A connected app's sheet: its grant as this PC reads it, and its last failed call from the Record.
                 ConnectionOf: async grantId =>
                 {
