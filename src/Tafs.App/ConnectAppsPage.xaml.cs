@@ -180,8 +180,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         if (opening != mine || read is null) return;
         chromes = read;
         ShowBrowsers();
-        // The browser whose page is open, as it's paired now; unpaired meanwhile, there's no page of it any more.
-        if (chosen is { } key && key.StartsWith("browser:", StringComparison.Ordinal)) OpenBrowser(key, picked);
+        Follow();
         OpenFirst();
         Mark();
     }
@@ -227,20 +226,33 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     }
 
     /// <summary>
-    /// The app's page that stands open takes what was just read, wherever that came from: the connections, a sign-in done elsewhere, another
-    /// account's rights. One with something under way reads again by itself when it's done. An app that the list doesn't have now, as while
-    /// somebody searches for another, keeps its page as it stands.
+    /// The page that stands open takes what was just read, wherever that came from: the list, the connections, the Chromes, a sign-in done
+    /// elsewhere. One with something under way isn't touched: it reads again by itself when that's done. An app that the list doesn't have
+    /// now, as while somebody searches for another, keeps its page as it stands.
     /// </summary>
     void Follow()
     {
-        if (chosen is null || shown?.Apps.FirstOrDefault(a => a.Key == chosen) is not { } app) return;
-        if (opening?.Connections is { } calls && AppPage.Has(app, grants))
+        if (chosen is not { } key) return;
+        if (IsBrowser(key))
         {
-            if (Page.Content is AppConnectionsPage page) page.Take(OpeningOf(app, calls));
-            // It has a connection by now: its own page, once nothing is being started from the way to connect it.
-            else if (Page.Content is ConnectScreenPage { Untouched: true }) Open(app, picked);
+            if (Page.Content is not BrowserPage browser) return;
+            if (BrowserOf(key) is { } now) browser.Take(now);
+            // Unpaired meanwhile, there's no page of it any more.
+            else if (browser.Idle) Close();
+            return;
         }
-        else if (Page.Content is ConnectScreenPage screen) screen.Take(ScreenOf(app));
+        if (shown?.Apps.FirstOrDefault(a => a.Key == key) is not { } app) return;
+        var calls = opening?.Connections;
+        var has = calls is not null && AppPage.Has(app, grants);
+        switch (Page.Content)
+        {
+            case AppConnectionsPage page when has: page.Take(OpeningOf(app, calls!)); break;
+            // Its last connection went elsewhere: the way to connect it, as its row says.
+            case AppConnectionsPage { Idle: true }: Open(app, picked); break;
+            // It has its first connection by now: its own page. Opened from there, for one more taf, it stays.
+            case ConnectScreenPage { Untouched: true, IsFirst: true } when has: Open(app, picked); break;
+            case ConnectScreenPage screen: screen.Take(ScreenOf(app, screen.IsFirst)); break;
+        }
     }
 
     /// <summary>The account's connections, as this PC last read them; none until read, or without the read.</summary>
@@ -265,7 +277,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         Mark();
         if (opening?.Connections is { } calls && AppPage.Has(app, grants))
             Turn(typeof(AppConnectionsPage), OpeningOf(app, calls));
-        else Connect(app);
+        else Turn(typeof(ConnectScreenPage), ScreenOf(app, first: true));
         Fit();
     }
 
@@ -274,15 +286,13 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
         // Ended or signed in again: the connections and the list are read again, as the iPad's disconnect does.
         await ReadAsync(query);
         return (shown?.Apps.FirstOrDefault(a => a.Key == app.Key), grants, shown?.RemovedTafs ?? []);
-    }, opening?.SigningAgain, Close, ConnectsAnother(app) ? () => Connect(app) : null);
+    }, opening?.SigningAgain, Close, ConnectsAnother(app) ? () => Turn(typeof(ConnectScreenPage), ScreenOf(app, first: false)) : null);
 
     /// <summary>Whether an app's page offers to connect it for one more taf: on a PC that approves, where a taf can have it and there's a way to.</summary>
     bool ConnectsAnother(ConnectApp app) => opening?.Connecting is { } c && ConnectWays.Of(app).Count > 0 && ConnectAppsScreen.ConnectableTafs(c.Tafs, app).Count > 0;
 
     /// <summary>The way to connect an app: its taf first, then the sign-in or the key (<see cref="ConnectScreenPage"/>).</summary>
-    void Connect(ConnectApp app) => Turn(typeof(ConnectScreenPage), ScreenOf(app));
-
-    ConnectScreenOpening ScreenOf(ConnectApp app) => new(app,
+    ConnectScreenOpening ScreenOf(ConnectApp app, bool first) => new(app, first,
         opening?.Connecting is { } c ? ConnectAppsScreen.ConnectableTafs(c.Tafs, app) : [], ApprovesHere: opening?.SigningAgain is not null,
         GivesKeys: opening?.Connecting?.GiveKey is not null, (way, taf) => StartAsync(app, way, taf),
         () => AskCoachAnew?.Invoke(ConnectAppsScreen.AskCoachFirstMessage(App.Words, app)), Close);
@@ -397,11 +407,14 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     void OnAddChrome(object sender, RoutedEventArgs e) => PairChrome();
 
     /// <summary>Account › Chrome over this page, where one is paired or unpaired: the Chromes are read again once it's closed.</summary>
-    async void PairChrome()
+    void PairChrome()
     {
-        if (opening?.PairChrome is not { } pair) return;
-        await pair();
-        await ReadChromesAsync();
+        if (opening?.PairChrome is { } pair) _ = Paired(pair);
+        async Task Paired(Func<Task> window)
+        {
+            await window();
+            await ReadChromesAsync();
+        }
     }
 
     /// <summary>More apps, as the iPad's <c>loadMoreConnectApps</c>: the same search's next page, added only if nothing changed meanwhile.</summary>
@@ -459,7 +472,7 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     void OpenFirst()
     {
         if (ConnectLayout.ListBeside(ActualWidth) is null || shown is null) return;
-        var browser = chosen?.StartsWith("browser:", StringComparison.Ordinal) == true;
+        var browser = chosen is { } open && IsBrowser(open);
         if (chosen is not null && (browser ? ConnectLayout.HasBrowsers(tab) : ConnectLayout.HasApps(tab))) return;
         if (ConnectLayout.HasApps(tab) && grantsRead && ConnectAppsScreen.Split(shown.Apps).Yours is { Count: > 0 } yours) Open(yours[0], byPerson: false);
         else if (ConnectLayout.HasBrowsers(tab) && YourBrowsers.ItemsSource is List<ConnectRowView> { Count: > 0 } theirs) OpenBrowser(theirs[0].Key, byPerson: false);
@@ -471,36 +484,41 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
 
     static string KeyOf(PairedChrome chrome) => "browser:chrome:" + chrome.Id;
 
+    static bool IsBrowser(string key) => key.StartsWith("browser:", StringComparison.Ordinal);
+
     /// <summary>A browser's page, beside the list or in its place, as an app's.</summary>
     void OpenBrowser(string key, bool byPerson = true)
     {
-        var chrome = chromes?.FirstOrDefault(c => KeyOf(c) == key);
-        if (chrome is null && key != Cloud)
+        if (BrowserOf(key) is not { } browser)
         {
-            // Unpaired meanwhile: there's no page of it any more.
             Close();
             return;
         }
         (chosen, picked) = (key, byPerson);
         Mark();
-        Turn(typeof(BrowserPage), new BrowserOpening(chrome, chrome is null ? shown?.Ways.FirstOrDefault(way => way.Way == "cloud") : null,
-            chrome is null && shown is { } list ? BrowserPages.Sites(list) : [], SignsIn: shown?.CloudSignIn is not null, grants, opening?.Connections,
-            opening?.Chromes?.Remove, chromes is null || opening?.PairChrome is null ? null : PairChrome, opening?.SignIn, opening?.Watch,
-            async () =>
-            {
-                await Task.WhenAll(ReadAsync(query), ReadChromesAsync());
-                if (chosen == key) OpenBrowser(key, picked);
-            }, Close));
+        Turn(typeof(BrowserPage), browser);
         Fit();
     }
 
-    /// <summary>Reads the list again as it's searched now: after the live sign-in view closes, its health may have changed.</summary>
-    internal async Task ReadAgainAsync()
+    /// <summary>What a browser's page draws, as it was last read; none for a Chrome that isn't paired any more.</summary>
+    BrowserOpening? BrowserOf(string key)
     {
-        await Task.WhenAll(ReadAsync(query), ReadChromesAsync());
-        // Its health is the list's, and not the Chromes'.
-        if (chosen == Cloud) OpenBrowser(Cloud, picked);
+        var chrome = chromes?.FirstOrDefault(c => KeyOf(c) == key);
+        if (chrome is null && key != Cloud) return null;
+        return new BrowserOpening(chrome, chrome is null ? shown?.Ways.FirstOrDefault(way => way.Way == "cloud") : null,
+            chrome is null && shown is { } list ? BrowserPages.Sites(list) : [], SignsIn: shown?.CloudSignIn is not null, grants, opening?.Connections,
+            opening?.Chromes?.Remove, chromes is null || opening?.PairChrome is null ? null : PairChrome, opening?.SignIn, opening?.Watch,
+            Again: async () =>
+            {
+                await ReadAgainAsync();
+                var now = BrowserOf(key);
+                if (now is null && chosen == key) Close();
+                return now;
+            }, Close);
     }
+
+    /// <summary>Reads it all again as it's searched now, after what may have changed it: the live sign-in view closed, a connection ended, a Chrome unpaired.</summary>
+    internal Task ReadAgainAsync() => Task.WhenAll(ReadAsync(query), ReadChromesAsync());
 
     void IReadsAgain.InternetBack()
     {

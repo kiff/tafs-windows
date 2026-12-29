@@ -35,7 +35,7 @@ public class AppConnectionsTests
         var (apps, one) = (App("ConnectAppsPage.xaml.cs"), App("AppConnectionsPage.xaml.cs"));
         // The page before the way to connect, and that this PC can't approve is said of the PC alone, never of somebody who manages no taf.
         Assert.Contains("if (opening?.Connections is { } calls && AppPage.Has(app, grants)) Turn(typeof(AppConnectionsPage),", apps);
-        Assert.Contains("else Connect(app);", apps);
+        Assert.Contains("else Turn(typeof(ConnectScreenPage), ScreenOf(app, first: true));", apps);
         Assert.Contains("}, opening?.SigningAgain, Close,", apps);
         Assert.Contains("ApprovesHere: opening?.SigningAgain is not null,", apps);
         Assert.Contains("SigningAgain: ConnectingFor(again: true))", App("MainWindow.xaml.cs"));

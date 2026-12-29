@@ -12,11 +12,11 @@ namespace Tafs.App;
 
 /// <summary>
 /// What a browser's page opens with: a paired Chrome, or with none the cloud browser's way and sites; this PC's connections, and what a press
-/// does. <paramref name="Again"/> reads the list and the Chromes again, and draws this page anew.
+/// does. <paramref name="Again"/> reads the list and the Chromes again, and says what this page draws now; none for a Chrome that's gone.
 /// </summary>
 sealed record BrowserOpening(PairedChrome? Chrome, BrowserWay? Cloud, IReadOnlyList<CloudSite> Sites, bool SignsIn, IReadOnlyList<PlanqueGrant> Grants,
     ConnectionsCalls? Calls, Func<PairedChrome, Task<string?>>? Unpair, Action? PairAnother, Func<string, Task<string?>>? SignIn, Action<string>? Watch,
-    Func<Task> Again, Action Back);
+    Func<Task<BrowserOpening?>> Again, Action Back);
 
 /// <summary>
 /// A browser's own page in Connect apps, as drawn: a paired Chrome with its tafs, each with Remove access, then Unpair and Pair another; or the
@@ -40,6 +40,17 @@ public sealed partial class BrowserPage : Page, IBesideAList
         opening = e.Parameter as BrowserOpening;
         BackButton.Content = "‹ " + App.Words.Get("common.back");
         Show();
+    }
+
+    /// <summary>Nothing is under way here.</summary>
+    internal bool Idle => busy is null;
+
+    /// <summary>What was read since it opened: drawn, unless something is under way here, which reads again when it's done.</summary>
+    internal void Take(BrowserOpening now)
+    {
+        if (busy is not null) return;
+        opening = now;
+        KeptFocus.Around(Scroller, Body, Show);
     }
 
     void OnBack(object sender, RoutedEventArgs e) => opening?.Back();
@@ -173,9 +184,11 @@ public sealed partial class BrowserPage : Page, IBesideAList
         (busy, problem) = (id, null);
         Show();
         problem = await act();
+        // Under way until what it changed is read: the button that did it isn't live again over what's gone.
+        var now = problem is null ? await o.Again() : null;
         busy = null;
-        if (problem is null) await o.Again();
-        else Show();
+        if (now is not null) opening = now;
+        KeptFocus.Around(Scroller, Body, Show);
     }
 
     void Under(string words) => (Line.Text, Line.Visibility) = (App.Drawn(words), words.Length == 0 ? Visibility.Collapsed : Visibility.Visible);

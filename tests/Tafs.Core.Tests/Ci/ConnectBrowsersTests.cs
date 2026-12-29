@@ -43,7 +43,7 @@ public class ConnectBrowsersTests
     public void Watch_the_run_stays_in_reach()
     {
         Assert.Contains("watch(taf.Grant)", RepoFiles.Read("src/Tafs.App/BrowserPage.xaml.cs"));
-        Assert.Contains("opening?.SignIn, opening?.Watch,", Body(Code, "void OpenBrowser(string key, bool byPerson = true)"));
+        Assert.Contains("opening?.SignIn, opening?.Watch,", Body(Code, "BrowserOpening? BrowserOf(string key)"));
         Assert.Contains("Watch = sample ? null : grant => OpenRunWatch(grant),", RepoFiles.Read("src/Tafs.App/MainWindow.xaml.cs"));
     }
 
@@ -51,7 +51,8 @@ public class ConnectBrowsersTests
     [Fact]
     public void A_chrome_thats_gone_has_no_page_and_an_unread_list_says_nothing()
     {
-        Assert.Contains("if (chrome is null && key != Cloud)", Body(Code, "void OpenBrowser(string key, bool byPerson = true)"));
+        Assert.Contains("if (chrome is null && key != Cloud) return null;", Body(Code, "BrowserOpening? BrowserOf(string key)"));
+        Assert.Contains("else if (browser.Idle) Close();", Body(Code, "void Follow()"));
         Assert.Contains("if (opening != mine || read is null) return;", Body(Code, "async Task ReadChromesAsync()"));
     }
 

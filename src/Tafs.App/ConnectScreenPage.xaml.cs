@@ -12,7 +12,8 @@ namespace Tafs.App;
 /// What the way to connect an app opens with: the tafs that can have it, whether this PC approves and gives keys, and how a connection is
 /// started (why it wasn't, or none).
 /// </summary>
-sealed record ConnectScreenOpening(ConnectApp App, IReadOnlyList<(string Id, string Name)> Tafs, bool ApprovesHere, bool GivesKeys,
+/// <param name="First">Opened for an app with no connection yet; else from the app's own page, for one more taf.</param>
+sealed record ConnectScreenOpening(ConnectApp App, bool First, IReadOnlyList<(string Id, string Name)> Tafs, bool ApprovesHere, bool GivesKeys,
     Func<ConnectWay, string, Task<string?>> Start, Action AskCoach, Action Back);
 
 /// <summary>
@@ -39,6 +40,8 @@ public sealed partial class ConnectScreenPage : Page, IBesideAList
         BackButton.Content = "‹ " + App.Words.Get("common.back");
         Show();
     }
+
+    internal bool IsFirst => opening?.First == true;
 
     /// <summary>Nothing was picked or begun here yet.</summary>
     internal bool Untouched => taf is null && starting is null;

@@ -184,10 +184,15 @@ public class AppPageTests
     public void The_page_that_stands_open_takes_what_was_read()
     {
         var page = RepoFiles.Read("src/Tafs.App/ConnectAppsPage.xaml.cs").Replace("\r\n", "\n");
-        Assert.Contains("        Follow();\n        OpenFirst();", page);
-        Assert.Contains("page.Take(OpeningOf(app, calls))", page);
-        Assert.Contains("screen.Take(ScreenOf(app))", page);
-        Assert.Contains("        await pair();\n        await ReadChromesAsync();", page);
+        Assert.Equal(2, page.Split("        Follow();\n        OpenFirst();").Length - 1);
+        Assert.Contains("page.Take(OpeningOf(app, calls!))", page);
+        Assert.Contains("screen.Take(ScreenOf(app, screen.IsFirst))", page);
+        Assert.Contains("            await window();\n            await ReadChromesAsync();", page);
+        // Opened for one more taf, the way to connect it isn't taken away as the connections come; and a page with none left isn't kept.
+        Assert.Contains("case ConnectScreenPage { Untouched: true, IsFirst: true } when has: Open(app, picked); break;", page);
+        Assert.Contains("case AppConnectionsPage { Idle: true }: Open(app, picked); break;", page);
+        Assert.Contains("if (BrowserOf(key) is { } now) browser.Take(now);", page);
+        Assert.Contains("if (busy is not null) return;", RepoFiles.Read("src/Tafs.App/BrowserPage.xaml.cs"));
         // By keyboard alone: into the page that took the list's place, and back to the row it was opened from.
         Assert.Contains("if (List.Visibility == Visibility.Collapsed) KeptFocus.Into(Page);", page);
         Assert.Contains("if (inPlace) KeptFocus.Into(List, row);", page);

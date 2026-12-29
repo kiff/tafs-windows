@@ -52,6 +52,9 @@ public sealed partial class AppConnectionsPage : Page, IBesideAList
         Show();
     }
 
+    /// <summary>Nothing is under way here.</summary>
+    internal bool Idle => busy is null;
+
     /// <summary>What was read since it opened: drawn, unless something is under way here, which reads again when it's done.</summary>
     internal void Take(AppConnectionsOpening now)
     {
