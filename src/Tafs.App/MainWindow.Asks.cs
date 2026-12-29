@@ -37,8 +37,9 @@ public sealed partial class MainWindow
         if (await ask.AskAsync() is PhoneAskEnd.Approved or PhoneAskEnd.Unclear && cloudRead is { } read) await ReadHomeAsync(read);
     }
 
-    /// <summary>The phone its person picked for a call whose ask ran out: kept on that ask, which the card's own act then sends on.</summary>
-    bool PickPhone(HeldCall call, OtherPhone phone) => call.KiffId is { } id && heldAsks.GetValueOrDefault(id)?.Pick(phone) == true;
+    /// <summary>The person's tap on another phone for a call whose ask ran out: that ask goes on to it, by the card's own act.</summary>
+    Task SendOnAsync(HeldCall call, OtherPhone phone) =>
+        call.KiffId is { } id && heldAsks.GetValueOrDefault(id) is { } ask ? ask.SendOnAsync(phone, () => AskPhoneAsync(call)) : Task.CompletedTask;
 
     /// <summary>Cancel on an open ask; refused, it ended on the phone first, and the card says how.</summary>
     async Task CancelAskAsync(HeldCall call)
@@ -74,7 +75,7 @@ public sealed partial class MainWindow
             var now = Now();
             said.Child = now.Line is null
                 ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
-                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme) { Pick = p => ask!.Pick(p) });
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme) { SendOn = p => _ = ask!.SendOnAsync(p, GoAsync) });
         }
         async Task GoAsync()
         {

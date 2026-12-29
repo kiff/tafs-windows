@@ -25,8 +25,8 @@ static class PhonePanel
     public sealed record Acts(Func<AskShown> Now, Action? Ask, Action? Cancel, Action? AddPhone, Button? Decline, ElementTheme Theme,
         IReadOnlyList<Button>? Others = null)
     {
-        /// <summary>The phone the person picked, kept on the ask before <see cref="Ask"/> sends it there. None: no other phone is offered.</summary>
-        public Func<OtherPhone, bool>? Pick { get; init; }
+        /// <summary>The person's tap on another phone (<see cref="PhoneAsk.SendOnAsync"/>), with what <see cref="Ask"/> does. None: no other phone is offered.</summary>
+        public Action<OtherPhone>? SendOn { get; init; }
     }
 
     public static FrameworkElement Draw(AskShown shown, Acts acts)
@@ -43,7 +43,7 @@ static class PhonePanel
         };
         var link = act is null ? null : Link(words, id, act, acts.Theme);
         var said = Said(shown, acts.Now, acts.Theme, link);
-        var phones = OtherPhones(shown, acts.Ask is { } ask && acts.Pick is { } pick ? p => { if (pick(p)) ask(); } : null, acts.Theme);
+        var phones = OtherPhones(shown, acts.Ask is null ? null : acts.SendOn, acts.Theme);
         var last = acts.Others is { } others ? Row(null, others) : shown.Declinable && acts.Decline is { } decline ? Sized(decline) : null;
         if (phones is null && last is null) return said;
         var all = new StackPanel { Spacing = 10, Children = { said } };

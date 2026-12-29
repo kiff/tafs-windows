@@ -127,7 +127,7 @@ public sealed partial class CoachPanel
         Action? adds = AddPhone is { } add ? () => add(GoesOnAs(thread, c.Id), session) : null;
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(thread.CardRef(c.Id)) ? null : () => _ = send(),
-            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme) { Pick = phoneAsk is null ? null : phoneAsk.Pick };
+            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme) { SendOn = phoneAsk is null || send is null ? null : p => _ = phoneAsk.SendOnAsync(p, send) };
         // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands
         // (ReadLine), and the button waits.
         if (asked is null && ReadOf(c, grant) != CardRead.Read) return PhonePanel.Draw(AskShown.NotYet, Acts(null));

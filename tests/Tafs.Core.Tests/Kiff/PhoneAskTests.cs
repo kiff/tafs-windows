@@ -62,9 +62,9 @@ public class PhoneAskTests
         Assert.Equal([Pixel, Oppo], ask.Others);
         Assert.Empty(sentOn);
         reads.Enqueue(new(CheckedKind.Now, new("ask_2", AskStatus.Done, "2026-12-22T20:12:00Z")));
-        Assert.True(ask.Pick(Oppo));
-        Assert.Empty(sentOn);
-        Assert.Equal(PhoneAskEnd.Approved, await ask.AskAsync());
+        var end = PhoneAskEnd.Dropped;
+        await ask.SendOnAsync(Oppo, async () => end = await ask.AskAsync());
+        Assert.Equal(PhoneAskEnd.Approved, end);
         Assert.Equal(["ask_1 to dev_1"], sentOn);
         Assert.Equal((1, "OPPO A78"), (sends, ask.State!.Asked!.PhoneName));
         Assert.Empty(ask.Others);
@@ -81,7 +81,9 @@ public class PhoneAskTests
         var ask = RanOut(came, Pixel);
         await ask.AskAsync();
         Assert.Equal(came == AskStatus.Expired, ask.Others.Count > 0);
-        Assert.False(ask.Pick(came == AskStatus.Expired ? Oppo : Pixel));
+        var acted = false;
+        await ask.SendOnAsync(came == AskStatus.Expired ? Oppo : Pixel, () => { acted = true; return Task.CompletedTask; });
+        Assert.False(acted);
         await ask.AskAsync();
         Assert.Empty(sentOn);
     }
@@ -93,12 +95,28 @@ public class PhoneAskTests
         var ask = RanOut(AskStatus.Expired, Pixel);
         await ask.AskAsync();
         Assert.False(ask.GoesOn(""));
-        ask.Pick(Pixel);
-        Assert.True(ask.GoesOn(""));
-        Assert.False(ask.GoesOn("another"));
-        Assert.False(ask.Outrun(""));
-        Assert.True(ask.Outrun("another"));
+        await ask.SendOnAsync(Pixel, () =>
+        {
+            Assert.True(ask.GoesOn(""));
+            Assert.False(ask.GoesOn("another"));
+            Assert.False(ask.Outrun(""));
+            Assert.True(ask.Outrun("another"));
+            Assert.False(ask.GoesOn(""));
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>Attack: the press stopped before anything was sent, as with no internet, and a later Ask again goes to the other phone, which nobody picked for it.</summary>
+    [Fact]
+    public async Task A_pick_ends_with_its_own_press()
+    {
+        var ask = RanOut(AskStatus.Expired, Pixel);
+        await ask.AskAsync();
+        await ask.SendOnAsync(Pixel, () => Task.CompletedTask);
+        await Assert.ThrowsAsync<IOException>(() => ask.SendOnAsync(Pixel, () => throw new IOException()));
         Assert.False(ask.GoesOn(""));
+        await ask.AskAsync();
+        Assert.Equal((0, 2), (sentOn.Count, sends));
     }
 
     /// <summary>

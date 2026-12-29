@@ -22,8 +22,8 @@ sealed record HeldAnswering(bool? MayAnswerHolds, Func<HeldCall, bool> CanAnswer
     IReadOnlyDictionary<string, string> Lasting, IReadOnlySet<string> Sending, Func<HeldCall, bool> OffersAllow,
     Func<HeldCall, bool>? MayImprove = null, Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>? AskOf = null, bool Added = false)
 {
-    /// <summary>The phone its person picked for a call whose ask ran out, kept until that ask is sent on. None where nothing can be asked.</summary>
-    public Func<HeldCall, Tafs.Core.Kiff.OtherPhone, bool>? PickPhone { get; init; }
+    /// <summary>The person's tap on another phone, for a call whose ask ran out. None where nothing can be asked.</summary>
+    public Func<HeldCall, Tafs.Core.Kiff.OtherPhone, Task>? SendOn { get; init; }
 
     /// <summary>Signed out, or the sample: nothing is sent. The sample's calls show the answers, as the iPad's, with the gate for approving.</summary>
     public static readonly HeldAnswering None = new(true, call => call.KiffId is null, false, false, new Dictionary<string, string>(), new HashSet<string>(),

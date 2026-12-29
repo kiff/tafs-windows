@@ -105,8 +105,8 @@ public class HeldAskScreenTests
     {
         foreach (var (file, drawn) in new[]
         {
-            ("CoachPanel.GrantAsk.cs", "{ Pick = phoneAsk is null ? null : phoneAsk.Pick }"), ("CoachPanel.Tools.cs", "PhonePanel.OtherPhones(now, p =>"),
-            ("HaltPage.xaml.cs", "{ Pick = phone.Pick }"), ("MainWindow.Asks.cs", "{ Pick = p => ask!.Pick(p) }"), ("NeedsYouPage.xaml.cs", "{ Pick = Answering.PickPhone is { } pick"),
+            ("CoachPanel.GrantAsk.cs", "p => _ = phoneAsk.SendOnAsync(p, send)"), ("CoachPanel.Tools.cs", "PhonePanel.OtherPhones(now, p => _ = ask!.SendOnAsync(p, GiveAsync)"),
+            ("HaltPage.xaml.cs", "p => _ = phone.SendOnAsync(p)"), ("MainWindow.Asks.cs", "p => _ = ask!.SendOnAsync(p, GoAsync)"), ("NeedsYouPage.xaml.cs", "Answering.SendOn is { } on ? p => _ = on(call, p)"),
         })
             Assert.Contains(drawn, File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)));
         // The list opens with its title where the button was, so a second press there picks no phone.

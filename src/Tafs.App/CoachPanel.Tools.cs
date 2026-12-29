@@ -123,7 +123,7 @@ public sealed partial class CoachPanel
             dialog.Title = shown.Step?.Title is { Length: > 0 } t0 ? t0 : w.Get("coach.tools.title");
             var body = StepBody(shown, why);
             if (now.Line is not null) body.Children.Insert(1, PhonePanel.Said(now, Now, ActualTheme));
-            if (PhonePanel.OtherPhones(now, p => { if (ask!.Pick(p)) _ = GiveAsync(); }, ActualTheme) is { } phones) body.Children.Insert(2, phones);
+            if (PhonePanel.OtherPhones(now, p => _ = ask!.SendOnAsync(p, GiveAsync), ActualTheme) is { } phones) body.Children.Insert(2, phones);
             scroll.Content = body;
             // No phone to ask: the step's button adds one, since nothing can be given until it's done.
             adds = now.AddPhone && AddPhone is not null;

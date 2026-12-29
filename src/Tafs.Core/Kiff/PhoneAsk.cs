@@ -101,11 +101,22 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     /// The phone its person picked among <see cref="Others"/>, and never this PC: the next <see cref="AskAsync"/> sends the same act on to
     /// it, so what follows its yes is what follows any. False, and nothing kept, for one that KIFF didn't list.
     /// </summary>
-    public bool Pick(OtherPhone phone)
+    bool Pick(OtherPhone phone)
     {
         if (!Others.Contains(phone)) return false;
         picked = phone;
         return true;
+    }
+
+    /// <summary>
+    /// The person's tap on <paramref name="phone"/>: <paramref name="act"/>, which is what the card's own button does, sends this ask on to it.
+    /// The pick is that one press's: where it stopped before anything was sent, the next press goes where it always does.
+    /// </summary>
+    public async Task SendOnAsync(OtherPhone phone, Func<Task> act)
+    {
+        if (!Pick(phone)) return;
+        try { await act(); }
+        finally { picked = null; }
     }
 
     /// <summary>Whether a tap for <paramref name="act"/> sends this ask on to the phone that was picked: only the very act that ran out.</summary>

@@ -470,7 +470,7 @@ public sealed partial class NeedsYouPage : Page
     {
         Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow, Tafs.Core.Kiff.HeldAskScreen.InNeedsYou, ChatViews.Zone);
         return PhonePanel.Draw(Now(), new(Now, () => AskPhoneChosen?.Invoke(call), () => AskCancelChosen?.Invoke(call),
-            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme, others) { Pick = Answering.PickPhone is { } pick ? p => pick(call, p) : null });
+            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme, others) { SendOn = Answering.SendOn is { } on ? p => _ = on(call, p) : null });
     }
 
     /// <summary>Approve handed to the phone, or Ask again: this PC can't approve, so its phone is asked.</summary>

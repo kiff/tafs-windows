@@ -173,7 +173,7 @@ A PC that doesn't approve may ask its person's phone to sign one act (KIFF's `PO
 - **Ask another phone** (`PhonePanel.OtherPhones`): once an ask ran out, and only then, KIFF lists the person's other phones that can
   answer it (`other_phones`, `Asked.Others`). The button opens them where it stands, in KIFF's order, each with its name and the day it was
   added, a new one marked; none is chosen, focused or put forward. A press sends that same act on, once, with the ask that ran out and
-  the phone (`other_phone`, `PhoneAsk.Pick`), and what follows its yes is what follows any. A card that asks for something else by then
+  the phone (`other_phone`, `PhoneAsk.SendOnAsync`), and what follows its yes is what follows any. A card that asks for something else by then
   sends nothing (`PhoneAsk.Outrun`). With no list, there's no button.
 - **An ask that no phone was told of** (`told: false`) says so, while it stands and once it ran out, and never that it was sent. Where
   KIFF doesn't say, nothing is claimed either way.
