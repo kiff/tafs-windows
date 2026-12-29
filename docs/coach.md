@@ -459,7 +459,7 @@ thread, planque's grants and KIFF's drafts) and asks no server for more; the car
   "Needs you" under it while a card waits on the person. With none, what Coach asked (approve, sign in, questions,
   confirm), each where it stands: done, waiting, failed, or struck through when declined or written past. The plan pinned
   above the thread isn't shown as well while the column is.
-- **Tools:** each vendor a card names, from planque's grant: Connected (green, its tools in mono), Signed in or Waiting for
+- **Tools:** each vendor a card names, then each the shown Card's draft connects (`connections`, in its order: a whole job's card names its first app alone), once each, from planque's grant: Connected (green, its tools in mono), Signed in or Waiting for
   you (amber), Not connected (red, with planque's reason); then "No taf sees your sign-ins."
 - **The Card:** the latest draft an approval names that KIFF has shown, with tools: its title and lines in mono, a dashed
   edge and "A draft until you approve it in the conversation." until confirmed, then KIFF's green. A draft its person

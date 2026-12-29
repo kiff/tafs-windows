@@ -130,9 +130,21 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
             }).ToList();
         }
 
+        // The latest draft an approval names that KIFF has shown this PC, with tools. One its person declined waits for nobody: then
+        // the latest that was signed, if any.
+        var drafted = shown.Where(s => s.Card.Kind == "approval" && s.Card.Draft is not null)
+            .Select(s => (s.Card, Draft: drafts.GetValueOrDefault(s.Card.Draft!))).Where(d => d.Draft is not null && d.Draft.NoTools != true).ToList();
+        var draft = drafted.LastOrDefault().Draft;
+        if (draft is { Signed: false } && drafted[^1].Card is var last
+            && ApprovalCard.State(thread, last, grants.FirstOrDefault(g => g.Id == last.Grant)).State == ApprovalState.Declined)
+            draft = drafted.LastOrDefault(d => d.Draft!.Signed).Draft;
+
         // The grants the conversation's cards name, in the order they came, each once, but a card tafs cloud ended with nothing to ask
         // again (Gone): a yes that failed and gave way to a later card for the same app is that, by tafs cloud's word, and none here.
-        var named = shown.Where(s => !Gone(s.Card)).Select(s => s.Card.Grant).OfType<string>().Distinct().Select(id => grants.FirstOrDefault(g => g.Id == id)).OfType<PlanqueGrant>().ToList();
+        // Then the rest of that draft's connections, in its order: a whole job's card names its first app alone, and the draft each
+        // app it connects, so a job whose apps were all connected already lists every one.
+        var named = shown.Where(s => !Gone(s.Card)).Select(s => s.Card.Grant).OfType<string>()
+            .Concat(draft?.Connections.Select(c => c.Grant) ?? []).Distinct().Select(id => grants.FirstOrDefault(g => g.Id == id)).OfType<PlanqueGrant>().ToList();
         var tools = new List<ShapeTool>();
         foreach (var grant in named)
         {
@@ -145,14 +157,6 @@ public sealed record CoachShape(string? Name, string? Title, IReadOnlyList<Shape
                 grant.Connected ? grant.Request.Tools.Select(t => t.Title ?? t.Name ?? t.Tool).ToList() : []));
         }
 
-        // The latest draft an approval names that KIFF has shown this PC, with tools. One its person declined waits for nobody: then
-        // the latest that was signed, if any.
-        var drafted = shown.Where(s => s.Card.Kind == "approval" && s.Card.Draft is not null)
-            .Select(s => (s.Card, Draft: drafts.GetValueOrDefault(s.Card.Draft!))).Where(d => d.Draft is not null && d.Draft.NoTools != true).ToList();
-        var draft = drafted.LastOrDefault().Draft;
-        if (draft is { Signed: false } && drafted[^1].Card is var last
-            && ApprovalCard.State(thread, last, grants.FirstOrDefault(g => g.Id == last.Grant)).State == ApprovalState.Declined)
-            draft = drafted.LastOrDefault(d => d.Draft!.Signed).Draft;
         var card = draft is null ? null : new ShapeCard(draft.CardTitle(w), draft.CardLines.SelectMany(l => l).ToList(), draft.Signed);
         return new(name, title, steps, tools, card);
     }
