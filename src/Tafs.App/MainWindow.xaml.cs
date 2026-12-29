@@ -562,7 +562,11 @@ public sealed partial class MainWindow : Window
             // empty list.
             var heldFile = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-held.json");
             var none = System.Text.Json.JsonDocument.Parse("{\"exceptions\": []}").RootElement.Clone();
-            kiffRead = path => Task.FromResult(path == KiffHeld.Path ? CloudRead.Of(File.Exists(heldFile) ? Tafs.Core.Contracts.ContractFile.Answer(heldFile) : none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
+            // A taf's Cards in force, from kiff-card-lines.json beside it, as KIFF draws them.
+            var inForce = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-card-lines.json");
+            kiffRead = path => Task.FromResult(path.Contains("/card-lines?", StringComparison.Ordinal)
+                ? File.Exists(inForce) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(inForce)) : CloudRead.Unreached(w)
+                : path == KiffHeld.Path ? CloudRead.Of(File.Exists(heldFile) ? Tafs.Core.Contracts.ContractFile.Answer(heldFile) : none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
             // And a line's receipt from kiff-receipt.json, as KIFF writes it.
             var receipt = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-receipt.json");
             ReceiptSheet.Read = _ => Task.FromResult<(byte[]?, string?)>(File.Exists(receipt) ? (File.ReadAllBytes(receipt), null) : (null, CloudRead.Unreached(w).Why));
@@ -610,6 +614,12 @@ public sealed partial class MainWindow : Window
                         "taf-talk-call-small" => TalkScreen.CallSmall, "taf-talk-call-muted" => TalkScreen.CallMuted, _ => TalkScreen.Chat,
                     }) : null,
                 });
+            // Its Card, as KIFF draws its lines (kiff-card-lines.json), for whoever manages it.
+            if (page == "taf-card" && home?.Tafs.FirstOrDefault() is { } itsCard)
+            {
+                mayUseCoach = true;
+                OpenBeside(typeof(TafPage), OpenTaf(w, itsCard.Id, TafTab.Card) with { Manages = true });
+            }
             // Files, the account's, from files-list.json and files-file.json beside the Home file: the list beside its first file.
             if (page == "files")
                 OpenBeside(typeof(FilesPage), new FilesOpening(null, path => Task.FromResult(ContractRead(w, homeFile, path)), null, null,
@@ -881,10 +891,6 @@ public sealed partial class MainWindow : Window
         _ = ReadHeldAsync(listed, reading, withHome: true);
         _ = ReadBriefAsync(read, reading);
         _ = ReadReadyAsync(reading);
-        var reports = await Task.WhenAll(listed.Tafs.Select(t => TafRuns.LoadReportAsync(w, t.Id, read)));
-        if (reading != sessions) return;
-        overviewRows = WithUsedBy(HomeList.Rows(w, listed, TimeZoneInfo.Local, listed.Tafs.Select((t, i) => (t.Id, Report: reports[i])).ToDictionary(r => r.Id, r => r.Report)));
-        if (Pages.Content is OverviewPage overview) overview.ShowRows(overviewRows, home?.Labels);
         _ = ReadUsedByAsync(listed, reading);
     }
 
@@ -2690,7 +2696,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// For screenshots, tafs cloud's answers from the contracts beside <paramref name="homeFile"/>: Home's from it, a taf's
-    /// runs from taf-runs.json, a run's report from taf-run-report.json, its Activity from taf-activity.json and its Setup from
+    /// Activity from taf-activity.json and its Setup from
     /// taf-setup.json; Coach's from setup-coach.json, coach-chats.json and coach-conversation.json; Connect apps' from
     /// connect-apps.json. With no such file, it reads as not reached.
     /// </summary>
@@ -2767,7 +2773,7 @@ public sealed partial class MainWindow : Window
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
                 : path.EndsWith("/cases", StringComparison.Ordinal) ? "cases-list.json" : path.Contains("/cases/", StringComparison.Ordinal) ? "door-case.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
-                : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/runs") ? "taf-runs.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
+                : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
                 : path.StartsWith("/v1/usage/credits/tafs/", StringComparison.Ordinal) ? "taf-credits.json"
                 : path.EndsWith("/chats") ? "coach-chats.json" : path.Contains("/conversation") ? "coach-conversation.json" : "taf-run-report.json");
         return File.Exists(file) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(file)) : CloudRead.Unreached(w);
@@ -3190,6 +3196,7 @@ public sealed partial class MainWindow : Window
                 SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),
                 // Disconnect on a connection tafs cloud offers as unused: checked again first, then ended as Remove access.
                 DisconnectCheck = DisconnectCheckFor(taf),
+                CardsNow = taf.Agent is { } cardsOf && kiffRead is { } cardsRead ? () => cardsRead(CardsInForce.Path(cardsOf)) : null,
                 // A run waiting on the person, from the running list: Needs you, at its card when tafs cloud names it.
                 OpenNeedsYou = OpenNeedsYouAt,
             }

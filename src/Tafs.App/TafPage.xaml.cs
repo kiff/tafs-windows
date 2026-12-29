@@ -55,6 +55,9 @@ public sealed record TafOpening(TafHead Head, CardBarLine? Card, Func<string, Ac
     /// Its answer is there; Activity is a record with no buttons.
     /// </summary>
     public Action<string?>? OpenNeedsYou { get; init; }
+
+    /// <summary>What it may do by all its Cards in force, as the server draws it now, with what's left of each limit. None: the Card tab as before.</summary>
+    public Func<Task<CloudRead>>? CardsNow { get; init; }
 }
 
 /// <summary>
@@ -258,6 +261,8 @@ public sealed partial class TafPage : Page
     internal void HomeRead(Tafs.Core.Home.HomeTaf taf)
     {
         if (OnScreen?.Id == taf.Id) _ = ReadWaitingVersionsAsync();
+        // What's left of its limits moves with each run, whatever else Home says of it.
+        if (OnScreen?.Id == taf.Id && tab == TafTab.Card) _ = ReadCardTabAsync();
         if (OnScreen?.Id != taf.Id || (revoked == taf.Revoked && TafCard.Same(itsCards, taf.Cards))) return;
         (revoked, itsCards) = (taf.Revoked, taf.Cards);
         if (taf.Cards.FirstOrDefault()?.Bar(App.Words, taf.Cards.Count) is { } bar) ShowBar(bar.Hero, bar.Under);
@@ -303,6 +308,7 @@ public sealed partial class TafPage : Page
         notes = [.. opening.Setup?.Notes ?? []];
         // A taf whose Card KIFF revoked opens revoked, as the iPad's taf.card.revoked: its Cards say Revoked and fade.
         (revoked, itsCards) = (opening.Revoked, opening.Cards);
+        if (cardTabOf != opening.CloudId) (cardTab, cardUnread, cardTabOf, cardMore) = (null, null, null, false);
         // Paused, as Home says: its chip, and Resume every start on Setup › Starts when.
         paused = opening.Paused;
         liveResults = opening.Starts?.Results;
@@ -1647,7 +1653,13 @@ public sealed partial class TafPage : Page
         if (tab is TafTab.Chat or TafTab.Activity) ShowSubBar(null);
         else ShowSide();
         if (tab == TafTab.Setup) ShowSetup();
-        if (tab == TafTab.Card) ShowCards();
+        if (tab == TafTab.Card)
+        {
+            ShowCards();
+            _ = ReadCardTabAsync();
+            if (knob is null && opening?.CloudId is not null) _ = LoadKnobAsync();
+            if (setupRead.Page is null) _ = LoadSetupAsync();
+        }
         if (tab == TafTab.Chat) ShowChat();
     }
 
@@ -2081,16 +2093,25 @@ public sealed partial class TafPage : Page
         // Its versions or its usage, each on a screen of its own with Back.
         if (ShowCardScreen()) return;
         if (tab == TafTab.Card) ShowSubBar(null);
+        if (DrawnCardTab is { } drawn)
+        {
+            CardPane.Children.Clear();
+            AddCardTab(drawn);
+            foreach (var card in itsCards ?? []) AddCardNotes(card, itsCards!.Count > 1);
+            EndCards(revokes: itsCards is { Count: > 0 });
+            return;
+        }
         if (opening is null || itsCards is not { Count: > 0 } cards)
         {
             // A tafs cloud taf's Cards aren't drawn here yet: its halt row still is, for whoever manages it, and its rows.
             CardPane.Children.Clear();
-            if (opening?.Halt is { } alone && !revoked) CardPane.Children.Add(HaltRow(alone));
-            AddCardRows();
+            AddCardUnread();
+            EndCards(revokes: false);
             return;
         }
         var w = App.Words;
         CardPane.Children.Clear();
+        AddCardUnread();
         var shown = cards.FirstOrDefault(c => c.Id == front) ?? cards[0];
         // Whose clock its times are in, then what to do when its schedule runs on another, as the iPad's card(_:).
         if (opening.TimeZoneWords is { } zone) CardPane.Children.Add(Words(zone, 13, "TafsSoftText"));
@@ -2122,11 +2143,25 @@ public sealed partial class TafPage : Page
             lines.Children.Add(line);
         }
         if (lines.Children.Count > 0) CardPane.Children.Add(Panel(lines));
+        AddCardNotes(shown, named: false);
+        EndCards(revokes: true);
+    }
+
+    /// <summary>What a Card says beside its rules: its totals for each item, how its tools are counted, a refusal still counted, a total with no currency.</summary>
+    /// <param name="named">Whether its row says which Card it is: where several stand under one another.</param>
+    void AddCardNotes(TafCard shown, bool named)
+    {
+        var w = App.Words;
         // Its totals for each item apart ("1 call in any 7 days for each invoice id"), as tafs cloud says them.
         foreach (var each in shown.EachItem ?? []) CardPane.Children.Add(Words(each, 14, "TafsInkText"));
         // How KIFF counts each of its tools, as the owner approved it: its own screen, as the iPad's CountedView.
         if (shown.Counted is { Count: > 0 })
-            CardPane.Children.Add(CardRow(w.Get("card.how_counted"), null, "\uE8FD", "card-counted", CardScreen.Counted));
+        {
+            var counted = CardRow(w.Get("card.how_counted"), named ? shown.Title : null, "\uE8FD", "card-counted", CardScreen.Counted);
+            // The one it's under, of several: its screen draws the Card in front.
+            counted.Click += (_, _) => { front = shown.Id; if (cardScreen == CardScreen.Counted) ShowCards(); };
+            CardPane.Children.Add(counted);
+        }
         // A vendor's refusal still counts against its totals, in KIFF's words: a live, active Card only (TafCard.PendingLines).
         foreach (var pending in shown.PendingLines) CardPane.Children.Add(Words(pending, 13, "TafsSoftText"));
         // Its total has no currency because a tool it grants isn't connected any more: KIFF's words, and for whoever manages
@@ -2145,13 +2180,19 @@ public sealed partial class TafPage : Page
             }
             CardPane.Children.Add(unit);
         }
+    }
 
+    /// <summary>What ends the tab however its Cards are drawn: Halt, its versions and usage, then Revoke where it has Cards.</summary>
+    void EndCards(bool revokes)
+    {
+        var w = App.Words;
         // A revoked taf can't be halted. Remove for good is on Setup, as the iPad's.
-        if (revoked) return;
+        if (revoked && revokes) return;
         // Halting is a job of its own too, for whoever manages the taf: its row opens its screen (the iPad's HaltRow).
-        if (opening.Halt is { } halt) CardPane.Children.Add(HaltRow(halt));
+        if (opening?.Halt is { } halt && !revoked) CardPane.Children.Add(HaltRow(halt));
         // "Changes to how it runs" and Usage, as the iPad's, for whoever manages it.
         AddCardRows();
+        if (!revokes) return;
         // Revoke, for whoever manages it: on a live taf, KIFF revokes its Cards; a view-only session says where it's done.
         if (opening?.CloudId is not null && opening.Revoke is null)
         {

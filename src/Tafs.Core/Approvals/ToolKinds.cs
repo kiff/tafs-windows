@@ -52,6 +52,13 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     /// </summary>
     public bool SaidReads { get; init; }
 
+    /// <summary>
+    /// KIFF's line about the tool says that it only looks on this Card (<c>does: read</c> or <c>search</c>), though KIFF may hold it to more
+    /// for want of a review. It's headed as a look, and never "can't be undone" or "not known" under a line that says it changes nothing. No
+    /// other word softens a heading: <c>change</c> speaks of a deletion too.
+    /// </summary>
+    public bool Looks { get; init; }
+
     /// <summary>KIFF served no gate, or can't say yet whether a call hands out access: the row is marked not known and says why.</summary>
     /// <remarks><c>none</c> on a kind stricter than a change also reads not known (<see cref="ToolKinds.RuleKey"/>): the row says so too.</remarks>
     public bool GateNotKnown => HeadGate is Gate.Unknown or Gate.Missing || (HeadGate == Gate.None && FiledUnder > ToolKind.Write);
@@ -81,7 +88,7 @@ public sealed record ToolKindRow(string Action, string Title, ToolKind Kind, Too
     /// A tool stricter than a change only for the calls that let somebody in is a change in the others (<c>gate_else: none</c>): a new
     /// sheet goes under Changes.
     /// </summary>
-    public ToolKind FiledUnder => SaidReads ? ToolClass : OthersHead && GateElse == Gate.None && Kind > ToolKind.Write ? ToolKind.Write : Kind;
+    public ToolKind FiledUnder => Looks ? ToolKind.Read : SaidReads ? ToolClass : OthersHead && GateElse == Gate.None && Kind > ToolKind.Write ? ToolKind.Write : Kind;
 }
 
 /// <summary>The section as it's drawn under the drafted Card: "What this taf may do", how many tools KIFF doesn't know, the groups.</summary>
@@ -185,6 +192,7 @@ public static class ToolKinds
                 // No gate_else with an access gate: every call of the tool can give someone access (KIFF's HandsOutEvery).
                 GateElse = access && g.GateElse is { } e ? GateOf(e) : null,
                 GuardLimit = g.GateLimit == "guard",
+                Looks = g.Does is "read" or "search",
                 SaidReads = g.GateFrom == "person_read" && g.GateWhy is null && GateOf(g.Gate) == Gate.Limits,
             });
         }
@@ -324,7 +332,7 @@ public static class ToolKinds
     static KindLines? LinesIn(WordBook w, IReadOnlyList<ToolKindRow> rows, string app, IReadOnlyDictionary<string, ToolKind>? picks, bool here)
     {
         if (rows.Count == 0) return null;
-        var unknown = rows.Count(r => r.Sureness == Sureness.Unknown);
+        var unknown = rows.Count(r => r.Sureness == Sureness.Unknown && !(r.Looks && !r.GateNotKnown));
         bool Said(ToolKindRow r) => here && r.SaysReads && picks is not null && picks.TryGetValue(r.Action, out var k) && k == ToolKind.Read;
         KindRowLine Line(ToolKindRow r) => Said(r)
             ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null) { Picked = true, TakeBack = Name(w, r.Kind) }
@@ -332,7 +340,9 @@ public static class ToolKinds
             // row says so, on a re-ask's card too, and offers nothing to pick or take back.
             : r.SaidReads ? new KindRowLine(r.Action, r.Title, r.Sureness, w.Get("may_do.kind.you_said_reads"), null)
             : Marked(r) with { SayReads = here && r.SaysReads ? (w.Get("may_do.kind.say_reads"), w.Get("may_do.kind.you_say_reads", ("tool", r.Title))) : null };
-        KindRowLine Marked(ToolKindRow r) => r.Sureness == Sureness.Unknown || r.GateNotKnown
+        // What its Card says it does is known, whoever reviewed the tool: no "not known", unless KIFF can't say what becomes of its calls.
+        KindRowLine Marked(ToolKindRow r) => r.Looks && r.Sureness == Sureness.Unknown && !r.GateNotKnown ? new KindRowLine(r.Action, r.Title, Sureness.Unmarked, null, null)
+            : r.Sureness == Sureness.Unknown || r.GateNotKnown
             // A tool KIFF doesn't know, or one KIFF served no gate for or can't say yet: not known, and why by the gate KIFF serves.
             // "{app} marks it as read-only: you can say so" only on a row this PC offers it on (SaysReads, the phones'
             // mayBeSaidToRead, and here): else it just asks each time, a re-ask's card included (see LinesOnPhone).

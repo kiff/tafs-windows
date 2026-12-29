@@ -47,6 +47,11 @@ public sealed record DraftGrant(string Action, string? Title = null, IReadOnlyLi
     /// serves none, or a list of another shape: then nothing is offered.
     /// </summary>
     public IReadOnlyList<string>? KindChoices { get; init; }
+    /// <summary>
+    /// What KIFF's own line about the tool says that it does on this Card (<c>does</c>): one of the lines' categories. It's shown and decides
+    /// nothing: <see cref="ToolClass"/> is what KIFF holds the tool to, and may be stricter.
+    /// </summary>
+    public string? Does { get; init; }
 
     // ToolClass, Kind, KindFloor, KindKnown and KindUnknown: KIFF's kind for the tool, the kind the grant signs when it isn't the
     // class, the least strict kind the person may pick, whether review covers the tool, and whether KIFF doesn't know it at all
@@ -441,7 +446,7 @@ public static class KiffDrafts
                     // The gate KIFF serves on the grant, read leniently as the kind fields are: another shape is none.
                     Gate = Kinded(g, "gate"), GateWhen = Kinded(g, "gate_when"), GateWhy = Kinded(g, "gate_why"),
                     GateElse = Kinded(g, "gate_else"), GateLimit = Kinded(g, "gate_limit"), GateFrom = Kinded(g, "gate_from"),
-                    KindChoices = KindList(g, "kind_choices"),
+                    KindChoices = KindList(g, "kind_choices"), Does = Kinded(g, "does"),
                 }),
             List(c, "aggregates", a => new DraftTotal(Lenient.Text(a, "quantity")!, Lenient.Long(a, "limit") ?? (long)a.GetProperty("limit").GetDouble(),
                 Lenient.Text(a, "window")!, Lenient.Text(a, "unit"), Lenient.Int(a, "scale"), Lenient.Text(a, "measure"), Lenient.Text(a, "per"))),

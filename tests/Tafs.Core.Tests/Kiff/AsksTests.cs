@@ -538,6 +538,22 @@ public class AskFlowTests
         Assert.True(TestSigner.Verify(key.PublicKeyDer, KiffSigning.RequestV1("t1", "POST", Asks.Path, signed.Body, At), der));
     }
 
+    /// <summary>Sent on to the phone its person picked: that same act, signed anew, with the ask that ran out and the phone, by their ids.</summary>
+    [Fact]
+    public async Task An_ask_that_goes_on_names_the_one_that_ran_out_and_the_phone()
+    {
+        using var key = new TestSigner();
+        var kiff = new Fake(Answer(201, Open));
+        var phone = new OtherPhone("dev_2", "Pixel 9", DateTimeOffset.UnixEpoch, New: true);
+        var ranOut = new Asked("ask_0", AskStatus.Expired, "2026-12-15T01:00:00Z") { Others = [phone] };
+        Assert.Equal(SentKind.Asked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, kiff, (ranOut, phone))).Kind);
+        Assert.Equal(Ask.Of(AskService.Kiff, "POST", "/v1/me/mandates", Act, (ranOut, phone))!.Body, Assert.Single(kiff.Sent).Body);
+        // One that didn't run out goes nowhere else.
+        Assert.Equal(SentKind.NotAsked, (await AskFlow.AskAsync(Kept(ApprovalMode.Phone), AskService.Kiff, "POST", "/v1/me/mandates", Act, key, At, kiff,
+            (ranOut with { Status = AskStatus.Declined }, phone))).Kind);
+        Assert.Single(kiff.Sent);
+    }
+
     [Fact]
     public async Task Nothing_is_sent_for_a_session_that_may_not_ask_or_a_path_that_isnt_plain()
     {
