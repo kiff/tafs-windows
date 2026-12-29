@@ -83,7 +83,7 @@ public class HomeListTests
     {
         var row = Assert.Single(HomeList.Rows(En, Home("home.json"), TimeZoneInfo.Utc));
 
-        Assert.Equal(("taf-aaaa0000000000000000", "Rae", "Its last 2 checks found work too big for one run, so nothing ran", "–"), (row.Key, row.Taf, row.Now, row.LastResult));
+        Assert.Equal(("taf-aaaa0000000000000000", "Rae", "Its last 2 checks found work too big for one run, so nothing ran", "Nothing yet"), (row.Key, row.Taf, row.Now, row.LastResult));
         Assert.StartsWith("€800 ", row.Card);
     }
 

@@ -13,7 +13,7 @@ public class HomeUnreadTests
 {
     static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
 
-    /// <summary>tafs cloud's own answer for it (contracts/home-unread.json), with the state that it works out from the rest where a halt wasn't read.</summary>
+    /// <summary>As tafs cloud answers it (contracts/home-unread.json), with the state that it works out from the rest where a halt wasn't read.</summary>
     const string Served = """{"unread":["needs_you","refusals","replies_waiting","your_steps"],"tafs":[{"id":"taf-aaaa0000000000000000","name":"Rae","unread":["state"],"state":"working","last_result":null}]}""";
 
     static JsonElement Json(string s) => JsonDocument.Parse(s).RootElement;
@@ -28,6 +28,16 @@ public class HomeUnreadTests
     [InlineData("""{"unread":"needs_you"}""", false)]
     [InlineData("""{"tafs":[]}""", false)]
     public void Needs_you_says_so_only_for_what_it_lists(string home, bool said) => Assert.Equal(said, HomeUnread.Read(Json(home)).OfNeedsYou);
+
+    [Fact]
+    public void The_servers_own_sample_keeps_what_stood()
+    {
+        var answer = Tafs.Core.Contracts.ContractFile.Answer(SharedFiles.Contract("home-unread.json"));
+        var unread = HomeUnread.Read(answer);
+        Assert.True(unread.OfNeedsYou && unread.Names("needs_you") && unread.Names("your_steps") && !unread.Names("ran_out"));
+        var before = Read("""{"tafs":[{"id":"taf-aaaa0000000000000000","name":"Rae","state":"halted"}]}""");
+        Assert.Equal("halted", Assert.Single(unread.Over(HomeList.Read(En, answer, TimeZoneInfo.Utc), before).Tafs).State);
+    }
 
     /// <summary>Attack: a halted taf reads as working for a minute, because its halt was what couldn't be read.</summary>
     [Fact]
