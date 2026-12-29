@@ -192,8 +192,9 @@ jobs:
               # Browsers with tafs cloud's two ways and the sites its cloud browser signed in to, set in under that browser:
               # its saved sign-ins contract, read as Connect apps' list.
               connect-browsers) mkdir -p "$RUNNER_TEMP/browsers"; cp shared/contracts/*.json "$RUNNER_TEMP/browsers/"; cp shared/contracts/connect-apps-saved-sign-ins.json "$RUNNER_TEMP/browsers/connect-apps.json"; opts=(--home "$RUNNER_TEMP/browsers/home.json" --page connect-apps) ;;
-              # An app's own page, with each taf over its connections, and the way to connect one: made-up connections beside the contracts.
-              connect-connections|connect-new) mkdir -p "$RUNNER_TEMP/connect"; cp shared/contracts/*.json tests/fixtures/connect-apps/*.json "$RUNNER_TEMP/connect/"; opts=(--home "$RUNNER_TEMP/connect/home.json" --page "$screen") ;;
+              # An app's own page, with each taf over its connections, and the way to connect one: made-up connections over the contracts,
+              # copied after them so a file of the same name is theirs (one cp of both refuses that).
+              connect-connections|connect-new) mkdir -p "$RUNNER_TEMP/connect"; cp shared/contracts/*.json "$RUNNER_TEMP/connect/"; cp tests/fixtures/connect-apps/*.json "$RUNNER_TEMP/connect/"; opts=(--home "$RUNNER_TEMP/connect/home.json" --page "$screen") ;;
               account) opts=(--page account --sample) ;;
               # Download my data's row (design/download-my-data-mockup) in each of its states: the contracts, with tafs
               # cloud's answer for that state beside them (ci/data-export.py).
@@ -243,7 +244,7 @@ jobs:
               taf-setup) opts=(--page taf-setup --sample) ;;
               taf-card) opts=(--page taf-card --sample) ;;
               # The Card tab with KIFF's own lines (design/card-tab-three-ways, B): nothing asks, KIFF's own stop as small print.
-              taf-card-asks) mkdir -p "$RUNNER_TEMP/card"; cp shared/contracts/*.json tests/fixtures/taf-card/*.json "$RUNNER_TEMP/card/"; opts=(--home "$RUNNER_TEMP/card/home.json" --page taf-card) ;;
+              taf-card-asks) mkdir -p "$RUNNER_TEMP/card"; cp shared/contracts/*.json "$RUNNER_TEMP/card/"; cp tests/fixtures/taf-card/*.json "$RUNNER_TEMP/card/"; opts=(--home "$RUNNER_TEMP/card/home.json" --page taf-card) ;;
             esac
             for lang in en fr ar ja; do for theme in light dark; do
               file="screenshots/$screen-$lang-$theme.png"
