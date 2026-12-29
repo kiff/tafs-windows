@@ -13,6 +13,10 @@ public sealed record MayDoLine(MayDoGroup Group, string Category, string Words, 
 {
     /// <summary>The line's own terms, where KIFF lists them beside it (a Card that buys): exactly its words, in order. None: the line is one.</summary>
     public IReadOnlyList<MayDoTerm> Terms { get; init; } = [];
+
+    /// <summary>Its group's heading and its category's name as KIFF words them beside it (<c>group_words</c>, <c>category_words</c>), in the Card's language; none from an older KIFF.</summary>
+    public string? GroupWords { get; init; }
+    public string? CategoryWords { get; init; }
 }
 
 /// <summary>One term of a line that says several.</summary>
@@ -23,7 +27,7 @@ public sealed record MayDoTerm(string Words, bool Folded);
 /// <param name="Parts">What it says in sight, each part on a line of its own: its terms but the folded, or the line whole.</param>
 public sealed record MayDoLineShown(string Words, string Category, IReadOnlyList<string> Parts);
 
-/// <summary>A group as drawn: its title in the shared words, and its lines as served.</summary>
+/// <summary>A group as drawn: its title in the Card's language (<see cref="MayDo.Title"/>), and its lines as served.</summary>
 public sealed record MayDoGroupShown(MayDoGroup Group, string Title, IReadOnlyList<MayDoLineShown> Lines);
 
 /// <summary>What the Card being approved may do, as drawn: "What this taf may do", the groups that have a line, and the one-approval line.</summary>
@@ -69,10 +73,16 @@ public static class MayDo
             // A line whose words draw nothing is no line, and none are kept (table B, B2g/B2h).
             if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words) || !ServedWords.Shows(words)) return [];
             // Only KIFF's own true folds a line: anything else, and an older KIFF, leaves it in sight.
-            read.Add(new MayDoLine((MayDoGroup)group, category, words, Folds(l)) { Terms = Terms(l, words) });
+            read.Add(new MayDoLine((MayDoGroup)group, category, words, Folds(l)) { Terms = Terms(l, words), GroupWords = Said(l, "group_words"), CategoryWords = Said(l, "category_words") });
         }
         return read;
     }
+
+    static string? Said(JsonElement l, string field) => Lenient.Text(l, field) is { } said && ServedWords.Shows(said) ? Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim() : null;
+
+    /// <summary>A group's heading as KIFF words it on the group's own lines, so that a Card is read in one language, whatever the PC's; else the shared words.</summary>
+    public static string Title(WordBook w, IReadOnlyList<MayDoLine> lines, MayDoGroup g) =>
+        lines.Where(l => l.Group == g).Select(l => l.GroupWords).FirstOrDefault(said => said is not null) ?? w.Get("may_do." + Id(g));
 
     static bool Folds(JsonElement e) => Lenient.Field(e, "folded") is { ValueKind: JsonValueKind.True };
 
@@ -120,11 +130,12 @@ public static class MayDo
         var groups = Enum.GetValues<MayDoGroup>()
             .Select(g => (g, above.Where(l => l.Group == g).ToList()))
             .Where(x => x.Item2.Count > 0)
-            .Select(x => new MayDoGroupShown(x.g, w.Get("may_do." + Id(x.g)),
+            .Select(x => new MayDoGroupShown(x.g, Title(w, lines, x.g),
                 x.Item2.Select(l => new MayDoLineShown(l.Words, l.Category, InSight(l))).ToList()))
             .ToList();
         var details = lines.Except(above).Select(l => l.Words).Concat(above.SelectMany(FoldedOf))
-            .Concat(groups.SelectMany(g => g.Lines).Select(l => l.Category).Distinct().Where(Categories.Contains).Select(c => w.Get("card.category." + c))).ToList();
+            .Concat(groups.SelectMany(g => g.Lines).Select(l => l.Category).Distinct().Where(Categories.Contains)
+                .Select(c => above.Where(l => l.Category == c).Select(l => l.CategoryWords).FirstOrDefault(said => said is not null) ?? w.Get("card.category." + c))).ToList();
         return new MayDoShown(w.Get("may_do.heading"), groups, details, w.Get("may_do.one_approval"));
     }
 }

@@ -9,9 +9,6 @@ namespace Tafs.Core.Connections;
 /// State is connected, available, needs_reconnect, needs_setup or signed_in; SetupWords is tafs cloud's line for
 /// needs_setup; Whose and UsedBy are tafs cloud's words and names, null when it sends none.
 /// </summary>
-/// <summary>What Connect does: nothing (no taf to connect for), ask which taf, or Ask Coach (no taf needs the app).</summary>
-public enum ConnectRoute { NoTaf, Ask, AskCoach }
-
 public sealed record ConnectApp(string Entry)
 {
     public string Vendor { get; init; } = "";
@@ -64,6 +61,13 @@ public sealed record ConnectApp(string Entry)
     /// <summary>Every route's grant, so a connection made through the route not chosen can still be ended.</summary>
     public IReadOnlyList<string> Grants => new[] { Grant }.Concat(Routes.Select(r => r.Grant)).OfType<string>().Distinct().ToList();
 
+    /// <summary>For how many of its tafs this person has to sign in (<c>needs</c>); none when nobody is needed.</summary>
+    public AppNeeds? Needs { get; init; }
+    /// <summary>Its connections as its page draws them, those that need this person first; none when tafs cloud sent no list.</summary>
+    public IReadOnlyList<AppConnection>? Connections { get; init; }
+    /// <summary>The requests for it that nobody finished.</summary>
+    public IReadOnlyList<UnfinishedRequest> Unfinished { get; init; } = [];
+
     public string DisplayName => Name ?? Title;
     public bool Connected => State == "connected" || ConnectedFlag;
     public bool TakesKey => (Method ?? How) == "key";
@@ -78,7 +82,11 @@ public sealed record ConnectApp(string Entry)
 /// entry, how it connects, where it stands, its name and words, and its grant when it has one.
 /// </summary>
 public sealed record AppRoute(string Entry, string Kind, string How, string State, string Name, string? Subtitle, string? Words,
-    string? Grant, bool Login);
+    string? Grant, bool Login)
+{
+    /// <summary>Who keeps its sign-in or key, in tafs cloud's words (<c>holder_words</c>); none when it names nobody.</summary>
+    public string? Holder { get; init; }
+}
 
 /// <summary>A live connection of an app made under a taf that doesn't need it: the grant, and that taf by id and name.</summary>
 public sealed record MisplacedGrant(string Grant, string Taf, string Name);
@@ -100,6 +108,12 @@ public sealed record ConnectAppsList(IReadOnlyList<ConnectApp> Apps, bool ByKey,
 
     /// <summary>Each saved sign-in on a <c>cloud</c> connection, with its health (<c>saved_sign_ins</c>).</summary>
     public IReadOnlyList<Tafs.Core.Taf.SavedSignIn> SavedSignIns { get; init; } = [];
+
+    /// <summary>The cloud browser's sites, each once with its tafs, those that need their person first (<c>cloud_sites</c>).</summary>
+    public IReadOnlyList<Tafs.Core.Taf.CloudSite> CloudSites { get; init; } = [];
+
+    /// <summary>Signing in to a site again, in tafs cloud's words, once for all of them (<c>cloud_sign_in</c>); none when it isn't offered.</summary>
+    public string? CloudSignIn { get; init; }
 }
 
 /// <summary>A live taf whose Card still uses a removed taf's connection, by tafs cloud's name.</summary>
@@ -111,17 +125,7 @@ public sealed record RemovedGrant(string Grant, IReadOnlyList<RemovedUsedBy> Use
 /// <summary>A taf removed since: its agent, and its live connections, none when tafs cloud couldn't list them (then no Clear).</summary>
 public sealed record RemovedTaf(string Agent, IReadOnlyList<RemovedGrant>? Grants);
 
-/// <summary>What a row says: how it connects, whose it is, where it stands, who uses it, or tafs cloud's setup line.</summary>
-public sealed record ConnectRow(string How, string? Whose, string? Status, string? UsedBy, string? Setup, string? Line = null)
-{
-    /// <summary>
-    /// A narrow row's second line, as the iPad's <c>ConnectRow.second</c> on a phone: an app to set up says tafs cloud's words
-    /// for it; else tafs cloud's line, as sent; else how, whose, where it stands and who uses it, joined by " · ".
-    /// </summary>
-    public string Second => Setup ?? Line ?? string.Join(" · ", new[] { How, Whose, Status, UsedBy }.Where(p => !string.IsNullOrEmpty(p)));
-}
-
-/// <summary>Connect apps, as on the iPad (its ConnectAppsView): Yours, then Discover, in a table. Every word is tafs cloud's or the word book's.</summary>
+/// <summary>Connect apps' list, as on the iPad: Yours, then Discover. Every word is tafs cloud's or the word book's.</summary>
 public static class ConnectAppsScreen
 {
     /// <summary>Reads the list leniently, as the iPad does: an app with no entry is left out, never the list.</summary>
@@ -160,6 +164,9 @@ public static class ConnectAppsScreen
                         Route = Text(a, "route"),
                         Routes = Routes(a),
                         Holders = HoldersOf(a),
+                        Needs = AppPage.Needs(a),
+                        Connections = AppPage.Connections(a),
+                        Unfinished = AppPage.Unfinished(a),
                     });
         var byKey = root.TryGetProperty("by_key", out var k) && k.ValueKind == JsonValueKind.True;
         return new ConnectAppsList(apps, byKey, Text(root, "next_cursor"), Text(root, "provider"))
@@ -167,6 +174,8 @@ public static class ConnectAppsScreen
             RemovedTafs = Removed(root),
             Ways = Tafs.Core.Taf.BrowserWays.Ways(root),
             SavedSignIns = Tafs.Core.Taf.BrowserWays.SavedSignIns(root),
+            CloudSites = Tafs.Core.Taf.BrowserWays.CloudSites(root),
+            CloudSignIn = Tafs.Core.Taf.BrowserWays.CloudSignIn(root),
         };
     }
 
@@ -176,7 +185,11 @@ public static class ConnectAppsScreen
             ? r.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object && Text(x, "entry") is not null)
                 .Select(x => new AppRoute(Text(x, "entry")!, Text(x, "kind") ?? "", Text(x, "how") ?? "oauth", Text(x, "state") ?? "available",
                     Text(x, "name") ?? "", Text(x, "subtitle"), Text(x, "words"), Text(x, "grant"),
-                    x.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.True)).ToList()
+                    x.TryGetProperty("login", out var l) && l.ValueKind == JsonValueKind.True)
+                {
+                    Holder = x.TryGetProperty("holder_words", out var h) && ServedWords.Text(h) is { } held && ServedWords.Shows(held)
+                        ? Tafs.Core.NeedsYou.KiffHeld.Visible(held).Trim() : null,
+                }).ToList()
             : [];
 
     /// <summary>
@@ -248,7 +261,7 @@ public static class ConnectAppsScreen
     public static ConnectAppsList More(ConnectAppsList shown, ConnectAppsList page) => page with
     {
         Apps = Merged(shown.Apps, page.Apps), ByKey = shown.ByKey || page.ByKey,
-        Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, RemovedTafs = shown.RemovedTafs,
+        Ways = shown.Ways, SavedSignIns = shown.SavedSignIns, CloudSites = shown.CloudSites, CloudSignIn = shown.CloudSignIn, RemovedTafs = shown.RemovedTafs,
     };
 
     /// <summary>
@@ -278,7 +291,12 @@ public static class ConnectAppsScreen
             routes.AddRange(RoutesOf(other).Where(r => seen.Add(r.Entry)));
             var holders = new Dictionary<string, string>(row.Holders, StringComparer.Ordinal);
             foreach (var (grant, words) in other.Holders) holders.TryAdd(grant, words);
-            rows[at] = row with { Routes = routes, Holders = holders };
+            rows[at] = row with
+            {
+                Routes = routes, Holders = holders, Needs = row.Needs ?? other.Needs,
+                Connections = row.Connections is null ? other.Connections : row.Connections.Concat(other.Connections ?? []).DistinctBy(c => c.Grant).ToList(),
+                Unfinished = row.Unfinished.Concat(other.Unfinished).DistinctBy(u => u.Grant).ToList(),
+            };
         }
         return rows;
     }
@@ -308,14 +326,6 @@ public static class ConnectAppsScreen
         ? u.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Object).Select(n => Text(n, "name")).OfType<string>().ToList()
         : null;
 
-    public static ConnectRow Row(WordBook w, ConnectApp app)
-    {
-        var status = app.Connected ? w.Get("connect.status.connected") : app.NeedsReconnect ? w.Get("connect.sign_in_again") : null;
-        var usedBy = app.Yours && app.UsedBy is { Count: > 0 } names ? w.Get("connect.apps.used_by", ("tafs", Lists.And(w.Language, names))) : null;
-        return new ConnectRow(w.Get(app.TakesKey ? "connect.how.key" : "connect.how.sign_in"), app.Whose, status, usedBy,
-            app.NeedsSetup ? app.SetupWords ?? "" : null, app.Line);
-    }
-
     /// <summary>
     /// The first message Ask Coach writes for an app, in a new conversation, in the input and not sent, so the person sends it
     /// or edits it first (<c>connect.apps.ask_coach_first_message</c>, the app's name in it).
@@ -324,37 +334,21 @@ public static class ConnectAppsScreen
         w.Get("connect.apps.ask_coach_first_message", ("app", app.DisplayName));
 
     /// <summary>
-    /// Why apps connect through Coach (<c>connect.apps.why_through_coach</c>), said once over Discover whenever there are apps to
-    /// connect, the list wasn't opened from a taf, and nothing is searched (the phone shows it only while the search is blank).
-    /// </summary>
-    public static bool SaysWhyThroughCoach(int discover, string query, bool forTaf = false) =>
-        discover > 0 && !forTaf && string.IsNullOrWhiteSpace(query);
-
-    /// <summary>
-    /// "Apps connect for a taf. Make one first", over Discover only, as the iPad says it: there are apps to connect, the list
-    /// wasn't opened from a taf, and no taf can have them. This PC reads no tafs yet, so none can.
-    /// </summary>
-    public static bool SaysMakeATaf(int discover, bool forTaf = false, int connectableTafs = 0) => discover > 0 && !forTaf && connectableTafs == 0;
-
-    /// <summary>
     /// The tafs an app can be connected for, as the iPad's <c>connectableTafs(for:)</c>: of those on tafs cloud that the person
     /// manages, the ones tafs cloud says need it, in its order; all of them when it doesn't say.
     /// </summary>
     public static IReadOnlyList<(string Id, string Name)> ConnectableTafs(IReadOnlyList<(string Id, string Name)> tafs, ConnectApp app) =>
         app.NeededBy is not { } needed ? tafs : needed.Select(n => tafs.FirstOrDefault(t => t.Id == n.Taf)).Where(t => t.Id is not null).ToList();
 
-    /// <summary>
-    /// What Connect does for an app, as the iPad's <c>ConnectRow.connectFor</c>: with tafs cloud's <c>needed_by</c>, ask which of
-    /// the tafs that need it, or, when none does, Ask Coach (Coach sets one up, never a guess); without it, ask among every taf
-    /// the person manages, or nothing when there's none.
-    /// </summary>
-    public static ConnectRoute Route(ConnectApp app, IReadOnlyList<(string Id, string Name)> connectable) =>
-        connectable.Count > 0 ? ConnectRoute.Ask : app.NeededBy is null ? ConnectRoute.NoTaf : ConnectRoute.AskCoach;
-
-    /// <summary>Starting a connection for a taf: <c>POST /v1/connect/apps/{entry}</c> with <c>{"taf"}</c>, this PC's grants read proof beside it.</summary>
+    /// <summary>Starting a connection for a taf: <c>POST /v1/connect/apps/{entry}</c> with <c>{"taf"}</c>, and <c>login</c> where the app's key goes with the person's own login at the vendor, this PC's grants read proof beside it.</summary>
     public static string StartPath(string entry) => "/v1/connect/apps/" + Tafs.Core.Taf.CloudRead.PathPart(entry);
 
-    public static byte[] StartBody(string taf) => System.Text.Encoding.UTF8.GetBytes(new System.Text.Json.Nodes.JsonObject { ["taf"] = taf }.ToJsonString());
+    public static byte[] StartBody(string taf, string? login = null)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["taf"] = taf };
+        if (login is { } address) body["login"] = address;
+        return System.Text.Encoding.UTF8.GetBytes(body.ToJsonString());
+    }
 
     /// <summary>tafs cloud's answer: the grant to approve (its id, or planque's grant with it), and whether it takes a key.</summary>
     public static (string Grant, bool NeedsKey)? Started(JsonElement a)
@@ -363,21 +357,6 @@ public static class ConnectAppsScreen
         var id = g.ValueKind == JsonValueKind.String ? g.GetString() : g.ValueKind == JsonValueKind.Object ? Text(g, "id") : null;
         return string.IsNullOrEmpty(id) ? null : (id, a.TryGetProperty("needs_key", out var k) && k.ValueKind == JsonValueKind.True);
     }
-
-    /// <summary>An app tafs cloud hasn't set up for anyone has its name in the soft colour; the others in the ink.</summary>
-    public static bool NameIsSoft(ConnectApp app) => app.NeedsSetup;
-
-    /// <summary>
-    /// In the table, a row with words in its Status cell (Sign in again, or what to set up) and a button puts the button under
-    /// the words: side by side, a button as wide as "Ask Coach" leaves the words no room and cuts them ("Volve…"). A row
-    /// with only a button, or only words, keeps it beside them.
-    /// </summary>
-    public static bool ButtonUnder(string? status, string? setup, string? button) =>
-        !string.IsNullOrEmpty(button) && (!string.IsNullOrEmpty(status) || !string.IsNullOrEmpty(setup));
-
-    /// <summary>The button at a row's end: none to set up, a ✓ when connected, else Connect or Sign in again.</summary>
-    public static string? Button(WordBook w, ConnectApp app) =>
-        app.NeedsSetup || app.Connected ? null : w.Get(app.NeedsReconnect ? "connect.sign_in_again" : "connect.apps.connect");
 
     /// <summary>Yours, then Discover, in tafs cloud's order; an app under Yours isn't under Discover in another catalog form.</summary>
     public static (IReadOnlyList<ConnectApp> Yours, IReadOnlyList<ConnectApp> Discover) Split(IReadOnlyList<ConnectApp> apps)
@@ -396,29 +375,6 @@ public static class ConnectAppsScreen
     }
 
     static string Fold(string name) => new(name.ToLowerInvariant().Where(c => !char.IsWhiteSpace(c) && !".-_".Contains(c)).ToArray());
-
-    public const double Spacing = 12;
-    public const double AppLeast = 200;
-    static readonly double[] Wide = [150, 130, 230];
-    static readonly double[] Least = [96, 84, 180];
-
-    /// <summary>
-    /// Too narrow for the table, as the iPad's compact width: the four columns at their least don't fit, so each row is its
-    /// name over one line (<see cref="ConnectRow.Second"/>) and its button, with no column names.
-    /// </summary>
-    public static bool Narrow(double total) => total - Spacing * 3 < AppLeast + Least.Sum();
-
-    /// <summary>The four widths in <paramref name="total"/>, as the iPad's ConnectColumns: App's room first, then the three give way together.</summary>
-    public static double[] Widths(double total)
-    {
-        var room = Math.Max(0, total - Spacing * 3);
-        var wideSum = Wide.Sum();
-        if (room - wideSum >= AppLeast) return [room - wideSum, .. Wide];
-        var give = wideSum - Least.Sum();
-        var need = Math.Min(give, AppLeast - (room - wideSum));
-        var others = Wide.Zip(Least, (w, l) => give > 0 ? w - (w - l) * need / give : w).ToArray();
-        return [Math.Max(0, room - others.Sum()), .. others];
-    }
 
     /// <summary>The iPad's sample for the reference screenshots: two apps connected, four to connect.</summary>
     public static ConnectAppsList Sample() => Read("""

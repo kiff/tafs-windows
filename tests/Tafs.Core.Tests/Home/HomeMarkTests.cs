@@ -93,7 +93,7 @@ public class HomeMarkTests
     {
         static string Window(string file) => File.ReadAllText(Path.Combine(RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
         var (window, changed) = (Window("MainWindow.xaml.cs"), Window("MainWindow.Changed.cs"));
-        Assert.Contains("            if (inFront && homeMark.Asks) _ = ReadChangedAsync();\n", window);
+        Assert.Contains("            else if (inFront && homeMark.Asks) _ = ReadChangedAsync();\n", window);
         Assert.Contains("        homeMark.Forget();\n", window);
         var took = window.IndexOf("        homeMark.Took(answer);\n", StringComparison.Ordinal);
         Assert.InRange(took, window.IndexOf("if (homeRead.Answer is not { } answer)", StringComparison.Ordinal), window.Length);

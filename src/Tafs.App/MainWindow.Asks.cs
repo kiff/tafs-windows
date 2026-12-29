@@ -28,14 +28,18 @@ public sealed partial class MainWindow
         if (heldAsks.TryGetValue(id, out var before) && before.Waits) return;
         if (!Asks.MayAsk(session) || !TpmKey.Exists(session.KeyName) || !HeldAnswers.CanAnswer(call, session.Tenant, true)) return;
         var reading = sessions;
-        // One whose end couldn't be read is read again, never sent twice.
-        var ask = before is { Unread: true } ? before : null;
+        // One whose end couldn't be read is read again, never sent twice; one its person picked another phone for goes on to it.
+        var ask = before is { Unread: true } || before?.GoesOn("") == true ? before : null;
         bool Here() => reading == sessions && heldAsks.GetValueOrDefault(id) == ask;
         ask ??= new PhoneAsk(AskCalls(session, AskService.Kiff, "POST", HeldAnswers.Path(id, new HeldAnswer.ApproveOnce()), []), Here, () => { if (Here()) ShowHeld(held); });
         heldAsks[id] = ask;
         // Approved, Home is read again so the call leaves Needs you with the phone's answer; not known, it's read for what's true.
         if (await ask.AskAsync() is PhoneAskEnd.Approved or PhoneAskEnd.Unclear && cloudRead is { } read) await ReadHomeAsync(read);
     }
+
+    /// <summary>The person's tap on another phone for a call whose ask ran out: that ask goes on to it, by the card's own act.</summary>
+    Task SendOnAsync(HeldCall call, OtherPhone phone) =>
+        call.KiffId is { } id && heldAsks.GetValueOrDefault(id) is { } ask ? ask.SendOnAsync(phone, () => AskPhoneAsync(call)) : Task.CompletedTask;
 
     /// <summary>Cancel on an open ask; refused, it ended on the phone first, and the card says how.</summary>
     async Task CancelAskAsync(HeldCall call)
@@ -71,7 +75,7 @@ public sealed partial class MainWindow
             var now = Now();
             said.Child = now.Line is null
                 ? new ProgressRing { IsActive = true, Width = 24, Height = 24 }
-                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme));
+                : PhonePanel.Draw(now, new(Now, () => _ = GoAsync(), window.Hide, CoachMode.AddPhone is { } add ? () => { window.Hide(); add(null, null); } : null, null, frame.ActualTheme) { SendOn = p => _ = ask!.SendOnAsync(p, GoAsync) });
         }
         async Task GoAsync()
         {
@@ -111,18 +115,19 @@ public sealed partial class MainWindow
             using var key = TpmKey.Open(session.KeyName);
             return await AskFlow.CancelAsync(session, asked, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
         }
-        return new(
-            async () =>
-            {
-                if (!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow);
-                if (PhoneHere.Refused is { } none) return none;
-                using var key = TpmKey.Open(session.KeyName);
-                var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls);
-                if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();
-                return sent;
-            },
-            asked => Read(AskFlow.CheckAsync(asked, calls)),
-            asked => Read(CancelSigned(asked)));
+        async Task<Sent> Send((Asked, OtherPhone)? to)
+        {
+            if (!await YesFirstAsync(FirstPages.Signer.Phone)) return new Sent(SentKind.NotNow);
+            if (PhoneHere.Refused is { } none) return none;
+            using var key = TpmKey.Open(session.KeyName);
+            var sent = await AskFlow.AskAsync(session, service, method, path, body, key, SigningTime.Next(DateTimeOffset.UtcNow), calls, to);
+            if (sent.Kind == SentKind.SignedOut && reading == sessions) await SessionRefusedAsync();
+            return sent;
+        }
+        return new(() => Send(null), asked => Read(AskFlow.CheckAsync(asked, calls)), asked => Read(CancelSigned(asked)))
+        {
+            SendOn = (ranOut, phone) => Send((ranOut, phone)),
+        };
     }
 
     /// <summary>An ask's calls to KIFF as the session: the signed ask, a read, and a signed Cancel. None when it wasn't reached.</summary>

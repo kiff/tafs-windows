@@ -78,6 +78,15 @@ public sealed record SavedSignIn(string Grant, string Site, IReadOnlyList<string
     };
 }
 
+/// <summary>A taf that opens a site in the cloud browser, with its own sign-in's health there, where a check said something.</summary>
+public sealed record SiteTaf(string Id, string Name, string Grant, SignInHealth? Health);
+
+/// <summary>One site of the cloud browser (<c>cloud_sites</c>): its tafs, their names in tafs cloud's words, and for how many this person has to sign in.</summary>
+public sealed record CloudSite(string Site, IReadOnlyList<SiteTaf> Tafs, string? TafsWords, Connections.AppNeeds? Needs)
+{
+    public string Initials => BrowserWays.Initials(Site);
+}
+
 /// <summary>A way's title and line on a taf's connection (<c>way_words</c>).</summary>
 public sealed record WayWords(string Title, string Line);
 
@@ -168,23 +177,21 @@ public static class BrowserWays
     }
 
     /// <summary>
-    /// Where Connect apps' saved sign-ins go in Browsers: under the cloud browser's way, the one way whose connections sign in
-    /// to sites (<c>saved_sign_ins</c> lists only <c>cloud</c> connections). The way's index; none when tafs cloud sent no cloud
-    /// way, and then they go after the ways, never dropped.
-    /// </summary>
-    public static int? SignInsAfter(IReadOnlyList<BrowserWay> ways)
-    {
-        for (var i = 0; i < ways.Count; i++)
-            if (ways[i].Way == "cloud") return i;
-        return null;
-    }
-
-    /// <summary>
     /// Connect apps' <c>saved_sign_ins</c>: each read on its own, and none without its connection and site. <c>used_by</c> is
     /// all or nothing, as the iPad decodes it: one name that isn't text lists none.
     /// </summary>
     public static IReadOnlyList<SavedSignIn> SavedSignIns(JsonElement answer) =>
         Lenient.Array(answer, "saved_sign_ins").Select(SavedSignIn).OfType<SavedSignIn>().ToList();
+
+    /// <summary>Connect apps' <c>cloud_sites</c>, in tafs cloud's order: a taf with no connection to sign in with is left out, and a site with no taf.</summary>
+    public static IReadOnlyList<CloudSite> CloudSites(JsonElement answer) => Lenient.Array(answer, "cloud_sites").Select(s =>
+        Text(s, "site") is { } site && Lenient.Array(s, "tafs").Select(t => Text(t, "id") is { } id && Text(t, "name") is { } name && Text(t, "grant") is { } grant
+            ? new SiteTaf(id, name, grant, Health(Lenient.Field(t, "health"))) : null).OfType<SiteTaf>().ToList() is { Count: > 0 } tafs
+            ? new CloudSite(site, tafs, Text(s, "tafs_words"), Connections.AppPage.Needs(s)) : null).OfType<CloudSite>().ToList();
+
+    /// <summary>Connect apps' <c>cloud_sign_in</c>: its title, else the first saved sign-in's that has one, from a tafs cloud before it.</summary>
+    public static string? CloudSignIn(JsonElement answer) =>
+        Action(Lenient.Field(answer, "cloud_sign_in"), "title") ?? SavedSignIns(answer).Select(s => s.SignIn).FirstOrDefault(t => t is not null);
 
     static SavedSignIn? SavedSignIn(JsonElement s)
     {

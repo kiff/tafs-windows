@@ -316,10 +316,9 @@ public class PickedFilesTests
         Assert.Contains("UserConsentVerifierInterop.RequestVerificationForWindowAsync(App.WindowHandle, prompt)", Body(main, "static async Task<StepConfirmed> ConfirmStepAsync(string prompt)"));
 
         var page = App("AppConnectionsPage.xaml.cs");
-        Assert.Contains("AddPicked(lines, g, 13);", Body(page, "UIElement Row(PlanqueGrant g, string? taf)"));
-        Assert.Contains("AddPicked(lines, g, 14);", Body(page, "void ShowDetail(PlanqueGrant g)"));
-        var added = Body(page, "void AddPicked(StackPanel lines, PlanqueGrant g, double size)");
-        Assert.StartsWith("void AddPicked(StackPanel lines, PlanqueGrant g, double size)\n    {\n        if (!g.PicksFiles) return;", added);
+        Assert.Contains("AddPicked(lines, held);", Body(page, "UIElement Row(AppConnection c, string? taf)"));
+        var added = Body(page, "void AddPicked(StackPanel lines, PlanqueGrant g)");
+        Assert.StartsWith("void AddPicked(StackPanel lines, PlanqueGrant g)\n    {\n        if (!g.PicksFiles) return;", added);
         Assert.Contains("w.Get(\"connect.picked.reaches\", (\"files\", PlanqueGrant.ShownTitles(g.Picked!)))", added);
         var offered = added.IndexOf("if (!opening!.Calls.Manages || !g.Connected || opening.Connecting?.ChangePicked is null) return;", StringComparison.Ordinal);
         Assert.True(offered > added.IndexOf("lines.Children.Add(reaches);", StringComparison.Ordinal) && offered < added.IndexOf("new Button", StringComparison.Ordinal));

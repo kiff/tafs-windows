@@ -170,6 +170,13 @@ A PC that doesn't approve may ask its person's phone to sign one act (KIFF's `PO
 - **A phone that's signed out** (`403 no_phone_to_ask` with a `phone_name`, by somebody or by its time) is named, with to sign in
   there again and Ask again beside it (`AskRefused.PhoneSignedOut`). KIFF may say `add_phone` beside the name, for apps that don't
   read it: nobody is sent to add a phone they have.
+- **Ask another phone** (`PhonePanel.OtherPhones`): once an ask ran out, and only then, KIFF lists the person's other phones that can
+  answer it (`other_phones`, `Asked.Others`). The button opens them where it stands, in KIFF's order, each with its name and the day it was
+  added, a new one marked; none is chosen, focused or put forward. A press sends that same act on, once, with the ask that ran out and
+  the phone (`other_phone`, `PhoneAsk.SendOnAsync`), and what follows its yes is what follows any. A card that asks for something else by then
+  sends nothing (`PhoneAsk.Outrun`). With no list, there's no button.
+- **An ask that no phone was told of** (`told: false`) says so, while it stands and once it ran out, and never that it was sent. Where
+  KIFF doesn't say, nothing is claimed either way.
 - **The lines that name the phone** (`HeldAskScreen.PhoneLine`): sent, approved, being finished, not done, not known, declined, no answer, paused and signed out each
   name the phone as KIFF gives it (`phone_name`, cleaned). With no name, each takes its own whole line (`<key>_unnamed`,
   "your phone"), since the ask only goes to the phone this PC pairs with; "A device" is never put into a sentence.

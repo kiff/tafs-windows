@@ -104,6 +104,9 @@ public sealed record HeldAsk(bool Sending = false, Asked? Asked = null, AskRefus
 public sealed record AskShown(string? Line, string? Wait, bool Asks, bool Busy, bool Cancel, bool AskAgain, bool AddPhone = false, bool CheckAgain = false,
     bool Approved = false, bool Unclear = false)
 {
+    /// <summary>The person's other phones, once the ask ran out: listed as KIFF lists them, with none chosen or marked as likely.</summary>
+    public IReadOnlyList<OtherPhone> Others { get; init; } = [];
+
     /// <summary>What stands before any ask on a PC with no phone yet: the same button, which adds one.</summary>
     public static readonly AskShown NoPhoneYet = new(null, null, Asks: true, Busy: false, Cancel: false, AskAgain: false, AddPhone: true);
 
@@ -175,13 +178,16 @@ public static class HeldAskScreen
             if (asked.Status == AskStatus.Acting)
                 return new(PhoneLine(w, "approval.ask_approved_finishing", phone), null, Asks: false, Busy: true, Cancel: false, AskAgain: false, Approved: true);
             if (!asked.Status.IsOver())
-                return new(PhoneLine(w, "approval.sent_to_device", phone),
+                return new(asked.Told == false ? w.Get("approval.no_phone_told") : PhoneLine(w, "approval.sent_to_device", phone),
                     AskLines.Left(asked, now) is { } left ? w.Get("approval.ask_wait_left", ("time", left)) : null,
                     Asks: false, Busy: false, Cancel: true, AskAgain: false);
+            // Said as it is: nobody was told, which isn't the same as no answer.
+            if (asked is { Status: AskStatus.Expired, Told: false })
+                return new(w.Get("approval.no_phone_told"), null, Asks: false, Busy: false, Cancel: false, AskAgain: true) { Others = asked.Others };
             var ended = cardInChat && asked.Status == AskStatus.Expired ? "approval.ask_no_answer_in_chat" : AskLines.EndKey(asked.Status);
             return new(ended is { } end ? PhoneLine(w, end, phone) : null, null,
                 Asks: false, Busy: false, Cancel: false, AskAgain: AskLines.OffersAgain(asked.Status), Approved: asked.Status == AskStatus.Done,
-                Unclear: asked.Status == AskStatus.Unclear);
+                Unclear: asked.Status == AskStatus.Unclear) { Others = asked.Others };
         }
         if (ask.Refused is { } refused && AskLines.RefusedKey(refused) is { } key)
             // Waiting never ends a pause: what does stands right after it, with Ask again for whoever has just lifted it. KIFF never

@@ -16,7 +16,11 @@ public enum PhoneAskEnd
 }
 
 /// <summary>An act's ask sent, read again and cancelled, as the session (<see cref="AskFlow"/>).</summary>
-public sealed record PhoneAskCalls(Func<Task<Sent>> Send, Func<Asked, Task<Checked>> Read, Func<Asked, Task<Checked>> Cancel);
+public sealed record PhoneAskCalls(Func<Task<Sent>> Send, Func<Asked, Task<Checked>> Read, Func<Asked, Task<Checked>> Cancel)
+{
+    /// <summary>The same request, sent on from an ask that ran out to the phone its person picked. None: no other phone is offered.</summary>
+    public Func<Asked, OtherPhone, Task<Sent>>? SendOn { get; init; }
+}
 
 /// <summary>
 /// One act asked of the phone, from the tap to its end, for every screen whose Approve asks (<see cref="DoorAnswer.AskPhone"/>):
@@ -80,9 +84,57 @@ public sealed class PhoneAsk(PhoneAskCalls calls, Func<bool> here, Action change
     {
         if (Waits) return PhoneAskEnd.Dropped;
         if (Unread) return await ReadAgainAsync(State!.Asked!);
+        if (picked is { } phone && State?.Asked is { } ranOut)
+        {
+            picked = null;
+            return await SendAsync(() => calls.SendOn!(ranOut, phone));
+        }
+        return await SendAsync(calls.Send);
+    }
+
+    /// <summary>The person's other phones that this act may be sent on to: only once its ask ran out, as KIFF lists them, with none chosen for them.</summary>
+    public IReadOnlyList<OtherPhone> Others => calls.SendOn is not null && State is { Sending: false, Asked: { Status: AskStatus.Expired } asked } ? asked.Others : [];
+
+    OtherPhone? picked;
+
+    /// <summary>
+    /// The phone its person picked among <see cref="Others"/>, and never this PC: the next <see cref="AskAsync"/> sends the same act on to
+    /// it, so what follows its yes is what follows any. False, and nothing kept, for one that KIFF didn't list.
+    /// </summary>
+    bool Pick(OtherPhone phone)
+    {
+        if (!Others.Contains(phone)) return false;
+        picked = phone;
+        return true;
+    }
+
+    /// <summary>
+    /// The person's tap on <paramref name="phone"/>: <paramref name="act"/>, which is what the card's own button does, sends this ask on to it.
+    /// The pick is that one press's: where it stopped before anything was sent, the next press goes where it always does.
+    /// </summary>
+    public async Task SendOnAsync(OtherPhone phone, Func<Task> act)
+    {
+        if (!Pick(phone)) return;
+        try { await act(); }
+        finally { picked = null; }
+    }
+
+    /// <summary>Whether a tap for <paramref name="act"/> sends this ask on to the phone that was picked: only the very act that ran out.</summary>
+    public bool GoesOn(string act) => picked is not null && Act == act;
+
+    /// <summary>A phone was picked, and the card asks for something else by now: nothing is sent anywhere, and the card is drawn as it is.</summary>
+    public bool Outrun(string act)
+    {
+        if (picked is null || Act == act) return false;
+        picked = null;
+        return true;
+    }
+
+    async Task<PhoneAskEnd> SendAsync(Func<Task<Sent>> send)
+    {
         Show(new(Sending: true));
         Sent sent;
-        try { sent = await calls.Send(); }
+        try { sent = await send(); }
         catch (Exception) { sent = new(SentKind.Failed); }
         if (leaving || !here())
         {

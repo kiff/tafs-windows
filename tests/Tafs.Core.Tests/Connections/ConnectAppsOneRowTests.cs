@@ -150,7 +150,7 @@ public class ConnectAppsOneRowTests
         Assert.Equal(["g-new"], AppConnections.Of(row, [G("g-new", "gmail@1"), G("g-other", "slack@1")]).Select(g => g.Id));
         // By its grant alone too: planque may name no entry for it.
         Assert.Equal(["g-own"], AppConnections.Of(row, [G("g-own", "")]).Select(g => g.Id));
-        Assert.True(AppConnections.Opens(row, [G("g-own", "gmail@1", "listed")]));
+        Assert.True(AppPage.Has(row, [G("g-own", "gmail@1", "listed")]));
     }
 
     [Fact]

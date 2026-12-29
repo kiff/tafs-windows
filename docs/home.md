@@ -94,9 +94,8 @@ page, and Narrator reads it as one:
 - **TAF:** the mascot for its state (30, as Your tafs' rows) and the name in 15 semibold;
 - **NOW:** "Waiting for you · Run migration 0042_orders_index" while a call of its waits, else what it did last;
 - **CARD:** its Card's figure and words, "9 calls left today of 10", "€23,760 left this week of €25,000";
-- **LAST RESULT:** in the soft colour, two lines at most (`TafRuns.LastResult`, ported from `OverviewView.lastResult` in
-  ShareViews.swift). It shows the first line of its latest run's report, its Markdown dropped, else that run's error.
-  Otherwise it shows when it last ran (Home's `last_run`), else "Nothing yet". A taf tafs cloud doesn't run, as the
+- **LAST RESULT:** in the soft colour, two lines at most (`LastResult.Words`): the first line of its job's last report, else
+  why that run stopped, else when it ran, else "Nothing yet". A taf tafs cloud doesn't run, as the
   sample's, shows "–".
 
 `--sample` shows the iPad's five tafs, as overview.png: Deploys and Bill pay first, since a call of each waits, then
@@ -175,19 +174,16 @@ read as the iPad's `KIFFMapping.taf`:
 - **The headline** ("0 tafs working.") is read as tafs cloud counts it, never counted here: a taf whose work needs looking
   at is neither working nor paused. The iPad's Overview draws none, so neither does this one yet.
 
-**Its latest run** (`TafRuns.LoadReportAsync`, ported from `AppModel.loadReport`): once Home is read, each taf's runs,
-`GET /v1/tafs/{id}/runs` (`contracts/taf-runs.json`), then the report of the newest run that started,
-`GET /v1/tafs/{id}/runs/{session}` (`taf-run-report.json`, `-running`, `-terminated`), all tafs at once. The Overview is
-then drawn again with them.
-- With no run that started, it keeps the first run's time and error.
-- Runs or a report that can't be read say "Its runs couldn't be loaded." and why (`CloudRead`, as the iPad's
-  `CloudError`): tafs cloud's `words`, else its `error`, else "tafs cloud answered 503".
-- Unreached, the iPad shows the system's words; Windows has none for the person, so it's "It didn't reach the server.
-  Try again once you're online."
+**What Home couldn't read** (`unread`, `HomeUnread`) is named by tafs cloud, and keeps what this app showed before: each of Needs you's lists and its
+count, the tafs being set up, and on a taf's own row its state (`state`) or the reply that waits at its doors (`doors`). Needs you says that it
+couldn't be read, with Try again, and never that nothing waits. With nothing read before, what did come stands.
+
+**Its last result** (`LastResult`) comes with Home's own answer, `last_result` on each taf, so the Overview asks for no taf's
+runs one by one. A result, none yet (`null`) and not read (no field) are three things: "Nothing yet" stands only for the
+second. Unread, the row says when the taf last ran, else "–".
 
 An answer that can't be read, or isn't a 200, leaves the Overview as it was. A screenshot never reads tafs cloud.
-`--home shared/contracts/home.json` reads the contracts instead: Home's from that file, and each taf's runs and report
-from `taf-runs.json` and `taf-run-report.json` beside it (CI's `overview-home`).
+`--home shared/contracts/home.json` reads Home from that contract instead (CI's `overview-home`).
 
 ## What was done on another device (`HomeMark`, `MainWindow.Changed.cs`)
 

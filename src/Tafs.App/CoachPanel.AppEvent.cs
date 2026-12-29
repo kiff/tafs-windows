@@ -47,7 +47,10 @@ public sealed partial class CoachPanel
         var knob = knobCards.TryGetValue(tafId, out var read) ? read : null;
         var stop = knob is null ? null : AppEventCard.Stop(knob, c);
         if (knob is null && knobFailed.TryGetValue(tafId, out var why))
+        {
             lines.Children.Add(Words(w.Get("common.could_not_read_why", ("what", w.Get("setup.app_events")), ("why", why)), 13, "TafsNoText"));
+            lines.Children.Add(KnobAgain(tafId));
+        }
         else if (knob is null)
             lines.Children.Add(new ProgressRing { IsActive = true, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left });
         else if (stop is null)

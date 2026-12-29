@@ -36,6 +36,89 @@ public class PhoneAskTests
         Assert.False(ask.Waits);
     }
 
+    static readonly OtherPhone Pixel = new("dev_2", "Pixel 9", new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero), New: true), Oppo = new("dev_1", "OPPO A78", new(2026, 11, 2, 8, 0, 0, TimeSpan.Zero), New: false);
+    readonly List<string> sentOn = [];
+
+    PhoneAsk RanOut(AskStatus came, params OtherPhone[] others)
+    {
+        reads.Enqueue(new(CheckedKind.Now, An(came) with { Others = others }));
+        return new(new PhoneAskCalls(() => { sends++; return Task.FromResult(Asked); }, _ => Task.FromResult(reads.Count > 0 ? reads.Dequeue() : new(CheckedKind.Failed)),
+            _ => Task.FromResult(Now(AskStatus.Cancelled)))
+        {
+            SendOn = (ranOut, phone) => { sentOn.Add($"{ranOut.Id} to {phone.Id}"); return Task.FromResult(new Sent(SentKind.Asked, new("ask_2", AskStatus.Open, "2026-12-22T20:12:00Z", phone.Name))); },
+        }, () => here, () => { }, () => now, t => { now += t; return Task.CompletedTask; });
+    }
+
+    /// <summary>
+    /// A request that ran out goes on to the phone that its person picked, once, and its answer counts as any ask's does. Attack: this PC
+    /// picks one by itself, or sends it twice.
+    /// </summary>
+    [Fact]
+    public async Task A_request_that_ran_out_goes_on_to_the_phone_its_person_picks()
+    {
+        var ask = RanOut(AskStatus.Expired, Pixel, Oppo);
+        Assert.Empty(ask.Others);
+        Assert.Equal(PhoneAskEnd.NotApproved, await ask.AskAsync());
+        Assert.Equal([Pixel, Oppo], ask.Others);
+        Assert.Empty(sentOn);
+        reads.Enqueue(new(CheckedKind.Now, new("ask_2", AskStatus.Done, "2026-12-22T20:12:00Z")));
+        var end = PhoneAskEnd.Dropped;
+        await ask.SendOnAsync(Oppo, async () => end = await ask.AskAsync());
+        Assert.Equal(PhoneAskEnd.Approved, end);
+        Assert.Equal(["ask_1 to dev_1"], sentOn);
+        Assert.Equal((1, "OPPO A78"), (sends, ask.State!.Asked!.PhoneName));
+        Assert.Empty(ask.Others);
+    }
+
+    /// <summary>Attack: a No on the first phone is passed over by asking another; or a phone that KIFF never listed is asked.</summary>
+    [Theory]
+    [InlineData(AskStatus.Declined)]
+    [InlineData(AskStatus.Stale)]
+    [InlineData(AskStatus.NotDone)]
+    [InlineData(AskStatus.Expired)]
+    public async Task Nothing_else_goes_on_to_another_phone(AskStatus came)
+    {
+        var ask = RanOut(came, Pixel);
+        await ask.AskAsync();
+        Assert.Equal(came == AskStatus.Expired, ask.Others.Count > 0);
+        var acted = false;
+        await ask.SendOnAsync(came == AskStatus.Expired ? Oppo : Pixel, () => { acted = true; return Task.CompletedTask; });
+        Assert.False(acted);
+        await ask.AskAsync();
+        Assert.Empty(sentOn);
+    }
+
+    /// <summary>Attack: a card drawn anew meanwhile sends its new act to the phone picked for the old one, or the old act to the first phone again.</summary>
+    [Fact]
+    public async Task A_pick_is_for_the_very_act_that_ran_out()
+    {
+        var ask = RanOut(AskStatus.Expired, Pixel);
+        await ask.AskAsync();
+        Assert.False(ask.GoesOn(""));
+        await ask.SendOnAsync(Pixel, () =>
+        {
+            Assert.True(ask.GoesOn(""));
+            Assert.False(ask.GoesOn("another"));
+            Assert.False(ask.Outrun(""));
+            Assert.True(ask.Outrun("another"));
+            Assert.False(ask.GoesOn(""));
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>Attack: the press stopped before anything was sent, as with no internet, and a later Ask again goes to the other phone, which nobody picked for it.</summary>
+    [Fact]
+    public async Task A_pick_ends_with_its_own_press()
+    {
+        var ask = RanOut(AskStatus.Expired, Pixel);
+        await ask.AskAsync();
+        await ask.SendOnAsync(Pixel, () => Task.CompletedTask);
+        await Assert.ThrowsAsync<IOException>(() => ask.SendOnAsync(Pixel, () => throw new IOException()));
+        Assert.False(ask.GoesOn(""));
+        await ask.AskAsync();
+        Assert.Equal((0, 2), (sentOn.Count, sends));
+    }
+
     /// <summary>
     /// The yes to the taf's own Card stays said while the chat doesn't have it yet, 75 seconds at most; one that only connects the app
     /// makes room at once for the Card that's asked for next, and a no is no yes.

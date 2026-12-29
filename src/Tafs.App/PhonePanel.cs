@@ -23,7 +23,11 @@ static class PhonePanel
     /// <param name="Decline">The card's own Decline: beside Approve, and under the panel once its ask is over (<see cref="AskShown.Declinable"/>).</param>
     /// <param name="Others">A held call's other answers, Refuse last: beside Approve, and under the panel for as long as it stands.</param>
     public sealed record Acts(Func<AskShown> Now, Action? Ask, Action? Cancel, Action? AddPhone, Button? Decline, ElementTheme Theme,
-        IReadOnlyList<Button>? Others = null);
+        IReadOnlyList<Button>? Others = null)
+    {
+        /// <summary>The person's tap on another phone (<see cref="PhoneAsk.SendOnAsync"/>), with what <see cref="Ask"/> does. None: no other phone is offered.</summary>
+        public Action<OtherPhone>? SendOn { get; init; }
+    }
 
     public static FrameworkElement Draw(AskShown shown, Acts acts)
     {
@@ -39,9 +43,66 @@ static class PhonePanel
         };
         var link = act is null ? null : Link(words, id, act, acts.Theme);
         var said = Said(shown, acts.Now, acts.Theme, link);
-        if (acts.Others is { } others) return new StackPanel { Spacing = 10, Children = { said, Row(null, others) } };
-        if (!shown.Declinable || acts.Decline is not { } decline) return said;
-        return new StackPanel { Spacing = 10, Children = { said, Sized(decline) } };
+        var phones = OtherPhones(shown, acts.Ask is null ? null : acts.SendOn, acts.Theme);
+        var last = acts.Others is { } others ? Row(null, others) : shown.Declinable && acts.Decline is { } decline ? Sized(decline) : null;
+        if (phones is null && last is null) return said;
+        var all = new StackPanel { Spacing = 10, Children = { said } };
+        if (phones is not null) all.Children.Add(phones);
+        if (last is not null) all.Children.Add(last);
+        return all;
+    }
+
+    /// <summary>
+    /// "Ask another phone", under a request that ran out: it opens the person's other phones, each by its name and the day it was added,
+    /// a new one marked, in the order they came and none put forward. Their tap on one sends that same request there, and nothing else does.
+    /// </summary>
+    public static FrameworkElement? OtherPhones(AskShown shown, Action<OtherPhone>? send, ElementTheme theme)
+    {
+        if (shown.Others.Count == 0 || send is null || !Internet.Here) return null;
+        var w = App.Words;
+        var place = new StackPanel { Spacing = 8 };
+        var open = Sized(new Button { Content = w.Get("approval.ask_another_phone"), Style = (Style)Application.Current.Resources["TafsOutlineButton"] });
+        AutomationProperties.SetAutomationId(open, "approval.ask-another-phone");
+        open.Click += (_, _) =>
+        {
+            place.Children.Clear();
+            // The button's words stay in its place, with the keyboard on them: a second press there picks nobody's phone for them.
+            var title = Text(w.Get("approval.ask_another_phone"), 15, ChatViews.ThemeBrush(theme, "TafsInk"));
+            (title.FontWeight, title.Padding, title.IsTabStop) = (Microsoft.UI.Text.FontWeights.SemiBold, new Thickness(0, 14, 0, 6), true);
+            AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+            place.Children.Add(title);
+            foreach (var phone in shown.Others)
+            {
+                var name = Text(phone.Name, 15, ChatViews.ThemeBrush(theme, "TafsInk"));
+                name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                var added = w.Get("approval.phone_added", ("date", TimeZoneInfo.ConvertTime(phone.AddedAt, ChatViews.Zone).ToString("d MMM yyyy", Tafs.Core.Words.Locale.Culture(w.Language))));
+                var words = new StackPanel { Spacing = 2, Children = { name, Text(added, 13, ChatViews.ThemeBrush(theme, "TafsSoft")) } };
+                var row = new Grid { ColumnSpacing = 16 };
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(words);
+                var isNew = w.Get("knob.mark_new");
+                if (phone.New)
+                {
+                    var mark = Text(isNew, 13, ChatViews.ThemeBrush(theme, "TafsAmberText"));
+                    (mark.FontWeight, mark.VerticalAlignment) = (Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment.Center);
+                    Grid.SetColumn(mark, 1);
+                    row.Children.Add(mark);
+                }
+                var pick = new Button
+                {
+                    Content = row, Style = (Style)Application.Current.Resources["TafsOutlineButton"], MinHeight = Height, Padding = new Thickness(18, 10, 18, 10),
+                    CornerRadius = new CornerRadius(13), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                };
+                AutomationProperties.SetName(pick, string.Join(", ", new[] { phone.Name, added, phone.New ? isNew : null }.OfType<string>()));
+                AutomationProperties.SetAutomationId(pick, "approval.other-phone");
+                pick.Click += (_, _) => send(phone);
+                place.Children.Add(pick);
+            }
+            title.Focus(FocusState.Programmatic);
+        };
+        place.Children.Add(open);
+        return place;
     }
 
     /// <summary>

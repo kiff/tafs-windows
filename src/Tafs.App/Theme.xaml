@@ -316,6 +316,38 @@
     </Setter>
   </Style>
 
+  <!-- A list's card: the panel with a line around, which cuts its rows to its corners. -->
+  <Style x:Key="TafsListCard" TargetType="Border">
+    <Setter Property="Background" Value="{ThemeResource TafsPanel}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource TafsLine}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="16" />
+  </Style>
+  <!-- A row of such a list, the whole of it one button: TafsRow with nothing behind it and no corners of its own. -->
+  <Style x:Key="TafsListRow" TargetType="Button">
+    <Setter Property="Padding" Value="14,12" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="FocusVisualMargin" Value="2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid x:Name="Root" Background="Transparent">
+            <VisualStateManager.VisualStateGroups>
+              <VisualStateGroup x:Name="CommonStates">
+                <VisualState x:Name="Normal" />
+                <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /></VisualState.Setters></VisualState>
+                <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Hover.Opacity" Value="1" /><Setter Target="Root.Opacity" Value="0.85" /></VisualState.Setters></VisualState>
+              </VisualStateGroup>
+            </VisualStateManager.VisualStateGroups>
+            <Border x:Name="Hover" Background="{ThemeResource TafsHover}" Opacity="0" IsHitTestVisible="False" />
+            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Words that follow the theme from code. -->
   <Style x:Key="TafsAccentText" TargetType="TextBlock"><Setter Property="Foreground" Value="{StaticResource TafsAmber}" /></Style>
   <!-- A segmented control's track (Day / Week / Month, Last / This period, Theme, a taf's tabs): the system grey, a
@@ -418,6 +450,12 @@
   <Style x:Key="TafsPrimary" TargetType="Button" BasedOn="{StaticResource TafsPrimaryOff}">
     <Setter Property="Background" Value="{StaticResource TafsBrand}" />
     <Setter Property="Foreground" Value="White" />
+  </Style>
+  <!-- A row's own yes (Sign in again): the ink filled, at its outlined neighbour's height. The brand's colours are the page's one yes, not a list's. -->
+  <Style x:Key="TafsInkButton" TargetType="Button" BasedOn="{StaticResource TafsOutlineButton}">
+    <Setter Property="Background" Value="{ThemeResource TafsInk}" />
+    <Setter Property="BorderBrush" Value="{ThemeResource TafsInk}" />
+    <Setter Property="Foreground" Value="{ThemeResource TafsOnFill}" />
   </Style>
   <!-- A questions card's choice (the iPad's): 15, padded 16 by 10, at least 44 high, corners of 22; its colours set in code. -->
   <Style x:Key="TafsChoice" TargetType="ToggleButton">

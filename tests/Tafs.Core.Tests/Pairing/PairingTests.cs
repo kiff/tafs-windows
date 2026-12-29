@@ -380,6 +380,6 @@ public class GateOnPhoneTests
         Assert.Contains("NeedsYouScreen.Gate(w, calls.Added);", Source("AllowDialog.cs"));
         var window = Source("MainWindow.xaml.cs");
         Assert.Contains("HeldAnswers.Approves(session.Mode, session.PasskeyId), session.Mode.AsksPhone(), OpenPairing);", window);
-        Assert.Contains(": null, session.Mode.AsksPhone());", window);
+        Assert.Contains(": null, session.Mode.AsksPhone()) { SendOn = SendOnAsync };", window);
     }
 }

@@ -148,6 +148,10 @@ public sealed partial class MainWindow : Window
     IReadOnlyList<OverviewRow> overviewRows;
     /// <summary>Home's answer from tafs cloud, for a taf's page; none until it's read.</summary>
     HomeAnswer? home;
+    /// <summary>The session that <see cref="home"/> was read in, by its count: another one's is never what stood before.</summary>
+    int homeOf = -1;
+    /// <summary>The last Home couldn't read all of itself (<see cref="HomeUnread.Partly"/>).</summary>
+    bool homePartly;
     /// <summary>Where that list stands: until it's read, no screen says that there are no tafs.</summary>
     TafsList tafsList = TafsList.Read;
     /// <summary>How this window reads tafs cloud (as the session, or the contracts for a screenshot); none until Home is read.</summary>
@@ -305,7 +309,9 @@ public sealed partial class MainWindow : Window
             if (!HoldToast.Reads(minimisedSince, DateTimeOffset.UtcNow)) return;
             if (HeldWatch.ReadsHomeAgain(unreachable is not null, retryingRefresh)) ReadHomeWhereItWasnt();
             if (home is { } listed && kiffRead is not null) _ = ReadHeldAsync(listed, sessions, timed: true);
-            if (inFront && homeMark.Asks) _ = ReadChangedAsync();
+            // One that couldn't read all of itself is asked for again, whether or not anything changed since.
+            if (inFront && homePartly && unreachable is null && homesAsked == 0 && cloudRead is { } partly) _ = ReadHomeAsync(partly);
+            else if (inFront && homeMark.Asks) _ = ReadChangedAsync();
         };
         // Minimised for more than ten minutes, the minute's read stops; the window coming back reads once.
         AppWindow.Changed += (window, change) =>
@@ -562,7 +568,11 @@ public sealed partial class MainWindow : Window
             // empty list.
             var heldFile = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-held.json");
             var none = System.Text.Json.JsonDocument.Parse("{\"exceptions\": []}").RootElement.Clone();
-            kiffRead = path => Task.FromResult(path == KiffHeld.Path ? CloudRead.Of(File.Exists(heldFile) ? Tafs.Core.Contracts.ContractFile.Answer(heldFile) : none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
+            // A taf's Cards in force, from kiff-card-lines.json beside it, as KIFF draws them.
+            var inForce = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-card-lines.json");
+            kiffRead = path => Task.FromResult(path.Contains("/card-lines?", StringComparison.Ordinal)
+                ? File.Exists(inForce) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(inForce)) : CloudRead.Unreached(w)
+                : path == KiffHeld.Path ? CloudRead.Of(File.Exists(heldFile) ? Tafs.Core.Contracts.ContractFile.Answer(heldFile) : none) : File.Exists(activity) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(activity)) : CloudRead.Unreached(w));
             // And a line's receipt from kiff-receipt.json, as KIFF writes it.
             var receipt = Path.Combine(Path.GetDirectoryName(activity)!, "kiff-receipt.json");
             ReceiptSheet.Read = _ => Task.FromResult<(byte[]?, string?)>(File.Exists(receipt) ? (File.ReadAllBytes(receipt), null) : (null, CloudRead.Unreached(w).Why));
@@ -610,6 +620,12 @@ public sealed partial class MainWindow : Window
                         "taf-talk-call-small" => TalkScreen.CallSmall, "taf-talk-call-muted" => TalkScreen.CallMuted, _ => TalkScreen.Chat,
                     }) : null,
                 });
+            // Its Card, as KIFF draws its lines (kiff-card-lines.json), for whoever manages it.
+            if (page == "taf-card" && home?.Tafs.FirstOrDefault() is { } itsCard)
+            {
+                mayUseCoach = true;
+                OpenBeside(typeof(TafPage), OpenTaf(w, itsCard.Id, TafTab.Card) with { Manages = true });
+            }
             // Files, the account's, from files-list.json and files-file.json beside the Home file: the list beside its first file.
             if (page == "files")
                 OpenBeside(typeof(FilesPage), new FilesOpening(null, path => Task.FromResult(ContractRead(w, homeFile, path)), null, null,
@@ -648,12 +664,17 @@ public sealed partial class MainWindow : Window
                 });
             // The same door on a PC that doesn't approve: a press opens the window that asks its phone, waiting on it, or (-done-there)
             // refused with KIFF's word that the phone does it. Nothing is sent.
-            if (page is "taf-api-door-phone" or "taf-api-door-done-there" && home?.Tafs.FirstOrDefault() is { } phoned)
+            if (page is "taf-api-door-phone" or "taf-api-door-done-there" or "taf-api-door-other-phones" && home?.Tafs.FirstOrDefault() is { } phoned)
             {
                 var waiting = new Asked("ask_sample", AskStatus.Open, DateTimeOffset.UtcNow.AddMinutes(5).ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture), "Pixel 9");
                 var calls = new PhoneAskCalls(
-                    () => Task.FromResult(page == "taf-api-door-phone" ? new Sent(SentKind.Asked, waiting) : new Sent(SentKind.Refused, Refused: AskRefused.NotAskable, GoOn: GoOn.OnPhone)),
-                    now => Task.FromResult(new Checked(CheckedKind.Now, now)), now => Task.FromResult(new Checked(CheckedKind.Now, now with { Status = AskStatus.Cancelled })));
+                    () => Task.FromResult(page != "taf-api-door-done-there" ? new Sent(SentKind.Asked, waiting) : new Sent(SentKind.Refused, Refused: AskRefused.NotAskable, GoOn: GoOn.OnPhone)),
+                    // -other-phones: it ran out, and two more phones of its person's are there to pick from, one of them new.
+                    now => Task.FromResult(new Checked(CheckedKind.Now, page == "taf-api-door-other-phones" ? now with { Status = AskStatus.Expired, Others = SampleOtherPhones } : now)),
+                    now => Task.FromResult(new Checked(CheckedKind.Now, now with { Status = AskStatus.Cancelled })))
+                {
+                    SendOn = (_, _) => Task.FromResult(new Sent(SentKind.Failed)),
+                };
                 OpenBeside(typeof(TafPage), OpenTaf(w, phoned.Id, TafTab.Setup) with
                 {
                     Manages = true, SetupOn = SetupScreen.Door, DoorOn = "door_ord7",
@@ -691,15 +712,28 @@ public sealed partial class MainWindow : Window
                 });
             // Connect apps from connect-apps.json beside the Home contract, as tafs cloud's list.
             // With planque-grants.json beside it, the account's connections too, ended with nothing confirmed.
-            if (page is "connect-apps" or "connect-connections")
+            if (page is "connect-apps" or "connect-connections" or "connect-browsers" or "connect-new")
             {
                 var grantsFile = Path.Combine(beside, "planque-grants.json");
                 var calls = File.Exists(grantsFile) ? new ConnectionsCalls(
                     () => Task.FromResult(PlanqueGrants.Read(File.ReadAllBytes(grantsFile))),
                     g => home?.Tafs.FirstOrDefault(t => t.Agent == g.Request.Agent)?.Name, Manages: true,
                     (ids, _) => Task.FromResult((ids.Count, (string?)w.Get("common.not_done_unconfirmed"), false))) : null;
+                // Its sign-ins and connecting too, each ending with nothing confirmed: the buttons stand as they do on a PC that approves.
+                var connecting = calls is null ? null : new ConnectAppsConnecting((home?.Tafs ?? []).Select(t => (t.Id, t.Name)).ToList(),
+                    (_, _, _) => Task.FromResult<((string Grant, bool NeedsKey)?, string?)>((null, w.Get("common.not_done_unconfirmed"))),
+                    _ => Task.FromResult<(PlanqueGrant?, ProfileWords?, string?)>((null, null, w.Get("common.not_done_unconfirmed"))),
+                    (_, _, _, _, _) => Task.FromResult(new ConnectResult(false, Why: w.Get("common.not_done_unconfirmed"))));
                 Pages.Navigate(typeof(ConnectAppsPage), new ConnectAppsOpening(null, (path, _) => Task.FromResult(ContractRead(w, homeFile, path)), null,
-                    calls, OpenFirst: page == "connect-connections"));
+                    calls, OpenFirst: page is "connect-connections" or "connect-new", Connecting: connecting, SigningAgain: connecting)
+                {
+                    // planque's Chromes from chromes.json beside the Home file; with none, none are offered.
+                    Chromes = File.Exists(Path.Combine(beside, "chromes.json")) ? new(
+                        () => Task.FromResult((200, PlanqueChromes.Read(System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(beside, "chromes.json"))).RootElement), (string?)null, false)),
+                        _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), (_, _) => Task.FromResult(((string?)null, false)), _ => Task.FromResult(((string?)null, false)), () => null) : null,
+                    PairChrome = () => Task.CompletedTask, SignIn = _ => Task.FromResult<string?>(w.Get("common.not_done_unconfirmed")), Watch = _ => { },
+                    OpensNew = page == "connect-new", Tab = page == "connect-browsers" ? ConnectTab.Browsers : ConnectTab.Apps,
+                });
             }
         }
         else if (screenshot is null && !sample && App.Sessions.Kept() is { } session)
@@ -830,32 +864,39 @@ public sealed partial class MainWindow : Window
         foreach (var agent in names) namesAnswered[agent] = DateTimeOffset.UtcNow;
         cloudRead = read;
         homeMark.Took(answer);
-        ShowHome(HomeList.Read(w, answer, TimeZoneInfo.Local));
+        // What it couldn't read keeps what stood before, in this session alone; with nothing before it, what it did read stands.
+        var unread = HomeUnread.Read(answer);
+        var before = homeOf == sessions ? home : null;
+        homeOf = sessions;
+        bool Came(string part) => before is null || !unread.Names(part);
+        var now = HomeList.Read(w, answer, TimeZoneInfo.Local);
+        (NeedsYouPage.HomeUnread, homePartly) = (unread.OfNeedsYou(now.Tafs), unread.Partly(now.Tafs));
+        ShowHome(unread.Over(now, before));
         // The plan at the sidebar's foot, only when it needs the person; and which tafs' connections were signed out.
         _ = ReadFootBalanceAsync(read, reading);
         _ = ReadSignedOutAsync(reading);
         // Home's steps; a list that can't be read leaves them as they were.
-        if (YourSteps.Read(answer) is { } listedNow) listedSteps = listedNow;
+        if (Came("your_steps") && YourSteps.Read(answer) is { } listedNow) listedSteps = listedNow;
         ShowSteps();
         // A Card unit's requests, on Needs you and on their taf's Setup.
         TakeCardUnits(answer);
         // The tafs with a knock at their doors, on Needs you.
         ShowHeldReplies();
-        // Coach's chats waiting on the person, with Home's count of all that waits.
+        // Coach's chats waiting on the person, with Home's count of all that waits; with none, this app counts what it lists.
         homeNeedsYou = NeedsYouTotal.Read(answer);
-        ReadCoachWaiting(answer);
+        if (Came("coach_waiting")) ReadCoachWaiting(answer);
         // A saved sign-in a taf needs the person for, on Needs you.
-        ReadSignInNeeds(answer);
+        if (Came("sign_ins")) ReadSignInNeeds(answer);
         // An app that signed a taf out, on Needs you.
-        ReadReconnects(answer);
+        if (Came("reconnects")) ReadReconnects(answer);
         // The questions that ran out in the last week, on Needs you.
-        ReadRanOut(answer);
+        ReadRanOut(answer, unread.Names("ran_out"));
         // What a taf handed the person in planque's hosted browser, on Needs you.
-        ReadHands(answer);
+        ReadHands(answer, Came("your_turns"), Came("held_sends"));
         // A fill and click refused because it's closed on its Card, on Needs you.
-        ReadRefusals(answer);
+        if (Came("refusals")) ReadRefusals(answer);
         // A run waiting on its taf's question, on Needs you.
-        ReadRepliesWaiting(answer);
+        if (Came("replies_waiting")) ReadRepliesWaiting(answer);
         ShowHaltAll();
         OpenHaltAgain();
         _ = ReadGalleryAsync(read, reading);
@@ -868,10 +909,6 @@ public sealed partial class MainWindow : Window
         _ = ReadHeldAsync(listed, reading, withHome: true);
         _ = ReadBriefAsync(read, reading);
         _ = ReadReadyAsync(reading);
-        var reports = await Task.WhenAll(listed.Tafs.Select(t => TafRuns.LoadReportAsync(w, t.Id, read)));
-        if (reading != sessions) return;
-        overviewRows = WithUsedBy(HomeList.Rows(w, listed, TimeZoneInfo.Local, listed.Tafs.Select((t, i) => (t.Id, Report: reports[i])).ToDictionary(r => r.Id, r => r.Report)));
-        if (Pages.Content is OverviewPage overview) overview.ShowRows(overviewRows, home?.Labels);
         _ = ReadUsedByAsync(listed, reading);
     }
 
@@ -1115,7 +1152,7 @@ public sealed partial class MainWindow : Window
             // The phone asked instead, only while this PC can't approve and its session may ask (KIFF's approved_by phone).
             Tafs.Core.Kiff.Asks.MayAsk(session) && hasKey
                 ? (Func<HeldCall, Tafs.Core.Kiff.HeldAsk?>)(call => call.KiffId is { } id && heldAsks.TryGetValue(id, out var ask) ? ask.State : null)
-                : null, session.Mode.AsksPhone());
+                : null, session.Mode.AsksPhone()) { SendOn = SendOnAsync };
     }
 
     /// <summary>The held call's taf on Home, by its agent; none for one no taf has.</summary>
@@ -1851,6 +1888,7 @@ public sealed partial class MainWindow : Window
         usedBy.Clear();
         cloudResume = null;
         (coachWaiting, coachWaitingClear, homeNeedsYou) = ([], null, null);
+        (NeedsYouPage.HomeUnread, homePartly) = (false, false);
         settingAside.Clear();
         ForgetSignInNeeds();
         ForgetReconnects();
@@ -2675,9 +2713,12 @@ public sealed partial class MainWindow : Window
         catch (System.Net.Http.HttpRequestException) { return null; }
     }
 
+    static readonly OtherPhone[] SampleOtherPhones =
+        [new("dev_2", "Galaxy A55", new(2026, 12, 27, 9, 0, 0, TimeSpan.Zero), New: true), new("dev_3", "OPPO A78", new(2026, 11, 2, 9, 0, 0, TimeSpan.Zero), New: false)];
+
     /// <summary>
     /// For screenshots, tafs cloud's answers from the contracts beside <paramref name="homeFile"/>: Home's from it, a taf's
-    /// runs from taf-runs.json, a run's report from taf-run-report.json, its Activity from taf-activity.json and its Setup from
+    /// Activity from taf-activity.json and its Setup from
     /// taf-setup.json; Coach's from setup-coach.json, coach-chats.json and coach-conversation.json; Connect apps' from
     /// connect-apps.json. With no such file, it reads as not reached.
     /// </summary>
@@ -2754,7 +2795,7 @@ public sealed partial class MainWindow : Window
                 : path.EndsWith("/doors", StringComparison.Ordinal) ? "doors-api.json"
                 : path.EndsWith("/cases", StringComparison.Ordinal) ? "cases-list.json" : path.Contains("/cases/", StringComparison.Ordinal) ? "door-case.json"
                 : path.Contains("/work/runs?") ? "taf-work-runs.json" : path.Contains("/requests/") ? "taf-request.json"
-                : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/runs") ? "taf-runs.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
+                : path.EndsWith("/setup") ? "taf-setup.json" : path.EndsWith("/knob") ? "taf-knob.json" : path.EndsWith("/work") ? "taf-work.json" : path.EndsWith("/versions") ? "taf-versions.json"
                 : path.StartsWith("/v1/usage/credits/tafs/", StringComparison.Ordinal) ? "taf-credits.json"
                 : path.EndsWith("/chats") ? "coach-chats.json" : path.Contains("/conversation") ? "coach-conversation.json" : "taf-run-report.json");
         return File.Exists(file) ? CloudRead.Of(Tafs.Core.Contracts.ContractFile.Answer(file)) : CloudRead.Unreached(w);
@@ -3028,9 +3069,9 @@ public sealed partial class MainWindow : Window
                 SignIn = sample ? null : grant => OpenSiteSignInAsync(grant, "connect|" + grant),
                 // Watch the run on a saved sign-in: its hosted browser run, view only.
                 Watch = sample ? null : grant => OpenRunWatch(grant),
-                // No Chrome paired: Account › Chrome, where Account offers it, to pair one.
-                ChromesOffered = ChromesCallsFor() is { } offered ? async () => (await offered.Load()).Status is >= 200 and <= 299 : null,
-                PairChrome = () => { if (ChromesCallsFor() is { } chromes) _ = ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); },
+                // Its paired Chromes, and Account › Chrome to pair one.
+                Chromes = ChromesCallsFor(),
+                PairChrome = async () => { if (ChromesCallsFor() is { } chromes) await ChromesDialog.ShowAsync(Root.XamlRoot, Root.ActualTheme, chromes); },
             });
         }
         else if (item.Tag is Screen.Calendar) Pages.Navigate(typeof(CalendarPage), calendarOpensOn);
@@ -3177,6 +3218,7 @@ public sealed partial class MainWindow : Window
                 SiteSignIn = sample ? null : (grant, signInKey) => OpenSiteSignInAsync(grant, signInKey),
                 // Disconnect on a connection tafs cloud offers as unused: checked again first, then ended as Remove access.
                 DisconnectCheck = DisconnectCheckFor(taf),
+                CardsNow = taf.Agent is { } cardsOf && kiffRead is { } cardsRead ? () => cardsRead(CardsInForce.Path(cardsOf)) : null,
                 // A run waiting on the person, from the running list: Needs you, at its card when tafs cloud names it.
                 OpenNeedsYou = OpenNeedsYouAt,
             }

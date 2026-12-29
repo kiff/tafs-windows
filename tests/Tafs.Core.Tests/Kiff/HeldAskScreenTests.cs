@@ -101,6 +101,38 @@ public class HeldAskScreenTests
 
     /// <summary>A card can be declined at any time but three: while the phone is being asked, once it said yes, and where its answer couldn't be read.</summary>
     [Fact]
+    public void Every_place_that_asks_a_phone_offers_the_others_once_a_request_ran_out()
+    {
+        foreach (var (file, drawn) in new[]
+        {
+            ("CoachPanel.GrantAsk.cs", "p => _ = phoneAsk.SendOnAsync(p, send)"), ("CoachPanel.Tools.cs", "PhonePanel.OtherPhones(now, p => _ = ask!.SendOnAsync(p, GiveAsync)"),
+            ("HaltPage.xaml.cs", "p => _ = phone.SendOnAsync(p)"), ("MainWindow.Asks.cs", "p => _ = ask!.SendOnAsync(p, GoAsync)"), ("NeedsYouPage.xaml.cs", "Answering.SendOn is { } on ? p => _ = on(call, p)"),
+        })
+            Assert.Contains(drawn, File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)));
+        // The list opens with its title where the button was, so a second press there picks no phone.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "PhonePanel.cs"));
+        var (title, phones) = (panel.IndexOf("place.Children.Add(title);", StringComparison.Ordinal), panel.IndexOf("place.Children.Add(pick);", StringComparison.Ordinal));
+        Assert.True(title >= 0 && title < phones, $"{title}, {phones}");
+        Assert.DoesNotContain("pick.Focus(", panel);
+    }
+
+    /// <summary>A request that no phone was told of says so, while it stands and once it ran out, and never that it was sent; the phones KIFF lists come with its end alone.</summary>
+    [Fact]
+    public void One_that_no_phone_was_told_of_says_so()
+    {
+        const string none = "No phone was told of this request.";
+        OtherPhone[] phones = [new("dev_2", "Pixel 9", DateTimeOffset.UnixEpoch, New: true)];
+        var open = Shown(new HeldAsk(Asked: With(AskStatus.Open).Asked! with { Told = false }));
+        Assert.Equal((none, true), (open.Line, open.Cancel));
+        Assert.Empty(open.Others);
+        var ranOut = Shown(new HeldAsk(Asked: With(AskStatus.Expired).Asked! with { Told = false, Others = phones }));
+        Assert.Equal((none, true, true), (ranOut.Line, ranOut.AskAgain, ranOut.Declinable));
+        Assert.Equal(phones, ranOut.Others);
+        Assert.NotEqual(none, Shown(new HeldAsk(Asked: With(AskStatus.Expired).Asked! with { Told = true, Others = phones })).Line);
+        Assert.NotEqual(none, Shown(With(AskStatus.Expired)).Line);
+    }
+
+    [Fact]
     public void A_card_can_still_be_declined_once_its_ask_ended_without_a_yes()
     {
         foreach (var status in Enum.GetValues<AskStatus>())
@@ -117,7 +149,7 @@ public class HeldAskScreenTests
         // Approve and Decline wrap in a narrow panel, whatever an app's name does to the first one's words.
         Assert.Contains("var row = new WrapRow { Spacing = 12, MinHeight = least };", panel);
         Assert.Contains("ApprovalGate.Wrap(Yes(approve), hello: false, host => Row(host, others, Height), why: hello);", panel);
-        Assert.Contains("if (!shown.Declinable || acts.Decline is not { } decline) return said;", panel);
+        Assert.Contains(": shown.Declinable && acts.Decline is { } decline ? Sized(decline) : null;", panel);
     }
 
     /// <summary>With no phone yet, and while a request is still being read, the same button stands: the first adds a phone, the second waits.</summary>

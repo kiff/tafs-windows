@@ -67,6 +67,25 @@ Activity. The core is `Tafs.Core.Taf` (`TafScreen`, `TafActivity` and `TafSetup`
 - **The Card bar:** a small Card in the taf's colour with the Card's mark, its Card's figure and words ("€1,960 left
   today of €2,000"), and under it the Card's name, its environment when it isn't production, and "· 3 Cards" when the
   taf holds more than one (`TafCard.Bar`).
+- **The Card tab** says what the taf may do now, by all its Cards in force (`CardsInForce`, `TafPage.CardTab.cs`), from KIFF's
+  `GET /v1/me/agents/{agent}/card-lines?include=use`: the lines its approval was read in, and what's left of each limit.
+  - In order: its job and hours; the band, warm, with what asks its person first in the tab's largest type, a meter for each limit
+    that says what's left (`left_words`, only where its `status` is `ok`), and the Cards' own terms small under it; what goes ahead,
+    four lines and the rest behind "6 more"; at the foot, small, what it can't, its apps, who issued its Cards and until when.
+    From 760 wide the band stands on the left and the rest on its right. Then Halt, its versions, its usage and Revoke, as before.
+  - Each line's heading is the one it comes with (`group_words`), so a Card is read in one language. What's folded keeps its group's
+    name in front, so a tool that asks never reads as one that goes ahead.
+  - That nothing asks (`asks_none`) is said only where KIFF says it, never worked out from an empty list. The band is calm then. Where
+    KIFF's own stop for a taf that loops would ask, KIFF's sentence says so, and the stop's lines stand small under it.
+  - That it only reads (`only_reads`) stands by itself, whatever asks.
+  - Where KIFF says that nothing asks, "Halt it any time below." stands under it, for whoever has Halt's row on the tab, until that row
+    reads that the taf is halted. "Change it with Coach" opens Coach on the taf.
+  - Under each meter stands what the limit is of (`of_words`), the Card's own line for that total.
+  - It's read whole or not at all. With no answer, one that KIFF couldn't read or word (`unread`), or a line this app can't read, the
+    tab draws the Cards as before: stacked, the one in front with its signed lines. KIFF's sentence for it (`unread_words`) stands
+    above them in the calm band.
+  - It's read as the tab opens and as Home says that something moved, since what's left moves with each run.
+  - Pictures: `--page taf-card --home <file>`, with `kiff-card-lines.json` beside the Home file.
 - **The Activity:** the filters as chips, the chosen one inverted (Done is the iPad's own word on a taf's page,
   `taf.halt.part_held`, not the Record's), then the days, "TODAY · NOV 15". Each line is drawn as the Record draws it:
   its dot (green done, approved or started; amber held, sending or unknown; red refused, not done or revoked), what it

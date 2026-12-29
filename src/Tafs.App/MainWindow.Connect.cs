@@ -32,7 +32,7 @@ public sealed partial class MainWindow
         var kiff = Tafs.Core.SignIn.DeviceSignIn.Api;
         bool Current() => reading == sessions;
 
-        async Task<((string Grant, bool NeedsKey)?, string?)> Start(ConnectApp app, string taf)
+        async Task<((string Grant, bool NeedsKey)?, string?)> Start(ConnectApp app, string taf, string? login)
         {
             // As the iPad's: planque set up by this session first.
             if (await PlanqueFirstAsync(session) is { } notReady) return (null, notReady);
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
             CloudRead answer;
             try
             {
-                var (status, body) = await KiffHttp.PostAsync(new Uri(HomeList.Api, ConnectAppsScreen.StartPath(app.Entry)), ConnectAppsScreen.StartBody(taf),
+                var (status, body) = await KiffHttp.PostAsync(new Uri(HomeList.Api, ConnectAppsScreen.StartPath(app.Entry)), ConnectAppsScreen.StartBody(taf, login),
                     bearer, w.Language, signature: proof is null ? null : ("Planque-Device-Signature", proof));
                 answer = Answered(w, status, body);
             }
@@ -52,6 +52,8 @@ public sealed partial class MainWindow
             if (answer.Answer is { } a && ConnectAppsScreen.Started(a) is { } started) return (started, null);
             // This taf doesn't use the app: tafs cloud's words, which send the person to Coach. Nothing started.
             if (answer.Code == "not_needed" && answer.Words is { } words) return (null, words);
+            // A login it couldn't take, which has no words of its own: the app's line for it.
+            if (answer.Code == "login_invalid") return (null, w.Get("connect.login_invalid"));
             return (null, w.Get("connect.could_not_connected", ("vendor", app.DisplayName), ("why", answer.Why ?? w.Get("kiff.kiff_did_not_answer_expected"))));
         }
 

@@ -51,6 +51,9 @@ public sealed record RanOuts(IReadOnlyList<RanOut> Rows, bool Unread)
         return new(rows, Lenient.Bool(home, "ran_out_unread"));
     }
 
+    /// <summary>Those that couldn't be read now, over <paramref name="before"/>: what stood stays, and it says that it couldn't be read.</summary>
+    public RanOuts Over(RanOuts before, bool unread) => unread ? new(Rows.Count > 0 ? Rows : before.Rows, true) : this;
+
     static string? Said(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && Lenient.Text(o, name) is { } t && KiffHeld.Visible(t).Trim() is { Length: > 0 } said ? said : null;
 

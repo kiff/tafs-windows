@@ -127,7 +127,7 @@ public sealed partial class CoachPanel
         Action? adds = AddPhone is { } add ? () => add(GoesOnAs(thread, c.Id), session) : null;
         AskShown Now() => HeldAskScreen.Shown(w, asked, DateTimeOffset.UtcNow, HeldAskScreen.InCoach, ChatViews.Zone, cardInChat: true);
         PhonePanel.Acts Acts(Func<Task>? send) => new(Now, send is null || approving.Holds(thread.CardRef(c.Id)) ? null : () => _ = send(),
-            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme);
+            phoneAsk is null ? null : () => _ = phoneAsk.CancelAsync(), adds, decline, ActualTheme) { SendOn = phoneAsk is null || send is null ? null : p => _ = phoneAsk.SendOnAsync(p, send) };
         // Not known yet, so nothing is said of who can approve it, and nothing is asked: the card says where its reading stands
         // (ReadLine), and the button waits.
         if (asked is null && ReadOf(c, grant) != CardRead.Read) return PhonePanel.Draw(AskShown.NotYet, Acts(null));
@@ -223,7 +223,17 @@ public sealed partial class CoachPanel
         if (AskPhone is not { } calls || grantAsks.Of(from, card) is { Waits: true }) return PhoneAskEnd.Dropped;
         // One whose end couldn't be read is read again, never sent twice.
         var act = PhoneAsk.ActOf(path, body);
-        if (grantAsks.Of(from, card) is { } before && before.ReadsAgain(act)) return await before.AskAsync();
+        if (grantAsks.Of(from, card) is { } before)
+        {
+            if (before.ReadsAgain(act) || before.GoesOn(act)) return await before.AskAsync();
+            // Picked for what the card asked then: drawn as it is now, and asked anew by its person.
+            if (before.Outrun(act))
+            {
+                grantAsks.Forget(from, card);
+                Redraw();
+                return PhoneAskEnd.Dropped;
+            }
+        }
         var (gen, mine) = (generation, conversationGen);
         PhoneAsk? ask = null;
         bool Here() => gen == generation && grantAsks.Of(from, card) == ask;

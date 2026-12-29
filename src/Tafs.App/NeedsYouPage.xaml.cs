@@ -249,6 +249,9 @@ public sealed partial class NeedsYouPage : Page
     /// <summary>Who's answering and how this PC answers, for the held calls' answers; set by the window before it draws them.</summary>
     internal static HeldAnswering Answering { get; set; } = HeldAnswering.None;
 
+    /// <summary>Home couldn't read something that this page lists: it says so, over what it showed before, and never that nothing waits.</summary>
+    internal static bool HomeUnread { get; set; }
+
     /// <summary>Done (true) or Skip on a step.</summary>
     public static event Action<YourStep, bool>? StepAnswerChosen;
 
@@ -301,7 +304,7 @@ public sealed partial class NeedsYouPage : Page
     {
         var w = App.Words;
         list = read;
-        var why = NeedsYouScreen.NotRead(w, list);
+        var why = NeedsYouScreen.NotRead(w, list, HomeUnread);
         NotReadWhy.Text = why ?? "";
         NotRead.Visibility = why is null ? Visibility.Collapsed : Visibility.Visible;
         Reading.Text = NeedsYouScreen.Reading(w, list) ?? "";
@@ -470,7 +473,7 @@ public sealed partial class NeedsYouPage : Page
     {
         Tafs.Core.Kiff.AskShown Now() => Tafs.Core.Kiff.HeldAskScreen.Shown(w, ask, DateTimeOffset.UtcNow, Tafs.Core.Kiff.HeldAskScreen.InNeedsYou, ChatViews.Zone);
         return PhonePanel.Draw(Now(), new(Now, () => AskPhoneChosen?.Invoke(call), () => AskCancelChosen?.Invoke(call),
-            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme, others));
+            () => AddPhoneChosen?.Invoke(), null, ChatViews.WindowTheme, others) { SendOn = Answering.SendOn is { } on ? p => _ = on(call, p) : null });
     }
 
     /// <summary>Approve handed to the phone, or Ask again: this PC can't approve, so its phone is asked.</summary>
@@ -499,7 +502,7 @@ public sealed partial class NeedsYouPage : Page
         // A section with nothing in it takes no room: the page's spacing stands around every child that's there, an empty one too.
         foreach (var section in new[] { Steps, CoachWaitingCards, SignInNeedCards, ReconnectCards, RanOutCards, HandCards, RefusalCards, QuestionCards, UnprovenCalls, CardUnitRequests, HeldReplyTafs })
             section.Visibility = section.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        Empty.Visibility = NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + reconnectsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
+        Empty.Visibility = !HomeUnread && NeedsYouScreen.NothingWaits(list, views.Count + heldUnread + unproven.Count + steps.Count + waitingShown + signInsShown + reconnectsShown + ranOutShown + handsShown + refusalsShown + questionsShown + cardUnitsShown + heldRepliesShown)
             ? Visibility.Visible : Visibility.Collapsed;
         // Board 6, nothing waiting, as the iPad's NeedsYouView: drawn once, in this page's theme.
         if (Empty.Visibility == Visibility.Visible && EmptyArt.Child is null) EmptyArt.Child = Illustrations.NothingWaiting();

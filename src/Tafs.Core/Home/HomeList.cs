@@ -29,6 +29,12 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     /// </summary>
     public IReadOnlyList<string> CardDraws => Draws ?? [];
 
+    /// <summary>What came of its job the last time it ran; none where Home couldn't read it, or doesn't carry it.</summary>
+    public LastResult? Result { get; init; }
+
+    /// <summary>What of its row tafs cloud couldn't read: its state, or its doors.</summary>
+    public HomeUnread Unread { get; init; } = HomeUnread.None;
+
     /// <summary>Whether Home says that it waits for its person.</summary>
     public bool Waits => Waiting > 0 || State == "waiting";
 
@@ -168,7 +174,7 @@ public static class HomeList
             Reply: Tafs.Core.NeedsYou.HeldReply.Read(t),
             // tafs cloud flags its work line (work.attention, an app it uses signed out): that line is its status, with no
             // state of its own and no next run (kiff/tafs docs/api.md, Home).
-            WorkAttention: Flagged(t));
+            WorkAttention: Flagged(t)) { Result = LastResult.Read(t), Unread = HomeUnread.Read(t) };
     }
 
     /// <summary>
@@ -221,12 +227,11 @@ public static class HomeList
 
     /// <summary>
     /// The Overview's lines, every taf, each saying tafs cloud's flagged work line (<c>work.attention</c>) in place of what it's
-    /// doing, with each one's Last result from <paramref name="reports"/> (its latest run, by its
-    /// id) once read; until then when it last ran, else "Nothing yet", as the iPad's.
+    /// doing, with each one's Last result as Home carries it (<see cref="LastResult"/>).
     /// </summary>
-    public static IReadOnlyList<OverviewRow> Rows(WordBook w, HomeAnswer home, TimeZoneInfo zone, IReadOnlyDictionary<string, LatestRun>? reports = null) =>
+    public static IReadOnlyList<OverviewRow> Rows(WordBook w, HomeAnswer home, TimeZoneInfo zone) =>
         home.Tafs.Select(t => new OverviewRow(t.Id, t.Name, t.Colour, t.WorkAttention ? t.Attention ?? t.Now : t.Now, CardLine(w, t),
-            TafRuns.LastResult(w, reports?.GetValueOrDefault(t.Id), t.LastRun, zone), t.Labels,
+            LastResult.Words(w, t.Result, t.LastRun, zone), t.Labels,
             LabelChips.TafChips(LabelChips.Of(t.Labels, home.Labels)), State: FaceState(t))).ToList();
 
     /// <summary>

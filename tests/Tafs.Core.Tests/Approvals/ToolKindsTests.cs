@@ -25,6 +25,43 @@ public class ToolKindsTests
 
     static readonly Dictionary<string, ToolKind> None = [];
 
+    static string Look(string more) => $$"""{"action":"onenote_list_pages","title":"List my OneNote pages","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind_choices":["read","irreversible","delete"]{{more}}}""";
+
+    /// <summary>
+    /// A look on an app nobody reviewed, that its Card says only looks. Attack: under KIFF's line "changes nothing", the list by kind says
+    /// "Can't be undone · not known" of the same tool.
+    /// </summary>
+    [Theory]
+    [InlineData("read")]
+    [InlineData("search")]
+    public void A_tool_that_its_card_says_only_looks_is_headed_as_a_look(string does)
+    {
+        var lines = ToolKinds.Lines(En, ToolKinds.Rows(Cards(Look($",\"gate\":\"limits\",\"does\":\"{does}\""))), "OneNote")!;
+        var group = Assert.Single(lines.Groups);
+        Assert.Equal((ToolKind.Read, "Reads · open, within the Card's limits"), (group.Kind, group.Heading));
+        Assert.Equal((null, null), (Assert.Single(group.Rows).Mark, group.Rows[0].Why));
+        Assert.Null(lines.UnknownCount);
+    }
+
+    /// <summary>
+    /// Nothing else softens a heading. Attack: "change" is taken for a change, and a deletion reads as one that can be undone; or a look whose
+    /// calls KIFF can't say yet reads as known.
+    /// </summary>
+    [Theory]
+    [InlineData(",\"gate\":\"asks\"", ToolKind.Irreversible)]
+    [InlineData(",\"gate\":\"asks\",\"does\":\"change\"", ToolKind.Irreversible)]
+    [InlineData(",\"gate\":\"asks\",\"does\":\"data_out\"", ToolKind.Irreversible)]
+    [InlineData(",\"gate\":\"asks\",\"does\":{\"read\":true}", ToolKind.Irreversible)]
+    [InlineData(",\"does\":\"read\"", ToolKind.Read)]
+    [InlineData(",\"gate\":\"unknown\",\"does\":\"read\"", ToolKind.Read)]
+    public void Any_other_word_leaves_the_mark(string more, ToolKind under)
+    {
+        var lines = ToolKinds.Lines(En, ToolKinds.Rows(Cards(Look(more))), "OneNote")!;
+        Assert.Equal(under, Assert.Single(lines.Groups).Kind);
+        Assert.Equal("not known", lines.Groups[0].Rows[0].Mark);
+        Assert.NotNull(lines.UnknownCount);
+    }
+
     [Fact]
     public void Rows_come_from_kiffs_classes_in_the_cards_order()
     {

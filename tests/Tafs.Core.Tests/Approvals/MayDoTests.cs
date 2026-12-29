@@ -55,6 +55,22 @@ public class MayDoTests
     }
 
     /// <summary>
+    /// A Card in Dutch on a PC in English is Dutch to its headings and its categories' names, as KIFF words them beside each line. Attack: half of it
+    /// stands in the PC's language, so its person signs in two; or a heading whose words draw nothing leaves the group with none.
+    /// </summary>
+    [Fact]
+    public void A_cards_headings_and_names_are_in_its_own_language()
+    {
+        var m = MayDo.Drawn(En, Draft("""
+            [{"group":"goes_ahead","group_words":"Gaat door","category":"read","category_words":"Lezen","words":"De e-mails van gisteren opvragen"},
+             {"group":"asks_first","group_words":"\u202e","category":"money","words":"Een terugbetaling boven €50"},
+             {"group":"cant","group_words":"Kan niet","category":"closed","category_words":"Gesloten","words":"Het kan niets versturen"}]
+            """), new KindPicks(), next: false)!;
+        Assert.Equal(["Gaat door", "Asks you first", "Kan niet"], m.Groups.Select(g => g.Title));
+        Assert.Equal(["Lezen", "Money"], m.Details);
+    }
+
+    /// <summary>
     /// The shorter card, as KIFF serves it for a taf that only reads: the step it can't tell is folded, on the same card and word for
     /// word. Attack: a line goes under Details that KIFF never marked, or one that it did mark is nowhere.
     /// </summary>

@@ -28,29 +28,22 @@ public class AppConnectionsTests
     public void Sign_in_again_on_the_app_opens_its_connections_and_starts_none()
     {
         var out2 = Stripe with { State = "needs_reconnect" };
-        Assert.True(AppConnections.OpensToSignIn(out2, [G("g1", "needs_reconnect"), G("g2", "needs_reconnect")], true, []));
-        Assert.True(AppConnections.OpensToSignIn(out2, [G("g1", "connected"), G("g2", "needs_reconnect")], true, []));
-        Assert.False(AppConnections.OpensToSignIn(out2, [], true, []));
-        Assert.False(AppConnections.OpensToSignIn(out2, [G("g1", "connected")], true, []));
-        Assert.False(AppConnections.OpensToSignIn(Stripe with { State = "connected" }, [G("g1", "needs_reconnect")], true, []));
-        // No button stands there for somebody who doesn't manage Cards, nor on a removed taf's: they go the way Connect goes.
-        var gone = G("g1", "needs_reconnect");
-        Assert.False(AppConnections.OpensToSignIn(out2, [gone], false, []));
-        Assert.False(AppConnections.OpensToSignIn(out2, [gone], true, [gone.Request.Agent]));
-        Assert.True(AppConnections.OpensToSignIn(out2, [gone], true, ["another"]));
+        Assert.True(AppPage.Has(out2, [G("g1", "needs_reconnect"), G("g2", "needs_reconnect")]));
+        // None of them read here yet: the page all the same, never the way to connect it anew.
+        Assert.True(AppPage.Has(out2, []));
         static string App(string file) => string.Join(' ', File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var (apps, one) = (App("ConnectAppsPage.xaml.cs"), App("AppConnectionsPage.xaml.cs"));
-        // Before a taf is asked for, and pressable on a PC that can't approve.
-        Assert.Contains("&& OpensToSignIn(signedOut)) { Open(signedOut, calls); return; }", apps);
-        Assert.Contains("CanConnect = toSignIn ||", apps);
-        // That this PC can't approve is said of the PC alone, and never of somebody who manages no taf.
-        Assert.Contains("}, opening?.SigningAgain));", apps);
+        // The page before the way to connect, and that this PC can't approve is said of the PC alone, never of somebody who manages no taf.
+        Assert.Contains("if (opening?.Connections is { } calls && AppPage.Has(app, grants)) Turn(typeof(AppConnectionsPage),", apps);
+        Assert.Contains("else Turn(typeof(ConnectScreenPage), ScreenOf(app, first: true));", apps);
+        Assert.Contains("}, opening?.SigningAgain, Close,", apps);
+        Assert.Contains("ApprovesHere: opening?.SigningAgain is not null,", apps);
         Assert.Contains("SigningAgain: ConnectingFor(again: true))", App("MainWindow.xaml.cs"));
         Assert.Contains("!HaltResume.MayResume(session)) return null;", App("MainWindow.Connect.cs"));
         Assert.Contains("if (tafs.Count == 0 && !again) return null;", App("MainWindow.Connect.cs"));
-        // There, no button that does nothing: where it's done, in the row and on the connection's own page.
-        Assert.Contains("else if (SignsInElsewhere(g) is { } elsewhere) lines.Children.Add(elsewhere);", one);
-        Assert.Contains("KnownActions(g).Where(a => o.Connecting is not null || AppConnections.Removes(a))", one);
+        // There, what a row offers is the core's (AppPage.Acts): signed in here only where this PC approves, else where it's done.
+        Assert.Contains("AppPage.Acts(c, held, o.Calls.Manages, o.Connecting is not null)", one);
+        Assert.Contains("if (acts.SignIn == RowSignIn.OnThePhone)", one);
     }
 
     /// <summary>A sign-in kept after its card was declined (listed) opens the app's connections, so it can be ended.</summary>
@@ -60,13 +53,13 @@ public class AppConnectionsTests
         var listed = G("g1", "listed", signedIn: true);
         Assert.False(listed.Connected);
         Assert.False(Stripe.Connected);
-        Assert.True(AppConnections.Opens(Stripe, [listed]));
-        Assert.Equal("Remove access", AppConnections.EndWord(En, listed));
-        // Nothing on this PC: nothing opens; a connected app always does.
-        Assert.False(AppConnections.Opens(Stripe, []));
-        Assert.True(AppConnections.Opens(Stripe with { State = "connected" }, []));
+        Assert.True(AppPage.Has(Stripe, [listed]));
+        // Nothing on this PC: the way to connect it; a connected app has its page always, and so has one that somebody began.
+        Assert.False(AppPage.Has(Stripe, []));
+        Assert.True(AppPage.Has(Stripe with { State = "connected" }, []));
+        Assert.True(AppPage.Has(Stripe with { Unfinished = [new("g1", "t1", "Rae", null)] }, []));
         // Ended ones aren't the app's any more.
-        Assert.False(AppConnections.Opens(Stripe, [G("g2", "disconnected"), G("g3", "failed")]));
+        Assert.False(AppPage.Has(Stripe, [G("g2", "disconnected"), G("g3", "failed")]));
     }
 
     /// <summary>tafs cloud's removed tafs and an app's grant, read leniently: a removed taf without its agent is left out.</summary>
@@ -96,29 +89,9 @@ public class AppConnectionsTests
     [Fact]
     public void Each_one_is_ended_in_its_own_words()
     {
-        Assert.Equal("Cancel", AppConnections.EndWord(En, G("g", "approved")));
         Assert.Equal("Cancel the sign-in to Stripe?", AppConnections.CancelTitle(En, G("g", "approved")));
-        Assert.Equal("Cancel the request", AppConnections.EndWord(En, G("g", "pending")));
         Assert.Equal("Cancel the request for Stripe?", AppConnections.CancelTitle(En, G("g", "pending")));
-        Assert.Equal("Remove access", AppConnections.EndWord(En, G("g", "connected")));
         Assert.False(AppConnections.Cancellable(G("g", "connected")));
-    }
-
-    /// <summary>By taf, those needing attention first then by name; removed only on tafs cloud's word; the rest last.</summary>
-    [Fact]
-    public void Connections_group_by_taf_with_removed_only_on_tafs_cloud_s_word()
-    {
-        var grants = new[]
-        {
-            G("a", "connected", "ag_zed"), G("b", "connected", "ag_ana"), G("c", "approved", "ag_zed2"), G("d", "connected", "ag_gone"),
-            G("e", "connected", "ag_unknown"), G("f", "connected", "ag_ana"),
-        };
-        var names = new Dictionary<string, string> { ["ag_zed"] = "Zed", ["ag_ana"] = "Ana", ["ag_zed2"] = "Zoe" };
-        var (tafs, removed, others) = AppConnections.Groups(grants, g => names.GetValueOrDefault(g.Request.Agent), ["ag_gone"]);
-        Assert.Equal(["Zoe", "Ana", "Zed"], tafs.Select(t => t.Taf));
-        Assert.Equal(["b", "f"], tafs[1].Grants.Select(g => g.Id));
-        Assert.Equal(["d"], removed.Select(g => g.Id));
-        Assert.Equal(["e"], others.Select(g => g.Id));
     }
 
     /// <summary>Clear ends only what tafs cloud lists as a removed taf's, and keeps one a live taf's Card uses.</summary>
@@ -183,8 +156,6 @@ public class AppConnectionsTests
     {
         PlanqueGrant With(IReadOnlyList<GrantAction>? actions) =>
             new("g", "connected", "t", "d", new GrantRequest("gmail", "rae", []), []) { Actions = actions };
-        Assert.False(AppConnections.RowFromPlanque(With(null)));
-        Assert.True(AppConnections.RowFromPlanque(With([])));
         var g = With([
             new GrantAction("remove", "Remove access", "delete", "Rae stops reading mail."),
             new GrantAction("sign_in_again", "Sign in again", "approve", null),
