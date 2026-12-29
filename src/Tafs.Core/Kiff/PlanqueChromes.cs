@@ -20,7 +20,11 @@ public sealed record PairedChrome(string Id, string Name, string? Browser, strin
 }
 
 /// <summary>A connection that runs in a Chrome, as planque lists it: its grant, the taf's name, and the sites it reaches.</summary>
-public sealed record ChromeUse(string Grant, string Name, IReadOnlyList<string> Sites);
+public sealed record ChromeUse(string Grant, string Name, IReadOnlyList<string> Sites)
+{
+    /// <summary>planque says that it lists no site: its taf's Card is what limits it. Not so where it doesn't say, which tells nothing.</summary>
+    public bool ListsNone { get; init; }
+}
 
 /// <summary>
 /// Account › Chrome (docs/chrome.md), as the iPad's <c>ChromesView</c> and <c>PlanqueClient</c>'s Chrome routes: the Chromes
@@ -73,7 +77,11 @@ public static class PlanqueChromes
         on.EnumerateArray()
             .Where(u => u.ValueKind == JsonValueKind.Object && Lenient.Text(u, "grant") is { Length: > 0 })
             .Select(u => new ChromeUse(Lenient.Text(u, "grant")!, Lenient.Text(u, "name") ?? "",
-                Lenient.Array(u, "sites").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Where(x => x.Length > 0).ToList()))
+                Lenient.Array(u, "sites").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).Where(x => x.Length > 0).ToList())
+            {
+                ListsNone = u.TryGetProperty("sites", out var sites)
+                    && (sites.ValueKind == JsonValueKind.Null || sites.ValueKind == JsonValueKind.Array && sites.GetArrayLength() == 0),
+            })
             .ToList();
 
     /// <summary>

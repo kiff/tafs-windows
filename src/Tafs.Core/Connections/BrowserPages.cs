@@ -21,11 +21,15 @@ public static class BrowserPages
         : PlanqueChromes.Says(w, chrome) ?? "";
 
     /// <summary>
-    /// What a paired Chrome's page says of where its tafs go: only the sites each connection lists. Said where every one of them lists its
-    /// sites, and never of a Chrome with a connection that lists none: its Card is what limits that one, on any site.
+    /// What a paired Chrome's page says of where its tafs go. Each line speaks of each taf, so it's said only where it's so of all of them:
+    /// the listed sites alone where every connection lists its own, and what the Card limits where none lists any. With both kinds on one
+    /// Chrome, or one that doesn't say, neither.
     /// </summary>
     public static string? ChromeSites(WordBook w, PairedChrome chrome) =>
-        chrome.Connections is { Count: > 0 } uses && uses.All(u => u.Sites.Count > 0) ? w.Get("connect.v2.chrome_card_line") : null;
+        chrome.Connections is not { Count: > 0 } uses ? null
+        : uses.All(u => u.Sites.Count > 0) ? w.Get("connect.v2.chrome_card_line")
+        : uses.All(u => u.ListsNone) ? w.Get("connect.v2.chrome_card_limits_line")
+        : null;
 
     /// <summary>What the cloud browser's row says: a site that needs its person, which stands first, in tafs cloud's words; else how many sites.</summary>
     public static AppLine CloudLine(WordBook w, IReadOnlyList<CloudSite> sites) =>
