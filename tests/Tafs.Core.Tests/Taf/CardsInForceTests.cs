@@ -34,7 +34,7 @@ public class CardsInForceTests
         Assert.Equal(["Refunds a payment, up to €204 each and €408 a day", "Looks up the payments and customers the job needs"], tab.Ahead!.Lines);
         Assert.Equal(["Can't write to anyone"], tab.Cant!.Lines);
         Assert.Empty(tab.More);
-        Assert.Empty(tab.Nothing);
+        Assert.Null(tab.Nothing);
     }
 
     /// <summary>Where a Card's own terms are all that asks, they're what's said, and never the small print of nothing.</summary>
@@ -61,12 +61,35 @@ public class CardsInForceTests
     public void Only_kiff_says_that_nothing_asks()
     {
         var reads = Line("goes_ahead", "read", "Lists the emails you got yesterday");
-        Assert.Empty(Tab("", reads).Nothing);
-        Assert.Equal(["Nothing asks you first."], Tab(",\"asks_none\":\"Nothing asks you first.\"", reads).Nothing);
-        Assert.Equal(["Nothing asks you first.", "In its apps it only reads."], Tab(",\"asks_none\":\"Nothing asks you first.\",\"only_reads\":\"In its apps it only reads.\"", reads).Nothing);
-        // That it only reads, with no word that nothing asks, isn't said in its place; nor is either beside a line that asks.
-        Assert.Empty(Tab(",\"only_reads\":\"In its apps it only reads.\"", reads).Nothing);
-        Assert.Empty(Tab(",\"asks_none\":\"Nothing asks you first.\"", Refunds).Nothing);
+        Assert.Null(Tab("", reads).Nothing);
+        Assert.Equal("Nothing asks you first.", Tab(",\"asks_none\":\"Nothing asks you first.\"", reads).Nothing);
+        // One word that nothing does, beside a line that asks, is KIFF's to mend and never shown.
+        Assert.Null(Tab(",\"asks_none\":\"Nothing asks you first.\"", Refunds).Nothing);
+    }
+
+    /// <summary>That it only reads is as true of a taf that asks, so it stands by itself, and never stands in for "nothing asks".</summary>
+    [Fact]
+    public void That_it_only_reads_stands_by_itself()
+    {
+        const string reads = ",\"only_reads\":\"In its apps it only reads.\"";
+        var alone = Tab(reads, Line("goes_ahead", "read", "Lists the emails you got yesterday"));
+        Assert.Equal((null, "In its apps it only reads."), (alone.Nothing, alone.OnlyReads));
+        Assert.Equal("In its apps it only reads.", Tab(reads, Line("asks_first", "read", "Reading more than 20 emails in a day")).OnlyReads);
+        Assert.Null(Tab("", Refunds).OnlyReads);
+    }
+
+    /// <summary>
+    /// Most tafs that only read: KIFF's own stop is on the Card, and its two lines stand under "Asks you first" (kiff/cloud's
+    /// TestACardAsItsIssuedSaysWhatAsks). Attack: "If it ever runs far more than usual in a day" is drawn large, as what its person set.
+    /// </summary>
+    [Fact]
+    public void Kiffs_own_stop_is_the_small_print_under_its_sentence()
+    {
+        const string says = "Nothing asks you first, unless it runs far more than usual in a day.";
+        string[] stop = ["If it ever runs far more than usual in a day, KIFF asks you first.", "If you don't answer within 10 minutes, nothing is done."];
+        var tab = Tab($",\"asks_none\":\"{says}\"", Line("goes_ahead", "read", "Lists the emails you got yesterday"), Line("asks_first", "limit", stop[0]), Line("asks_first", "limit", stop[1]));
+        Assert.Equal((0, says), (tab.Asks.Count, tab.Nothing));
+        Assert.Equal(stop, tab.Terms);
     }
 
     /// <summary>A meter only for a limit that KIFF read and worded; any other draws nothing, and never a full or an empty one.</summary>
@@ -98,8 +121,8 @@ public class CardsInForceTests
     public void What_still_stops_it_is_said_only_over_the_row_that_does()
     {
         var tab = Tafs.Core.Tests.Ci.RepoFiles.Read("src/Tafs.App/TafPage.CardTab.cs");
-        Assert.Contains("haltAnyTime = c.Nothing.Count > 0 && opening?.Halt is not null && !revoked ?", tab);
-        Assert.Contains("CardBand(new CardTab([], [said], [], [], null, [], null))", tab);
+        Assert.Contains("haltAnyTime = c.Nothing is not null && opening?.Halt is not null && !revoked ?", tab);
+        Assert.Contains("CardBand(new CardTab([], [said], null, null, [], null, [], null))", tab);
         Assert.Matches(@"State != Tafs\.Core\.Taf\.HaltState\.Running\)\s*\{[^}]*haltAnyTime is \{ \} said\) said\.Visibility = Visibility\.Collapsed;", Tafs.Core.Tests.Ci.RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs"));
     }
 

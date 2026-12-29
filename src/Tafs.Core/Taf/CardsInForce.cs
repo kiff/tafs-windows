@@ -18,8 +18,9 @@ public sealed record CardTabGroup(string Heading, IReadOnlyList<string> Lines);
 /// </summary>
 /// <param name="Asks">What asks first and what's handed to its person; empty where nothing does.</param>
 /// <param name="Terms">The Cards' own terms on what asks, small: how long a request waits, a total.</param>
-/// <param name="Nothing">KIFF's word that nothing asks, and that it only reads: said by KIFF alone, and never worked out from an empty list.</param>
-public sealed record CardTab(IReadOnlyList<CardTabGroup> Asks, IReadOnlyList<string> Terms, IReadOnlyList<string> Nothing, IReadOnlyList<LimitLeft> Limits,
+/// <param name="Nothing">KIFF's word that nothing asks, with its own stop's exception in it where that asks: said by KIFF alone, and never worked out from an empty list.</param>
+/// <param name="OnlyReads">KIFF's word that in its apps it only reads, which is as true of a taf that asks.</param>
+public sealed record CardTab(IReadOnlyList<CardTabGroup> Asks, IReadOnlyList<string> Terms, string? Nothing, string? OnlyReads, IReadOnlyList<LimitLeft> Limits,
     CardTabGroup? Ahead, IReadOnlyList<string> More, CardTabGroup? Cant);
 
 /// <summary>
@@ -45,14 +46,16 @@ public static class CardsInForce
         string Heading(MayDoGroup g) => MayDo.Title(w, lines, g);
         IReadOnlyList<MayDoLine> Of(MayDoGroup g) => lines.Where(l => l.Group == g && !l.Folded).ToList();
 
-        // What asks is said large; the Cards' terms on it, small beneath, unless they're all there is to say.
+        var nothing = Said(answer, "asks_none");
+        // What asks is said large; the Cards' terms on it, small beneath, unless they're all there is to say. KIFF's own stop for a taf that
+        // loops stands among them, and where KIFF says that nothing else asks, its sentence is what's said, and the stop's lines are the small print.
         var asks = new List<CardTabGroup>();
         var terms = new List<string>();
         foreach (var g in new[] { MayDoGroup.AsksFirst, MayDoGroup.HandsToYou })
         {
             var own = Of(g).Where(l => l.Category != Term).Select(l => l.Words).ToList();
             var small = Of(g).Where(l => l.Category == Term).Select(l => l.Words).ToList();
-            if (own.Count == 0) (own, small) = (small, []);
+            if (own.Count == 0 && nothing is null) (own, small) = (small, []);
             if (own.Count > 0) asks.Add(new(Heading(g), own));
             terms.AddRange(small);
         }
@@ -62,10 +65,9 @@ public static class CardsInForce
         // What KIFF folds stays one tap away, each under its own group's heading, so that nothing's permission is lost from sight altogether.
         var folded = lines.Where(l => l.Folded).Select(l => l.Group == MayDoGroup.GoesAhead ? l.Words : Heading(l.Group) + ": " + l.Words);
         var cant = Of(MayDoGroup.Cant).Select(l => l.Words).ToList();
-        var said = new[] { Said(answer, "asks_none"), Said(answer, "only_reads") };
         return new CardTab(asks, terms,
             // Only where no line asks: a word that nothing does, beside one that does, is KIFF's to mend and never ours to show.
-            asks.Count == 0 && said[0] is not null ? said.OfType<string>().ToList() : [], Limits(answer),
+            asks.Count == 0 ? nothing : null, Said(answer, "only_reads"), Limits(answer),
             goes.Count > 0 ? new(Heading(MayDoGroup.GoesAhead), goes.Take(sight).ToList()) : null, goes.Skip(sight).Concat(folded).ToList(),
             cant.Count > 0 ? new(Heading(MayDoGroup.Cant), cant) : null);
     }

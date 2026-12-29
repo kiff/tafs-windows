@@ -115,10 +115,10 @@ public sealed partial class TafPage
             inside.Children.Add(CardHead(group.Heading, "TafsAmberText"));
             foreach (var said in group.Lines) inside.Children.Add(CardLarge(said));
         }
-        for (var i = 0; i < c.Nothing.Count; i++)
-            inside.Children.Add(i == 0 ? CardLarge(c.Nothing[i]) : Words(c.Nothing[i], 15, "TafsSoftText"));
+        if (c.Nothing is { } nothing) inside.Children.Add(CardLarge(nothing));
+        if (c.OnlyReads is { } reads) inside.Children.Add(Words(reads, 15, "TafsSoftText"));
         // Where nothing asks, what still stops it: only with Halt's own row under it, and until that row says it's halted (HaltRow).
-        haltAnyTime = c.Nothing.Count > 0 && opening?.Halt is not null && !revoked ? Words(App.Words.Get("taf.halt_any_time_below"), 15, "TafsSoftText") : null;
+        haltAnyTime = c.Nothing is not null && opening?.Halt is not null && !revoked ? Words(App.Words.Get("taf.halt_any_time_below"), 15, "TafsSoftText") : null;
         if (haltAnyTime is { } halts) inside.Children.Add(halts);
         foreach (var limit in c.Limits) inside.Children.Add(CardMeter(limit));
         foreach (var term in c.Terms) inside.Children.Add(Words(term, 13, "TafsSoftText"));
@@ -136,7 +136,7 @@ public sealed partial class TafPage
     void AddCardUnread()
     {
         if (cardUnread is not { } said || cardTabOf != opening?.CloudId || revoked) return;
-        var band = CardBand(new CardTab([], [said], [], [], null, [], null));
+        var band = CardBand(new CardTab([], [said], null, null, [], null, [], null));
         AutomationProperties.SetAutomationId(band, "card.unread");
         CardPane.Children.Add(band);
     }

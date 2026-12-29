@@ -75,8 +75,9 @@ Activity. The core is `Tafs.Core.Taf` (`TafScreen`, `TafActivity` and `TafSetup`
     From 760 wide the band stands on the left and the rest on its right. Then Halt, its versions, its usage and Revoke, as before.
   - Each line's heading is the one it comes with (`group_words`), so a Card is read in one language. What's folded keeps its group's
     name in front, so a tool that asks never reads as one that goes ahead.
-  - That nothing asks (`asks_none`), and that it only reads (`only_reads`), are said only where KIFF says them, never worked out from
-    an empty list. The band is calm then.
+  - That nothing asks (`asks_none`) is said only where KIFF says it, never worked out from an empty list. The band is calm then. Where
+    KIFF's own stop for a taf that loops would ask, KIFF's sentence says so, and the stop's lines stand small under it.
+  - That it only reads (`only_reads`) stands by itself, whatever asks.
   - Where KIFF says that nothing asks, "Halt it any time below." stands under it, for whoever has Halt's row on the tab, until that row
     reads that the taf is halted. "Change it with Coach" opens Coach on the taf.
   - Under each meter stands what the limit is of (`of_words`), the Card's own line for that total.
