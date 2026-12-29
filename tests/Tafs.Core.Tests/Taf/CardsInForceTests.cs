@@ -1,0 +1,120 @@
+using System.Text.Json;
+using Tafs.Core.Taf;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Taf;
+
+/// <summary>A taf's Card tab from KIFF's own lines for its Cards in force: what asks first, what's left, what goes ahead, what it can't.</summary>
+[Part("record")]
+public class CardsInForceTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+
+    static CardTab? Read(string answer) => CardsInForce.Read(En, JsonDocument.Parse(answer).RootElement);
+
+    static string Line(string group, string category, string words, string more = "") => $$"""{"group":"{{group}}","category":"{{category}}","words":"{{words}}"{{more}}}""";
+
+    static CardTab Tab(string more, params string[] lines) => Read($$"""{"agent":"rae","cards":1,"category_lines":[{{string.Join(",", lines)}}]{{more}}}""")!;
+
+    static readonly string[] Refunds =
+    [
+        Line("goes_ahead", "money", "Refunds a payment, up to €204 each and €408 a day"), Line("goes_ahead", "read", "Looks up the payments and customers the job needs"),
+        Line("asks_first", "money", "A refund over €204, or past €408 in a day"), Line("asks_first", "limit", "If you don't answer within 1 day, nothing is done."),
+        Line("cant", "send", "Can't write to anyone"),
+    ];
+
+    [Fact]
+    public void What_asks_stands_large_and_its_terms_small()
+    {
+        var tab = Tab("", Refunds);
+        var asks = Assert.Single(tab.Asks);
+        Assert.Equal(("Asks you first", "A refund over €204, or past €408 in a day"), (asks.Heading, Assert.Single(asks.Lines)));
+        Assert.Equal(["If you don't answer within 1 day, nothing is done."], tab.Terms);
+        Assert.Equal(["Refunds a payment, up to €204 each and €408 a day", "Looks up the payments and customers the job needs"], tab.Ahead!.Lines);
+        Assert.Equal(["Can't write to anyone"], tab.Cant!.Lines);
+        Assert.Empty(tab.More);
+        Assert.Empty(tab.Nothing);
+    }
+
+    /// <summary>Where a Card's own terms are all that asks, they're what's said, and never the small print of nothing.</summary>
+    [Fact]
+    public void Terms_alone_are_what_asks()
+    {
+        var tab = Tab("", Line("goes_ahead", "send", "Answers a customer by email"), Line("asks_first", "limit", "More than 20 emails to customers in a day"));
+        Assert.Equal(["More than 20 emails to customers in a day"], Assert.Single(tab.Asks).Lines);
+        Assert.Empty(tab.Terms);
+    }
+
+    /// <summary>What's handed to its person stands in the band too, under its own heading.</summary>
+    [Fact]
+    public void What_is_handed_over_stands_in_the_band() =>
+        Assert.Equal(["Asks you first", "Hands to you"], Tab("", Line("hands_to_you", "identity", "Signing in"), Line("asks_first", "send", "Sending")).Asks.Select(a => a.Heading));
+
+    /// <summary>The heading is in the Card's language, as its lines are, whatever this PC's is.</summary>
+    [Fact]
+    public void A_card_is_read_in_one_language() => Assert.Equal("Vous demande d'abord",
+        Tab("", Line("asks_first", "change", "Ajouter un événement à votre agenda", ",\"group_words\":\"Vous demande d'abord\"")).Asks[0].Heading);
+
+    /// <summary>Attack: with no line that asks, the tab says by itself that nothing does. Only KIFF says so.</summary>
+    [Fact]
+    public void Only_kiff_says_that_nothing_asks()
+    {
+        var reads = Line("goes_ahead", "read", "Lists the emails you got yesterday");
+        Assert.Empty(Tab("", reads).Nothing);
+        Assert.Equal(["Nothing asks you first."], Tab(",\"asks_none\":\"Nothing asks you first.\"", reads).Nothing);
+        Assert.Equal(["Nothing asks you first.", "In its apps it only reads."], Tab(",\"asks_none\":\"Nothing asks you first.\",\"only_reads\":\"In its apps it only reads.\"", reads).Nothing);
+        // That it only reads, with no word that nothing asks, isn't said in its place; nor is either beside a line that asks.
+        Assert.Empty(Tab(",\"only_reads\":\"In its apps it only reads.\"", reads).Nothing);
+        Assert.Empty(Tab(",\"asks_none\":\"Nothing asks you first.\"", Refunds).Nothing);
+    }
+
+    /// <summary>A meter only for a limit that KIFF read and worded; any other draws nothing, and never a full or an empty one.</summary>
+    [Theory]
+    [InlineData("""{"status":"ok","limit":40800,"remaining":27800,"left_words":"€278 of €408 left today"}""", "€278 of €408 left today 68")]
+    [InlineData("""{"status":"ok","limit":20,"remaining":0,"left_words":"0 of 20 left today"}""", "0 of 20 left today 0")]
+    [InlineData("""{"status":"ok","limit":20,"remaining":14}""", null)]
+    [InlineData("""{"status":"unavailable","limit":20,"left_words":"14 of 20 left today"}""", null)]
+    [InlineData("""{"status":"per_item","limit":1,"remaining":1,"left_words":"1 of 1 left"}""", null)]
+    [InlineData("""{"status":"ok","limit":0,"remaining":0,"left_words":"0 of 0 left"}""", null)]
+    [InlineData("""{"status":"ok","limit":20,"remaining":21,"left_words":"21 of 20 left"}""", null)]
+    [InlineData("""{"status":"ok","limit":20,"left_words":"left"}""", null)]
+    public void A_limit_says_what_is_left_only_where_kiff_does(string limit, string? drawn) =>
+        Assert.Equal(drawn, Tab($",\"limits\":[{limit}]", Refunds).Limits.Select(l => $"{l.Words} {l.Part * 100:0}").SingleOrDefault());
+
+    /// <summary>Four lines, then the rest one tap away; five are all shown, since "1 more" takes the room of the one it hides.</summary>
+    [Theory]
+    [InlineData(4, 4, 0)]
+    [InlineData(5, 5, 0)]
+    [InlineData(6, 4, 2)]
+    [InlineData(10, 4, 6)]
+    public void What_goes_ahead_shows_four_lines_and_folds_the_rest(int lines, int sight, int more)
+    {
+        var tab = Tab("", Enumerable.Range(1, lines).Select(i => Line("goes_ahead", "read", "Reads " + i)).ToArray());
+        Assert.Equal((sight, more), (tab.Ahead!.Lines.Count, tab.More.Count));
+        Assert.Equal(Enumerable.Range(1, lines).Select(i => "Reads " + i), tab.Ahead.Lines.Concat(tab.More));
+    }
+
+    /// <summary>What KIFF folds is one tap away, under its own group's name: a tool that asks never reads as one that goes ahead.</summary>
+    [Fact]
+    public void What_kiff_folds_keeps_its_group()
+    {
+        var tab = Tab("", Line("goes_ahead", "read", "Looks things up"), Line("goes_ahead", "tools", "List emails, Read an email", ",\"folded\":true"),
+            Line("asks_first", "send", "Sending"), Line("asks_first", "tools", "Send an email", ",\"folded\":true"));
+        Assert.Equal(["List emails, Read an email", "Asks you first: Send an email"], tab.More);
+    }
+
+    /// <summary>Each way there's no answer to draw: the Cards stand as before, and nothing is left out in silence.</summary>
+    [Theory]
+    [InlineData("""{"agent":"rae","cards":1,"unread":"not_read"}""")]
+    [InlineData("""{"agent":"rae","cards":1,"unread":"not_worded","category_lines":[{"group":"goes_ahead","category":"read","words":"Reads"}]}""")]
+    [InlineData("""{"agent":"rae","cards":0}""")]
+    [InlineData("""{"error":"not found"}""")]
+    [InlineData("""{"category_lines":[{"group":"goes_ahead","category":"read","words":"Reads"},{"group":"sometimes","category":"send","words":"Sends"}]}""")]
+    [InlineData("""{"category_lines":[{"group":"goes_ahead","category":"read","words":"Reads"},{"group":"asks_first","category":"send","words":" "}]}""")]
+    [InlineData("[]")]
+    public void With_no_whole_answer_there_is_no_tab(string answer) => Assert.Null(Read(answer));
+
+    [Fact]
+    public void It_asks_for_what_is_left_too() => Assert.Equal("/v1/me/agents/taf%2Frae/card-lines?include=use", CardsInForce.Path("taf/rae"));
+}
