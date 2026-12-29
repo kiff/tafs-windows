@@ -2097,7 +2097,8 @@ public sealed partial class TafPage : Page
         {
             CardPane.Children.Clear();
             AddCardTab(drawn);
-            foreach (var card in itsCards ?? []) AddCardNotes(card, itsCards!.Count > 1);
+            var inForce = (itsCards ?? []).Where(card => card.Active).ToList();
+            foreach (var card in inForce) AddCardNotes(card, inForce.Count > 1);
             EndCards(revokes: itsCards is { Count: > 0 });
             return;
         }

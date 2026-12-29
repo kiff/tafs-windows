@@ -82,6 +82,14 @@ public class CardsInForceTests
     public void A_limit_says_what_is_left_only_where_kiff_does(string limit, string? drawn) =>
         Assert.Equal(drawn, Tab($",\"limits\":[{limit}]", Refunds).Limits.Select(l => $"{l.Words} {l.Part * 100:0}").SingleOrDefault());
 
+    /// <summary>Attack: a Card that's over, which Home lists too, gives the tab an end that's behind it, or terms that hold no more.</summary>
+    [Fact]
+    public void Only_the_cards_in_force_give_their_end_and_their_terms()
+    {
+        Assert.Contains("cards.Where(card => card.Active).Select(card => card.Expires)", Tafs.Core.Tests.Ci.RepoFiles.Read("src/Tafs.App/TafPage.CardTab.cs"));
+        Assert.Contains("foreach (var card in inForce) AddCardNotes(card, inForce.Count > 1);", Tafs.Core.Tests.Ci.RepoFiles.Read("src/Tafs.App/TafPage.xaml.cs"));
+    }
+
     /// <summary>
     /// "Halt it any time below." stands only where nothing asks, over Halt's own row, and goes once that row reads that the taf is halted. A
     /// sentence for lines that weren't read isn't one that nothing asks.

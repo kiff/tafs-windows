@@ -206,9 +206,10 @@ public sealed partial class TafPage
             foreach (var said in cant.Lines) foot.Children.Add(Words(said, 13, "TafsSoftText"));
         if (setupRead.Page?.Connections.Select(a => a.Name).Where(n => n.Length > 0).Distinct().ToList() is { Count: > 0 } apps)
             foot.Children.Add(Words(w.Get("connect.connected_tools") + ": " + string.Join(", ", apps), 13, "TafsSoftText"));
-        if (opening?.IssuedBy is { Length: > 0 } who && itsCards is { Count: > 0 } cards)
+        if (opening?.IssuedBy is { Length: > 0 } who && itsCards is { } cards && cards.Any(card => card.Active))
         {
-            var ends = cards.Select(card => card.Expires).OfType<DateTimeOffset>().Order().Select(at => w.Get("card.until_date",
+            // The Cards in force alone: one that's over has its end behind it.
+            var ends = cards.Where(card => card.Active).Select(card => card.Expires).OfType<DateTimeOffset>().Order().Select(at => w.Get("card.until_date",
                 ("date", at.ToString("d MMM yyyy", Locale.Culture(w.Language))))).FirstOrDefault() ?? w.Get("card.no_end_date");
             foot.Children.Add(Words(w.Get("card.issued_by_named", ("who", who)) + " · " + ends, 13, "TafsSoftText"));
         }
