@@ -322,6 +322,8 @@ public sealed partial class ConnectAppsPage : Page, IReadsAgain
     /// <summary>One page at a time beside the list: where it goes back to is the list, so none is kept.</summary>
     void Turn(Type page, object with)
     {
+        // The page that's left had the keyboard: the one that comes in its place has it.
+        if (KeptFocus.In(Page) is not null) KeptFocus.Into(Page);
         Page.Navigate(page, with);
         Page.BackStack.Clear();
         Pick.Visibility = Visibility.Collapsed;
