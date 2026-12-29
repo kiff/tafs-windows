@@ -92,6 +92,10 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// </summary>
     public ChromeConnection? Chrome { get; init; }
     public IReadOnlyList<string>? Terms { get; init; }
+    /// <summary>
+    /// The account it works in, as a person reads it: planque's <c>account</c>, and for an app joined through the sign-in partner its
+    /// <c>account_name</c>, since there <c>account</c> is the partner's own id for the connection (<c>ca_…</c>), which means nothing to anybody.
+    /// </summary>
     public string? Account { get; init; }
     public string? Title { get; init; }
     public IReadOnlyList<string>? UsedBy { get; init; }
@@ -257,7 +261,7 @@ public static class PlanqueGrants
     static PlanqueGrant? Grant(JsonElement g)
     {
         string[] required = ["id", "status", "text", "digest"];
-        string[] optional = ["status_words", "account", "title", "held_until", "entry", "provider", "agent_name", "vendor", "reconnect"];
+        string[] optional = ["status_words", "account", "title", "held_until", "entry", "provider", "agent_name", "vendor", "reconnect", "account_name"];
         if (!required.All(n => Shape.Required(g, n, Shape.Text)) || !optional.All(n => Shape.Optional(g, n, Shape.Text))
             || !Shape.Optional(g, "signed_in", Shape.Bool)
             || !new[] { "terms", "used_by", "tools" }.All(n => Shape.Optional(g, n, v => Shape.List(v, Shape.Text)))
@@ -280,7 +284,7 @@ public static class PlanqueGrants
             Chrome = Lenient.Field(r, "browser") is { ValueKind: JsonValueKind.Object } b && T(b, "driver") == "extension" && T(b, "chrome") is { Length: > 0 } chromeId
                 ? new ChromeConnection(chromeId, T(b, "chrome_name"),
                     Lenient.Array(b, "sites").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList())
-                : null, Terms = Words("terms"), Account = T(g, "account"), Title = T(g, "title"), UsedBy = Words("used_by"),
+                : null, Terms = Words("terms"), Account = connector is null ? T(g, "account") : T(g, "account_name"), Title = T(g, "title"), UsedBy = Words("used_by"),
             Health = Lenient.Field(g, "health") is { ValueKind: not JsonValueKind.Null } h ? Health(h) : null,
             Actions = Lenient.Field(g, "actions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(Action).ToList() : null,
             Tools = Words("tools"), SignedIn = Flag(g, "signed_in"), SignInTap = Flag(g, "sign_in_tap") == true, HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
