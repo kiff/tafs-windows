@@ -21,7 +21,7 @@ public sealed record HomeTaf(string Id, string Name, int Colour, string State, s
     bool Revoked = false, IReadOnlyList<string>? LabelIds = null, IReadOnlyList<string>? CardIdList = null, TafStarts? Starts = null,
     Tafs.Core.Taf.TafHealth? Health = null, Tafs.Core.Taf.OpenTrial? Trial = null, bool? RelevantNow = null,
     string? TimeZoneWords = null, string? ScheduleTimeZoneWords = null, IReadOnlyList<string>? Draws = null, Tafs.Core.NeedsYou.HeldReply? Reply = null,
-    bool Issued = true, bool WorkAttention = false)
+    bool Issued = true, bool WorkAttention = false, bool MayAsk = false)
 {
     /// <summary>
     /// The actions its live Card draws on (<c>card.tools</c> and each of <c>card.rules</c>' action), as the iPad's
@@ -160,6 +160,9 @@ public static class HomeList
             Trial: Lenient.Field(t, "trial") is { } trial ? Tafs.Core.Taf.TafTrials.Trial(trial) : null,
             // Whether it belongs in the sidebar now, on tafs cloud's clock (relevant_now); none from a tafs cloud before it.
             RelevantNow: Lenient.Field(t, "relevant_now") is { ValueKind: JsonValueKind.True or JsonValueKind.False } relevant ? relevant.GetBoolean() : null,
+            // Whether this person may send in its chat, tafs cloud's one answer (may_ask, KIFF's use, which a message there is held
+            // to): Coach's ask_taf hands into it only then. None, from a tafs cloud before it, hands into none.
+            MayAsk: Lenient.Field(t, "may_ask") is { ValueKind: JsonValueKind.True },
             // Whose clock its times are in ("Times in Europe/Paris"), and, only when its schedule runs on another, what to
             // do about it: tafs cloud's words, as the iPad's Card tab draws them.
             TimeZoneWords: Lenient.Text(t, "time_zone_words")?.Trim() is { Length: > 0 } zoneWords ? zoneWords : null,

@@ -30,13 +30,6 @@ public static class CoachAccess
     public static IReadOnlyDictionary<string, bool>? Manage(JsonElement? answer) =>
         Agents(answer)?.EnumerateObject().ToDictionary(a => a.Name, a => a.Value.GetProperty("manage").GetBoolean());
 
-    /// <summary>
-    /// Which agents the person may use, by agent: its <c>use</c> or its <c>manage</c>, so a taf's chat is theirs to send in.
-    /// Somebody who may only oversee a taf may not. None when the access doesn't read; an agent not listed isn't used.
-    /// </summary>
-    public static IReadOnlyDictionary<string, bool>? Uses(JsonElement? answer) =>
-        Agents(answer)?.EnumerateObject().ToDictionary(a => a.Name, a => a.Value.GetProperty("use").GetBoolean() || a.Value.GetProperty("manage").GetBoolean());
-
     /// <summary><c>{"agents": {…}}</c>, every agent read as the iPad's synthesized <c>Access</c>, or none.</summary>
     static JsonElement? Agents(JsonElement? answer)
     {
