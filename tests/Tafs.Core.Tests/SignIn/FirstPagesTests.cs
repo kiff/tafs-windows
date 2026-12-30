@@ -123,6 +123,26 @@ public class FirstPagesTests
         Assert.True(Welcome.YesShows(CloudRead.Answered(w, 200, """{"yes":false}""")));
     }
 
+    /// <summary>
+    /// Whether a first Card's page shows is tafs cloud's word where it says it (<c>first_card: {show}</c>), the same on every
+    /// device; where it doesn't, an older tafs cloud, a read that failed or no read, none, and the app's own list decides.
+    /// </summary>
+    [Fact]
+    public void A_first_cards_page_is_tafs_clouds_word_where_it_says_it()
+    {
+        var w = WordBook.Load(SharedFiles.Strings, "en");
+        Assert.True(Welcome.FirstCardShows(CloudRead.Answered(w, 200, """{"welcome":{"show":false},"first_card":{"show":true}}""")));
+        Assert.False(Welcome.FirstCardShows(CloudRead.Answered(w, 200, """{"first_card":{"show":false,"approved_at":"2026-12-30T10:00:00Z"}}""")));
+        foreach (var none in new[]
+        {
+            CloudRead.Answered(w, 200, """{"welcome":{"show":false}}"""), CloudRead.Answered(w, 200, """{"first_card":true}"""),
+            CloudRead.Answered(w, 200, """{"first_card":{"show":"yes"}}"""), CloudRead.Answered(w, 404, "{}"),
+            CloudRead.Answered(w, 500, """{"first_card":{"show":true}}"""), CloudRead.Unreached(w),
+        })
+            Assert.Null(Welcome.FirstCardShows(none));
+        Assert.Null(Welcome.FirstCardShows(null));
+    }
+
     static IEnumerable<(string Name, string Code)> App() =>
         Directory.EnumerateFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))

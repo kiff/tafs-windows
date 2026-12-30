@@ -54,6 +54,18 @@ public static class Welcome
     public static byte[] YesSeenBody => Encoding.UTF8.GetBytes("""{"seen":"yes"}""");
 
     /// <summary>
+    /// Whether a taf's own Card gets its page before its Approve, as tafs cloud keeps it for this person on every device
+    /// (<c>first_card: {show}</c>, true until their first Card's yes): none where it didn't say, an older tafs cloud or a read
+    /// that failed, so the app goes by its own list until it does.
+    /// </summary>
+    public static bool? FirstCardShows(CloudRead? read) =>
+        read is { Status: 200, Answer: { ValueKind: JsonValueKind.Object } answer }
+        && answer.TryGetProperty("first_card", out var first) && first.ValueKind == JsonValueKind.Object
+        && first.TryGetProperty("show", out var show) && show.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? show.ValueKind == JsonValueKind.True
+            : null;
+
+    /// <summary>
     /// Whether the page about the yes shows before a fingerprint, passkey or key is asked for. The other way round from
     /// <see cref="Shows"/>: it shows unless tafs cloud answers 200 and says <c>show</c> is false, since a second reading costs
     /// nothing, and a fingerprint asked for with no word of what it does is what it's there to end.

@@ -42,15 +42,31 @@ public sealed partial class MainWindow
     /// Approve pressed on a taf's Card in Coach: for the first taf they approve, its <paramref name="own"/> Card on a page of its
     /// own, whatever they've read, then the page about the yes. For a later one it goes straight on.
     /// </summary>
-    Task<FirstPagesView.Left> FirstCardAsync(FirstPages.Signer signer, Func<UIElement> own)
+    async Task<FirstPagesView.Left> FirstCardAsync(FirstPages.Signer signer, Func<UIElement> own)
     {
-        // The app's own list says how many they've approved; not read yet, nobody is told that this one is their first.
-        var approved = home?.Tafs.Count(t => t.Issued && t.CardIds.Count > 0);
+        // A taf approved on this list says it isn't their first, and Approve goes on with nothing read. Where it lists none, or
+        // isn't read yet, tafs cloud says, the same on every device (first_card): a taf approved elsewhere, or since deleted,
+        // counts there. Where it doesn't say yet, the list does, and not read, nobody is told that this one is their first.
+        var listed = home?.Tafs.Count(t => t.Issued && t.CardIds.Count > 0);
+        if (listed > 0) return FirstPagesView.Left.Approve;
+        var reading = sessions;
+        var welcome = await WelcomeReadAsync();
+        if (reading != sessions) return FirstPagesView.Left.Back;
+        var approved = Welcome.FirstCardShows(welcome) is { } shows ? (shows ? 0 : 1) : listed;
         return approved is { } n && FirstPages.CardGoes(n, yesRead: false) is not null
-            ? BeforeYesAsync(signer, own) : Task.FromResult(FirstPagesView.Left.Approve);
+            ? await BeforeYesAsync(signer, own, welcome) : FirstPagesView.Left.Approve;
     }
 
-    async Task<FirstPagesView.Left> BeforeYesAsync(FirstPages.Signer signer, Func<UIElement>? own)
+    /// <summary>tafs cloud's welcome, at most <see cref="Welcome.Wait"/>: none past it, signed out, or where it couldn't be read.</summary>
+    async Task<CloudRead?> WelcomeReadAsync()
+    {
+        if (App.Sessions.Kept() is not { } kept) return null;
+        var asked = CloudReadAsync(kept.AccessToken, Welcome.Path);
+        try { return await Task.WhenAny(asked, Task.Delay(Welcome.Wait)) == asked ? await asked : null; }
+        catch (TaskCanceledException) { return null; }
+    }
+
+    async Task<FirstPagesView.Left> BeforeYesAsync(FirstPages.Signer signer, Func<UIElement>? own, CloudRead? welcome = null)
     {
         if (sample || App.Sessions.Kept() is not { } kept || Content is not FrameworkElement { XamlRoot: { } root } frame) return FirstPagesView.Left.Approve;
         if (own is null && yesReadIn == sessions) return FirstPagesView.Left.Approve;
@@ -62,11 +78,9 @@ public sealed partial class MainWindow
             var yesRead = yesReadIn == reading;
             if (!yesRead)
             {
-                // At most Welcome.Wait: with no answer by then the page shows, since a second reading costs nothing.
-                CloudRead? read = null;
-                var asked = CloudReadAsync(kept.AccessToken, Welcome.Path);
-                try { if (await Task.WhenAny(asked, Task.Delay(Welcome.Wait)) == asked) read = await asked; }
-                catch (TaskCanceledException) { }
+                // At most Welcome.Wait: with no answer by then the page shows, since a second reading costs nothing. A first
+                // Card's page read it a moment ago, and that answer stands.
+                var read = welcome ?? await WelcomeReadAsync();
                 if (reading != sessions) return FirstPagesView.Left.Back;
                 yesRead = !Welcome.YesShows(read);
                 if (yesRead) yesReadIn = reading;
