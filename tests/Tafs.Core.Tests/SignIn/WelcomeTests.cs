@@ -18,12 +18,14 @@ public class WelcomeTests
         var cases = ContractFile.Cases(SharedFiles.Contract("welcome.json"));
         Assert.All(cases, c => Assert.Equal(Welcome.Path, c.Path));
         var asked = cases.Where(c => c.Method == "GET").ToList();
-        Assert.Equal(3, asked.Count);
-        // A person who hasn't seen it, then two later sign-ins on any device, after Let's go: what they've read about their
-        // fingerprint since is another page's, and never brings the welcome back.
+        Assert.Equal(4, asked.Count);
+        // A person who hasn't seen it, then three later sign-ins on any device, after Let's go: what they've read about their
+        // fingerprint since, and their first Card yes, are other pages', and never bring the welcome back.
         Assert.True(Welcome.Shows(CloudRead.Of(asked[0].Body)));
-        Assert.False(Welcome.Shows(CloudRead.Of(asked[1].Body)));
-        Assert.False(Welcome.Shows(CloudRead.Of(asked[2].Body)));
+        Assert.All(asked.Skip(1), c => Assert.False(Welcome.Shows(CloudRead.Of(c.Body))));
+        // The first Card's page, from the same answer: until KIFF has told tafs cloud of their first Card yes, and not after.
+        Assert.All(asked.Take(3), c => Assert.True(Welcome.FirstCardShows(CloudRead.Of(c.Body))));
+        Assert.False(Welcome.FirstCardShows(CloudRead.Of(asked[3].Body)));
         Assert.All(cases.Where(c => c.Method == "POST"), c => Assert.False(Welcome.Shows(CloudRead.Of(c.Body))));
     }
 
