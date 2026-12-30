@@ -46,6 +46,23 @@ public class FreshSignInTests
     }
 
     [Fact]
+    public void A_grant_says_whether_its_list_was_served_apart_from_whether_it_was_read()
+    {
+        static PlanqueGrant? G(string moves) => PlanqueGrants.ReadAlone(Encoding.UTF8.GetBytes(
+            """{"id":"grt_1","status":"needs_reconnect","text":"Gmail","digest":"d1","events":[],"request":{"server":"gmail","agent":"rae-k3f9","tools":[]}""" + moves + "}"), "grt_1");
+        Assert.False(G("")!.FreshMovesServed);
+        Assert.Null(G("")!.FreshMoves);
+        Assert.False(G(""","fresh_moves":null""")!.FreshMovesServed);
+        var whole = G(""","fresh_moves":[{"id":"grt_1","taf":"Invoices"}]""")!;
+        Assert.True(whole.FreshMovesServed);
+        Assert.Equal([new FreshMove("grt_1", "Invoices")], whole.FreshMoves);
+        // Served and not readable whole: served, with no list.
+        var broken = G(""","fresh_moves":[{"taf":"No id"}]""")!;
+        Assert.True(broken.FreshMovesServed);
+        Assert.Null(broken.FreshMoves);
+    }
+
+    [Fact]
     public void The_hash_goes_on_the_body_only_where_it_is_given()
     {
         Assert.Equal("""{"digest":"d1"}""", Encoding.UTF8.GetString(ApprovalWindow.ApproveBody("d1")));
@@ -54,9 +71,9 @@ public class FreshSignInTests
 
     static readonly IReadOnlyList<FreshMove> Two = [new("grt_1", "Office pens buyer"), new("grt_9", "")];
 
-    static PlanqueGrant Fresh(IReadOnlyList<FreshMove>? moves = null, bool matches = true) =>
+    static PlanqueGrant Fresh(IReadOnlyList<FreshMove>? moves = null, bool matches = true, bool? served = null) =>
         new("grt_1", "needs_reconnect", "Gmail: read and send mail", "d1", new GrantRequest("gmail", "rae-k3f9", []), [])
-        { DigestMatches = matches, VendorName = "Gmail", Reconnect = "fresh", FreshMoves = moves };
+        { DigestMatches = matches, VendorName = "Gmail", Reconnect = "fresh", FreshMoves = moves, FreshMovesServed = served ?? moves is not null };
 
     sealed class Calls
     {
@@ -113,8 +130,9 @@ public class FreshSignInTests
     [Fact]
     public async Task A_list_that_can_t_be_read_stops_it_and_says_so()
     {
-        // An empty list too: the smallest planque serves holds the connection signed out, so none is no answer.
-        foreach (var calls in new[] { new Calls { Throws = true }, new Calls { Alone = null }, new Calls { Alone = Fresh(Two, matches: false) }, new Calls { Alone = Fresh([]) } })
+        // An empty list too, since the smallest planque serves holds the connection signed out; and one served that can't be read
+        // whole, which is never the same as one not served.
+        foreach (var calls in new[] { new Calls { Throws = true }, new Calls { Alone = null }, new Calls { Alone = Fresh(Two, matches: false) }, new Calls { Alone = Fresh([]) }, new Calls { Alone = Fresh(null, served: true) } })
         {
             var result = await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make(), again: true);
             Assert.False(result.Connected);

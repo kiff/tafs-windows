@@ -130,6 +130,11 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// session (<see cref="FreshSignIn"/>); none on the list, and none from a planque before it.
     /// </summary>
     public IReadOnlyList<FreshMove>? FreshMoves { get; init; }
+    /// <summary>
+    /// Whether planque served <c>fresh_moves</c> at all: one served that can't be read whole (<see cref="FreshMoves"/> none) is no list,
+    /// and never the same as one not served.
+    /// </summary>
+    public bool FreshMovesServed { get; init; }
     public bool DigestMatches { get; init; }
     /// <summary>
     /// The digest of the request alone, worked out by this PC from the request as received, whatever language planque listed the
@@ -314,6 +319,7 @@ public static class PlanqueGrants
             Tools = Words("tools"), SignedIn = Flag(g, "signed_in"), SignInTap = Flag(g, "sign_in_tap") == true, HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
             FreshMoves = FreshSignIn.Read(Lenient.Field(g, "fresh_moves")),
+            FreshMovesServed = Lenient.Field(g, "fresh_moves") is { ValueKind: not JsonValueKind.Null },
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
             Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },
             Picked = Files(Lenient.Field(g, "picked")),
