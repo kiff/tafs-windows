@@ -804,7 +804,8 @@ public sealed partial class CoachPanel : UserControl
                 else if (shown.Card.Kind == "sign_in") ThreadItems.Children.Add(SignIn(thread, shown.Card));
                 else if (shown.Card.Kind == "door") ThreadItems.Children.Add(DoorCard(shown.Card));
                 else if (shown.Card.Kind == "knob") ThreadItems.Children.Add(KnobCard(shown.Card));
-                else if (shown.Card.Kind == "ask_taf") ThreadItems.Children.Add(AskTafCard(shown.Card));
+                // An ask_taf with no words hands nothing over: no card, as on Linux.
+                else if (shown.Card.Kind == "ask_taf") { if (!string.IsNullOrWhiteSpace(shown.Card.Text)) ThreadItems.Children.Add(AskTafCard(shown.Card)); }
                 else if (shown.Card.Kind == "app_event") ThreadItems.Children.Add(AppEvent(thread, shown.Card));
                 else if (OtherDeviceCard.Of(w, thread, shown, ChatViews.Zone) is { } other) ThreadItems.Children.Add(OtherDevice(other));
                 if (shown == waitingCard && ThreadItems.Children.Count > before) waitingElement = ThreadItems.Children[^1] as FrameworkElement;
