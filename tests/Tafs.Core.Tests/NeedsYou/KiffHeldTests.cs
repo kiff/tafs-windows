@@ -190,6 +190,13 @@ public class KiffHeldTests
         // Named in another case only: that one stands for the drawn amount, and isn't written twice.
         const string other = """{"exceptions":[{"id":"ce_o","subject":"a","action":"stripe.refund","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"Amount":2550,"charge":"ch_1"},"parameters":{"amount":2550},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}""";
         Assert.Equal(["charge: ch_1"], KiffHeld.Details(One(other)));
+        // But an argument whose value isn't the figure drawn above is what goes to the vendor, so it's written, by either name.
+        foreach (var name in new[] { "amount", "Amount" })
+        {
+            var differs = """{"exceptions":[{"id":"ce_d","subject":"a","action":"stripe.refund","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"NAME":9999,"charge":"ch_1"},"parameters":{"amount":2550},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}"""
+                .Replace("NAME", name);
+            Assert.Equal([$"{name}: 9999", "charge: ch_1"], KiffHeld.Details(One(differs)));
+        }
         // Whatever key the line is said to draw, it draws.
         foreach (var held in new[] { twice, other, """{"exceptions":[{"id":"ce_s","subject":"a","action":"x","entity_id":"e","status":"held","breaches":[{"outcome":"held","quantity":"sum(total)","limit":100}],"created_at":"2026-12-30T19:00:00Z","arguments":{"total":250},"parameters":{"total":250,"count":3}}]}""" })
         {
