@@ -354,9 +354,7 @@ static class ChatViews
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new ProgressRing { IsActive = true, Width = 14, Height = 14 });
-            // On the line itself: a panel has no automation peer, so a screen reader never hears what's set on one.
-            var said = CoachPanel.Words(line, 13, "TafsSoftText");
-            AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            var said = LiveLine.Say(CoachPanel.Words(line, 13, "TafsSoftText"));
             AutomationProperties.SetAutomationId(said, "work-line");
             row.Children.Add(said);
             block.Children.Add(row);

@@ -142,9 +142,8 @@ public sealed partial class ConnectScreenPage : Page, IBesideAList
         }
         if (problem is { } why)
         {
-            var said = Words(why, 14, "TafsNo");
+            var said = LiveLine.Say(Words(why, 14, "TafsNo"));
             AutomationProperties.SetAutomationId(said, "connect.screen.problem");
-            AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
             Body.Children.Add(said);
         }
     }

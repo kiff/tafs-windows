@@ -58,9 +58,8 @@
           Padding="24,16">
     <StackPanel MaxWidth="760" HorizontalAlignment="Center" Spacing="8">
       <TextBlock x:Name="TermsChanged" Visibility="Collapsed" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"
-                 Foreground="{ThemeResource TafsAmberText}" AutomationProperties.LiveSetting="Assertive" />
-      <TextBlock x:Name="Problem" Visibility="Collapsed" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}"
-                 AutomationProperties.LiveSetting="Assertive" />
+                 Foreground="{ThemeResource TafsAmberText}" />
+      <TextBlock x:Name="Problem" Visibility="Collapsed" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}" />
       <Grid ColumnSpacing="10">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
@@ -116,7 +115,7 @@
                open it again or stop, never a bare spinner on a greyed pill. -->
           <StackPanel x:Name="Waiting" Visibility="Collapsed" Spacing="12" HorizontalAlignment="Center" MaxWidth="360">
             <TextBlock x:Name="WaitingWords" TextWrapping="Wrap" TextAlignment="Center" Foreground="{ThemeResource TafsInk}"
-                       AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="onboarding.waiting" />
+                       AutomationProperties.AutomationId="onboarding.waiting" />
             <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
               <Button x:Name="OpenAgain" Click="OnOpenAgain" Style="{StaticResource TafsOutlineButton}"
                       AutomationProperties.AutomationId="onboarding.open_again" />

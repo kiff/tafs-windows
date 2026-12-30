@@ -271,6 +271,7 @@ public sealed partial class NeedsYouPage : Page
     public NeedsYouPage()
     {
         InitializeComponent();
+        LiveLine.Watch(NotReadWhy, shownBy: NotRead);
         var refresh = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = Windows.System.VirtualKey.F5 };
         refresh.Invoked += (_, e) => { e.Handled = true; RefreshChosen?.Invoke(); };
         KeyboardAccelerators.Add(refresh);

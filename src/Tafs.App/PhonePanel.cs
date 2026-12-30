@@ -180,7 +180,7 @@ static class PhonePanel
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         var line = Text(shown.Line ?? "", 15, Brush("TafsInk"));
         line.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        AutomationProperties.SetLiveSetting(line, AutomationLiveSetting.Polite);
+        LiveLine.Say(line);
         AutomationProperties.SetAutomationId(line, "approval.phone-ask-line");
         words.Children.Add(line);
         if (shown.Wait is { } wait)

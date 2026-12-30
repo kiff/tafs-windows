@@ -26,6 +26,9 @@ public sealed partial class SignedOutPage : Page
     public SignedOutPage()
     {
         InitializeComponent();
+        LiveLine.Watch(TermsChanged, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        LiveLine.Watch(Problem, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        LiveLine.Watch(WaitingWords, shownBy: Waiting);
         // Board 1 on the KIFF half, as iOS's welcome and the Mac's sign-in: the owner's approved art replaces the old drawing.
         KiffArt.Child = Illustrations.FirstRun();
         PairingRun.TermsOutdated += OnTermsOutdated;

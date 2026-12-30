@@ -51,7 +51,11 @@ public sealed partial class BuyingPage : Page, IReadsAgain
     readonly ComboBox documentsTaf = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button save = new();
 
-    public BuyingPage() => InitializeComponent();
+    public BuyingPage()
+    {
+        InitializeComponent();
+        LiveLine.Watch(Said);
+    }
 
     static Style Look(string key) => (Style)Application.Current.Resources[key];
     static Visibility Seen(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;

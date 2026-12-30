@@ -532,6 +532,7 @@ public sealed partial class CoachPanel : UserControl
     public CoachPanel()
     {
         InitializeComponent();
+        LiveLine.Watch(CoachNoInternetText, shownBy: CoachNoInternet);
         ThreadScroll.ViewChanged += (_, _) => chatEnd.Moved(ThreadScroll.VerticalOffset, ThreadScroll.ScrollableHeight, ours: Pinner.Holding);
         // Start asks Windows Hello: while it can't confirm here, why and what to do in Start's place (beside it, in its cell:
         // a button the page's markup names stays where the markup put it).

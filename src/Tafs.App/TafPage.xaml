@@ -260,7 +260,7 @@
             <!-- The status over the call's time, as the mockup's bar. -->
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock x:Name="CallBarStatus" FontSize="14" FontWeight="SemiBold" Foreground="#E9ECF3"
-                         TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite" />
+                         TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
               <TextBlock x:Name="CallBarTime" FontSize="13" Foreground="#A9B0BF" />
             </StackPanel>
           </Grid>
@@ -286,7 +286,7 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <FontIcon Glyph="&#xEB5E;" FontSize="15" Foreground="{ThemeResource TafsSoft}" AutomationProperties.AccessibilityView="Raw" />
           <TextBlock x:Name="NoInternetText" FontSize="14" TextWrapping="Wrap" MaxWidth="560" Foreground="{ThemeResource TafsInk}"
-                     AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="chat.no-internet" />
+                     AutomationProperties.AutomationId="chat.no-internet" />
         </StackPanel>
       </Border>
       <!-- The files picked for the next message, as the iPad's tray: going up, ready, or why not; each with Remove. -->
@@ -338,8 +338,7 @@
           <TextBlock x:Name="CallName" FontSize="22" FontWeight="SemiBold" Foreground="#E9ECF3" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
           <!-- The mascot calling, 200 across in its 220 frame (mascot-motion.json's sizes), set by the page. -->
           <Border x:Name="CallFace" Width="220" Height="220" HorizontalAlignment="Center" Margin="0,2,0,-6" />
-          <TextBlock x:Name="CallStatus" FontSize="18" FontWeight="SemiBold" Foreground="#CFE9FF" HorizontalAlignment="Center" TextAlignment="Center"
-                     AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="CallStatus" FontSize="18" FontWeight="SemiBold" Foreground="#CFE9FF" HorizontalAlignment="Center" TextAlignment="Center" />
           <TextBlock x:Name="CallWords" FontSize="15" Foreground="#C9CEDE" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed" />
           <TextBlock x:Name="CallNote" FontSize="15" Foreground="#E9ECF3" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed" />
           <StackPanel x:Name="CallSoft" Spacing="6" Margin="0,12,0,0" />
@@ -378,7 +377,7 @@
         </Grid>
         <!-- One output: the line that says so, for a moment, read out as it shows. -->
         <TextBlock x:Name="CallOutputLine" FontSize="13" Foreground="#C9CEDE" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"
-                   AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="voice.call.only_output_headphones" />
+                   AutomationProperties.AutomationId="voice.call.only_output_headphones" />
       </StackPanel>
       <!-- The chevron at the top's start: the call made small, a bar over the chat; it never ends the call. Drawn only with its name. -->
       <Button x:Name="CallSmall" HorizontalAlignment="Left" VerticalAlignment="Top" Width="44" Height="44" CornerRadius="22" Padding="0"

@@ -194,7 +194,7 @@ public sealed partial class MainWindow : Window
             Severity = InfoBarSeverity.Informational, IsClosable = false, IsOpen = false, Margin = new Thickness(24, 16, 24, 0),
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 640,
         };
-        AutomationProperties.SetLiveSetting(approving, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        LiveLine.Watch(approving, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
         Grid.SetRowSpan(approving, 99);
         Grid.SetColumnSpan(approving, 99);
         Canvas.SetZIndex(approving, 100);
