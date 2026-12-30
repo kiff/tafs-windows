@@ -73,6 +73,26 @@ public class AskTafCardTests
     }
 
     /// <summary>
+    /// Attack: the person's words dropped from the card once its taf is gone, which Linux and the Mac keep above "gone"; or an
+    /// account with no taf at all never told the taf is gone, read as Home not read yet. The words are drawn first, whatever
+    /// became of the taf, and "gone" under them goes by whether Home was read, not by whether its list has anything.
+    /// </summary>
+    [Fact]
+    public void Its_words_stay_when_the_taf_is_gone_and_gone_goes_by_home_being_read()
+    {
+        var code = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.AskTaf.cs")).Replace("\r\n", "\n");
+        var card = code[code.IndexOf("UIElement AskTafCard(", StringComparison.Ordinal)..];
+        card = card[..card.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        var words = card.IndexOf("panel.Children.Add(said);", StringComparison.Ordinal);
+        var gone = card.IndexOf("w.Get(\"taf.gone\")", StringComparison.Ordinal);
+        Assert.True(words >= 0 && gone > words, card);
+        Assert.Contains("HomeRead?.Invoke() == true", card);
+        Assert.DoesNotContain("tafs.Count > 0", card);
+        var window = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "MainWindow.xaml.cs"));
+        Assert.Contains("CoachMode.HomeRead = () => home is not null;", window);
+    }
+
+    /// <summary>
     /// Attack: somebody who may use a taf, and not manage it, given no way into its chat, which is theirs to send in; or
     /// somebody who may only oversee it handed into one that isn't. The button goes by use or manage, as on Linux and the Mac.
     /// </summary>

@@ -19,6 +19,9 @@ public sealed partial class CoachPanel
     /// <summary>Whether this person may send in a taf's chat, by its id: its use or its manage. ask_taf's button shows only then.</summary>
     public Func<string, bool>? UsesTaf { get; set; }
 
+    /// <summary>Whether Home has been read, its list of tafs empty or not: only then is a taf it lacks said to be gone.</summary>
+    public Func<bool>? HomeRead { get; set; }
+
     UIElement AskTafCard(CoachCard card)
     {
         var w = App.Words;
@@ -26,21 +29,23 @@ public sealed partial class CoachPanel
         AutomationProperties.SetAutomationId(panel, "coach.ask-taf." + card.Id);
         var tafs = Tafs?.Invoke() ?? [];
         var listed = card.TafId is { } id ? tafs.FirstOrDefault(t => t.Id == id) : null;
-        // Home read and the taf not in it: gone. Home not read yet lists nothing, and says nothing of the taf.
-        if (listed is null && tafs.Count > 0)
-        {
-            panel.Children.Add(Words(w.Get("taf.gone"), 14, "TafsSoftText"));
-            return Carded(panel);
-        }
         if (listed is not null)
         {
             var name = Words(listed.Name, 13, "TafsSoftText");
             name.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
             panel.Children.Add(name);
         }
+        // The person's words stay, whatever became of the taf.
         var said = Words(card.Text ?? "", 15, "TafsInkText");
         said.IsTextSelectionEnabled = true;
         panel.Children.Add(said);
+        // Gone, under them, once Home is read (an account with no taf included) and it isn't there, or the card names none.
+        // Home not read yet says nothing of the taf.
+        if (listed is null && (card.TafId is null || HomeRead?.Invoke() == true))
+        {
+            panel.Children.Add(Words(w.Get("taf.gone"), 14, "TafsSoftText"));
+            return Carded(panel);
+        }
         if (listed is not null && card.Text?.Trim() is { Length: > 0 } words && UsesTaf?.Invoke(listed.Id) == true)
         {
             var open = new Button
