@@ -385,6 +385,13 @@ public sealed partial class MainWindow : Window
             CoachMode.Close();
             OpenBeside(typeof(TafPage), OpenTaf(w, key));
         };
+        // Coach's ask_taf: the person's words in that taf's own box, ahead of what's typed there, and its chat open; nothing is sent.
+        CoachMode.TafChosenWith += (key, words) =>
+        {
+            App.Boxes.Open(Tafs.Core.Coach.ChatPlace.WithTaf(key, trial: false)).PutAhead(words);
+            CoachMode.Close();
+            OpenBeside(typeof(TafPage), OpenTaf(w, key, TafTab.Chat));
+        };
         // An improvement's new version: its taf's Card › Versions, where Try it and Install are.
         CoachMode.VersionsChosen += key =>
         {

@@ -22,7 +22,7 @@ public sealed record CoachCard(string Kind, string Id, string? Title = null, str
     IReadOnlyList<CardChoice>? Options = null, IReadOnlyList<CardQuestion>? Questions = null, string? Waits = null,
     IReadOnlyList<PlanStep>? Steps = null, CardTaf? Taf = null, string? Yes = null)
 {
-    public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "app_event", "drive", "door"];
+    public static readonly string[] Kinds = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob", "app_event", "drive", "door", "ask_taf"];
 
     /// <summary>
     /// Whether this app knows the card's kind. One it doesn't is kept, never left out, since it may wait on the person, and said

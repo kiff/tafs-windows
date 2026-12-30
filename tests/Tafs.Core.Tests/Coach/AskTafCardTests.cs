@@ -1,0 +1,74 @@
+using System.Text.Json;
+using Tafs.Core.Coach;
+using Tafs.Core.Tests.Strings;
+using Tafs.Core.Words;
+
+namespace Tafs.Core.Tests.Coach;
+
+/// <summary>
+/// Coach handing the person to a taf's own chat with their words ready (<c>ask_taf {taf_id, text}</c>), as Android's
+/// <c>AskTafCard</c>: a kind this app knows, so it's never said as a card to answer on another device; read with its taf and the
+/// person's words; and the words go in that chat's box ahead of what's typed there, once, with nothing sent.
+/// </summary>
+[Part("coach")]
+public class AskTafCardTests
+{
+    static readonly WordBook En = WordBook.Load(SharedFiles.Strings, "en");
+
+    static CoachThread Thread(string card) => CoachThread.Read(JsonDocument.Parse($$"""
+        {"messages": [{"at": "2026-12-30T10:00:00Z", "from": "coach", "text": "Your bookings taf does that.", "session": "s1"}],
+         "components": [{"at": "2026-12-30T10:00:05Z", "session": "s1", "run": "r1", "component": {{card}}}]}
+        """).RootElement)!;
+
+    const string AskTaf = """{"type": "ask_taf", "id": "a1", "taf_id": "taf_bookings", "text": "Move Friday's lesson to Monday."}""";
+
+    [Fact]
+    public void It_is_read_with_its_taf_and_the_persons_words()
+    {
+        var shown = Assert.Single(Thread(AskTaf).Shown);
+        Assert.Equal("ask_taf", shown.Card.Kind);
+        Assert.Equal("taf_bookings", shown.Card.TafId);
+        Assert.Equal("Move Friday's lesson to Monday.", shown.Card.Text);
+        Assert.True(shown.Card.Known);
+    }
+
+    [Fact]
+    public void Unanswered_it_is_never_said_as_a_card_to_answer_on_another_device()
+    {
+        var thread = Thread(AskTaf);
+        var shown = Assert.Single(thread.Shown);
+        Assert.Null(OtherDeviceCard.Of(En, thread, shown, TimeZoneInfo.Utc));
+        // A kind this app doesn't know still is, so nothing else changed.
+        var unknown = Thread("""{"type": "ask_mars", "id": "a2", "text": "x"}""");
+        Assert.NotNull(OtherDeviceCard.Of(En, unknown, Assert.Single(unknown.Shown), TimeZoneInfo.Utc));
+    }
+
+    [Fact]
+    public void Its_words_go_ahead_of_what_is_typed_once_and_nothing_else_moves()
+    {
+        var boxes = new ChatBoxes();
+        var box = boxes.Open(ChatPlace.WithTaf("taf_bookings", trial: false));
+        box.Words = "and tell them I'm sorry";
+        box.PutAhead("Move Friday's lesson to Monday.");
+        Assert.Equal("Move Friday's lesson to Monday.\nand tell them I'm sorry", box.Words);
+        // A second tap puts nothing twice.
+        box.PutAhead("  Move Friday's lesson to Monday.  ");
+        Assert.Equal("Move Friday's lesson to Monday.\nand tell them I'm sorry", box.Words);
+        // Into an empty box, the words alone; no words, nothing.
+        var other = boxes.Open(ChatPlace.WithTaf("taf_other", trial: false));
+        other.PutAhead("Hello");
+        Assert.Equal("Hello", other.Words);
+        other.PutAhead("   ");
+        Assert.Equal("Hello", other.Words);
+        // Nothing waits or is queued: the person sends them.
+        Assert.Empty(box.Waiting);
+        Assert.Null(box.Queued);
+    }
+
+    [Fact]
+    public void The_words_it_draws_are_in_the_shared_strings()
+    {
+        Assert.False(string.IsNullOrWhiteSpace(En.Get("record.open_taf_chat")));
+        Assert.False(string.IsNullOrWhiteSpace(En.Get("taf.gone")));
+    }
+}

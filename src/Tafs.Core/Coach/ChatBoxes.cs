@@ -132,6 +132,17 @@ public sealed class ChatBox
         Now.Rewritten?.Invoke();
     }
 
+    /// <summary>
+    /// Words the person was handed to send here (Coach's <c>ask_taf</c>): in the box ahead of what's typed there, and only once, so
+    /// words that already open the box aren't put there again. Nothing is sent: the person sends them.
+    /// </summary>
+    public void PutAhead(string words)
+    {
+        var put = words.Trim();
+        if (put.Length == 0 || Now.Words.TrimStart().StartsWith(put, StringComparison.Ordinal)) return;
+        GiveBack(put);
+    }
+
     /// <summary>This box is <paramref name="to"/> from now on: what it held goes with it, in the order it was written.</summary>
     internal void Join(ChatBox to, bool writtenFirst)
     {
