@@ -125,6 +125,16 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// compared with the old account (<c>connect-fresh</c>); else, or absent, on the same account.
     /// </summary>
     public string? Reconnect { get; init; }
+    /// <summary>
+    /// What a new sign-in brings back, in planque's order (<c>fresh_moves</c>), served only on the grant read alone by its person's own
+    /// session (<see cref="FreshSignIn"/>); none on the list, and none from a planque before it.
+    /// </summary>
+    public IReadOnlyList<FreshMove>? FreshMoves { get; init; }
+    /// <summary>
+    /// Whether planque served <c>fresh_moves</c> at all: one served that can't be read whole (<see cref="FreshMoves"/> none) is no list,
+    /// and never the same as one not served.
+    /// </summary>
+    public bool FreshMovesServed { get; init; }
     public bool DigestMatches { get; init; }
     /// <summary>
     /// The digest of the request alone, worked out by this PC from the request as received, whatever language planque listed the
@@ -190,6 +200,25 @@ public static class PlanqueGrants
     /// number of grants, fails the read.
     /// </summary>
     public static IReadOnlyList<PlanqueGrant>? Read(byte[] answer)
+    {
+        return ReadList(answer);
+    }
+
+    /// <summary>
+    /// One grant read alone (<c>GET …/grants/{id}</c>, <see cref="AlonePath"/>), read and checked as one entry of the list is, its
+    /// digest over the entry as sent: what the list doesn't carry, such as a new sign-in's <see cref="PlanqueGrant.FreshMoves"/>.
+    /// None when the answer isn't that grant.
+    /// </summary>
+    public static PlanqueGrant? ReadAlone(byte[] answer, string id)
+    {
+        var list = ReadList([.. "{\"grants\":["u8, .. answer, .. "]}"u8]);
+        return list is [var one] && one.Id == id ? one : null;
+    }
+
+    /// <summary>Where one grant is read alone.</summary>
+    public static string AlonePath(string tenant, string grant) => PlanqueProof.GrantsPath(tenant) + "/" + CloudRead.PathPart(grant);
+
+    static IReadOnlyList<PlanqueGrant>? ReadList(byte[] answer)
     {
         JsonElement root;
         try
@@ -289,6 +318,8 @@ public static class PlanqueGrants
             Actions = Lenient.Field(g, "actions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(Action).ToList() : null,
             Tools = Words("tools"), SignedIn = Flag(g, "signed_in"), SignInTap = Flag(g, "sign_in_tap") == true, HeldUntil = T(g, "held_until"), Entry = T(g, "entry"),
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
+            FreshMoves = FreshSignIn.Read(Lenient.Field(g, "fresh_moves")),
+            FreshMovesServed = Lenient.Field(g, "fresh_moves") is { ValueKind: not JsonValueKind.Null },
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
             Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },
             Picked = Files(Lenient.Field(g, "picked")),

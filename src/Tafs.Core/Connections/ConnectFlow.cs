@@ -36,6 +36,18 @@ public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grant
     public Func<string, byte[], Task<(int Status, string Body)>>? SessionTap { get; init; }
 
     /// <summary>
+    /// One grant read alone (<c>GET …/grants/{id}</c>) with the person's own session, its digest checked as the list's are: what a
+    /// new sign-in brings back (<see cref="PlanqueGrant.FreshMoves"/>) is served only there. Null when it can't be read.
+    /// </summary>
+    public Func<string, Task<PlanqueGrant?>>? GrantAlone { get; init; }
+
+    /// <summary>
+    /// The person reads what a new sign-in brings back (<see cref="FreshSignIn"/>) before anything is signed: true to sign in again
+    /// over exactly that list, false for Not now.
+    /// </summary>
+    public Func<IReadOnlyList<FreshMove>, Task<bool>>? AskFresh { get; init; }
+
+    /// <summary>
     /// This PC set up with planque, before its key signs anything there: none once it is, else why not. A sign-in by the person's
     /// session needs none, so it's asked only where one is signed after all.
     /// </summary>
@@ -98,27 +110,51 @@ public static class ConnectFlow
         if (!calls.Current()) return none;
         if (notReady is not null) return new(false, Why: notReady, Untried: true);
 
+        // A connection planque can't sign in again on its old account starts a new sign-in instead (connect-fresh), as the iPad's;
+        // so does a taf's own Connect again that tafs cloud says is fresh (fresh || grant.reconnectsFresh).
+        var freshly = grant.ReconnectsFresh || (again && fresh);
+        var approveBody = body;
+        if (freshly)
+        {
+            // What it brings back, read alone and read by the person before anything is signed, as Android's freshYes, on every way
+            // in, since each comes here: a list never read, or that can't be read, stops it, nothing sent; read with none served (a
+            // planque from before the list) goes on with no hash.
+            if (calls.GrantAlone is not { } alone)
+                return new(false, Why: w.Get("connect.approve_not_read", ("why", w.Get("kiff.kiff_did_not_answer_expected"))), Untried: true);
+            PlanqueGrant? read;
+            try { read = await alone(grant.Id); }
+            catch (HttpRequestException) { read = null; }
+            if (!calls.Current()) return none;
+            // A list served is read whole and holds one at least: its smallest holds the connection signed out itself. One that
+            // can't be read whole, or an empty one, is stopped as an unread grant is; only a list not served at all goes on as before.
+            if (read is not { DigestMatches: true } || read.Id != grant.Id || read.FreshMovesServed && read.FreshMoves is not { Count: > 0 })
+                return new(false, Why: w.Get("connect.approve_not_read", ("why", w.Get("kiff.kiff_did_not_answer_expected"))), Untried: true);
+            if (read.FreshMoves is { Count: > 0 } moves)
+            {
+                if (calls.AskFresh is not { } ask || !await ask(moves) || !calls.Current()) return none;
+                approveBody = ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang, FreshSignIn.Sha256(moves));
+            }
+        }
         OpenWindow? window;
         try { window = await WindowAsync(calls, fresh: false); }
         catch (OperationCanceledException) { return none; }
         catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message, Untried: true) : none; }
         if (!calls.Current() || window is null) return none;
-        // A connection planque can't sign in again on its old account starts a new sign-in instead (connect-fresh), as the iPad's;
-        // so does a taf's own Connect again that tafs cloud says is fresh (fresh || grant.reconnectsFresh).
-        var approvePath = grant.ReconnectsFresh || (again && fresh) ? ApprovalWindow.ConnectFreshPath(tenant, grant.Id) : ApprovalWindow.ApprovePath(tenant, grant.Id);
+        var approvePath = freshly ? ApprovalWindow.ConnectFreshPath(tenant, grant.Id) : ApprovalWindow.ApprovePath(tenant, grant.Id);
         return await StepsAsync(async (path, sent) =>
         {
             var (status, answer, opened) = await TapAsync(calls, window, path, sent);
             window = opened ?? window;
             return (status, answer);
-        }, approvePath, ApprovalWindow.ConfirmPath(tenant, grant.Id), tap: false) ?? none;
+        }, approvePath, ApprovalWindow.ConfirmPath(tenant, grant.Id), tap: false, approveBody) ?? none;
 
         // The two steps and the vendor's page between them, the same whoever sends them. None: planque asks a tap for a signature.
-        async Task<ConnectResult?> StepsAsync(Func<string, byte[], Task<(int Status, string Body)>> send, string openPath, string confirmPath, bool tap)
+        // The first step's body is the approval's (opened), a new sign-in's with the hash of the list its person read.
+        async Task<ConnectResult?> StepsAsync(Func<string, byte[], Task<(int Status, string Body)>> send, string openPath, string confirmPath, bool tap, byte[]? opened = null)
         {
             try
             {
-                var approved = await send(openPath, body);
+                var approved = await send(openPath, opened ?? body);
                 if (!calls.Current()) return none;
                 if (tap && NeedsSignature(approved)) return null;
                 if (approved.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, approved.Status, approved.Body));

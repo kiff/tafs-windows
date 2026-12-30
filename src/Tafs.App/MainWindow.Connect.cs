@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml.Controls;
 using Tafs.Core.Approvals;
 using Tafs.Core.Connections;
 using Tafs.Core.Home;
@@ -143,6 +144,35 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
+    /// A new sign-in that brings back more than the connection tapped, before anything is signed, as Android's FreshSignInSheet:
+    /// each connection planque would move with it, by its taf's name in planque's order, and that the account signed in to can't
+    /// be compared with the one before. Sign in again goes on, over exactly this list; Not now ends it, nothing sent.
+    /// </summary>
+    async Task<bool> AskFreshAsync(IReadOnlyList<FreshMove> moves)
+    {
+        if (Content?.XamlRoot is not { } root) return false;
+        var w = App.Words;
+        var lines = new StackPanel { Spacing = 6 };
+        lines.Children.Add(new TextBlock { Text = w.Get("connect.fresh_brings_back"), TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
+        foreach (var m in moves)
+            lines.Children.Add(new TextBlock
+            {
+                Text = "• " + (m.Taf.Length > 0 ? m.Taf : w.Get("connect.fresh_no_taf")),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
+            });
+        lines.Children.Add(new TextBlock { Text = w.Get("connect.fresh_not_compared"), FontSize = 13, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
+        var ask = new ContentDialog
+        {
+            XamlRoot = root, Title = w.Get("connect.sign_in_again"), Content = lines,
+            PrimaryButtonText = w.Get("connect.sign_in_again"), CloseButtonText = w.Get("common.not_now"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(ask, "connect.fresh");
+        try { return await ask.ShowAsync() == ContentDialogResult.Primary; }
+        catch (System.Runtime.InteropServices.COMException) { return false; }
+    }
+
+    /// <summary>
     /// The calls connecting an app makes as this session (<see cref="ConnectCalls"/>), for Connect apps and Coach's approval card
     /// alike: planque's grants, KIFF's window read and opened by this PC's passkey, planque's taps signed by the TPM key in it, and
     /// the vendor's sign-in in the browser, back through <c>tafs:</c>. A PC with no passkey opens no window, and says where it's
@@ -237,6 +267,14 @@ public sealed partial class MainWindow
             SignPicked = async words => await ConfirmStepAsync(words) == Tafs.Core.NeedsYou.StepConfirmed.Yes,
             // A sign-in that gives nothing yet: the person's own session, to planque's two steps for it and nowhere else.
             SessionTap = (path, body) => KiffHttp.PlanqueSignInAsync(new Uri(PlanqueProof.Api, path), body, bearer, w.Language),
+            // A new sign-in's grant read alone, as the list is read: what it brings back is served only there.
+            GrantAlone = async grant =>
+            {
+                if (await SetupProofAsync(session) is not { } proof) return null;
+                var (status, body) = await KiffHttp.PlanqueGetAsync(new Uri(PlanqueProof.Api, PlanqueGrants.AlonePath(session.Tenant, grant)), proof, w.Language);
+                return status is >= 200 and <= 299 ? PlanqueGrants.ReadAlone(System.Text.Encoding.UTF8.GetBytes(body), grant) : null;
+            },
+            AskFresh = AskFreshAsync,
             // The account erase, inside the window as every routine planque call of a computer's.
             TapDelete = async (window, path) =>
             {
