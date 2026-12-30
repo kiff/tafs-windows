@@ -94,10 +94,11 @@ public class AskTafCardTests
 
     /// <summary>
     /// Attack: somebody who may use a taf, and not manage it, given no way into its chat, which is theirs to send in; or
-    /// somebody who may only oversee it handed into one that isn't. The button goes by use or manage, as on Linux and the Mac.
+    /// somebody who manages or oversees a taf, and may not use it, handed into a chat where tafs cloud refuses their message
+    /// ("isn't shared with you to use"). The button goes by KIFF's use alone, as tafs cloud's check, Linux and Android have it.
     /// </summary>
     [Fact]
-    public void Its_button_is_for_whoever_may_use_the_taf_or_manage_it()
+    public void Its_button_is_for_whoever_may_use_the_taf()
     {
         var access = JsonDocument.Parse("""
             {"agents": {
@@ -107,7 +108,7 @@ public class AskTafCardTests
             """).RootElement;
         var uses = CoachAccess.Uses(access)!;
         Assert.True(uses["a_use"]);
-        Assert.True(uses["a_manage"]);
+        Assert.False(uses["a_manage"]);
         Assert.False(uses["a_oversee"]);
         Assert.Null(CoachAccess.Uses(null));
         var code = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.AskTaf.cs"));

@@ -353,7 +353,7 @@ public sealed partial class MainWindow : Window
         CoachMode.ChangeLive += (taf, n) => _ = AnswerHeldInstallAsync(taf, n);
         // Coach's app-event card approves for a taf this person manages, on a PC that signs, as its Setup does.
         CoachMode.ManagesTaf = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } its && Manages(its);
-        // Coach's ask_taf hands into a taf's chat only for somebody who may send there: its use or its manage.
+        // Coach's ask_taf hands into a taf's chat only for somebody who may send there: KIFF's use, which tafs cloud asks of a message.
         CoachMode.UsesTaf = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } used && Uses(used);
         CoachMode.EventApprover = id => home?.Tafs.FirstOrDefault(t => t.Id == id) is { } eventTaf ? EventFor(eventTaf) : null;
         // The watch's days and times in the account's zone, as KIFF has it.
@@ -1632,7 +1632,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     IReadOnlyDictionary<string, bool>? manage;
 
-    /// <summary>Which tafs, by agent, this person may use or manage, so their chat is theirs to send in (Coach's ask_taf).</summary>
+    /// <summary>Which tafs, by agent, this person may use, so their chat is theirs to send in (Coach's ask_taf).</summary>
     IReadOnlyDictionary<string, bool>? uses;
 
     /// <summary>Every taf's halt, as last read, and its row in the sidebar (the iPad's <c>haltAllRow</c>).</summary>
