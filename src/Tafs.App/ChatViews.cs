@@ -340,6 +340,28 @@ static class ChatViews
     }
 
     /// <summary>
+    /// The work of an answer at work, as the iPad's <c>LiveWork</c>, the same in a taf's chat and Coach's: the live line on top with
+    /// its spinner (tafs cloud's <c>state</c>, else the step at work, else "Thinking…"), the steps done so far under it. The model's
+    /// thinking text is never drawn (<see cref="Tafs.Core.Taf.LiveAnswer"/> keeps none).
+    /// </summary>
+    public static StackPanel LiveWork(Tafs.Core.Taf.LiveAnswer answer, Func<string, Brush> brush)
+    {
+        var block = new StackPanel { Spacing = 6 };
+        AutomationProperties.SetAutomationId(block, "work-block");
+        if (answer.Line(App.Words) is { } line)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new ProgressRing { IsActive = true, Width = 14, Height = 14 });
+            row.Children.Add(CoachPanel.Words(line, 13, "TafsSoftText"));
+            AutomationProperties.SetLiveSetting(row, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            block.Children.Add(row);
+        }
+        // The steps done so far: tries of one step as one row, failures left out while it works.
+        if (answer.DoneRows() is { Count: > 0 } rows) block.Children.Add(StepList(rows, brush));
+        return block;
+    }
+
+    /// <summary>
     /// Steps done, as the iPad's <c>StepList</c>: each row's mark (a check, a failure, not made), its words without the trailing
     /// "…", and not made or the tries it took; under a line at its left. Under "Worked for", and under the live line while a taf works.
     /// </summary>

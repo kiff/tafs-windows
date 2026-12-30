@@ -422,18 +422,7 @@ public sealed partial class TafPage : Page
     /// </summary>
     StackPanel LiveBlock(LiveAnswer answer, Func<string, Microsoft.UI.Xaml.Media.Brush> brush)
     {
-        var w = App.Words;
-        var block = new StackPanel { Spacing = 6 };
-        if (answer.Line(w) is { } line)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new ProgressRing { IsActive = true, Width = 14, Height = 14 });
-            row.Children.Add(CoachPanel.Words(line, 13, "TafsSoftText"));
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(row, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-            block.Children.Add(row);
-        }
-        // The steps done so far, as the iPad's LiveWork: tries of one step as one row, failures left out while it works.
-        if (answer.DoneRows() is { Count: > 0 } rows) block.Children.Add(ChatViews.StepList(rows, brush));
+        var block = ChatViews.LiveWork(answer, brush);
         if (answer.Text.Length > 0) block.Children.Add(Steady(answer.Text));
         return block;
     }

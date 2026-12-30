@@ -1905,6 +1905,7 @@ public sealed partial class MainWindow : Window
         ShowHomeUnread(TafsList.Reading);
         CoachMode.Read = null;
         CoachMode.Answer = null;
+        CoachMode.Resume = null;
         CoachMode.AgreeSigned = null;
         CoachMode.Delete = null;
         ShowNewTaf();
@@ -2121,6 +2122,8 @@ public sealed partial class MainWindow : Window
         mayUseCoach = Tafs.Core.Coach.CoachAccess.MayUseCoach(setup, setup is null ? rights.Listed : null);
         if (!mayUseCoach) return;
         CoachMode.Answer = (path, body) => CloudSendAsync(bearer, path, body);
+        // Coach at work, followed as it goes, on the same stream host as a taf's run (CoachLive).
+        CoachMode.Resume = cloudResume;
         // An Agree over a notice's KIFF rows, with planque's read proof signed for it now by this session's TPM key, as Android's
         // coachReadProof: tafs cloud takes each proof once and builds the rows again from it. A key that can't sign sends none.
         // This session's only, as DataExportFor: once another signs in, or this one signs out, nothing is signed or sent.
