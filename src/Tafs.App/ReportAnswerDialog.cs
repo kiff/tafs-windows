@@ -57,7 +57,7 @@ sealed class ReportAnswerDialog : ContentDialog
         tooLong.Visibility = Visibility.Collapsed;
         failed = Line("", 14, "TafsNoText");
         failed.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetLiveSetting(failed, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        LiveLine.Watch(failed, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
 
         Content = new ScrollViewer
         {
@@ -114,7 +114,7 @@ sealed class ReportAnswerDialog : ContentDialog
         said.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         said.TextAlignment = TextAlignment.Center;
         said.HorizontalAlignment = HorizontalAlignment.Center;
-        AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        LiveLine.Say(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
         Content = new StackPanel
         {
             Spacing = 18, MinWidth = 360, Padding = new Thickness(0, 24, 0, 24),

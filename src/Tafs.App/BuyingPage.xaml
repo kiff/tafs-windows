@@ -15,7 +15,7 @@
       <TextBlock x:Name="Intro" FontSize="14" TextWrapping="Wrap" Style="{StaticResource TafsSoftText}" />
       <TextBlock x:Name="Who" FontSize="13" TextWrapping="Wrap" Style="{StaticResource TafsSoftText}" />
       <!-- Why the profile wasn't kept, or that it was. -->
-      <TextBlock x:Name="Said" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+      <TextBlock x:Name="Said" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed" />
       <StackPanel x:Name="Form" Spacing="24" />
     </StackPanel>
     </local:PageColumn>

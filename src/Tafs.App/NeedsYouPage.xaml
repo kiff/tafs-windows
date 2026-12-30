@@ -23,7 +23,7 @@
         <TextBlock x:Name="Reading" FontSize="14" Foreground="{ThemeResource TafsDim}" Visibility="Collapsed" />
         <StackPanel x:Name="NotRead" Spacing="8" Visibility="Collapsed">
           <TextBlock x:Name="NotReadWhy" FontSize="14" TextWrapping="Wrap" Foreground="{ThemeResource TafsNo}"
-                     AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="needsYou.notRead" />
+                     AutomationProperties.AutomationId="needsYou.notRead" />
           <Button x:Name="ReadAgain" Click="OnReadAgain" Style="{StaticResource TafsOutlineButton}"
                   AutomationProperties.AutomationId="needsYou.readAgain" />
         </StackPanel>
