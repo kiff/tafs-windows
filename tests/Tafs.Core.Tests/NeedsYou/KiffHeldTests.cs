@@ -154,6 +154,28 @@ public class KiffHeldTests
         Assert.Equal(["amount: 2550", "huge: 1e400", "rate: 0.000015", "small: -1e-400"], KiffHeld.Details(list[0]));
     }
 
+    /// <summary>
+    /// Attack: a held coupon asks for a yes with its figures hidden, so the person agrees to money they can't read. KIFF lists
+    /// a percent and a month count in <c>parameters</c> as well as in <c>arguments</c>; the amount line draws one parameter,
+    /// the one with a declared unit (or a summed one), and only that one is left out of Details. Every other figure is
+    /// written there, whether or not KIFF also counts it.
+    /// </summary>
+    [Fact]
+    public void Every_figure_is_written_but_the_one_the_amount_line_draws()
+    {
+        const string coupon = """{"exceptions":[{"id":"ce_k","subject":"a","action":"stripe.coupon_apply","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"name":"Stay with us","percent_off":50,"duration_in_months":2},"parameters":{"percent_off":50,"duration_in_months":2}}]}""";
+        var held = One(coupon);
+        Assert.Null(KiffHeld.AmountKey(held));
+        Assert.Null(KiffHeld.Amount(held));
+        Assert.Equal(["duration_in_months: 2", "name: Stay with us", "percent_off: 50"], KiffHeld.Details(held));
+
+        const string refund = """{"exceptions":[{"id":"ce_r","subject":"a","action":"stripe.refund","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"amount":2550,"percent_off":10,"charge":"ch_1"},"parameters":{"amount":2550,"percent_off":10},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}""";
+        var paid = One(refund);
+        Assert.Equal("amount", KiffHeld.AmountKey(paid));
+        Assert.Equal(new KiffAmount(2550, "EUR", 2), KiffHeld.Amount(paid));
+        Assert.Equal(["charge: ch_1", "percent_off: 10"], KiffHeld.Details(paid));
+    }
+
     /// <summary>A key sent twice shows the last, which is what runs, at the top and nested; the read never fails on it.</summary>
     [Fact]
     public void A_key_sent_twice_shows_the_last()
