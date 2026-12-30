@@ -367,15 +367,25 @@ public static class KiffHeld
     /// </summary>
     public static KiffAmount? Amount(KiffHold e)
     {
+        if (AmountKey(e) is not { } key || e.Parameters is not { } parameters) return null;
+        var value = parameters[key];
+        return e.ParameterUnits?.FirstOrDefault(u => string.Equals(u.Key, key, StringComparison.OrdinalIgnoreCase)) is { Key: not null } unit
+            ? new KiffAmount(value, unit.Value.Unit, unit.Value.Scale) : new KiffAmount(value, null, 0);
+    }
+
+    /// <summary>
+    /// The one parameter the amount line draws: the first, in code point order, that KIFF declares a unit for, else the one a
+    /// breach sums; else none. Only that one is left out of Details, so every other figure the call carries is written there.
+    /// </summary>
+    public static string? AmountKey(KiffHold e)
+    {
         if (e.Parameters is not { Count: > 0 } parameters) return null;
-        var units = (e.ParameterUnits ?? new Dictionary<string, (string, int)>()).GroupBy(u => u.Key.ToLowerInvariant())
-            .ToDictionary(g => g.Key, g => g.First().Value);
-        var sorted = parameters.OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
-        foreach (var p in sorted)
-            if (units.TryGetValue(p.Key.ToLowerInvariant(), out var declared)) return new KiffAmount(p.Value, declared.Item1, declared.Item2);
+        var units = new HashSet<string>((e.ParameterUnits?.Keys ?? []).Select(k => k.ToLowerInvariant()));
+        var sorted = parameters.Keys.Order(StringComparer.Ordinal).ToList();
+        if (sorted.FirstOrDefault(k => units.Contains(k.ToLowerInvariant())) is { } declared) return declared;
         var summed = e.Breaches.Select(b => b.Quantity is { } q && KiffDrafts.IsSum(q) && q.EndsWith(')') ? q[4..^1].ToLowerInvariant() : null)
             .Where(s => s is not null).ToHashSet();
-        return sorted.FirstOrDefault(p => summed.Contains(p.Key.ToLowerInvariant())) is { Key: not null } counted ? new KiffAmount(counted.Value, null, 0) : null;
+        return sorted.FirstOrDefault(k => summed.Contains(k.ToLowerInvariant()));
     }
 
     /// <summary>
@@ -383,13 +393,14 @@ public static class KiffHeld
     /// one line an argument, and a list or object written out in full below its name, each item (1, 2, …) or field on its
     /// own line, two spaces deeper each level, keys in code point order at every level (contracts/held-arguments.json).
     /// Nothing the call carries is ever folded to "…": a held browser call's <c>steps</c> are what the owner signs
-    /// (red-team, 27 Nov). Not the amount, which shows above, nor KIFF's own arguments; an empty string at the top says
-    /// nothing.
+    /// (red-team, 27 Nov). Not the one parameter the amount line draws above (<see cref="AmountKey"/>), nor KIFF's own
+    /// arguments; every other one is written, a percent or a month count KIFF also lists in <c>parameters</c> too, or it would
+    /// show nowhere. An empty string at the top says nothing.
     /// </summary>
     public static IReadOnlyList<string> Details(KiffHold e)
     {
-        var shown = new HashSet<string>((e.ParameterUnits?.Keys ?? []).Concat(e.Parameters?.Keys ?? []).Select(k => k.ToLowerInvariant()));
-        bool Listed(string k) => !shown.Contains(k.ToLowerInvariant()) && !KiffOwnArguments.Contains(k.ToLowerInvariant());
+        var drawn = AmountKey(e)?.ToLowerInvariant();
+        bool Listed(string k) => k.ToLowerInvariant() != drawn && !KiffOwnArguments.Contains(k.ToLowerInvariant());
         if (e.ArgumentValues is { } values)
             return values.Keys.Order(CodePoints).Where(Listed)
                 .Where(k => !(values[k].ValueKind == JsonValueKind.String && values[k].GetString()!.Length == 0))
