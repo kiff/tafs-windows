@@ -65,8 +65,7 @@ public sealed partial class BrowserPage : Page, IBesideAList
         else ShowCloud(o);
         if (problem is { } why)
         {
-            var said = Words(why, 14, "TafsNo");
-            AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            var said = LiveLine.Say(Words(why, 14, "TafsNo"));
             AutomationProperties.SetAutomationId(said, "connect.browser.problem");
             Body.Children.Add(said);
         }

@@ -205,6 +205,10 @@ public sealed partial class TafPage : Page
     public TafPage()
     {
         InitializeComponent();
+        LiveLine.Watch(CallBarStatus);
+        LiveLine.Watch(NoInternetText, shownBy: NoInternet);
+        LiveLine.Watch(CallStatus);
+        LiveLine.Watch(CallOutputLine, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
         // The Activity (item cards, a door's threads and knocks, the runs) and the chat take their colours from the page's theme
         // as they're drawn, so a page that turns dark after it drew (a dark screenshot, or Account's Appearance) draws them
         // again, never a light panel or dark ink on a dark page. An item open over the page opens again in the new theme.

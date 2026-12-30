@@ -101,7 +101,7 @@ sealed class PhotoViewer
         next = Arrow(new FontIcon { Glyph = "\uE76C", MirroredWhenRightToLeft = true }, w.Get("attachment.next_photo"), HorizontalAlignment.Right, 1);
         line.VerticalAlignment = VerticalAlignment.Bottom;
         line.Margin = new Thickness(24);
-        AutomationProperties.SetLiveSetting(line, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        LiveLine.Watch(line);
         foreach (var view in new UIElement[] { scroll, line, previous, next, tools }) layer.Children.Add(view);
         layer.KeyDown += OnKey;
 

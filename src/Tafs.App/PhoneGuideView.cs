@@ -194,15 +194,13 @@ sealed class PhoneGuideView
         foreach (var body in step.Lines(PhoneGuide.Device.PhoneSigns)) drawn.Children.Add(Line(w.Get(body), 15, "TafsSoft"));
         if (step.Waited is { } on && wentOn is not null)
         {
-            var goes = Line(w.Get(on.Words, (on.With, wentOn)), 15, "TafsInk");
+            var goes = LiveLine.Say(Line(w.Get(on.Words, (on.With, wentOn)), 15, "TafsInk"));
             AutomationProperties.SetAutomationId(goes, "guide.goes-on");
-            AutomationProperties.SetLiveSetting(goes, AutomationLiveSetting.Polite);
             drawn.Children.Add(goes);
         }
         if (stopped is not null)
         {
-            var why = Line(stopped, 15, "TafsInk");
-            AutomationProperties.SetLiveSetting(why, AutomationLiveSetting.Polite);
+            var why = LiveLine.Say(Line(stopped, 15, "TafsInk"));
             drawn.Children.Add(why);
             return drawn;
         }

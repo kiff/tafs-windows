@@ -171,7 +171,7 @@
         <StackPanel Orientation="Horizontal" Spacing="10">
           <FontIcon Glyph="&#xEB5E;" FontSize="15" Foreground="{ThemeResource TafsSoft}" AutomationProperties.AccessibilityView="Raw" />
           <TextBlock x:Name="CoachNoInternetText" FontSize="14" TextWrapping="Wrap" MaxWidth="560" Foreground="{ThemeResource TafsInk}"
-                     AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="coach.no-internet" />
+                     AutomationProperties.AutomationId="coach.no-internet" />
         </StackPanel>
       </Border>
             <!-- The files picked for the next message, as in a taf's chat. -->
