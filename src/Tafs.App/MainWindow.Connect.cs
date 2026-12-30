@@ -144,13 +144,6 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The calls connecting an app makes as this session (<see cref="ConnectCalls"/>), for Connect apps and Coach's approval card
-    /// alike: planque's grants, KIFF's window read and opened by this PC's passkey, planque's taps signed by the TPM key in it, and
-    /// the vendor's sign-in in the browser, back through <c>tafs:</c>. A PC with no passkey opens no window, and says where it's
-    /// approved instead; a sign-in by a tap needs none.
-    /// </summary>
-    /// <param name="opened">The vendor's page is open in the browser, for a card that can say so and end the wait.</param>
-    /// <summary>
     /// A new sign-in that brings back more than the connection tapped, before anything is signed, as Android's FreshSignInSheet:
     /// each connection planque would move with it, by its taf's name in planque's order, and that the account signed in to can't
     /// be compared with the one before. Sign in again goes on, over exactly this list; Not now ends it, nothing sent.
@@ -179,6 +172,13 @@ public sealed partial class MainWindow
         catch (System.Runtime.InteropServices.COMException) { return false; }
     }
 
+    /// <summary>
+    /// The calls connecting an app makes as this session (<see cref="ConnectCalls"/>), for Connect apps and Coach's approval card
+    /// alike: planque's grants, KIFF's window read and opened by this PC's passkey, planque's taps signed by the TPM key in it, and
+    /// the vendor's sign-in in the browser, back through <c>tafs:</c>. A PC with no passkey opens no window, and says where it's
+    /// approved instead; a sign-in by a tap needs none.
+    /// </summary>
+    /// <param name="opened">The vendor's page is open in the browser, for a card that can say so and end the wait.</param>
     ConnectCalls ConnectCallsFor(KeptSession session, string? passkeyId, Action<VendorSignIn>? opened = null)
     {
         var w = App.Words;

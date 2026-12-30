@@ -113,7 +113,8 @@ public class FreshSignInTests
     [Fact]
     public async Task A_list_that_can_t_be_read_stops_it_and_says_so()
     {
-        foreach (var calls in new[] { new Calls { Throws = true }, new Calls { Alone = null }, new Calls { Alone = Fresh(Two, matches: false) } })
+        // An empty list too: the smallest planque serves holds the connection signed out, so none is no answer.
+        foreach (var calls in new[] { new Calls { Throws = true }, new Calls { Alone = null }, new Calls { Alone = Fresh(Two, matches: false) }, new Calls { Alone = Fresh([]) } })
         {
             var result = await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make(), again: true);
             Assert.False(result.Connected);
@@ -137,15 +138,13 @@ public class FreshSignInTests
     }
 
     [Fact]
-    public async Task None_served_goes_on_as_before_with_no_hash()
+    public async Task Not_served_goes_on_as_before_with_no_hash()
     {
-        foreach (var moves in new IReadOnlyList<FreshMove>?[] { null, [] })
-        {
-            var calls = new Calls { Alone = Fresh(moves) };
-            Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make(), again: true)).Connected);
-            Assert.DoesNotContain("asked", calls.Said);
-            Assert.Contains("""tap /v1/accounts/t_1/grants/grt_1/connect-fresh {"digest":"d1"}""", calls.Said);
-        }
+        // A planque from before the list serves none at all.
+        var calls = new Calls { Alone = Fresh(null) };
+        Assert.True((await ConnectFlow.ApproveAsync(En, "t_1", "grt_1", "d1", null, calls.Make(), again: true)).Connected);
+        Assert.DoesNotContain("asked", calls.Said);
+        Assert.Contains("""tap /v1/accounts/t_1/grants/grt_1/connect-fresh {"digest":"d1"}""", calls.Said);
     }
 
     [Fact]

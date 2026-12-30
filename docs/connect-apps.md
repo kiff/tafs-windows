@@ -141,7 +141,7 @@ Watch, on a saved sign-in's row, as the Mac's `RunWatchSheet`: the cloud browser
     read alone (`GET …/grants/{id}`), and where planque lists what the new sign-in brings back (`fresh_moves`) the person
     reads it, each by its taf's name, then Sign in again or Not now; the yes sends that list's hash (`with_sha256`,
     `FreshSignIn`, by `vectors/fresh-moves.json`). A list never read, or that can't be read, sends nothing; none served goes
-    on with no hash. Every way in comes through `ConnectFlow.ApproveAsync`, so each holds. Why it didn't go stays on the sheet;
+    on with no hash; an empty list, which planque never serves, is stopped as unread. Every way in comes through `ConnectFlow.ApproveAsync`, so each holds. Why it didn't go stays on the sheet;
   - **Replace the key,** for a key-based connection, opens the key sheet over it, as connecting does;
   - a provider's connection, connected, says "{vendor} signs in through its connection provider. To sign in again, remove
     access and connect it again." in place of Sign in again (planque can't tell which account a new sign-in there is);

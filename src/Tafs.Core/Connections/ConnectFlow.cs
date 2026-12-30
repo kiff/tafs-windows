@@ -125,7 +125,9 @@ public static class ConnectFlow
             try { read = await alone(grant.Id); }
             catch (HttpRequestException) { read = null; }
             if (!calls.Current()) return none;
-            if (read is not { DigestMatches: true } || read.Id != grant.Id)
+            // An empty list is no answer planque gives: the smallest holds the connection signed out itself, so one with none is
+            // stopped as one that can't be read. Only a list not served at all goes on as before.
+            if (read is not { DigestMatches: true } || read.Id != grant.Id || read.FreshMoves is { Count: 0 })
                 return new(false, Why: w.Get("connect.approve_not_read", ("why", w.Get("kiff.kiff_did_not_answer_expected"))), Untried: true);
             if (read.FreshMoves is { Count: > 0 } moves)
             {
