@@ -192,6 +192,13 @@ work, where the iPad's decoder fails the thread.
   "Answered the card above"; Coach's words full width at 16 under "Worked for 12 s ›", which opens the steps in Coach's
   words (`WorkLog.rows`: "2 tries", failures only when nothing worked); a run's start as a centred line of two lines at
   most; then **While you were away** and the handed tasks' lines ("↳ Rae: …").
+- **Coach at work, as it goes** (`CoachLive`, as the iPad's `setupLive` and `LiveWork`): while the thread names a run of Coach's at
+  work (`working.run`), its stream is opened again from its first step, on the route a taf's run takes
+  (`TafChatStream.ResumePath`), once a run, and drawn under the thread as a taf's chat draws it (`ChatViews.LiveWork`): the live
+  line with its spinner ("Thinking…", the step at work, "Waiting for you") and the steps done so far. A sent message, a card
+  answered here or on the phone, and a chat opened while Coach works all show it. Once the stream ends the thread is read
+  again, which has the answer. No run named, a stream that doesn't open or breaks, or another conversation opened: nothing is
+  drawn, and the thread is read as before.
 - **Coach's cards** are read with the thread, as the iPad's `SetupThread`: one it can't read is left out; one shown again
   replaces itself in place; a card its run waits on goes after Coach's words with it. Each field the iPad declares is read
   with its decoder's shapes: absent or null is none, another shape leaves the card out; an answer whose state or words
@@ -664,10 +671,8 @@ any link.
 **Not yet:**
 - **See version 3,** which opens the taf's Versions on the iPad: Versions aren't ported, so the made line shows instead,
   as the iPad does when it can't find the taf.
-- **After an answer:** the iPad follows the run's stream as it writes; here the thread is read again, until the stream is
-  ported.
 - **A drive's end** (what Coach did in the app, `DriveRecap`), placed in the thread on the iPad: with drives.
-- **Writing to Coach, the rest:** the stream as Coach writes (here the thread is read again, `ChatFollow`),
+- **Writing to Coach, the rest:** Coach's words as it writes them (its steps are followed live; its words come with the thread, `ChatFollow`),
   steering, dictation, and `starts` and its recipes. A message refused for want of the AI-data
   consent goes back in the box, with no Not sent row, and the consent's screen says why, as the iPad's.
 - **The backdrop as a button** for Narrator: it has its name, but a tap is the only way to use it. Back and Escape close Coach from the keyboard.

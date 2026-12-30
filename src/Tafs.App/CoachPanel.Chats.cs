@@ -261,6 +261,9 @@ public sealed partial class CoachPanel
                 HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(48, 0, 0, 0),
                 Children = { ChatViews.OwnerBubble(m.Text, Brush) },
             }, m.Text));
+        // Coach at work, as it goes, as the iPad's LiveWork under what started it: its live line and the steps done so far, in
+        // place of a chat that stands still until the answer lands. Only in the conversation whose run it is.
+        if (coachLive is { Ended: false } live && coachLiveFor == conversationGen) ThreadItems.Children.Add(ChatViews.LiveWork(live, Brush));
         // A run that ended without an answer: tafs cloud's words, last; Try again only when tafs cloud says it's safe, once.
         if (thread?.Failed is { } failed && coachSent.Count == 0)
             ThreadItems.Children.Add(ChatViews.FailedLine(App.Words, failed,
@@ -299,6 +302,7 @@ public sealed partial class CoachPanel
                 await SendFromAsync(from, next);
             });
         }
+        FollowCoachRun();
         Follow();
         // What was just sent at the top, Coach's answer growing under it, as the iPad's SetupChatView; else the thread's end.
         if (!Pinner.Pin() && toEnd) DispatcherQueue.TryEnqueue(() =>
@@ -306,6 +310,97 @@ public sealed partial class CoachPanel
             ThreadScroll.UpdateLayout();
             ThreadScroll.ChangeView(null, ThreadScroll.ScrollableHeight, null, disableAnimation: true);
         });
+    }
+
+    /// <summary>
+    /// How the panel picks a run of Coach's back up as it goes (the session's stream host, as a taf's page has it); none for a
+    /// screenshot or a session that may not use Coach, and the chat is read as before.
+    /// </summary>
+    public TafResumeStream? Resume
+    {
+        get => resumeStream;
+        set
+        {
+            resumeStream = value;
+            // Signed out: what was followed for that session ends now.
+            if (value is null)
+            {
+                coachLiveCancel?.Cancel();
+                coachLive = null;
+            }
+        }
+    }
+
+    TafResumeStream? resumeStream;
+
+    /// <summary>Coach's run as it goes, drawn under the thread until it ends (<see cref="CoachLive"/>); none while nothing streams.</summary>
+    LiveAnswer? coachLive;
+
+    /// <summary>The conversation <see cref="coachLive"/> is of: another opened meanwhile draws none of it.</summary>
+    int coachLiveFor;
+
+    /// <summary>Ends the stream followed when its conversation is left or the person signs out.</summary>
+    CancellationTokenSource? coachLiveCancel;
+
+    /// <summary>The runs followed in this panel, each once: once its stream ends, the thread says the rest.</summary>
+    readonly HashSet<string> coachFollowed = [];
+
+    /// <summary>
+    /// A run of Coach's that tafs cloud says is at work, followed as it goes, as the iPad's <c>followSetupStream</c>: from a
+    /// message sent, a card answered here or on the phone, or a chat opened while Coach works. A stream of a conversation that
+    /// was left is ended first.
+    /// </summary>
+    void FollowCoachRun()
+    {
+        if (coachLive is not null && (coachLiveFor != conversationGen || session != coachLive.Session))
+        {
+            coachLiveCancel?.Cancel();
+            coachLive = null;
+        }
+        if (Resume is not { } resume || coach is not { } id) return;
+        if (CoachLive.ToFollow(thread, coachLive is not null, coachFollowed) is not { } at || at.Session != session) return;
+        coachFollowed.Add(at.Run);
+        _ = FollowCoachRunAsync(resume, id, at.Run, at.Session);
+    }
+
+    /// <summary>
+    /// The run's stream opened from its first step (<see cref="TafChatStream.ResumePath"/>, the route a taf's run takes) and drawn
+    /// as it comes; once it ends, the thread is read again, which has the answer. One that doesn't open, or breaks, says nothing:
+    /// the thread is read as before, at its usual pace.
+    /// </summary>
+    async Task FollowCoachRunAsync(TafResumeStream resume, string id, string run, string runSession)
+    {
+        var (gen, mine) = (generation, conversationGen);
+        coachLiveCancel?.Cancel();
+        var cancel = coachLiveCancel = new CancellationTokenSource();
+        (int Status, string Body, System.Net.Http.HttpResponseMessage? Open) answer;
+        try { answer = await resume(TafChatStream.ResumePath(id, run), cancel.Token); }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or OperationCanceledException) { return; }
+        if (answer.Open is not { } open) return;
+        using (open)
+        // Leaving the conversation, or signing out, closes the stream: the read below ends at once.
+        using (cancel.Token.Register(open.Dispose))
+        {
+            if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen) return;
+            (coachLive, coachLiveFor) = (LiveAnswer.Start with { Run = run, Session = runSession }, mine);
+            if (ThreadView.Visibility == Visibility.Visible) ShowConversation(toEnd: chatEnd.Follows);
+            try
+            {
+                using var reader = new StreamReader(await open.Content.ReadAsStreamAsync());
+                await foreach (var e in ServerSentEvents.ReadAsync(reader))
+                {
+                    if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen || coachLive is null) break;
+                    coachLive = coachLive.Apply(e);
+                    // Coach's words come in the thread, not here: only what changes the live line or its steps is drawn.
+                    if (e.Name != "text" && ThreadView.Visibility == Visibility.Visible) ShowConversation(toEnd: chatEnd.Follows);
+                    if (coachLive.Ended) break;
+                }
+            }
+            catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or ObjectDisposedException or OperationCanceledException) { }
+        }
+        if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen) return;
+        coachLive = null;
+        await LoadThreadAsync();
     }
 
     /// <summary>Coach works, or a sent message waits: each read is drawn.</summary>
