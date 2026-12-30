@@ -16,6 +16,9 @@ public sealed partial class CoachPanel
     /// <summary>An ask_taf card's Open: the taf's chat, by its tafs cloud id, with these words put in its box; Coach closes.</summary>
     public event Action<string, string>? TafChosenWith;
 
+    /// <summary>Whether this person may send in a taf's chat, by its id: its use or its manage. ask_taf's button shows only then.</summary>
+    public Func<string, bool>? UsesTaf { get; set; }
+
     UIElement AskTafCard(CoachCard card)
     {
         var w = App.Words;
@@ -38,7 +41,7 @@ public sealed partial class CoachPanel
         var said = Words(card.Text ?? "", 15, "TafsInkText");
         said.IsTextSelectionEnabled = true;
         panel.Children.Add(said);
-        if (listed is not null && card.Text?.Trim() is { Length: > 0 } words && ManagesTaf?.Invoke(listed.Id) == true)
+        if (listed is not null && card.Text?.Trim() is { Length: > 0 } words && UsesTaf?.Invoke(listed.Id) == true)
         {
             var open = new Button
             {

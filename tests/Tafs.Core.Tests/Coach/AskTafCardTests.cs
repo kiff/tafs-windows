@@ -71,4 +71,27 @@ public class AskTafCardTests
         Assert.False(string.IsNullOrWhiteSpace(En.Get("record.open_taf_chat")));
         Assert.False(string.IsNullOrWhiteSpace(En.Get("taf.gone")));
     }
+
+    /// <summary>
+    /// Attack: somebody who may use a taf, and not manage it, given no way into its chat, which is theirs to send in; or
+    /// somebody who may only oversee it handed into one that isn't. The button goes by use or manage, as on Linux and the Mac.
+    /// </summary>
+    [Fact]
+    public void Its_button_is_for_whoever_may_use_the_taf_or_manage_it()
+    {
+        var access = JsonDocument.Parse("""
+            {"agents": {
+              "a_use":     {"use": true,  "oversee": false, "manage": false},
+              "a_manage":  {"use": false, "oversee": false, "manage": true},
+              "a_oversee": {"use": false, "oversee": true,  "manage": false}}}
+            """).RootElement;
+        var uses = CoachAccess.Uses(access)!;
+        Assert.True(uses["a_use"]);
+        Assert.True(uses["a_manage"]);
+        Assert.False(uses["a_oversee"]);
+        Assert.Null(CoachAccess.Uses(null));
+        var code = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.AskTaf.cs"));
+        Assert.Contains("UsesTaf?.Invoke(listed.Id) == true", code);
+        Assert.DoesNotContain("ManagesTaf", code);
+    }
 }
