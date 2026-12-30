@@ -143,6 +143,25 @@ public class FirstPagesTests
         Assert.Null(Welcome.FirstCardShows(null));
     }
 
+    /// <summary>
+    /// Attack: the first Card's page skipped for a person whose account lists someone else's approved taf, since the list is the
+    /// account's and tafs cloud's word is the person's. Windows asks tafs cloud first; it goes on with nothing read only once
+    /// tafs cloud has said, in this session, that they've approved a Card, and counts the list only where it said nothing.
+    /// </summary>
+    [Fact]
+    public void A_first_cards_page_asks_tafs_cloud_before_the_accounts_list()
+    {
+        var code = App().Single(f => f.Name == "MainWindow.FirstYes.cs").Code;
+        var body = code[code.IndexOf("Task<FirstPagesView.Left> FirstCardAsync(", StringComparison.Ordinal)..];
+        body = body[..body.IndexOf("\n    }\n", StringComparison.Ordinal)];
+        var skip = body.IndexOf("if (firstCardDoneIn == sessions) return FirstPagesView.Left.Approve;", StringComparison.Ordinal);
+        var read = body.IndexOf("await WelcomeReadAsync()", StringComparison.Ordinal);
+        var list = body.IndexOf("home?.Tafs", StringComparison.Ordinal);
+        Assert.True(skip >= 0 && read > skip && list > read, body);
+        Assert.Contains("if (shows == false) firstCardDoneIn = reading;", body);
+        Assert.DoesNotContain("return FirstPagesView.Left.Approve;", body[(skip + 70)..read]);
+    }
+
     static IEnumerable<(string Name, string Code)> App() =>
         Directory.EnumerateFiles(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))

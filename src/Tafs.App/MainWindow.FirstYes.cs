@@ -20,6 +20,9 @@ public sealed partial class MainWindow
     /// <summary>The page is up, or being asked about: a second yes meanwhile asks for nothing.</summary>
     bool yesAsked;
 
+    /// <summary>The session tafs cloud has said has approved a Card (<c>first_card</c>): no first Card's page, and nothing read for it.</summary>
+    int? firstCardDoneIn;
+
     /// <summary>
     /// Whether to go on and ask for the yes: at once when this person has read the page, else after its button. Not now, or a
     /// sign-out meanwhile, is no: nothing is recorded, and nobody was asked for a fingerprint.
@@ -44,15 +47,17 @@ public sealed partial class MainWindow
     /// </summary>
     async Task<FirstPagesView.Left> FirstCardAsync(FirstPages.Signer signer, Func<UIElement> own)
     {
-        // A taf approved on this list says it isn't their first, and Approve goes on with nothing read. Where it lists none, or
-        // isn't read yet, tafs cloud says, the same on every device (first_card): a taf approved elsewhere, or since deleted,
-        // counts there. Where it doesn't say yet, the list does, and not read, nobody is told that this one is their first.
-        var listed = home?.Tafs.Count(t => t.Issued && t.CardIds.Count > 0);
-        if (listed > 0) return FirstPagesView.Left.Approve;
+        // tafs cloud says whether this person has approved a Card, the same on every device (first_card): the account's list
+        // can't, since on an account several people share it holds others' tafs. Once it's said they have, this session asks
+        // no more, so a later Approve waits for nothing. Where it doesn't say yet, the list does, and not read, nobody is told
+        // that this one is their first.
+        if (firstCardDoneIn == sessions) return FirstPagesView.Left.Approve;
         var reading = sessions;
         var welcome = await WelcomeReadAsync();
         if (reading != sessions) return FirstPagesView.Left.Back;
-        var approved = Welcome.FirstCardShows(welcome) is { } shows ? (shows ? 0 : 1) : listed;
+        var shows = Welcome.FirstCardShows(welcome);
+        if (shows == false) firstCardDoneIn = reading;
+        var approved = shows is { } said ? (said ? 0 : 1) : home?.Tafs.Count(t => t.Issued && t.CardIds.Count > 0);
         return approved is { } n && FirstPages.CardGoes(n, yesRead: false) is not null
             ? await BeforeYesAsync(signer, own, welcome) : FirstPagesView.Left.Approve;
     }
