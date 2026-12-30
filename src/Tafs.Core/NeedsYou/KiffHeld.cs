@@ -399,8 +399,13 @@ public static class KiffHeld
     /// </summary>
     public static IReadOnlyList<string> Details(KiffHold e)
     {
-        var drawn = AmountKey(e)?.ToLowerInvariant();
-        bool Listed(string k) => k.ToLowerInvariant() != drawn && !KiffOwnArguments.Contains(k.ToLowerInvariant());
+        // The one argument the amount line stands for: the exact name first, else the first in code point order that differs
+        // only in case. Any other spelling of it (an "Amount" beside an "amount") is written, since only one is drawn above.
+        var keys = (IEnumerable<string>?)e.ArgumentValues?.Keys ?? e.Arguments?.Keys ?? [];
+        var drawn = AmountKey(e) is { } key
+            ? keys.FirstOrDefault(k => k == key) ?? keys.Order(CodePoints).FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase))
+            : null;
+        bool Listed(string k) => k != drawn && !KiffOwnArguments.Contains(k.ToLowerInvariant());
         if (e.ArgumentValues is { } values)
             return values.Keys.Order(CodePoints).Where(Listed)
                 .Where(k => !(values[k].ValueKind == JsonValueKind.String && values[k].GetString()!.Length == 0))
