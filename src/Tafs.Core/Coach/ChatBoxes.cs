@@ -68,6 +68,9 @@ public sealed class ChatBox
     /// <summary>The ids of what's on its way now.</summary>
     internal IReadOnlyList<string> OnItsWay = [];
 
+    /// <summary>Whether this waiting message is on its way now: Don't send can't take it back, so it's drawn as going, with none.</summary>
+    public bool Going(string id) => Now.OnItsWay.Contains(id);
+
     /// <summary>Written with no internet, with every file in the tray, up or not.</summary>
     public void Wait(string text, string id)
     {
@@ -130,6 +133,17 @@ public sealed class ChatBox
         Now.Rewriting?.Invoke();
         Now.Words = Both(words, Now.Words);
         Now.Rewritten?.Invoke();
+    }
+
+    /// <summary>
+    /// Words the person was handed to send here (Coach's <c>ask_taf</c>): in the box ahead of what's typed there, and only once, so
+    /// words that already open the box aren't put there again. Nothing is sent: the person sends them.
+    /// </summary>
+    public void PutAhead(string words)
+    {
+        var put = words.Trim();
+        if (put.Length == 0 || Now.Words.TrimStart().StartsWith(put, StringComparison.Ordinal)) return;
+        GiveBack(put);
     }
 
     /// <summary>This box is <paramref name="to"/> from now on: what it held goes with it, in the order it was written.</summary>
@@ -268,6 +282,8 @@ public sealed class ChatBoxes
         var (message, count) = box.NextToGo(limit);
         var ids = box.Waiting.Take(count).Select(m => m.Id).ToList();
         box.OnItsWay = ids;
+        // Whoever shows the chat draws it as going now, with no Don't send that would do nothing.
+        box.Tell();
         try
         {
             foreach (var file in message.Files.Where(f => f.CanRetry || f.Uploading && f.Up is not null)) await box.Files.SendUpAsync(file);
@@ -299,7 +315,12 @@ public sealed class ChatBoxes
             Keep(box, message, ids, why);
             return true;
         }
-        finally { box.Now.OnItsWay = box.Now.OnItsWay.Except(ids).ToList(); }
+        finally
+        {
+            box.Now.OnItsWay = box.Now.OnItsWay.Except(ids).ToList();
+            // No longer on its way: one that waits on is drawn with its Don't send again.
+            box.Now.Tell();
+        }
     }
 
     bool Has(ChatBox box) => kept.Contains(box.Now);

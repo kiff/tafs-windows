@@ -805,6 +805,8 @@ public sealed partial class CoachPanel : UserControl
                 else if (shown.Card.Kind == "sign_in") ThreadItems.Children.Add(SignIn(thread, shown.Card));
                 else if (shown.Card.Kind == "door") ThreadItems.Children.Add(DoorCard(shown.Card));
                 else if (shown.Card.Kind == "knob") ThreadItems.Children.Add(KnobCard(shown.Card));
+                // An ask_taf with no words hands nothing over: no card, as on Linux.
+                else if (shown.Card.Kind == "ask_taf") { if (!string.IsNullOrWhiteSpace(shown.Card.Text)) ThreadItems.Children.Add(AskTafCard(shown.Card)); }
                 else if (shown.Card.Kind == "app_event") ThreadItems.Children.Add(AppEvent(thread, shown.Card));
                 else if (OtherDeviceCard.Of(w, thread, shown, ChatViews.Zone) is { } other) ThreadItems.Children.Add(OtherDevice(other));
                 if (shown == waitingCard && ThreadItems.Children.Count > before) waitingElement = ThreadItems.Children[^1] as FrameworkElement;
@@ -1210,7 +1212,7 @@ public sealed partial class CoachPanel : UserControl
     /// The kinds of card drawn so far: the others come in their own changes, their answers in bubbles until then. Every kind the
     /// thread draws below is listed here: a kind left out is never drawn, whatever draws it.
     /// </summary>
-    static readonly string[] Kinds = ["questions", "notice", "result", "confirm", "approval", "sign_in", "door", "knob", "app_event"];
+    static readonly string[] Kinds = ["questions", "notice", "result", "confirm", "approval", "sign_in", "door", "knob", "app_event", "ask_taf"];
 
     /// <summary>
     /// A sign-in, as the iPad's <c>SetupChatView.signIn</c>: "Needs you · sign in", "Sign in at Gmail", the line that the vendor's

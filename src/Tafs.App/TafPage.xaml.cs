@@ -1123,7 +1123,7 @@ public sealed partial class TafPage : Page
         AddSteering(Brush);
         // What was written with no internet: it goes by itself once it's back.
         foreach (var m in Box.Waiting)
-            ChatPane.Children.Add(Own(ChatViews.WaitingBubble(w, m, Brush, () => { if (Box.DontSend(m.Id)) ShowSend(); }), m.Text));
+            ChatPane.Children.Add(Own(ChatViews.WaitingBubble(w, m, Brush, Box.Going(m.Id), () => { if (Box.DontSend(m.Id)) ShowSend(); }), m.Text));
         ChatViews.ShowNoInternet(NoInternet, NoInternetText, Box);
         // What tafs cloud didn't take, after the thread, where it was written.
         foreach (var m in Box.Unsent)

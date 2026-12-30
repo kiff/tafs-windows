@@ -29,7 +29,10 @@ public class LiveLinesTests
             .SelectMany(f => SetAside(Path.GetFileName(f), File.ReadAllText(f)))
             .ToList();
         Assert.True(found.Count == 0, "live settings set apart from LiveLine, whose change no screen reader is told of: " + string.Join(", ", found));
-        Assert.Contains("RaiseNotificationEvent", File.ReadAllText(Path.Combine(app, "LiveLine.cs")));
+        var live = File.ReadAllText(Path.Combine(app, "LiveLine.cs"));
+        Assert.Contains("RaiseNotificationEvent", live);
+        // What's said, and when, is the core's rule, each condition tested there (LiveLineRuleTests).
+        Assert.Contains("if (!LiveLineRule.Heard(", live);
     }
 
     [Fact]

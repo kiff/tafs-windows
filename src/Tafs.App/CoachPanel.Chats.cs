@@ -278,7 +278,7 @@ public sealed partial class CoachPanel
         if (Box.Queued is { } queued) ThreadItems.Children.Add(ChatPinner.Own(QueuedBubble(queued), queued));
         // What was written with no internet: it goes by itself once it's back.
         foreach (var m in Box.Waiting)
-            ThreadItems.Children.Add(ChatPinner.Own(ChatViews.WaitingBubble(App.Words, m, Brush, () => { ChangeBoxes(() => Box.DontSend(m.Id)); ShowConversation(); }), m.Text));
+            ThreadItems.Children.Add(ChatPinner.Own(ChatViews.WaitingBubble(App.Words, m, Brush, Box.Going(m.Id), () => { ChangeBoxes(() => Box.DontSend(m.Id)); ShowConversation(); }), m.Text));
         ChatViews.ShowNoInternet(CoachNoInternet, CoachNoInternetText, Box);
         // What tafs cloud didn't take, after it, where it was written.
         foreach (var m in Box.Unsent)

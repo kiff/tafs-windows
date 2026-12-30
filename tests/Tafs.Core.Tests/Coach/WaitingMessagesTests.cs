@@ -149,6 +149,35 @@ public sealed class WaitingMessagesTests
         Assert.Empty(sent);
     }
 
+    /// <summary>
+    /// On its way, it says so (<see cref="ChatBox.Going"/>), so it's drawn as going with no Don't send that would do nothing, and
+    /// whoever shows the chat is told as it starts and as it ends: lost on the way, it waits again, Don't send back.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task On_its_way_it_says_so_and_the_chat_is_told_as_it_starts_and_ends(bool reached)
+    {
+        var box = boxes.Open(Notes);
+        box.Wait("One", "m1");
+        var told = 0;
+        box.Changed += () => told++;
+        var answer = new TaskCompletionSource<(string?, Refusal?)>();
+        var online = true;
+        var going = boxes.GoAsync(1000, (_, _) => answer.Task, () => online, "", _ => Task.FromResult(false), _ => Task.CompletedTask);
+        Assert.True(box.Going("m1"));
+        Assert.True(told > 0);
+        Assert.False(box.DontSend("m1"));
+        var before = told;
+        online = reached;
+        answer.SetResult(reached ? (null, null) : (null, new Refusal("No internet.", Status: 0)));
+        await going;
+        Assert.False(box.Going("m1"));
+        Assert.True(told > before);
+        if (reached) Assert.Empty(box.Waiting);
+        else Assert.True(box.DontSend("m1"));
+    }
+
     /// <summary>On its way, it can't be taken back: it would be sent and in the box as well.</summary>
     [Fact]
     public async Task On_its_way_it_is_not_taken_back_nor_sent_twice()
