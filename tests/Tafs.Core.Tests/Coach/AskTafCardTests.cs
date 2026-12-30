@@ -93,26 +93,25 @@ public class AskTafCardTests
     }
 
     /// <summary>
-    /// Attack: somebody who may use a taf, and not manage it, given no way into its chat, which is theirs to send in; or
-    /// somebody who manages or oversees a taf, and may not use it, handed into a chat where tafs cloud refuses their message
-    /// ("isn't shared with you to use"). The button goes by KIFF's use alone, as tafs cloud's check, Linux and Android have it.
+    /// Attack: somebody handed into a chat where tafs cloud refuses their message ("isn't shared with you to use"), or kept out
+    /// of one that's theirs, because this app worked out who may ask by itself and got it wrong. Who may ask is tafs cloud's
+    /// one answer on Home (<c>may_ask</c>), read from the same KIFF answer its check reads; the card draws by it alone, and
+    /// none from an older tafs cloud draws no button.
     /// </summary>
     [Fact]
-    public void Its_button_is_for_whoever_may_use_the_taf()
+    public void Its_button_goes_by_tafs_clouds_may_ask_alone()
     {
-        var access = JsonDocument.Parse("""
-            {"agents": {
-              "a_use":     {"use": true,  "oversee": false, "manage": false},
-              "a_manage":  {"use": false, "oversee": false, "manage": true},
-              "a_oversee": {"use": false, "oversee": true,  "manage": false}}}
-            """).RootElement;
-        var uses = CoachAccess.Uses(access)!;
-        Assert.True(uses["a_use"]);
-        Assert.False(uses["a_manage"]);
-        Assert.False(uses["a_oversee"]);
-        Assert.Null(CoachAccess.Uses(null));
+        var home = Tafs.Core.Home.HomeList.Read(En, JsonDocument.Parse("""
+            {"tafs":[
+              {"id":"t_yes","name":"Bookings","state":"idle","may_ask":true},
+              {"id":"t_no","name":"Refunds","state":"idle","may_ask":false},
+              {"id":"t_old","name":"Invoices","state":"idle"},
+              {"id":"t_odd","name":"Leads","state":"idle","may_ask":"true"}]}
+            """).RootElement, TimeZoneInfo.Utc);
+        Assert.Equal([true, false, false, false], home.Tafs.Select(t => t.MayAsk));
         var code = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.AskTaf.cs"));
-        Assert.Contains("UsesTaf?.Invoke(listed.Id) == true", code);
-        Assert.DoesNotContain("ManagesTaf", code);
+        Assert.Contains("&& listed.MayAsk)", code);
+        foreach (var own in new[] { "UsesTaf", "ManagesTaf", "CoachAccess" }) Assert.DoesNotContain(own, code);
+        Assert.DoesNotContain("Uses(", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Coach", "CoachAccess.cs")));
     }
 }

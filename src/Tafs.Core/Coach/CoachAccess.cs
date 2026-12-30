@@ -30,14 +30,6 @@ public static class CoachAccess
     public static IReadOnlyDictionary<string, bool>? Manage(JsonElement? answer) =>
         Agents(answer)?.EnumerateObject().ToDictionary(a => a.Name, a => a.Value.GetProperty("manage").GetBoolean());
 
-    /// <summary>
-    /// Which agents the person may use, by agent: its <c>use</c> alone, which is what tafs cloud asks of a message in a taf's
-    /// chat (it refuses one without it, "isn't shared with you to use"). Managing or overseeing a taf alone doesn't let
-    /// anybody send there. None when the access doesn't read; an agent not listed isn't used.
-    /// </summary>
-    public static IReadOnlyDictionary<string, bool>? Uses(JsonElement? answer) =>
-        Agents(answer)?.EnumerateObject().ToDictionary(a => a.Name, a => a.Value.GetProperty("use").GetBoolean());
-
     /// <summary><c>{"agents": {…}}</c>, every agent read as the iPad's synthesized <c>Access</c>, or none.</summary>
     static JsonElement? Agents(JsonElement? answer)
     {

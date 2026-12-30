@@ -16,9 +16,6 @@ public sealed partial class CoachPanel
     /// <summary>An ask_taf card's Open: the taf's chat, by its tafs cloud id, with these words put in its box; Coach closes.</summary>
     public event Action<string, string>? TafChosenWith;
 
-    /// <summary>Whether this person may send in a taf's chat, by its id: KIFF's use for it, as tafs cloud asks. ask_taf's button shows only then.</summary>
-    public Func<string, bool>? UsesTaf { get; set; }
-
     /// <summary>Whether Home has been read, its list of tafs empty or not: only then is a taf it lacks said to be gone.</summary>
     public Func<bool>? HomeRead { get; set; }
 
@@ -46,7 +43,7 @@ public sealed partial class CoachPanel
             panel.Children.Add(Words(w.Get("taf.gone"), 14, "TafsSoftText"));
             return Carded(panel);
         }
-        if (listed is not null && card.Text?.Trim() is { Length: > 0 } words && UsesTaf?.Invoke(listed.Id) == true)
+        if (listed is not null && card.Text?.Trim() is { Length: > 0 } words && listed.MayAsk)
         {
             var open = new Button
             {
