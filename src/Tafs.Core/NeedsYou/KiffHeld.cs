@@ -399,8 +399,15 @@ public static class KiffHeld
     /// </summary>
     public static IReadOnlyList<string> Details(KiffHold e)
     {
-        var drawn = AmountKey(e)?.ToLowerInvariant();
-        bool Listed(string k) => k.ToLowerInvariant() != drawn && !KiffOwnArguments.Contains(k.ToLowerInvariant());
+        // The one argument the amount line stands for: the exact name first, else the first in code point order that differs
+        // only in case, and only while its value is the figure drawn above. Any other spelling of it (an "Amount" beside an
+        // "amount"), or one whose value isn't that figure, is written: what goes to the vendor is never left unseen.
+        var keys = (IEnumerable<string>?)e.ArgumentValues?.Keys ?? e.Arguments?.Keys ?? [];
+        var drawn = AmountKey(e) is { } key && e.Parameters is { } parameters
+            && (keys.FirstOrDefault(k => k == key) ?? keys.Order(CodePoints).FirstOrDefault(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase)))
+                is { } candidate && SameFigure(e, candidate, parameters[key])
+            ? candidate : null;
+        bool Listed(string k) => k != drawn && !KiffOwnArguments.Contains(k.ToLowerInvariant());
         if (e.ArgumentValues is { } values)
             return values.Keys.Order(CodePoints).Where(Listed)
                 .Where(k => !(values[k].ValueKind == JsonValueKind.String && values[k].GetString()!.Length == 0))
@@ -409,6 +416,13 @@ public static class KiffHeld
         return arguments.Keys.Order(CodePoints).Where(k => Listed(k) && arguments[k].Length > 0)
             .Select(k => $"{Visible(k)}: {Visible(arguments[k])}").ToList();
     }
+
+    /// <summary>Whether the argument <paramref name="key"/> carries exactly KIFF's figure <paramref name="figure"/>: a whole number equal to it.</summary>
+    static bool SameFigure(KiffHold e, string key, long figure) =>
+        e.ArgumentValues is { } values && values.TryGetValue(key, out var v)
+            ? v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) && n == figure
+            : e.Arguments is { } arguments && arguments.TryGetValue(key, out var text)
+              && text == figure.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>
     /// <paramref name="label"/>'s value as lines, as every app writes them: a plain value on its label's line; a list's items

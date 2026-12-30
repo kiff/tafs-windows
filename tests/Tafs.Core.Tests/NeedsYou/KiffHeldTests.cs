@@ -176,6 +176,36 @@ public class KiffHeldTests
         Assert.Equal(["charge: ch_1", "percent_off: 10"], KiffHeld.Details(paid));
     }
 
+    /// <summary>
+    /// Attack: a figure left out of Details because it's spelled like the drawn one, so it shows nowhere. Only the one
+    /// argument the amount line stands for is left out: its exact name first, else the first that differs in case alone; an
+    /// "Amount" beside an "amount" is written. And a key the amount line is said to draw is always drawn there, so nothing
+    /// is left out of Details that the line above didn't show.
+    /// </summary>
+    [Fact]
+    public void Only_the_argument_the_amount_line_draws_is_left_out()
+    {
+        const string twice = """{"exceptions":[{"id":"ce_t","subject":"a","action":"stripe.refund","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"amount":2550,"Amount":9999,"charge":"ch_1"},"parameters":{"amount":2550},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}""";
+        Assert.Equal(["Amount: 9999", "charge: ch_1"], KiffHeld.Details(One(twice)));
+        // Named in another case only: that one stands for the drawn amount, and isn't written twice.
+        const string other = """{"exceptions":[{"id":"ce_o","subject":"a","action":"stripe.refund","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"Amount":2550,"charge":"ch_1"},"parameters":{"amount":2550},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}""";
+        Assert.Equal(["charge: ch_1"], KiffHeld.Details(One(other)));
+        // But an argument whose value isn't the figure drawn above is what goes to the vendor, so it's written, by either name.
+        foreach (var name in new[] { "amount", "Amount" })
+        {
+            var differs = """{"exceptions":[{"id":"ce_d","subject":"a","action":"stripe.refund","entity_id":"e","status":"held","breaches":[],"created_at":"2026-12-30T19:00:00Z","arguments":{"NAME":9999,"charge":"ch_1"},"parameters":{"amount":2550},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}"""
+                .Replace("NAME", name);
+            Assert.Equal([$"{name}: 9999", "charge: ch_1"], KiffHeld.Details(One(differs)));
+        }
+        // Whatever key the line is said to draw, it draws.
+        foreach (var held in new[] { twice, other, """{"exceptions":[{"id":"ce_s","subject":"a","action":"x","entity_id":"e","status":"held","breaches":[{"outcome":"held","quantity":"sum(total)","limit":100}],"created_at":"2026-12-30T19:00:00Z","arguments":{"total":250},"parameters":{"total":250,"count":3}}]}""" })
+        {
+            var e = One(held);
+            Assert.NotNull(KiffHeld.AmountKey(e));
+            Assert.NotNull(KiffHeld.Amount(e));
+        }
+    }
+
     /// <summary>A key sent twice shows the last, which is what runs, at the top and nested; the read never fails on it.</summary>
     [Fact]
     public void A_key_sent_twice_shows_the_last()
