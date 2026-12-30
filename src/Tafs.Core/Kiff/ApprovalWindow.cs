@@ -145,9 +145,12 @@ public static class ApprovalWindow
     /// profile, the digests of that profile and of KIFF's words for it, and the words' language when KIFF's answer had one.
     /// Signed, so the signature covers them.
     /// </summary>
-    public static byte[] ApproveBody(string digest, string? profileSha256 = null, string? wordsSha256 = null, string? wordsLang = null)
+    public static byte[] ApproveBody(string digest, string? profileSha256 = null, string? wordsSha256 = null, string? wordsLang = null, string? withSha256 = null)
     {
         var o = new JsonObject { ["digest"] = digest };
+        // A new sign-in's yes, over the list of what it brings back that the person read (<see cref="FreshSignIn"/>): on connect-fresh
+        // alone, since planque refuses it on any other approve.
+        if (withSha256 is not null) o["with_sha256"] = withSha256;
         if (profileSha256 is not null && wordsSha256 is not null)
         {
             var kiff = new JsonObject { ["profile_sha256"] = profileSha256, ["words_sha256"] = wordsSha256 };

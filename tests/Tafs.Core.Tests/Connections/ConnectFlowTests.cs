@@ -46,6 +46,8 @@ public class ConnectFlowTests
             (window, path, body, key) => { Said.Add($"key {window[..5]}{window[^1]} {path} {Encoding.UTF8.GetString(body)} {key}"); return Task.FromResult(Taps.Dequeue()); })
         {
             SessionTap = (path, body) => { Said.Add($"session {path} {Encoding.UTF8.GetString(body)}"); return Task.FromResult(Taps.Dequeue()); },
+            // Read alone with no list served, as a planque from before it: a new sign-in goes on with no hash (FreshSignInTests).
+            GrantAlone = id => Task.FromResult<PlanqueGrant?>(Now.FirstOrDefault(g => g.Id == id)),
             TapDelete = (window, path) => { Said.Add($"delete {window[..5]}{window[^1]} {path}"); return Task.FromResult(Taps.Dequeue()); },
         };
     }
