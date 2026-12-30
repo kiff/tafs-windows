@@ -347,13 +347,15 @@ static class ChatViews
     public static StackPanel LiveWork(Tafs.Core.Taf.LiveAnswer answer, Func<string, Brush> brush)
     {
         var block = new StackPanel { Spacing = 6 };
-        AutomationProperties.SetAutomationId(block, "work-block");
         if (answer.Line(App.Words) is { } line)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             row.Children.Add(new ProgressRing { IsActive = true, Width = 14, Height = 14 });
-            row.Children.Add(CoachPanel.Words(line, 13, "TafsSoftText"));
-            AutomationProperties.SetLiveSetting(row, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            // On the line itself: a panel has no automation peer, so a screen reader never hears what's set on one.
+            var said = CoachPanel.Words(line, 13, "TafsSoftText");
+            AutomationProperties.SetLiveSetting(said, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+            AutomationProperties.SetAutomationId(said, "work-line");
+            row.Children.Add(said);
             block.Children.Add(row);
         }
         // The steps done so far: tries of one step as one row, failures left out while it works.
