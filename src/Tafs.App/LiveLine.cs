@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Tafs.Core.Ci;
 
 namespace Tafs.App;
 
@@ -45,14 +46,11 @@ static class LiveLine
     // that moves on fast is heard where it stands.
     static void Raise(FrameworkElement element, FrameworkElement? shownBy, AutomationLiveSetting how, string words)
     {
-        if (!Heard(element.IsLoaded, element.Visibility, shownBy?.Visibility, element is InfoBar { IsOpen: false }, words)) return;
+        if (!LiveLineRule.Heard(element.IsLoaded, element.Visibility == Visibility.Visible,
+                shownBy is null ? null : shownBy.Visibility == Visibility.Visible, element is InfoBar { IsOpen: false }, words)) return;
         var peer = FrameworkElementAutomationPeer.FromElement(element) ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
         peer?.RaiseNotificationEvent(AutomationNotificationKind.Other,
             how == AutomationLiveSetting.Assertive ? AutomationNotificationProcessing.ImportantMostRecent : AutomationNotificationProcessing.MostRecent,
             words, "tafs.live-line." + (AutomationProperties.GetAutomationId(element) is { Length: > 0 } id ? id : element.GetHashCode().ToString()));
     }
-
-    /// <summary>Whether a change is said: the line is drawn, it and the panel showing it are visible, and it has words.</summary>
-    static bool Heard(bool loaded, Visibility line, Visibility? panel, bool closed, string words) =>
-        loaded && line == Visibility.Visible && panel is null or Visibility.Visible && !closed && !string.IsNullOrWhiteSpace(words);
 }
