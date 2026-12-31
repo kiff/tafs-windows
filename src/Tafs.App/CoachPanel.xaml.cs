@@ -10,6 +10,7 @@ using SetupReadsPreviews = Tafs.Core.Approvals.SetupReadsPreviews;
 using KindLines = Tafs.Core.Approvals.KindLines;
 using KindPicks = Tafs.Core.Approvals.KindPicks;
 using MayDo = Tafs.Core.Approvals.MayDo;
+using ApprovalFace = Tafs.Core.Approvals.ApprovalFace;
 using MayDoGroup = Tafs.Core.Approvals.MayDoGroup;
 using MayDoGroupShown = Tafs.Core.Approvals.MayDoGroupShown;
 using MayDoShown = Tafs.Core.Approvals.MayDoShown;
@@ -1553,6 +1554,8 @@ public sealed partial class CoachPanel : UserControl
             AutomationProperties.SetAutomationId(nowWords, "approval.card-words");
             box.Children.Add(nowWords);
         }
+        // A new taf's approval as one sentence and Approve: its face, from KIFF's marks, and the whole Card under "What it may do".
+        ApprovalFace? face = null;
         if (draft?.Cards is { } held && (noApp ? approvable is not null && held.Count > 0 : next ? c.Signs?.Words is not null : draft.Says))
         {
             var card = new StackPanel { Spacing = 6 };
@@ -1575,15 +1578,17 @@ public sealed partial class CoachPanel : UserControl
             if (byKind is not null && !kindsFold) card.Children.Add(KindsSection(byKind, draft.Id));
             // Coach's own tools, which the same yes gives: after the job's lines, and only on the card that this PC signs by itself.
             if (c.CoachTools(noAppDraft) is { } withJob) card.Children.Add(WithJobSection(withJob, draft.Id));
+            face = noApp || mayDo is null ? null : ApprovalFace.Of(w, shownDraft, next);
             // Right above Approve: the one approval is the agreement.
             if (mayDo?.OneApproval is { } agreement)
             {
                 var one = Words(agreement, 13, "TafsSoftText");
                 one.Margin = new Thickness(0, 10, 0, 0);
                 AutomationProperties.SetAutomationId(one, "may-do.one-approval");
-                card.Children.Add(one);
+                if (face is null) card.Children.Add(one);
             }
-            box.Children.Add(new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") });
+            box.Children.Add(face is null ? new Border { Child = card, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") }
+                : FaceOf(face, card, draft.Id, mayDo?.OneApproval));
         }
         else if (grant is not null && ApprovalCard.CardNextWords(c) is { } nextWords) box.Children.Add(Words(nextWords, 13, "TafsSoftText"));
         // Setup's reads asked again on the connected grant, while the card waits: what Setup's read Card may do, by kind, from
@@ -1654,7 +1659,9 @@ public sealed partial class CoachPanel : UserControl
             var shownWords = grant is { Profile: not null } && !connected ? WordsFor(grant).Words : null;
             // A no-app card is ready only as its own check says (NoAppTapped); any other, with its grant as before.
             var ready = read == CardRead.Read && (noApp ? approvable is not null : grant is not null && (connected || grant.DigestMatches) && !(connected && draft is null)
-                && !(!connected && grant.Profile is not null && shownWords is null));
+                && !(!connected && grant.Profile is not null && shownWords is null))
+                // A face that left out a line KIFF keeps in sight is never said yes to.
+                && (face is null || ApprovalFace.HoldsEveryMark(face, kindPicks.PreviewOf(draft!) ?? draft!));
             var on = Approve is not null && answer is not null && ready && rulesShown && !busy && !moved;
             var approve = new Button
             {
@@ -1986,6 +1993,37 @@ public sealed partial class CoachPanel : UserControl
     }
 
     /// <summary>What stands over a draft's lines where it's signed: its job as KIFF quotes it, in sight and never in capitals; else its name.</summary>
+    /// <summary>
+    /// A new taf's approval face (design/one-sentence-approval-mockup): "Here's your taf. Read it, then approve it.", the job in one
+    /// sentence, the apps it works in with their accounts, what it does by itself that can't be taken back, then "What it may do",
+    /// which opens the whole Card before Approve, and "You can change or stop it at any time." Every line is KIFF's, as it marks it.
+    /// </summary>
+    Border FaceOf(ApprovalFace face, UIElement wholeCard, string draftId, string? agreement)
+    {
+        var w = App.Words;
+        var lines = new StackPanel { Spacing = 8 };
+        lines.Children.Add(Words(w.Get("approval.read_then_approve"), 13, "TafsSoftText"));
+        var sentence = Words(face.Sentence, 16, "TafsInkText");
+        sentence.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        AutomationProperties.SetAutomationId(sentence, "approval.face.sentence");
+        lines.Children.Add(sentence);
+        if (face.WorksIn.Count > 0)
+        {
+            lines.Children.Add(Words(w.Get("approval.works_in"), 12, "TafsDimText"));
+            foreach (var app in face.WorksIn) lines.Children.Add(Words(app, 14, "TafsInkText"));
+        }
+        foreach (var line in face.ByItself)
+        {
+            var said = Words(line, 14, "TafsInkText");
+            AutomationProperties.SetAutomationId(said, "approval.face.by-itself");
+            lines.Children.Add(said);
+        }
+        lines.Children.Add(ChatViews.Fold(folds, "may-do " + draftId, w.Get("taf.app.what_it_may_do"), wholeCard));
+        lines.Children.Add(Words(w.Get("approval.change_or_stop"), 13, "TafsSoftText"));
+        if (agreement is not null) lines.Children.Add(Words(agreement, 13, "TafsSoftText"));
+        return new Border { Child = lines, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") };
+    }
+
     static TextBlock CardHeading(Tafs.Core.Approvals.AgentDraft draft)
     {
         var (text, quoted) = draft.Heading(App.Words);
