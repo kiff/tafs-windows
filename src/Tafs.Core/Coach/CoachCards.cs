@@ -540,13 +540,14 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
     /// </summary>
     public static CardReply? Of(CardAnswer recorded, CoachCard card)
     {
-        // A question card settled another way: answered in the person's own words ("wrote"), or taken back by Coach on them
-        // ("no_answer" with taken_back), both "You answered in your own words."; or let go with no answer ("no_answer" alone).
-        // Nothing is left to pick on it: it says how it ended. A taken-back card says tafs cloud's own words where it sends them;
-        // a "wrote" card's words are the person's answer, already in the thread above it, so the line says only that they wrote.
-        if (card.Kind == "questions" && (recorded.State == "wrote" || recorded.State == "no_answer"))
-            return new CardReply(card.Kind, card.Id, Noted, recorded.TakenBack ? recorded.Words : null,
-                recorded.State == "wrote" || recorded.TakenBack ? "coach.answer.wrote" : "coach.answer.no_answer");
+        // A question card settled another way, with nothing left to pick: answered in the person's own words ("wrote"), "You
+        // answered in your own words." (its words are their answer, already in the thread above it); taken back by Coach, for
+        // whatever reason it no longer fits ("no_answer" with taken_back), tafs cloud's own words for it, else that Coach changed
+        // the request, never that they answered; let go with no answer ("no_answer" alone), that it stopped waiting.
+        if (card.Kind == "questions" && recorded.State == "wrote") return new CardReply(card.Kind, card.Id, Noted, null, "coach.answer.wrote");
+        if (card.Kind == "questions" && recorded.State == "no_answer")
+            return recorded.TakenBack ? new CardReply(card.Kind, card.Id, Noted, recorded.Words)
+                : new CardReply(card.Kind, card.Id, Noted, null, "coach.answer.no_answer");
         if (recorded.State != "answered") return null;
         var words = recorded.Words;
         var at = words.IndexOf(" · it didn't go through: ", StringComparison.Ordinal);

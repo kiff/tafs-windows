@@ -101,13 +101,13 @@ public class CoachContractTests
     }
 
     /// <summary>
-    /// A question card that Coach took back on the person's words, as tafs cloud serves it (<c>answer: {state: "no_answer",
-    /// taken_back: true}</c>): settled, saying they answered in their own words, with nothing to pick; one let go with no answer
-    /// says so. The approval beside it keeps its own answer.
+    /// A question card that Coach took back, as tafs cloud serves it (<c>answer: {state: "no_answer", taken_back: true}</c>):
+    /// settled with tafs cloud's own words, with nothing to pick, and never that the person answered; one let go with no answer
+    /// says it stopped waiting. The approval beside it keeps its own answer.
     /// </summary>
     [Theory]
-    [InlineData(true, "", "You answered in your own words.")]
     [InlineData(true, "Taken back by Coach", "Taken back by Coach")]
+    [InlineData(true, "", "Coach changed this request: see below")]
     [InlineData(false, "", "It stopped waiting, with no answer.")]
     public void A_question_card_taken_back_is_settled_with_nothing_to_pick(bool takenBack, string words, string line)
     {
