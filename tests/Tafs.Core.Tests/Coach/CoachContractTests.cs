@@ -61,7 +61,9 @@ public class CoachContractTests
         string What(ThreadItem i) => i.Card?.Ref ?? i.Message!.Text.Split(' ')[0];
         Assert.Equal(new[] { "Set", "Shippo's", "sess1#limits", "Up", "sess1#connect-stripe", "sess1#done", "Refunds" }, thread.Items.Select(What));
         var written = thread.Messages.Single(m => m.Text.StartsWith("Up to"));
-        Assert.Null(thread.AnswerTo("limits"));
+        // Answered in the person's own words: settled, with the line for it, and nothing left to pick.
+        Assert.Equal(CardReply.Noted, thread.AnswerTo("limits")!.Text);
+        Assert.Equal("You answered in your own words.", thread.AnswerTo("limits")!.NotedLine(En));
         Assert.Equal("limits", written.Answers);
         Assert.Equal("approved", thread.AnswerTo("connect-stripe")!.Text);
         Assert.Contains(thread.Drawn("questions", "notice", "result"), i => i.Message == written);
@@ -96,6 +98,26 @@ public class CoachContractTests
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/messages"));
         Assert.False(CoachChat.SignsRead("/v1/tafs/taf-c/conversation/s1/more"));
         Assert.Equal("/v1/tafs/taf%2Fc/conversation/s%2F1?can=no_app_cards,change_card", CoachChat.ConversationPath("taf/c", "s/1"));
+    }
+
+    /// <summary>
+    /// A question card that Coach took back on the person's words, as tafs cloud serves it (<c>answer: {state: "no_answer",
+    /// taken_back: true}</c>): settled, saying they answered in their own words, with nothing to pick; one let go with no answer
+    /// says so. The approval beside it keeps its own answer.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "You answered in your own words.")]
+    [InlineData(false, "It stopped waiting, with no answer.")]
+    public void A_question_card_taken_back_is_settled_with_nothing_to_pick(bool takenBack, string line)
+    {
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("coach-conversation.json")).GetRawText())!;
+        foreach (var shown in answer.AsObject().Select(p => p.Value).OfType<System.Text.Json.Nodes.JsonArray>().SelectMany(a => a)
+                     .Select(e => e?["component"] is null ? e?["card"] : e).Where(e => e?["component"]?["id"]?.GetValue<string>() == "limits"))
+            shown!["answer"] = new System.Text.Json.Nodes.JsonObject { ["state"] = "no_answer", ["words"] = "", ["taken_back"] = takenBack };
+        var thread = CoachThread.Read(System.Text.Json.JsonDocument.Parse(answer.ToJsonString()).RootElement)!;
+        Assert.Equal(CardReply.Noted, thread.AnswerTo("limits")!.Text);
+        Assert.Equal(line, thread.AnswerTo("limits")!.NotedLine(En));
+        Assert.Equal("approved", thread.AnswerTo("connect-stripe")!.Text);
     }
 
     /// <summary>
