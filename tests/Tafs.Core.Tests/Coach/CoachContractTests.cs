@@ -107,7 +107,7 @@ public class CoachContractTests
     /// </summary>
     [Theory]
     [InlineData(true, "Taken back by Coach", "Taken back by Coach")]
-    [InlineData(true, "", "Coach changed this request: see below")]
+    [InlineData(true, "", "It stopped waiting, with no answer.")]
     [InlineData(false, "", "It stopped waiting, with no answer.")]
     public void A_question_card_taken_back_is_settled_with_nothing_to_pick(bool takenBack, string words, string line)
     {
