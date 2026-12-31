@@ -122,6 +122,23 @@ public class CoachContractTests
     }
 
     /// <summary>
+    /// The fold is a question card's alone: an approval served <c>no_answer</c>, taken back or not, is never settled by it, so
+    /// it's drawn as its own rules have it, and no line of a question card's stands in for its yes.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_approval_served_no_answer_is_not_folded_as_a_question_card(bool takenBack)
+    {
+        var answer = System.Text.Json.Nodes.JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("coach-conversation.json")).GetRawText())!;
+        foreach (var shown in answer.AsObject().Select(p => p.Value).OfType<System.Text.Json.Nodes.JsonArray>().SelectMany(a => a)
+                     .Select(e => e?["component"] is null ? e?["card"] : e).Where(e => e?["component"]?["id"]?.GetValue<string>() == "connect-stripe"))
+            shown!["answer"] = new System.Text.Json.Nodes.JsonObject { ["state"] = "no_answer", ["words"] = "", ["taken_back"] = takenBack };
+        var thread = CoachThread.Read(System.Text.Json.JsonDocument.Parse(answer.ToJsonString()).RootElement)!;
+        Assert.NotEqual(CardReply.Noted, thread.AnswerTo("connect-stripe")?.Text);
+    }
+
+    /// <summary>
     /// What tafs cloud sends on a proven read: the contract's conversation with its approval marked <c>wider</c>, and a sign-in
     /// for the same app beside it, marked too. Both cards carry tafs cloud's words, as sent (the Mac's #134 test).
     /// </summary>
