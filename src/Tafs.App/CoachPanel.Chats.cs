@@ -428,7 +428,8 @@ public sealed partial class CoachPanel
         }
         if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen) return;
         if (coachLive?.Text.Trim() is { Length: > 0 } said) streamedAnswers.Add(said);
-        if (coachLive?.MessageId is { Length: > 0 } streamedId) streamedAnswers.Add("id:" + streamedId);
+        // Its run, which every message of the answer carries in its id ("{run}.{n}"), so it is known whatever words were saved.
+        if (coachLive?.Run is { Length: > 0 } streamedRun) streamedAnswers.Add("run:" + streamedRun);
         (coachLive, coachLiveText) = (null, null);
         await LoadThreadAsync();
     }
