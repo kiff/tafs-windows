@@ -885,4 +885,32 @@ public class ApprovalCardTests
             Assert.False(code.Contains("approval.on_my_phone", StringComparison.Ordinal), file);
         }
     }
+
+    /// <summary>
+    /// A waiting connect card is headed by tafs cloud's own title and text, as the Mac's, so it names the taf the way tafs cloud
+    /// names it now even where planque's line names only the app; each as sent, and none when tafs cloud sent none.
+    /// </summary>
+    [Fact]
+    public void A_waiting_connect_card_is_headed_by_tafs_clouds_title_and_text()
+    {
+        var named = Thread(Approval(more: """, "title": " Connect Outlook ", "text": "Approve to connect Outlook for Friday call-back list." """)).Shown[0].Card;
+        Assert.Equal(("Connect Outlook", "Approve to connect Outlook for Friday call-back list."), ApprovalCard.WaitingHead(named));
+
+        var bare = Thread(Approval(more: """, "title": "  ", "text": "" """)).Shown[0].Card;
+        Assert.Equal((null, null), ApprovalCard.WaitingHead(bare));
+        Assert.Equal((null, null), ApprovalCard.WaitingHead(Thread(Approval()).Shown[0].Card));
+
+        // Drawn before planque's line on the waiting card, where planque's line was all it showed.
+        var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
+        var head = panel.IndexOf("ApprovalCard.WaitingHead(c)", StringComparison.Ordinal);
+        var line = panel.IndexOf("box.Children.Add(Words(grant.Text, 15, \"TafsInkText\"));", StringComparison.Ordinal);
+        Assert.True(head > 0 && line > head, "the waiting card draws tafs cloud's title and text before planque's line");
+
+        // The draft's heading names the taf on a Card approved next too, before tafs cloud's "next" words, never in their place.
+        var heading = panel.IndexOf("card.Children.Add(CardHeading(draft));\n", StringComparison.Ordinal) is var at and >= 0 ? at
+            : panel.IndexOf("card.Children.Add(CardHeading(draft));\r\n", StringComparison.Ordinal);
+        var nextWords = panel.IndexOf("if (next) card.Children.Add(Words(c.Signs!.Words!", StringComparison.Ordinal);
+        Assert.True(heading > 0 && nextWords > heading, "the draft's heading is drawn first, a Card approved next included");
+        Assert.DoesNotContain("else card.Children.Add(CardHeading(draft));", panel);
+    }
 }
