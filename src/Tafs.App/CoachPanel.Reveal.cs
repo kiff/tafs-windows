@@ -47,7 +47,8 @@ public sealed partial class CoachPanel
             return again;
         }
         // Words already read in as they came show whole: the reveal would read them in a second time.
-        if (streamedAnswers.Remove(m.Text.Trim())) seenMessages.Add(key);
+        // By the stream's own message id where it gave one, else by its words.
+        if ((m.ServerId is { Length: > 0 } sid && streamedAnswers.Remove("id:" + sid)) | streamedAnswers.Remove(m.Text.Trim())) seenMessages.Add(key);
         if (!seenMessages.Add(key) && !revealing.ContainsKey(key) || !Animates || m.Text.Length < 2)
             return MarkdownView.Build(m.Text, 16, Brush, From(m));
         var host = new Border { Child = MarkdownView.Build("", 16, Brush, From(m)) };

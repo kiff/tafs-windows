@@ -428,6 +428,7 @@ public sealed partial class CoachPanel
         }
         if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen) return;
         if (coachLive?.Text.Trim() is { Length: > 0 } said) streamedAnswers.Add(said);
+        if (coachLive?.MessageId is { Length: > 0 } streamedId) streamedAnswers.Add("id:" + streamedId);
         (coachLive, coachLiveText) = (null, null);
         await LoadThreadAsync();
     }
