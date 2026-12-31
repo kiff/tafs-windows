@@ -26,6 +26,11 @@ public sealed partial class CoachPanel
     /// <summary>Where a message's links are: a page turn's answer asks before one opens.</summary>
     static LinkFrom From(ChatMessage m) => m.PageTurn ? LinkFrom.PageTurn : LinkFrom.Answer;
 
+    /// <summary>Whether Coach's message <paramref name="m"/> belongs to a run whose words were read in as they came: its id is that run's, "{run}.{n}".</summary>
+    bool StreamedRun(ChatMessage m) =>
+        m.From == ChatFrom.Taf && m.ServerId is { } sid && sid.LastIndexOf('.') is > 0 and var dot && !sid.EndsWith(".in", StringComparison.Ordinal)
+        && streamedAnswers.Contains("run:" + sid[..dot]);
+
     static bool Animates => new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
 
     /// <summary>Coach's words, drawn whole, or revealed when this answer arrived while the panel was open.</summary>
@@ -47,7 +52,8 @@ public sealed partial class CoachPanel
             return again;
         }
         // Words already read in as they came show whole: the reveal would read them in a second time.
-        if (streamedAnswers.Remove(m.Text.Trim())) seenMessages.Add(key);
+        // By the run that streamed it, where the message's id names one, else by its words.
+        if (streamedAnswers.Remove(m.Text.Trim()) | StreamedRun(m)) seenMessages.Add(key);
         if (!seenMessages.Add(key) && !revealing.ContainsKey(key) || !Animates || m.Text.Length < 2)
             return MarkdownView.Build(m.Text, 16, Brush, From(m));
         var host = new Border { Child = MarkdownView.Build("", 16, Brush, From(m)) };

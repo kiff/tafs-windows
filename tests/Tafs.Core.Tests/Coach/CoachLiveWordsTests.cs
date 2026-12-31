@@ -33,6 +33,8 @@ public class CoachLiveWordsTests
         Assert.DoesNotContain("Coach's words come in the thread, not here", chats);
         // Once the stream ends, its words are marked read, and the reveal shows that message whole.
         Assert.Contains("streamedAnswers.Add(said);", chats);
-        Assert.Contains("if (streamedAnswers.Remove(m.Text.Trim())) seenMessages.Add(key);", App("CoachPanel.Reveal.cs"));
+        Assert.Contains("streamedAnswers.Add(\"run:\" + streamedRun);", chats);
+        Assert.Contains("streamedAnswers.Remove(m.Text.Trim()) | StreamedRun(m)", App("CoachPanel.Reveal.cs"));
+        Assert.Contains("streamedAnswers.Contains(\"run:\" + sid[..dot])", App("CoachPanel.Reveal.cs"));
     }
 }

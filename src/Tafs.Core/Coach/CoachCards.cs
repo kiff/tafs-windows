@@ -353,7 +353,8 @@ static class Shape
 /// <summary>A card's answer as kiff/agents recorded it (the iPad's <c>CardAnswer</c>): its state, its words, and when.</summary>
 /// <param name="Answer">tafs cloud's stored answer, free of any language (<c>approved</c>, <c>declined</c>, <c>failed: …</c>): what an
 /// approval's outcome is read from. None from a tafs cloud before it.</param>
-public sealed record CardAnswer(string State, string Words, DateTimeOffset? At, CardOutcome? Outcome = null, string? Answer = null);
+/// <param name="TakenBack">Coach took the card back (<c>taken_back</c>), on the person's own words: tafs cloud's mark beside <c>no_answer</c>.</param>
+public sealed record CardAnswer(string State, string Words, DateTimeOffset? At, CardOutcome? Outcome = null, string? Answer = null, bool TakenBack = false);
 
 /// <summary>
 /// A card as the thread holds it (the iPad's <c>ShownComponent</c>): where it first appeared, its latest version, and its
@@ -383,7 +384,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         if (field is not { ValueKind: JsonValueKind.Object } a || !Shape.Optional(a, "state", Shape.Text) || !Shape.Optional(a, "words", Shape.Text)
             || !Shape.Optional(a, "by", Shape.Text)) return null;
         return new CardAnswer(Lenient.Text(a, "state") ?? "answered", Lenient.Text(a, "words") ?? "", Lenient.At(a, "at"), Outcome(Lenient.Field(a, "outcome")),
-            Lenient.Text(a, "answer"));
+            Lenient.Text(a, "answer"), a.TryGetProperty("taken_back", out var back) && back.ValueKind == JsonValueKind.True);
     }
 
     /// <summary>The outcome as the iPad reads it with <c>try?</c>, part by part: one part of another shape is none, never the rest.</summary>
@@ -501,7 +502,8 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
 /// An answer to a card, as the person's message carries it ("[questions q1] {…}", the iPad's <c>SetupThread.Answer</c>): the
 /// card's kind and id, the answer, and kiff/agents' words for it when it came as data.
 /// </summary>
-public sealed record CardReply(string Kind, string Id, string Text, string? Words = null)
+/// <param name="Line">Where a settled card has no words of tafs cloud's to say, the key of the line for how it was settled.</param>
+public sealed record CardReply(string Kind, string Id, string Text, string? Words = null, string? Line = null)
 {
     public bool Failed => Text.StartsWith("failed", StringComparison.Ordinal);
 
@@ -516,7 +518,7 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
     const string RanOut = "ran out";
 
     /// <summary>What a settled card says: tafs cloud's words, or where it sent none, that the setup moved on.</summary>
-    public string NotedLine(WordBook w) => Words?.Trim() is { Length: > 0 } note ? note : w.Get("coach.setup_changed_request_see_below");
+    public string NotedLine(WordBook w) => Words?.Trim() is { Length: > 0 } note ? note : w.Get(Line ?? "coach.setup_changed_request_see_below");
 
     public static CardReply? Parse(string message)
     {
@@ -538,6 +540,15 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
     /// </summary>
     public static CardReply? Of(CardAnswer recorded, CoachCard card)
     {
+        // A question card settled another way, with nothing left to pick: answered in the person's own words ("wrote"), "You
+        // answered in your own words." (its words are their answer, already in the thread above it); taken back by Coach
+        // ("no_answer" with taken_back), for whatever reason it no longer fits, tafs cloud's own words for it ("Taken back by
+        // Coach"), else that Coach changed the request, true whatever its reason, and never that nobody or the person answered;
+        // let go with no answer ("no_answer" alone), that it stopped waiting.
+        if (card.Kind == "questions" && recorded.State == "wrote") return new CardReply(card.Kind, card.Id, Noted, null, "coach.answer.wrote");
+        if (card.Kind == "questions" && recorded.State == "no_answer")
+            return recorded.TakenBack ? new CardReply(card.Kind, card.Id, Noted, recorded.Words)
+                : new CardReply(card.Kind, card.Id, Noted, null, "coach.answer.no_answer");
         if (recorded.State != "answered") return null;
         var words = recorded.Words;
         var at = words.IndexOf(" · it didn't go through: ", StringComparison.Ordinal);

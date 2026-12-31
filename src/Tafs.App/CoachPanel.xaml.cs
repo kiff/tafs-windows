@@ -1992,7 +1992,6 @@ public sealed partial class CoachPanel : UserControl
         return (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[key];
     }
 
-    /// <summary>What stands over a draft's lines where it's signed: its job as KIFF quotes it, in sight and never in capitals; else its name.</summary>
     /// <summary>
     /// A new taf's approval face (design/one-sentence-approval-mockup): "Here's your taf. Read it, then approve it.", the job in one
     /// sentence, the apps it works in with their accounts, what it does by itself that can't be taken back, then "What it may do",
@@ -2024,6 +2023,7 @@ public sealed partial class CoachPanel : UserControl
         return new Border { Child = lines, Padding = new Thickness(12), CornerRadius = new CornerRadius(12), Background = Brush("TafsRaised") };
     }
 
+    /// <summary>What stands over a draft's lines where it's signed: its job as KIFF quotes it, in sight and never in capitals; else its name.</summary>
     static TextBlock CardHeading(Tafs.Core.Approvals.AgentDraft draft)
     {
         var (text, quoted) = draft.Heading(App.Words);
