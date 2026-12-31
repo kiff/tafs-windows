@@ -253,6 +253,14 @@ public static class ApprovalCard
     }
 
     /// <summary>
+    /// A waiting connect card's head: tafs cloud's own title for the card, as sent, above planque's line, as Linux and Android draw
+    /// it. tafs cloud titles the card by the grant's own taf, so the card says which taf asks where planque's line names only the app.
+    /// The card's text isn't drawn there: it is Coach's own words, which can name another taf or an older name beside a yes. None
+    /// when tafs cloud sent no title.
+    /// </summary>
+    public static string? WaitingHead(CoachCard c) => c.Title?.Trim() is { Length: > 0 } title ? title : null;
+
+    /// <summary>
     /// tafs cloud's words for a Card approved next, on a card with no draft (an app's first sign-in), as the iPad's
     /// <c>cardNextWords</c>: none when its mark says the Card is signed now, or the connection is already done.
     /// </summary>

@@ -1511,6 +1511,15 @@ public sealed partial class CoachPanel : UserControl
         }
         else
         {
+            // tafs cloud's own title first, as Linux and Android draw it: it names the taf, where planque's line may name only the app.
+            // Never the card's text here, which is Coach's own words and can name another taf beside a yes.
+            if (ApprovalCard.WaitingHead(c) is { } headTitle)
+            {
+                var head = Words(headTitle, 15, "TafsInkText");
+                head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+                AutomationProperties.SetAutomationId(head, "approval.title");
+                box.Children.Add(head);
+            }
             box.Children.Add(Words(grant.Text, 15, "TafsInkText"));
             // The exact terms, for whoever wants them.
             if (grant.Terms is { Count: > 0 } terms)
@@ -1547,8 +1556,10 @@ public sealed partial class CoachPanel : UserControl
         if (draft?.Cards is { } held && (noApp ? approvable is not null && held.Count > 0 : next ? c.Signs?.Words is not null : draft.Says))
         {
             var card = new StackPanel { Spacing = 6 };
+            // The draft's heading names the taf as tafs cloud does, a Card approved next included, so the card says which taf asks
+            // even where planque's line above names only the app.
+            card.Children.Add(CardHeading(draft));
             if (next) card.Children.Add(Words(c.Signs!.Words!, 13, "TafsSoftText"));
-            else card.Children.Add(CardHeading(draft));
             // With the person's kinds, KIFF's draft read with them written in: its lines, with "You said…", are what's drawn and
             // signed. None read yet for these picks: the Card as drafted, and Approve reads it again instead of signing.
             var shownDraft = next ? draft : kindPicks.PreviewOf(draft) ?? draft;
