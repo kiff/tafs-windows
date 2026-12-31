@@ -129,6 +129,10 @@ public sealed record AgentDraft(string Id, string AgentId, string Status, string
     /// </summary>
     public IReadOnlyList<MayDoLine> MayDoLines { get; init; } = [];
 
+    /// <summary>KIFF's word (<c>says_in_sight</c>) that its lines carry the marks of what stays in sight: with it, a new taf's approval
+    /// is its face and "What it may do"; without it nobody said, and the whole card is drawn.</summary>
+    public bool SaysInSight { get; init; }
+
     /// <summary>The apps the draft's one yes connects too (KIFF's <c>connections</c>): none for a draft of Cards alone.</summary>
     public IReadOnlyList<DraftConnection> Connections { get; init; } = [];
 
@@ -382,6 +386,7 @@ public static class KiffDrafts
         {
             RawCards = Lenient.Field(d, "cards") is { ValueKind: JsonValueKind.Array } raw ? raw.EnumerateArray().Select(c => c.Clone()).ToList() : null,
             MayDoLines = MayDo.Read(d),
+            SaysInSight = Lenient.Field(d, "says_in_sight") is { ValueKind: JsonValueKind.True },
             Coach = CoachWithJob.Read(d),
             Job = T("job") is { Length: > 0 } job ? job : null, ServedTitle = T("card_title"),
             Connections = Lenient.Field(d, "connections") is { ValueKind: JsonValueKind.Array } named

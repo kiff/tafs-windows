@@ -17,11 +17,15 @@ public sealed record MayDoLine(MayDoGroup Group, string Category, string Words, 
     /// <summary>Its group's heading and its category's name as KIFF words them beside it (<c>group_words</c>, <c>category_words</c>), in the Card's language; none from an older KIFF.</summary>
     public string? GroupWords { get; init; }
     public string? CategoryWords { get; init; }
+
+    /// <summary>KIFF's mark (<c>in_sight</c>): the line stays on the face of a new taf's approval, above "What it may do".</summary>
+    public bool InSight { get; init; }
 }
 
 /// <summary>One term of a line that says several.</summary>
 /// <param name="Folded">KIFF's mark: it stands under Details, on the same card and word for word.</param>
-public sealed record MayDoTerm(string Words, bool Folded);
+/// <param name="InSight">KIFF's mark (<c>in_sight</c>): the term stays on the face of a new taf's approval.</param>
+public sealed record MayDoTerm(string Words, bool Folded, bool InSight = false);
 
 /// <summary>A line as drawn: KIFF's words, and its category's id.</summary>
 /// <param name="Parts">What it says in sight, each part on a line of its own: its terms but the folded, or the line whole.</param>
@@ -73,7 +77,7 @@ public static class MayDo
             // A line whose words draw nothing is no line, and none are kept (table B, B2g/B2h).
             if (group < 0 || string.IsNullOrEmpty(category) || string.IsNullOrEmpty(words) || !ServedWords.Shows(words)) return [];
             // Only KIFF's own true folds a line: anything else, and an older KIFF, leaves it in sight.
-            read.Add(new MayDoLine((MayDoGroup)group, category, words, Folds(l)) { Terms = Terms(l, words), GroupWords = Said(l, "group_words"), CategoryWords = Said(l, "category_words") });
+            read.Add(new MayDoLine((MayDoGroup)group, category, words, Folds(l)) { Terms = Terms(l, words), GroupWords = Said(l, "group_words"), CategoryWords = Said(l, "category_words"), InSight = Marked(l) });
         }
         return read;
     }
@@ -86,6 +90,9 @@ public static class MayDo
 
     static bool Folds(JsonElement e) => Lenient.Field(e, "folded") is { ValueKind: JsonValueKind.True };
 
+    /// <summary>KIFF's own true alone marks a line or a term as staying in sight: anything else, and an older KIFF, doesn't.</summary>
+    static bool Marked(JsonElement e) => Lenient.Field(e, "in_sight") is { ValueKind: JsonValueKind.True };
+
     /// <summary>
     /// A line's terms (<c>terms [{kind, words, folded}]</c>), only where together they're <paramref name="line"/> word for word, as KIFF
     /// joins them. The line is what's signed, so it's never cut here: terms that say anything else are none, and it's drawn whole.
@@ -97,7 +104,7 @@ public static class MayDo
         var terms = new List<MayDoTerm>();
         foreach (var t in list.EnumerateArray())
             if (t.ValueKind == JsonValueKind.Object && Lenient.Text(t, "words") is { } said && ServedWords.Shows(said))
-                terms.Add(new MayDoTerm(Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim(), Lenient.Text(t, "kind") == "fills_in" && Folds(t)));
+                terms.Add(new MayDoTerm(Tafs.Core.NeedsYou.KiffHeld.Visible(said).Trim(), Lenient.Text(t, "kind") == "fills_in" && Folds(t), Marked(t)));
         return string.Join(" · ", terms.Select(t => t.Words)) == line ? terms : [];
     }
 

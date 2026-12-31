@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Tafs.Core.Coach;
 using Tafs.Core.Taf;
+using Tafs.Core.Words;
 
 namespace Tafs.App;
 
@@ -263,7 +264,16 @@ public sealed partial class CoachPanel
             }, m.Text));
         // Coach at work, as it goes, as the iPad's LiveWork under what started it: its live line and the steps done so far, in
         // place of a chat that stands still until the answer lands. Only in the conversation whose run it is.
-        if (coachLive is { Ended: false } live && coachLiveFor == conversationGen) ThreadItems.Children.Add(ChatViews.LiveWork(live, Brush));
+        if (coachLive is { Ended: false } live && coachLiveFor == conversationGen)
+        {
+            // Its words as they come, under the live line and its steps, as Android's and a taf's own chat here: one host, kept
+            // in step with the stream in place, so the thread isn't drawn again for each piece.
+            var block = ChatViews.LiveWork(live, Brush);
+            coachLiveText = new Border { Child = MarkdownView.Build(Markdown.Healed(live.Text), 16, Brush, LinkFrom.Answer) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(coachLiveText, "work-text");
+            block.Children.Add(coachLiveText);
+            ThreadItems.Children.Add(block);
+        }
         // A run that ended without an answer: tafs cloud's words, last; Try again only when tafs cloud says it's safe, once.
         if (thread?.Failed is { } failed && coachSent.Count == 0)
             ThreadItems.Children.Add(ChatViews.FailedLine(App.Words, failed,
@@ -336,6 +346,16 @@ public sealed partial class CoachPanel
     /// <summary>Coach's run as it goes, drawn under the thread until it ends (<see cref="CoachLive"/>); none while nothing streams.</summary>
     LiveAnswer? coachLive;
 
+    /// <summary>Where Coach's words at work are drawn now, and when they were last put there.</summary>
+    Border? coachLiveText;
+    DateTime coachLiveTextAt;
+
+    /// <summary>
+    /// Answers whose words were already read in as they came: when the thread brings the same message, it shows at once and
+    /// isn't revealed again (<see cref="Revealing"/>).
+    /// </summary>
+    readonly HashSet<string> streamedAnswers = [];
+
     /// <summary>The conversation <see cref="coachLive"/> is of: another opened meanwhile draws none of it.</summary>
     int coachLiveFor;
 
@@ -391,15 +411,24 @@ public sealed partial class CoachPanel
                 {
                     if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen || coachLive is null) break;
                     coachLive = coachLive.Apply(e);
-                    // Coach's words come in the thread, not here: only what changes the live line or its steps is drawn.
-                    if (e.Name != "text" && ThreadView.Visibility == Visibility.Visible) ShowConversation(toEnd: chatEnd.Follows);
+                    // Its words grow in their host, at most every 120 ms; what changes the live line or its steps draws the conversation again.
+                    if (e.Name == "text")
+                    {
+                        if (coachLiveText is { } host && DateTime.UtcNow - coachLiveTextAt > TimeSpan.FromMilliseconds(120))
+                        {
+                            host.Child = MarkdownView.Build(Markdown.Healed(coachLive.Text), 16, Brush, LinkFrom.Answer);
+                            coachLiveTextAt = DateTime.UtcNow;
+                        }
+                    }
+                    else if (ThreadView.Visibility == Visibility.Visible) ShowConversation(toEnd: chatEnd.Follows);
                     if (coachLive.Ended) break;
                 }
             }
             catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException or ObjectDisposedException or OperationCanceledException) { }
         }
         if (cancel.IsCancellationRequested || gen != generation || mine != conversationGen) return;
-        coachLive = null;
+        if (coachLive?.Text.Trim() is { Length: > 0 } said) streamedAnswers.Add(said);
+        (coachLive, coachLiveText) = (null, null);
         await LoadThreadAsync();
     }
 
