@@ -887,24 +887,24 @@ public class ApprovalCardTests
     }
 
     /// <summary>
-    /// A waiting connect card is headed by tafs cloud's own title and text, as the Mac's, so it names the taf the way tafs cloud
-    /// names it now even where planque's line names only the app; each as sent, and none when tafs cloud sent none.
+    /// A waiting connect card is headed by tafs cloud's own title, as Linux and Android draw it, so it names the taf the way tafs cloud
+    /// names it even where planque's line names only the app; never by the card's text, which is Coach's own words.
     /// </summary>
     [Fact]
-    public void A_waiting_connect_card_is_headed_by_tafs_clouds_title_and_text()
+    public void A_waiting_connect_card_is_headed_by_tafs_clouds_title_alone()
     {
-        var named = Thread(Approval(more: """, "title": " Connect Outlook ", "text": "Approve to connect Outlook for Friday call-back list." """)).Shown[0].Card;
-        Assert.Equal(("Connect Outlook", "Approve to connect Outlook for Friday call-back list."), ApprovalCard.WaitingHead(named));
-
-        var bare = Thread(Approval(more: """, "title": "  ", "text": "" """)).Shown[0].Card;
-        Assert.Equal((null, null), ApprovalCard.WaitingHead(bare));
-        Assert.Equal((null, null), ApprovalCard.WaitingHead(Thread(Approval()).Shown[0].Card));
+        var named = Thread(Approval(more: """, "title": " Connect Outlook to Friday call-back list ", "text": "Approve to connect Outlook for Refunds." """)).Shown[0].Card;
+        Assert.Equal("Connect Outlook to Friday call-back list", ApprovalCard.WaitingHead(named));
+        Assert.Null(ApprovalCard.WaitingHead(Thread(Approval(more: """, "title": "  ", "text": "Approve to connect Outlook for Refunds." """)).Shown[0].Card));
+        Assert.Null(ApprovalCard.WaitingHead(Thread(Approval()).Shown[0].Card));
 
         // Drawn before planque's line on the waiting card, where planque's line was all it showed.
         var panel = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "CoachPanel.xaml.cs"));
         var head = panel.IndexOf("ApprovalCard.WaitingHead(c)", StringComparison.Ordinal);
         var line = panel.IndexOf("box.Children.Add(Words(grant.Text, 15, \"TafsInkText\"));", StringComparison.Ordinal);
-        Assert.True(head > 0 && line > head, "the waiting card draws tafs cloud's title and text before planque's line");
+        Assert.True(head > 0 && line > head, "the waiting card draws tafs cloud's title before planque's line");
+        // The card's text, Coach's own words, is never drawn on the waiting card.
+        Assert.DoesNotContain("approval.text", panel);
 
         // The draft's heading names the taf on a Card approved next too, before tafs cloud's "next" words, never in their place.
         var heading = panel.IndexOf("card.Children.Add(CardHeading(draft));\n", StringComparison.Ordinal) is var at and >= 0 ? at

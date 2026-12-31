@@ -1511,20 +1511,14 @@ public sealed partial class CoachPanel : UserControl
         }
         else
         {
-            // tafs cloud's own title and text first, as the Mac's: they name the taf, where planque's line may name only the app.
-            var (headTitle, headText) = ApprovalCard.WaitingHead(c);
-            if (headTitle is not null)
+            // tafs cloud's own title first, as Linux and Android draw it: it names the taf, where planque's line may name only the app.
+            // Never the card's text here, which is Coach's own words and can name another taf beside a yes.
+            if (ApprovalCard.WaitingHead(c) is { } headTitle)
             {
                 var head = Words(headTitle, 15, "TafsInkText");
                 head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
                 AutomationProperties.SetAutomationId(head, "approval.title");
                 box.Children.Add(head);
-            }
-            if (headText is not null)
-            {
-                var said = Words(headText, 14, "TafsSoftText");
-                AutomationProperties.SetAutomationId(said, "approval.text");
-                box.Children.Add(said);
             }
             box.Children.Add(Words(grant.Text, 15, "TafsInkText"));
             // The exact terms, for whoever wants them.
