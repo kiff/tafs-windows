@@ -7,7 +7,7 @@ namespace Tafs.Core.Approvals;
 /// do", which opens the whole Card before Approve. Every line is KIFF's, as it marks it; nothing here decides by its own words
 /// which line stays in sight.
 /// </summary>
-/// <param name="Sentence">The job, in one sentence, as KIFF's card says it.</param>
+/// <param name="Sentence">The job, in one sentence, as KIFF's card heads it: the taf by its name, and the job where KIFF quotes it.</param>
 /// <param name="WorksIn">The apps it joins, each with its account, as KIFF's connection lines say them.</param>
 /// <param name="ByItself">What it does by itself that can't be taken back, each line or each marked term as KIFF serves it.</param>
 public sealed record ApprovalFace(string Sentence, IReadOnlyList<string> WorksIn, IReadOnlyList<string> ByItself)
@@ -25,7 +25,8 @@ public sealed record ApprovalFace(string Sentence, IReadOnlyList<string> WorksIn
             .SelectMany(l => l.Terms.Any(t => t.InSight) ? l.Terms.Where(t => t.InSight).Select(t => t.Words)
                 : l.InSight ? [l.Words] : [])
             .ToList();
-        return new ApprovalFace(draft.CardTitle(w), worksIn, byItself);
+        // The draft's own heading, as the whole card draws it: the taf by its name now, with KIFF's quote of the job where it sends one.
+        return new ApprovalFace(draft.Heading(w).Text, worksIn, byItself);
     }
 
     /// <summary>
