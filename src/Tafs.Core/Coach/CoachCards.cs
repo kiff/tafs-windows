@@ -542,9 +542,10 @@ public sealed record CardReply(string Kind, string Id, string Text, string? Word
     {
         // A question card settled another way: answered in the person's own words ("wrote"), or taken back by Coach on them
         // ("no_answer" with taken_back), both "You answered in your own words."; or let go with no answer ("no_answer" alone).
-        // Nothing is left to pick on it: it says how it ended.
+        // Nothing is left to pick on it: it says how it ended. A taken-back card says tafs cloud's own words where it sends them;
+        // a "wrote" card's words are the person's answer, already in the thread above it, so the line says only that they wrote.
         if (card.Kind == "questions" && (recorded.State == "wrote" || recorded.State == "no_answer"))
-            return new CardReply(card.Kind, card.Id, Noted, null,
+            return new CardReply(card.Kind, card.Id, Noted, recorded.TakenBack ? recorded.Words : null,
                 recorded.State == "wrote" || recorded.TakenBack ? "coach.answer.wrote" : "coach.answer.no_answer");
         if (recorded.State != "answered") return null;
         var words = recorded.Words;

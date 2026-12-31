@@ -106,14 +106,15 @@ public class CoachContractTests
     /// says so. The approval beside it keeps its own answer.
     /// </summary>
     [Theory]
-    [InlineData(true, "You answered in your own words.")]
-    [InlineData(false, "It stopped waiting, with no answer.")]
-    public void A_question_card_taken_back_is_settled_with_nothing_to_pick(bool takenBack, string line)
+    [InlineData(true, "", "You answered in your own words.")]
+    [InlineData(true, "Taken back by Coach", "Taken back by Coach")]
+    [InlineData(false, "", "It stopped waiting, with no answer.")]
+    public void A_question_card_taken_back_is_settled_with_nothing_to_pick(bool takenBack, string words, string line)
     {
         var answer = System.Text.Json.Nodes.JsonNode.Parse(ContractFile.Answer(SharedFiles.Contract("coach-conversation.json")).GetRawText())!;
         foreach (var shown in answer.AsObject().Select(p => p.Value).OfType<System.Text.Json.Nodes.JsonArray>().SelectMany(a => a)
                      .Select(e => e?["component"] is null ? e?["card"] : e).Where(e => e?["component"]?["id"]?.GetValue<string>() == "limits"))
-            shown!["answer"] = new System.Text.Json.Nodes.JsonObject { ["state"] = "no_answer", ["words"] = "", ["taken_back"] = takenBack };
+            shown!["answer"] = new System.Text.Json.Nodes.JsonObject { ["state"] = "no_answer", ["words"] = words, ["taken_back"] = takenBack };
         var thread = CoachThread.Read(System.Text.Json.JsonDocument.Parse(answer.ToJsonString()).RootElement)!;
         Assert.Equal(CardReply.Noted, thread.AnswerTo("limits")!.Text);
         Assert.Equal(line, thread.AnswerTo("limits")!.NotedLine(En));
