@@ -1850,7 +1850,10 @@ public sealed partial class CoachPanel : UserControl
         if (approve is null) return;
         // Their first taf: its own Card on its page first, as it's drawn here, and what's signed is still held to it below.
         var page = shownThread.CardRef(c.Id);
-        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft)) is { } card)
+        // A draft KIFF reads with no Card to issue (no_tools) gets no page, and Approve goes straight on (the shared flow's no_card).
+        var noCard = c.Draft is { } drafted && (noAppDraft ?? drafts.GetValueOrDefault(drafted)) is { NoTools: true };
+        if (!(goingOn && cardPageRead == page) && FirstCard is { } first && global::Tafs.Core.SignIn.FirstPages.Card(0, yesRead: false, noCard).Shows
+            && c.Draft is { } own && OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft)) is { } card)
         {
             var signer = approve == Approve ? global::Tafs.Core.SignIn.FirstPages.Signer.Computer : global::Tafs.Core.SignIn.FirstPages.Signer.Phone;
             var left = await first(signer, card);

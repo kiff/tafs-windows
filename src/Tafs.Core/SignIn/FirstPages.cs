@@ -74,6 +74,15 @@ public static class FirstPages
     /// they've read before it. None for a later one, whose Card is approved with no page before it.
     /// </summary>
     /// <param name="tafsApproved">How many of their tafs they've approved already, as the app's own list says.</param>
-    public static string? CardGoes(int tafsApproved, bool yesRead) =>
-        tafsApproved == 0 ? At(When.FirstCard).Select(p => p.Go.Leads(yesRead)).FirstOrDefault() : null;
+    /// <param name="noCard">A draft KIFF reads with no Card to issue (its <c>no_tools</c>, a taf with no app): no page.</param>
+    public static string? CardGoes(int tafsApproved, bool yesRead, bool noCard = false) => Card(tafsApproved, yesRead, noCard) is (true, var to) ? to : null;
+
+    /// <summary>
+    /// Whether a taf's own Card gets its page, and where Approve goes (the shared flow's <c>first_card</c>): for a draft with no
+    /// Card to issue, no page, and Approve goes straight to the approval, whose own words say it has none.
+    /// </summary>
+    public static (bool Shows, string? GoesTo) Card(int tafsApproved, bool yesRead, bool noCard = false) =>
+        noCard ? (false, Approve)
+        : tafsApproved == 0 && At(When.FirstCard).Select(p => p.Go.Leads(yesRead)).FirstOrDefault() is { } to ? (true, to)
+        : (false, null);
 }

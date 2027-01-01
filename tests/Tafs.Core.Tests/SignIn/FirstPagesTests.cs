@@ -84,9 +84,12 @@ public class FirstPagesTests
         foreach (var c in cases)
         {
             var (given, expect) = (c.GetProperty("given"), c.GetProperty("expect"));
-            var goes = FirstPages.CardGoes(given.GetProperty("tafs_approved").GetInt32(), given.GetProperty("yes_read").GetBoolean());
-            Assert.Equal(expect.GetProperty("shows").GetBoolean(), goes is not null);
+            var noCard = given.TryGetProperty("no_card", out var nc) && nc.GetBoolean();
+            var (shows, goes) = FirstPages.Card(given.GetProperty("tafs_approved").GetInt32(), given.GetProperty("yes_read").GetBoolean(), noCard);
+            Assert.Equal(expect.GetProperty("shows").GetBoolean(), shows);
             Assert.Equal(expect.TryGetProperty("goes_to", out var to) ? to.GetString() : null, goes);
+            // The page's own way in agrees: it shows only where the file says so.
+            Assert.Equal(shows, FirstPages.CardGoes(given.GetProperty("tafs_approved").GetInt32(), given.GetProperty("yes_read").GetBoolean(), noCard) is not null);
         }
     }
 
@@ -233,6 +236,9 @@ public class FirstPagesTests
         // For a taf with no app too, and for a Card KIFF gave no categories of: whatever has a line to read.
         Assert.Contains("OwnCard(noAppDraft ?? drafts.GetValueOrDefault(own), c.CoachTools(noAppDraft))", code);
         Assert.Contains("if (mayDo is null && lines.Count == 0) return null;", code);
+        // A draft with no Card to issue gets no page, by the shared flow's no_card, read from KIFF's no_tools.
+        Assert.Contains("is { NoTools: true };", code);
+        Assert.Contains("FirstPages.Card(0, yesRead: false, noCard).Shows", code);
         // What a window hands Coach to approve with is called there alone.
         Assert.Equal(1, code.Split("=> approve(c, ").Length - 1);
     }
