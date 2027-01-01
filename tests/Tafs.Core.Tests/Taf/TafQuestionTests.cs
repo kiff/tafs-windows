@@ -32,6 +32,28 @@ public class TafQuestionTests
     }
 
     [Fact]
+    public void A_line_typed_under_the_taf_s_open_question_names_it_and_one_under_none_names_none()
+    {
+        // The question waiting, the last thing above the box: the line answers it, by its run and its card.
+        Assert.Equal(("run_1", "q1"), TafQuestion.AnsweredBy(Thread(Ask)));
+        // Something drawn after it, a card or a message, or the question answered: the line goes to the chat as any other.
+        Assert.Null(TafQuestion.AnsweredBy(Thread(Ask, Loop)));
+        Assert.Null(TafQuestion.AnsweredBy(Thread(Ask.Replace("\"component\":", "\"answer\":{\"state\":\"answered\",\"words\":\"Fnac\"},\"component\":"))));
+        Assert.Null(TafQuestion.AnsweredBy(CoachThread.Read(JsonDocument.Parse(
+            """{"messages":[{"at":"2026-12-09T09:05:00Z","from":"owner","kind":"message","text":"Something else","session":"sess_1"}],"components":[""" + Ask + "]}").RootElement, spoken: true)!));
+        Assert.Null(TafQuestion.AnsweredBy(Thread()));
+        // The question is named on the message, beside what it carried before.
+        Assert.Equal("""{"text":"Fnac","client_message_id":"m1","answers":{"run":"run_1","card":"q1"}}""",
+            Encoding.UTF8.GetString(TafChatSend.Body("Fnac", null, "m1", ("run_1", "q1"))));
+        Assert.Equal("""{"text":"Fnac"}""", Encoding.UTF8.GetString(TafChatSend.Body("Fnac", null, null, null)));
+        // Only the plain route takes it: a line that names its question is never a steer, and never goes on the stream.
+        var page = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).ReplaceLineEndings("\n");
+        Assert.Contains("if (answers is null && text.Trim().Length > 0 && ReadyFiles().Count == 0 && SteerRun() is { } run)", page);
+        Assert.Contains(": answers is not null ? await TafChatSend.SendAsync(w, id, text, send, files, messageId: mid, answers: answers)\n            : mine.Stream is { } stream", page);
+        Assert.DoesNotContain("answers", File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Taf", "TafChatStream.cs")));
+    }
+
+    [Fact]
     public void A_choice_is_its_value_on_the_taf_s_route_with_the_question_s_own_chat()
     {
         var q = TafQuestion.Of(Thread(Ask))[0];

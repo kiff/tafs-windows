@@ -24,6 +24,19 @@ public static class TafQuestion
     /// </summary>
     public static string? Answered(ShownCard card) => card.Answer is { } a ? a.Words.Trim() : null;
 
+    /// <summary>
+    /// The question a typed line answers (<c>answers: {run, card}</c> on the message): the taf's own question, still waiting,
+    /// when it's the last thing drawn above the box, with no card or message after it. None otherwise, and the line goes to
+    /// the chat as any other. tafs cloud and the engine check it again, so a question drawn since is never answered by it.
+    /// </summary>
+    public static (string Run, string Card)? AnsweredBy(CoachThread thread)
+    {
+        if (thread.Shown.Count == 0) return null;
+        var last = thread.Shown.MaxBy(c => c.FirstAt)!;
+        if (last.Card.Kind != Kind || last.Answer is not null || last.Run.Length == 0 || last.Card.Id.Length == 0) return null;
+        return thread.Messages.Any(m => m.At > last.FirstAt) ? null : (last.Run, last.Card.Id);
+    }
+
     /// <summary>Its choices: one button each, in the taf's own labels; none for a question answered in words.</summary>
     public static IReadOnlyList<CardChoice> Choices(ShownCard card) =>
         (card.Card.Options ?? []).Where(o => ServedWords.Shows(o.Label) && o.Value.Length > 0).ToList();
