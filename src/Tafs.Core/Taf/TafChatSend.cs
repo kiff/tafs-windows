@@ -25,12 +25,14 @@ public static class TafChatSend
     /// A message with the files ready to go with it (<c>{text, attachments: [id]}</c>; words alone with none) and the id it's
     /// sent under (<c>client_message_id</c>), when it has one.
     /// </summary>
-    public static byte[] Body(string text, IReadOnlyList<string>? attachments, string? messageId = null)
+    /// <param name="answers">The taf's question the line answers (<see cref="TafQuestion.AnsweredBy"/>), sent as <c>answers: {run, card}</c>.</param>
+    public static byte[] Body(string text, IReadOnlyList<string>? attachments, string? messageId = null, (string Run, string Card)? answers = null)
     {
-        if (attachments is not { Count: > 0 } && messageId is null) return Body(text);
+        if (attachments is not { Count: > 0 } && messageId is null && answers is null) return Body(text);
         var body = new Dictionary<string, object> { ["text"] = text };
         if (attachments is { Count: > 0 } ids) body["attachments"] = ids;
         if (messageId is not null) body[MessageIdField] = messageId;
+        if (answers is { } a) body["answers"] = new Dictionary<string, string> { ["run"] = a.Run, ["card"] = a.Card };
         return JsonSerializer.SerializeToUtf8Bytes(body);
     }
 
@@ -108,9 +110,9 @@ public static class TafChatSend
     /// </summary>
     /// <param name="path">Another chat's path, sent to the same way: a trial's (<see cref="TafTrials.MessagesPath"/>).</param>
     public static async Task<Refusal?> SendAsync(WordBook w, string taf, string text, Func<string, byte[], Task<CloudRead>> send,
-        IReadOnlyList<string>? attachments = null, string? path = null, string? messageId = null)
+        IReadOnlyList<string>? attachments = null, string? path = null, string? messageId = null, (string Run, string Card)? answers = null)
     {
-        var answer = await send(path ?? MessagesPath(taf), Body(text, attachments, messageId));
+        var answer = await send(path ?? MessagesPath(taf), Body(text, attachments, messageId, answers));
         return answer.Answer is not null ? null : Refusal.Of(answer, w.Get("error.offline"));
     }
 

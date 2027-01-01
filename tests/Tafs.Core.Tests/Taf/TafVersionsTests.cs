@@ -37,6 +37,26 @@ public class TafVersionsTests
     }
 
     [Fact]
+    public void A_versions_note_is_drawn_as_its_words_and_marks_alone_are_no_note()
+    {
+        // None, blank, or only marks that hide or turn text: no note, so no screen says "Version 2: " with nothing after it.
+        Assert.Null(VersionNote.Shown(null));
+        Assert.Null(VersionNote.Shown("   "));
+        Assert.Null(VersionNote.Shown("\u200B"));
+        Assert.Null(VersionNote.Shown("\u2067\u2069 \u200F"));
+        // Real words are drawn as every served line is: direction marks out, line breaks kept, the rest as sent.
+        Assert.Equal("Asks before\u200B refunds", VersionNote.Shown("Asks before\u200B refunds"));
+        Assert.Equal("Asks first", VersionNote.Shown("Asks\u2068 first\u2069"));
+        Assert.Equal("Line one\nLine two", VersionNote.Shown("Line one\r\nLine two"));
+        // Read so wherever a version comes in: its list, and Coach's card that names it.
+        var v = TafVersions.Read(JsonDocument.Parse("""{"versions": [{"n": 2, "note": "\u200B", "created": "2026-11-12T14:30:00Z"}, {"n": 3, "note": "Every\u2067 hour\u2069", "created": "2026-11-15T08:00:00Z"}]}""").RootElement)!;
+        Assert.Null(v.Versions.Single(x => x.N == 2).Note);
+        Assert.Equal("Every hour", v.Versions.Single(x => x.N == 3).Note);
+        var code = File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.Core", "Coach", "CoachCards.cs"));
+        Assert.Contains("VersionNote.Shown(Lenient.Text(t, \"note\"))", code);
+    }
+
+    [Fact]
     public void Its_credits_read_page_by_page()
     {
         var first = TafCredits.Read(JsonDocument.Parse("""

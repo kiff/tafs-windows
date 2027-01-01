@@ -24,6 +24,26 @@ public static class TafQuestion
     /// </summary>
     public static string? Answered(ShownCard card) => card.Answer is { } a ? a.Words.Trim() : null;
 
+    /// <summary>
+    /// The question a typed line answers (<c>answers: {run, card}</c> on the message), as every app reads it: walking back
+    /// from the box past the person's own lines, the first thing from the taf must be its own question, still waiting. The
+    /// taf's side is everything it drew: its messages, its cards, its result cards, its cards for Coach and its questions that
+    /// ran out (<paramref name="alsoDrawn"/>, when each was drawn). A held call of this taf that waits counts too; with no
+    /// time of its own to place it by, any such call names nothing (<paramref name="heldWaits"/>). None otherwise, and the
+    /// line goes to the chat as any other. tafs cloud and the engine check it again, so a question drawn since is never
+    /// answered by it.
+    /// </summary>
+    public static (string Run, string Card)? AnsweredBy(CoachThread thread, IEnumerable<DateTimeOffset>? alsoDrawn = null, bool heldWaits = false)
+    {
+        if (heldWaits || thread.Shown.Count == 0) return null;
+        var last = thread.Shown.MaxBy(c => c.FirstAt)!;
+        if (last.Card.Kind != Kind || last.Answer is not null || last.Run.Length == 0 || last.Card.Id.Length == 0) return null;
+        var tafsSide = thread.Messages.Where(m => m.From is ChatFrom.Taf or ChatFrom.Voice).Select(m => m.At)
+            .Concat(thread.AskCoach.Select(a => a.At)).Concat(thread.LoopCards.Select(l => l.At)).Concat(thread.Results.Select(r => r.At))
+            .Concat(alsoDrawn ?? []);
+        return tafsSide.Any(at => at > last.FirstAt) ? null : (last.Run, last.Card.Id);
+    }
+
     /// <summary>Its choices: one button each, in the taf's own labels; none for a question answered in words.</summary>
     public static IReadOnlyList<CardChoice> Choices(ShownCard card) =>
         (card.Card.Options ?? []).Where(o => ServedWords.Shows(o.Label) && o.Value.Length > 0).ToList();

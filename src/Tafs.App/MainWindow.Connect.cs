@@ -173,6 +173,46 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
+    /// The account a new sign-in landed on, once planque holds that sign-in for this yes (<see cref="FreshLanded"/>): the account
+    /// signed in to, whether it's live, a test one, or couldn't be read (an app without modes says nothing), and each connection that
+    /// goes back to work on it, by its taf's name. Yes, use this account signs the hash of exactly what's drawn; Not this account
+    /// ends it, nothing moved.
+    /// </summary>
+    async Task<bool> AskLandedAsync(FreshLanded landed, string app)
+    {
+        if (Content?.XamlRoot is not { } root) return false;
+        var w = App.Words;
+        var lines = new StackPanel { Spacing = 6 };
+        var account = landed.AccountName is { Length: > 0 } name ? name : landed.VendorAccount ?? "";
+        lines.Children.Add(new TextBlock { Text = w.Get("connect.landed_signed_in_as", ("app", app), ("account", account)), TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
+        if (landed.Mode is "live" or "test" or "unread")
+        {
+            var mode = new TextBlock { Text = w.Get("connect.landed_mode_" + landed.Mode), FontSize = 13, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(mode, "connect.landed.mode");
+            lines.Children.Add(mode);
+        }
+        if (landed.List.Count > 0)
+        {
+            lines.Children.Add(new TextBlock { Text = w.Get("connect.landed_brings_back"), TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap });
+            foreach (var m in landed.List)
+                lines.Children.Add(new TextBlock
+                {
+                    Text = "• " + (m.Taf.Length > 0 ? m.Taf : w.Get("connect.fresh_no_taf")),
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = Microsoft.UI.Xaml.TextWrapping.Wrap,
+                });
+        }
+        var ask = new ContentDialog
+        {
+            XamlRoot = root, Title = w.Get("connect.sign_in_again"), Content = lines,
+            PrimaryButtonText = w.Get("connect.landed_yes"), CloseButtonText = w.Get("connect.landed_not_this"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(ask, "connect.landed");
+        try { return await ask.ShowAsync() == ContentDialogResult.Primary; }
+        catch (System.Runtime.InteropServices.COMException) { return false; }
+    }
+
+    /// <summary>
     /// The calls connecting an app makes as this session (<see cref="ConnectCalls"/>), for Connect apps and Coach's approval card
     /// alike: planque's grants, KIFF's window read and opened by this PC's passkey, planque's taps signed by the TPM key in it, and
     /// the vendor's sign-in in the browser, back through <c>tafs:</c>. A PC with no passkey opens no window, and says where it's
@@ -275,6 +315,7 @@ public sealed partial class MainWindow
                 return status is >= 200 and <= 299 ? PlanqueGrants.ReadAlone(System.Text.Encoding.UTF8.GetBytes(body), grant) : null;
             },
             AskFresh = AskFreshAsync,
+            AskLanded = AskLandedAsync,
             // The account erase, inside the window as every routine planque call of a computer's.
             TapDelete = async (window, path) =>
             {
