@@ -723,10 +723,11 @@ public sealed partial class TafPage : Page
         }
         // One id for this message wherever it goes: the stream, the plain send in its place, a steer, and Retry.
         var mid = messageId ?? TafChatSend.NewMessageId();
-        // Under the taf's open question, the last thing drawn above the box, words alone answer it: on the plain route, with the
-        // question named, never as a steer or on the stream, whatever the thread says is at work. A trial's chat has none.
+        // Under the taf's open question, when it's the last thing the taf drew, words alone answer it: on the plain route, with
+        // the question named, never as a steer or on the stream, whatever the thread says is at work. A trial's chat has none.
         var answers = text.Trim().Length > 0 && ReadyFiles().Count == 0 && opening is { InTrial: null } && chat is { } drawn
-            ? Tafs.Core.Taf.TafQuestion.AnsweredBy(drawn) : null;
+            ? Tafs.Core.Taf.TafQuestion.AnsweredBy(drawn, opening.RanOut?.Listed().Select(r => r.EndedAt),
+                heldWaits: (opening.Held?.Invoke() ?? []).Count > 0) : null;
         // While it works, words alone go to the run at work, once (P34, the iPad's submitChat); files go on their own after.
         if (answers is null && text.Trim().Length > 0 && ReadyFiles().Count == 0 && SteerRun() is { } run) return await SteerAsync(run, text, mid);
         if (sending || opening is not { CloudId: { } id, Send: { } send } mine) return null;

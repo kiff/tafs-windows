@@ -36,12 +36,26 @@ public class TafQuestionTests
     {
         // The question waiting, the last thing above the box: the line answers it, by its run and its card.
         Assert.Equal(("run_1", "q1"), TafQuestion.AnsweredBy(Thread(Ask)));
-        // Something drawn after it, a card or a message, or the question answered: the line goes to the chat as any other.
+        // The person's own lines after it are passed over, so a second try of an answer still names it.
+        static CoachThread After(string message, string results = "") => CoachThread.Read(JsonDocument.Parse(
+            """{"messages":[""" + message + """],"components":[""" + Ask + """],"results":[""" + results + "]}").RootElement, spoken: true)!;
+        Assert.Equal(("run_1", "q1"), TafQuestion.AnsweredBy(After(
+            """{"at":"2026-12-09T09:05:00Z","from":"owner","kind":"message","text":"Fnac, I think","session":"sess_1"}""")));
+        // Anything the taf drew after it names nothing, and the line goes to the chat as any other: its message, a card, a
+        // run's result card, a question of its that ran out, or a held call of this taf that waits, which has no time to place.
+        Assert.Null(TafQuestion.AnsweredBy(After("""{"at":"2026-12-09T09:05:00Z","from":"taf","kind":"message","text":"Also, one more thing","session":"sess_1"}""")));
         Assert.Null(TafQuestion.AnsweredBy(Thread(Ask, Loop)));
+        Assert.Null(TafQuestion.AnsweredBy(After(
+            """{"at":"2026-12-09T08:59:00Z","from":"owner","kind":"message","text":"Order the shoes","session":"sess_1"}""",
+            """{"id":"result.r2","at":"2026-12-09T09:06:00Z","state":"done","run":"r2","answer":"Checked the stock."}""")));
+        Assert.Null(TafQuestion.AnsweredBy(Thread(Ask), [DateTimeOffset.Parse("2026-12-09T09:07:00Z")]));
+        Assert.Null(TafQuestion.AnsweredBy(Thread(Ask), heldWaits: true));
+        // The question answered, or none drawn: nothing to name.
         Assert.Null(TafQuestion.AnsweredBy(Thread(Ask.Replace("\"component\":", "\"answer\":{\"state\":\"answered\",\"words\":\"Fnac\"},\"component\":"))));
-        Assert.Null(TafQuestion.AnsweredBy(CoachThread.Read(JsonDocument.Parse(
-            """{"messages":[{"at":"2026-12-09T09:05:00Z","from":"owner","kind":"message","text":"Something else","session":"sess_1"}],"components":[""" + Ask + "]}").RootElement, spoken: true)!));
         Assert.Null(TafQuestion.AnsweredBy(Thread()));
+        // The page gives it the questions that ran out, and whether a held call of this taf waits.
+        Assert.Contains("AnsweredBy(drawn, opening.RanOut?.Listed().Select(r => r.EndedAt),\n                heldWaits: (opening.Held?.Invoke() ?? []).Count > 0)",
+            File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", "TafPage.xaml.cs")).ReplaceLineEndings("\n"));
         // The question is named on the message, beside what it carried before.
         Assert.Equal("""{"text":"Fnac","client_message_id":"m1","answers":{"run":"run_1","card":"q1"}}""",
             Encoding.UTF8.GetString(TafChatSend.Body("Fnac", null, "m1", ("run_1", "q1"))));
