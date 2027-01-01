@@ -426,7 +426,7 @@ public sealed record ShownCard(DateTimeOffset FirstAt, string Session, string Ru
         return new CoachCard(c.GetProperty("type").GetString()!, c.GetProperty("id").GetString()!, Lenient.Text(c, "title"), Lenient.Text(c, "text"),
             Lenient.Text(c, "tone"), options, questions, ended is null ? Lenient.Text(c, "waits") : null, steps,
             Lenient.Field(c, "taf") is { ValueKind: JsonValueKind.Object } t
-                ? new CardTaf(Lenient.Text(t, "agent")!, Lenient.Text(t, "name")!, Lenient.Text(t, "improves"), Lenient.Text(t, "note")) : null,
+                ? new CardTaf(Lenient.Text(t, "agent")!, Lenient.Text(t, "name")!, Lenient.Text(t, "improves"), Tafs.Core.Taf.VersionNote.Shown(Lenient.Text(t, "note"))) : null,
             Lenient.Text(c, "yes"))
         {
             Ended = ended, Grant = Lenient.Text(c, "grant"), Draft = Lenient.Text(c, "draft"), Service = Lenient.Text(c, "service"),

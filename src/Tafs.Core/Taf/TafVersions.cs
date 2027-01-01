@@ -4,6 +4,18 @@ using Tafs.Core.Words;
 
 namespace Tafs.Core.Taf;
 
+/// <summary>
+/// A version's note as every screen draws it, as the iPhone's <c>askNote</c>: none where tafs cloud sent none, or one that shows
+/// nothing (only marks that hide or turn text, such as a zero-width space or a direction mark); else its words as every served
+/// line is drawn: direction marks out, line breaks kept, the rest as sent (<see cref="Tafs.Core.NeedsYou.HeldMail.VisibleLines"/>).
+/// So no screen says "Version 2: " with nothing after it.
+/// </summary>
+public static class VersionNote
+{
+    public static string? Shown(string? note) =>
+        note is not null && ServedWords.Shows(note) && Tafs.Core.NeedsYou.HeldMail.VisibleLines(note).Trim() is { Length: > 0 } shown ? shown : null;
+}
+
 /// <summary>One trial of a version that ended: when it started, why it ended, and its calls, held and refused.</summary>
 public sealed record TrialSummary(DateTimeOffset Started, string Why, int Calls, int Held, int Refused);
 
@@ -47,7 +59,7 @@ public sealed record TafVersions(IReadOnlyList<TafVersion> Versions, int? Switch
         var trials = Lenient.Array(v, "trials").Where(t => t.ValueKind == JsonValueKind.Object && Lenient.At(t, "started") is not null)
             .Select(t => new TrialSummary(Lenient.At(t, "started")!.Value, Lenient.Text(t, "why") ?? "", Lenient.Int(t, "calls") ?? 0,
                 Lenient.Int(t, "held") ?? 0, Lenient.Int(t, "refused") ?? 0)).ToList();
-        return new(n, Lenient.Text(v, "note"), Lenient.Text(v, "by_words"), created, Lenient.Bool(v, "live"), Lenient.Text(v, "draft"), trials)
+        return new(n, VersionNote.Shown(Lenient.Text(v, "note")), Lenient.Text(v, "by_words"), created, Lenient.Bool(v, "live"), Lenient.Text(v, "draft"), trials)
         {
             Declined = Lenient.Bool(v, "declined"), DeclinedWords = Lenient.Text(v, "declined_words"),
         };
