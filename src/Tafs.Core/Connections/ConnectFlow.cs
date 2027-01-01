@@ -46,6 +46,11 @@ public sealed record ConnectCalls(Func<Task<IReadOnlyList<PlanqueGrant>?>> Grant
     /// over exactly that list, false for Not now.
     /// </summary>
     public Func<IReadOnlyList<FreshMove>, Task<bool>>? AskFresh { get; init; }
+    /// <summary>
+    /// The person reads the account a new sign-in landed on, its mode and what goes back to work on it (<see cref="FreshLanded"/>),
+    /// once planque holds that sign-in for their yes, with the app's name: true to give it. None, or false, and nothing moves.
+    /// </summary>
+    public Func<FreshLanded, string, Task<bool>>? AskLanded { get; init; }
 
     /// <summary>
     /// This PC set up with planque, before its key signs anything there: none once it is, else why not. A sign-in by the person's
@@ -174,7 +179,15 @@ public static class ConnectFlow
                 var confirmed = await send(confirmPath, ApprovalWindow.ConfirmBody(code, picked));
                 if (!calls.Current()) return none;
                 if (tap && NeedsSignature(confirmed)) return null;
-                if (confirmed.Status is < 200 or > 299) return Failed(w, Vendor(), Refusal(w, confirmed.Status, confirmed.Body));
+                // A new sign-in whose account the app didn't name moves nothing at its confirm: said in its own words.
+                if (confirmed.Status is < 200 or > 299)
+                    return LandedWords(w, Vendor(), confirmed.Body) is { } unnamed ? new(false, Why: unnamed) : Failed(w, Vendor(), Refusal(w, confirmed.Status, confirmed.Body));
+
+                // A new sign-in that planque holds after the vendor's page, for its person's yes over the account it landed on
+                // (FreshLanded): read alone, drawn, and its yes signed in the same window over the hash this PC works out from what it
+                // drew. Nothing moves without it, and a hold that names no account, or whose hash isn't the one drawn, moves nothing.
+                // Only a new sign-in, signed in KIFF's window (a session's tap is never one).
+                if (!tap && (grant.ReconnectsFresh || (again && fresh)) && await LandedAsync() is { } landedCame) return landedCame;
             }
             catch (OperationCanceledException) { return none; }
             catch (WindowRefused refused) { return calls.Current() ? new(false, Why: refused.Message) : none; }
@@ -185,6 +198,28 @@ public static class ConnectFlow
             if (!calls.Current()) return none;
             return after?.FirstOrDefault(g => g.Id == grant.Id) is { Connected: true } or { Listed: true }
                 ? new(true) : new(false, Why: w.Get("coach.not_connected", ("vendor", Vendor())));
+
+            // planque's hold over the account a new sign-in landed on: none where it holds none (a planque from before it, or its
+            // switch off), so the confirm's answer stands as before; else what came of the person's yes over it.
+            async Task<ConnectResult?> LandedAsync()
+            {
+                if (calls.GrantAlone is not { } alone) return null;
+                PlanqueGrant? held;
+                try { held = await alone(grant.Id); }
+                catch (HttpRequestException) { held = null; }
+                if (!calls.Current()) return none;
+                if (held is not { FreshLandedServed: true } || held.Id != grant.Id) return null;
+                // An account the app didn't name can't be bound by a yes; one whose hash isn't the one drawn here, or a grant read
+                // that doesn't match, is read again before any yes.
+                if (held.FreshLanded is { VendorAccount: null or "" }) return new(false, Why: w.Get("connect.landed_unnamed", ("app", Vendor())));
+                if (!held.DigestMatches || held.FreshLanded is not { CanBeGiven: true } landed) return new(false, Why: w.Get("connect.landed_changed"));
+                if (calls.AskLanded is not { } ask || !await ask(landed, Vendor()) || !calls.Current()) return none;
+                var yes = await send(ApprovalWindow.ConnectLandedPath(tenant, grant.Id),
+                    ApprovalWindow.ApproveBody(grant.Digest, shownWords?.ProfileSha256, shownWords?.WordsSha256, shownWords?.Lang, landedSha256: landed.DrawnSha256));
+                if (!calls.Current()) return none;
+                if (yes.Status is >= 200 and <= 299) return null;
+                return new(false, Why: LandedWords(w, Vendor(), yes.Body) ?? w.Get("connect.could_not_connected", ("vendor", Vendor()), ("why", Refusal(w, yes.Status, yes.Body))));
+            }
         }
     }
 
@@ -490,4 +525,16 @@ public static class ConnectFlow
 
     /// <summary>planque's refusal for the person: its words, else a plain line (<see cref="KiffErrors"/>).</summary>
     static string Refusal(WordBook w, int status, string body) => KiffErrors.Words(w, status, body);
+
+    /// <summary>
+    /// planque's answer that a held new sign-in moved nothing (<see cref="FreshLanded"/>), in the shared words for each way: an
+    /// account the app didn't name, one that changed since it was read, a hold that ran out. None for any other answer.
+    /// </summary>
+    static string? LandedWords(WordBook w, string vendor, string body) => Code(body) switch
+    {
+        "fresh_landed_unnamed" => w.Get("connect.landed_unnamed", ("app", vendor)),
+        "fresh_landed_changed" => w.Get("connect.landed_changed"),
+        "fresh_landed_expired" => w.Get("connect.landed_expired"),
+        _ => null,
+    };
 }

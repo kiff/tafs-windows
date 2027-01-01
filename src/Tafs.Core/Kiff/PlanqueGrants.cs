@@ -135,6 +135,13 @@ public sealed record PlanqueGrant(string Id, string Status, string Text, string 
     /// and never the same as one not served.
     /// </summary>
     public bool FreshMovesServed { get; init; }
+    /// <summary>
+    /// The account a new sign-in landed on, once planque holds that sign-in for its person's yes over it (<c>fresh_landed</c>,
+    /// <see cref="FreshLandedOn"/>): served on the grant read alone; none where planque holds none, or serves one that can't be read.
+    /// </summary>
+    public FreshLanded? FreshLanded { get; init; }
+    /// <summary>Whether planque served <c>fresh_landed</c> at all: one served that can't be read is a hold no yes can be given over.</summary>
+    public bool FreshLandedServed { get; init; }
     public bool DigestMatches { get; init; }
     /// <summary>
     /// The digest of the request alone, worked out by this PC from the request as received, whatever language planque listed the
@@ -320,6 +327,8 @@ public static class PlanqueGrants
             Provider = T(g, "provider"), AgentName = T(g, "agent_name"), VendorName = T(g, "vendor"), Reconnect = T(g, "reconnect"),
             FreshMoves = FreshSignIn.Read(Lenient.Field(g, "fresh_moves")),
             FreshMovesServed = Lenient.Field(g, "fresh_moves") is { ValueKind: not JsonValueKind.Null },
+            FreshLanded = FreshLandedOn.Read(Lenient.Field(g, "fresh_landed")),
+            FreshLandedServed = Lenient.Field(g, "fresh_landed") is { ValueKind: not JsonValueKind.Null },
             SetupReadsAsk = ReadsAsk(Lenient.Field(g, "setup_reads_ask")),
             Reasked = Lenient.Field(g, "setup_reads_ask") is { ValueKind: not JsonValueKind.Null },
             Picked = Files(Lenient.Field(g, "picked")),
