@@ -467,4 +467,41 @@ public class TafSwitchTests
         // Setup's button doesn't wait for a Windows Hello that this install never asks.
         Assert.Contains("ApprovalGate.Wrap(live, hello: opening?.Installing?.AskPhone is null)", App("TafPage.Starts.cs"));
     }
+
+    /// <summary>
+    /// A version's Card that connects an app is one yes for the whole job, on its sheet as on Coach's card: only while the lines drawn
+    /// name every app it connects, and only on the phone. A Card that connects nothing is as before, on either PC.
+    /// </summary>
+    [Fact]
+    public void A_version_that_connects_an_app_takes_its_yes_on_the_phone_with_every_app_named()
+    {
+        static AgentDraft Draft(string more) => KiffDrafts.Read(JsonDocument.Parse(
+            """{"id": "d_3", "agent_id": "rae-k3f9", "status": "draft", "version": "v7", "cards": [{"id": "c1", "lines": ["Read mail"]}]""" + more + "}").RootElement)!;
+        const string Site = """{"grant": "grt_site", "digest": "aaaa", "app": "laposte.fr"}""";
+        const string Mail = """{"grant": "grt_mail", "digest": "bbbb", "app": "Mail"}""";
+        const string Line = """{"group": "goes_ahead", "category": "connection", "words": "Connects laposte.fr"}""";
+        const string Reads = """{"group": "goes_ahead", "category": "read", "words": "Reads a page"}""";
+        var named = Draft($$""", "connections": [{{Site}}], "category_lines": [{{Line}}, {{Reads}}]""");
+        var unnamed = Draft($$""", "connections": [{{Site}}, {{Mail}}], "category_lines": [{{Line}}, {{Reads}}]""");
+        var noLines = Draft($$""", "connections": [{{Site}}]""");
+        var plain = Draft($$""", "category_lines": [{{Reads}}]""");
+        // Every app named, asked of the phone: the sheet's yes stands.
+        Assert.Null(TafSwitch.NoYesOnSheet(En, named, asksPhone: true));
+        // This PC's own key never gives it: the phone does.
+        Assert.Equal(En.Get("approval.device_can_not_approve_phone"), TafSwitch.NoYesOnSheet(En, named, asksPhone: false));
+        // An app the lines don't name, or no lines at all: no yes on either PC, for what the sheet doesn't say.
+        foreach (var phone in new[] { true, false })
+        {
+            Assert.Equal(En.Get("version.card_unreadable"), TafSwitch.NoYesOnSheet(En, unnamed, phone));
+            Assert.Equal(En.Get("version.card_unreadable"), TafSwitch.NoYesOnSheet(En, noLines, phone));
+            // A Card that connects nothing is as it was.
+            Assert.Null(TafSwitch.NoYesOnSheet(En, plain, phone));
+        }
+        // The sheet says why, and its Install this version rests.
+        string App(string file) => File.ReadAllText(Path.Combine(Ci.RepoFiles.Root, "src", "Tafs.App", file)).ReplaceLineEndings("\n");
+        var page = App("TafPage.Install.cs");
+        Assert.Contains("TafSwitch.NoYesOnSheet(w, drawn, calls.AskPhone is not null)", page);
+        Assert.Contains("if (noYes is not null) body.Children.Add(Words(noYes, 13, \"TafsNoText\"));", page);
+        Assert.Contains("IsPrimaryButtonEnabled = plain || draft?.Cards is not null && noYes is null,", page);
+    }
 }

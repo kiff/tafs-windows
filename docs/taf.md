@@ -515,7 +515,11 @@ each its own screen with Back.
     (`TafPage.DraftCards.cs`, `AgentDraft.OnSheet`, `MayDoView`), here, on the try sheet and where a version is installed
     after a try. A draft that takes a Card away with no such lines this app reads, or that would draw nothing at all, takes no
     yes: the sheet says that it needs a newer tafs, and where to answer it (`AgentDraft.GoesUnsaid`, `Blank`,
-    `KiffDrafts.ReadVersions`). New and changed Cards with none stand each by their own lines (`AgentDraft.Shown`):
+    `KiffDrafts.ReadVersions`). **A draft that connects an app** (KIFF's `connections`, a site among them) is one yes for the
+    whole job, as on Coach's card: its sheet takes it only while KIFF's lines drawn name every app it connects, else "This
+    version's Card couldn't be read."; and only from a PC that asks a phone, else "This device can't approve this. Approve it on
+    your phone.", never with this PC's own key (`TafSwitch.NoYesOnSheet`, `AgentDraft.NamesItsApps`, `WholeJob`). Needs you's held
+    install opens this same sheet, so it's held there too. New and changed Cards with none stand each by their own lines (`AgentDraft.Shown`):
     - its new Cards as one panel, "A new Card", each new Card's lines whole, in the draft's order. Only a whole Card that
       reads exactly as one already shown is left out, never a line: a Card's totals can be bare ("20 calls a day"), and
       the owner never sees less than they sign;

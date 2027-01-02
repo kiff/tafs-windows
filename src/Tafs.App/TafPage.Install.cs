@@ -268,9 +268,12 @@ public sealed partial class TafPage
         var head = Words(v.Note is { Length: > 0 } note ? w.Get("version.number_note", ("version", n), ("note", note)) : w.Get("version.number", ("version", n)), 17, "TafsInkText");
         head.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         body.Children.Add(head);
+        // A draft that connects an app takes its one yes only where Coach's card would: every app named, and on the phone.
+        var noYes = draft is { Cards: not null } drawn ? TafSwitch.NoYesOnSheet(w, drawn, calls.AskPhone is not null) : null;
         if (draft is { Cards: not null })
         {
             body.Children.Add(DraftCards(draft, w));
+            if (noYes is not null) body.Children.Add(Words(noYes, 13, "TafsNoText"));
             // Asked of the phone, no Windows Hello is named.
             var removes = draft.Retires is { Count: > 0 };
             body.Children.Add(Words(calls.AskPhone is not null ? w.Get(removes ? "version.card_note.removes" : "version.card_note.issues")
@@ -284,7 +287,7 @@ public sealed partial class TafPage
             XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Title = plain ? w.Get("version.install_title", ("version", n)) : w.Get("card.its_card"),
             Content = new ScrollViewer { Content = body, MaxHeight = 480 },
             PrimaryButtonText = w.Get("version.install_this"), CloseButtonText = w.Get("common.cancel"),
-            DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = plain || draft?.Cards is not null,
+            DefaultButton = ContentDialogButton.Close, IsPrimaryButtonEnabled = plain || draft?.Cards is not null && noYes is null,
         };
         if (calls.AskPhone is null) ApprovalGate.Notice(dialog);
         var mine = opening;
