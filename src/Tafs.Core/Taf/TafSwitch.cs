@@ -176,7 +176,7 @@ public static class TafSwitch
     /// <param name="asksPhone">This PC asks a phone for its yes (<c>TafInstalling.AskPhone</c>), rather than signing with its own key.</param>
     public static string? NoYesOnSheet(WordBook w, AgentDraft draft, bool asksPhone) =>
         !draft.WholeJob ? null
-        : !draft.NamesItsApps ? w.Get("version.card_unreadable")
+        : !draft.NamesItsApps ? w.Get("coach.card_other_device")
         : asksPhone ? null
         : w.Get("approval.device_can_not_approve_phone");
 

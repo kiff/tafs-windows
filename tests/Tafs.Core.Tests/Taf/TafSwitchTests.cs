@@ -492,8 +492,8 @@ public class TafSwitchTests
         // An app the lines don't name, or no lines at all: no yes on either PC, for what the sheet doesn't say.
         foreach (var phone in new[] { true, false })
         {
-            Assert.Equal(En.Get("version.card_unreadable"), TafSwitch.NoYesOnSheet(En, unnamed, phone));
-            Assert.Equal(En.Get("version.card_unreadable"), TafSwitch.NoYesOnSheet(En, noLines, phone));
+            Assert.Equal(En.Get("coach.card_other_device"), TafSwitch.NoYesOnSheet(En, unnamed, phone));
+            Assert.Equal(En.Get("coach.card_other_device"), TafSwitch.NoYesOnSheet(En, noLines, phone));
             // A Card that connects nothing is as it was.
             Assert.Null(TafSwitch.NoYesOnSheet(En, plain, phone));
         }
