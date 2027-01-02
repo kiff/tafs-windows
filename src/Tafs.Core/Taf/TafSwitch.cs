@@ -169,6 +169,18 @@ public static class TafSwitch
     public static string ReadyPath(string taf, int n) => Version(taf, n) + "/ready";
 
     /// <summary>
+    /// Why a version's Card, as read on its sheet, takes no yes here; none where it may. A draft that connects an app is one yes for
+    /// the whole job, as Coach's card has it (<see cref="ApprovalCard.PhoneCardAsk"/>): only while the lines drawn name every app it
+    /// connects, and only on the phone, never with this PC's own key. So the sheet says so, and its Install this version rests.
+    /// </summary>
+    /// <param name="asksPhone">This PC asks a phone for its yes (<c>TafInstalling.AskPhone</c>), rather than signing with its own key.</param>
+    public static string? NoYesOnSheet(WordBook w, AgentDraft draft, bool asksPhone) =>
+        !draft.WholeJob ? null
+        : !draft.NamesItsApps ? w.Get("coach.card_other_device")
+        : asksPhone ? null
+        : w.Get("approval.device_can_not_approve_phone");
+
+    /// <summary>
     /// What a version's yes would be for, read before it's asked for: the draft tafs cloud made ready, as KIFF keeps it; none where the
     /// version brings no Card to confirm. No switch begins by it, so the taf goes on as it is, and there's nothing to drop at a Not now.
     /// Why, where it can't be: then nothing may be asked for either.
